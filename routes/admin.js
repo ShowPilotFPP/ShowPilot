@@ -1279,7 +1279,9 @@ function statsDateClause(col, from, to) {
 // hourly for 1–2 days, daily up to 120 days, monthly beyond.
 //
 // Optional, for shows that only run a few hours a night:
-//   bucket=5m|15m|30m|1h|1d   bucket size instead of the automatic one
+//   bucket=5m|15m|30m|1h|1d   bucket size instead of the automatic one (with
+//                              show hours, automatic is 15 min for one night,
+//                              30 min up to 3, an hour up to 14, else nights)
 //   showFrom=HH:MM&showTo=HH:MM  show hours: only count activity between these
 //                              clock times each night ("18:00" to "00:30" runs
 //                              past midnight). Range totals follow them too.
@@ -1357,6 +1359,9 @@ router.get('/stats/audience', requireAdmin, (req, res) => {
     let step = AUDIENCE_BUCKETS[bucketParam];
     if (typical) {
       if (step === undefined || step === 'day') step = win ? 15 : 60;
+    } else if (step === undefined && win) {
+      // Auto with show hours: finer, since the chart only covers a few hours a night.
+      step = days === 1 ? 15 : (days <= 3 ? 30 : (days <= 14 ? 60 : 'day'));
     } else if (step === undefined) {
       step = days <= 2 ? 60 : (days <= 120 ? 'day' : 'month');
     }

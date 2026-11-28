@@ -1367,12 +1367,19 @@
       padding: 0.75rem 1rem;
       box-shadow: var(--shadow-card);
     }
-    .vchart-controls label {
-      display: block;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      margin-bottom: 0.25rem;
-    }
+    .vchart-controls { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.25rem 0 0.5rem; }
+    .vctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .vctl-label { width: 3.5rem; font-size: 0.8rem; color: var(--text-muted); }
+    .vctl-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-left: 0.5rem; }
+    .vctl-sub[hidden] { display: none; }
+    .vctl-sub input[type=time] { padding: 0.2rem 0.4rem; }
+    .vctl-pill { border: 1px solid var(--border); background: transparent; color: var(--text-muted); border-radius: 999px;
+                 padding: 0.2rem 0.7rem; font-size: 0.8rem; cursor: pointer; }
+    .vctl-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .vctl-pill:disabled { opacity: 0.4; cursor: default; }
+    .vctl-link { background: none; border: none; padding: 0 0.2rem; color: var(--accent); font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
+    .vchart-note { font-size: 0.9rem; margin: 0.25rem 0 0; min-height: 1.2em; color: var(--text); }
+    .vchart-note .vchart-warn { color: var(--status-warning); }
     .vsum-label {
       font-size: 0.7rem;
       color: var(--text-muted);
@@ -2761,6 +2768,7 @@
               <input type="date" id="statsTo" onchange="loadStatsTab(); loadVisitorStats()" />
             </div>
             <button class="secondary" onclick="setStatsRange('today')">Today</button>
+            <button class="secondary" onclick="setStatsRange('yesterday')">Yesterday</button>
             <button class="secondary" onclick="setStatsRange('week')">7 days</button>
             <button class="secondary" onclick="setStatsRange('month')">30 days</button>
             <button class="secondary" onclick="setStatsRange('season')">This season</button>
@@ -2775,45 +2783,42 @@
               <span class="muted" id="visitorRangeLabel" style="font-size: 0.8rem;"></span>
             </div>
 
-            <!-- Chart detail: bucket size, show hours and the
-                 typical-night view. Remembered for this admin user. -->
-            <div class="row vchart-controls" style="gap: 0.75rem; margin: 0 0 0.25rem; flex-wrap: wrap; align-items: end;">
-              <div>
-                <label for="visitorView">Chart</label>
-                <select id="visitorView" onchange="setVisitorPref('sp_stats_view', this.value)">
-                  <option value="timeline">Timeline</option>
-                  <option value="typical">Typical night</option>
-                </select>
-              </div>
-              <div id="visitorTypicalAggWrap" style="display: none;">
-                <label for="visitorTypicalAgg">Typical night shows</label>
-                <select id="visitorTypicalAgg" onchange="setVisitorPref('sp_stats_typical_agg', this.value)">
-                  <option value="sum">Total of all nights</option>
-                  <option value="avg">Average per night</option>
-                </select>
-              </div>
-              <div>
-                <label for="visitorBucket">Group by</label>
-                <select id="visitorBucket" onchange="setVisitorPref('sp_stats_bucket', this.value)">
-                  <option value="auto">Auto</option>
-                  <option value="5m">5 minutes</option>
-                  <option value="15m">15 minutes</option>
-                  <option value="30m">30 minutes</option>
-                  <option value="1h">1 hour</option>
-                  <option value="1d">1 day</option>
-                </select>
-              </div>
-              <div>
-                <label for="visitorShowFrom">Show hours</label>
-                <span class="row" style="gap: 0.35rem; margin: 0; align-items: center;">
-                  <input type="time" id="visitorShowFrom" step="300" onchange="setVisitorShowHours()" />
-                  <span class="muted">to</span>
-                  <input type="time" id="visitorShowTo" step="300" onchange="setVisitorShowHours()" />
-                  <button class="secondary" type="button" onclick="clearVisitorShowHours()" title="Count the whole day again">All day</button>
+            <!-- Chart detail: what the charts cover and how finely. One click
+                 each; remembered for this admin user. -->
+            <div class="vchart-controls">
+              <div class="vctl-row">
+                <span class="vctl-label">Show</span>
+                <button type="button" class="vctl-pill" data-vview="timeline" onclick="setVisitorPref('sp_stats_view', 'timeline')" title="Every night in your dates, one after another">Night by night</button>
+                <button type="button" class="vctl-pill" data-vview="typical" onclick="setVisitorPref('sp_stats_view', 'typical')" title="All the nights in your dates added together, to see your usual busy times">Typical night</button>
+                <span id="visitorAggPills" class="vctl-sub" hidden>
+                  <button type="button" class="vctl-pill" data-vagg="sum" onclick="setVisitorPref('sp_stats_typical_agg', 'sum')">Total</button>
+                  <button type="button" class="vctl-pill" data-vagg="avg" onclick="setVisitorPref('sp_stats_typical_agg', 'avg')">Average</button>
                 </span>
               </div>
+              <div class="vctl-row">
+                <span class="vctl-label">Hours</span>
+                <button type="button" class="vctl-pill" data-vhours="all" onclick="setVisitorPref('sp_stats_show_on', '0')">All day</button>
+                <button type="button" class="vctl-pill" data-vhours="show" onclick="useVisitorShowHours()" id="visitorShowHoursBtn">Show hours</button>
+                <button type="button" class="vctl-link" onclick="editVisitorShowHours(true)" id="visitorShowHoursChange">change</button>
+                <span id="visitorShowHoursEdit" class="vctl-sub" hidden>
+                  <input type="time" id="visitorShowFrom" step="300" aria-label="Show starts" />
+                  <span class="muted">to</span>
+                  <input type="time" id="visitorShowTo" step="300" aria-label="Show ends" />
+                  <button type="button" onclick="saveVisitorShowHours()">Use these hours</button>
+                  <button type="button" class="secondary" onclick="editVisitorShowHours(false)">Cancel</button>
+                </span>
+              </div>
+              <div class="vctl-row">
+                <span class="vctl-label">Detail</span>
+                <button type="button" class="vctl-pill" data-vbucket="auto" onclick="setVisitorPref('sp_stats_bucket', 'auto')" title="Picks a sensible size for your dates">Auto</button>
+                <button type="button" class="vctl-pill" data-vbucket="5m" onclick="setVisitorPref('sp_stats_bucket', '5m')">5 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="15m" onclick="setVisitorPref('sp_stats_bucket', '15m')">15 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="30m" onclick="setVisitorPref('sp_stats_bucket', '30m')">30 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="1h" onclick="setVisitorPref('sp_stats_bucket', '1h')">1 hour</button>
+                <button type="button" class="vctl-pill" data-vbucket="1d" onclick="setVisitorPref('sp_stats_bucket', '1d')">1 day</button>
+              </div>
             </div>
-            <p class="muted" id="visitorChartNote" style="font-size: 0.8rem; margin: 0.25rem 0 0; min-height: 1em;"></p>
+            <p id="visitorChartNote" class="vchart-note"></p>
 
             <div class="visitor-summary-grid">
               <div class="vsum">
@@ -8662,21 +8667,39 @@
       try { if (window.SPPrefs) SPPrefs.set(key, value); else localStorage.setItem(key, value); } catch (e) {}
       loadVisitorStats();
     }
-    function setVisitorShowHours() {
+    // Show hours: the times are kept even while "All day" is picked, so
+    // switching back is one click. Older saves had times but no on/off.
+    function visitorShowHours() {
+      const from = visitorPref('sp_stats_show_from', ''), to = visitorPref('sp_stats_show_to', '');
+      const on = visitorPref('sp_stats_show_on', from && to ? '1' : '0') === '1';
+      return { from, to, on: on && !!from && !!to };
+    }
+    function editVisitorShowHours(open) {
+      const box = document.getElementById('visitorShowHoursEdit');
+      if (!box) return;
+      box.hidden = !open;
+      if (open) {
+        const h = visitorShowHours();
+        document.getElementById('visitorShowFrom').value = h.from || '18:00';
+        document.getElementById('visitorShowTo').value = h.to || '23:00';
+        document.getElementById('visitorShowFrom').focus();
+      }
+    }
+    function useVisitorShowHours() {
+      const h = visitorShowHours();
+      if (!h.from || !h.to) { editVisitorShowHours(true); return; }
+      setVisitorPref('sp_stats_show_on', '1');
+    }
+    function saveVisitorShowHours() {
       const a = document.getElementById('visitorShowFrom')?.value || '';
       const b = document.getElementById('visitorShowTo')?.value || '';
-      // Wait for both times before changing the charts.
-      if (!!a !== !!b) { document.getElementById('visitorChartNote').textContent = 'Pick both show-hours times, From and To.'; return; }
+      if (!a || !b) { document.getElementById('visitorChartNote').textContent = 'Pick when your show starts and ends.'; return; }
       try {
         if (window.SPPrefs) { SPPrefs.set('sp_stats_show_from', a); SPPrefs.set('sp_stats_show_to', b); }
         else { localStorage.setItem('sp_stats_show_from', a); localStorage.setItem('sp_stats_show_to', b); }
       } catch (e) {}
-      loadVisitorStats();
-    }
-    function clearVisitorShowHours() {
-      const a = document.getElementById('visitorShowFrom'), b = document.getElementById('visitorShowTo');
-      if (a) a.value = ''; if (b) b.value = '';
-      setVisitorShowHours();
+      editVisitorShowHours(false);
+      setVisitorPref('sp_stats_show_on', '1');
     }
 
     async function loadVisitorStats() {
@@ -8691,18 +8714,25 @@
       const view = visitorPref('sp_stats_view', 'timeline');
       const bucket = visitorPref('sp_stats_bucket', 'auto');
       const agg = visitorPref('sp_stats_typical_agg', 'sum');
-      const showFrom = visitorPref('sp_stats_show_from', '');
-      const showTo = visitorPref('sp_stats_show_to', '');
-      const setVal = (id, v) => { const el = document.getElementById(id); if (el && el.value !== v) el.value = v; };
-      setVal('visitorView', view); setVal('visitorBucket', bucket); setVal('visitorTypicalAgg', agg);
-      setVal('visitorShowFrom', showFrom); setVal('visitorShowTo', showTo);
-      const aggWrap = document.getElementById('visitorTypicalAggWrap');
-      if (aggWrap) aggWrap.style.display = view === 'typical' ? '' : 'none';
-      const dayOpt = document.querySelector('#visitorBucket option[value="1d"]');
-      if (dayOpt) dayOpt.disabled = view === 'typical';
+      const hours = visitorShowHours();
+      const fmtClock = (t) => formatBucketLabel(t, 'time');
+      const mark = (attr, val) => document.querySelectorAll('[' + attr + ']').forEach(b => {
+        const on = b.getAttribute(attr) === val;
+        b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      mark('data-vview', view); mark('data-vagg', agg); mark('data-vbucket', bucket);
+      mark('data-vhours', hours.on ? 'show' : 'all');
+      const aggPills = document.getElementById('visitorAggPills');
+      if (aggPills) aggPills.hidden = view !== 'typical';
+      const dayBtn = document.querySelector('[data-vbucket="1d"]');
+      if (dayBtn) { dayBtn.disabled = view === 'typical'; dayBtn.title = view === 'typical' ? 'Not used for a typical night' : ''; }
+      const hoursBtn = document.getElementById('visitorShowHoursBtn');
+      if (hoursBtn) hoursBtn.textContent = hours.from && hours.to ? 'Show hours, ' + fmtClock(hours.from) + ' to ' + fmtClock(hours.to) : 'Show hours…';
+      const change = document.getElementById('visitorShowHoursChange');
+      if (change) change.hidden = !(hours.from && hours.to);
       if (view === 'typical') params.append('view', 'typical');
       if (bucket !== 'auto') params.append('bucket', bucket);
-      if (showFrom && showTo) { params.append('showFrom', showFrom); params.append('showTo', showTo); }
+      if (hours.on) { params.append('showFrom', hours.from); params.append('showTo', hours.to); }
       const r = await api('/stats/audience' + (params.toString() ? '?' + params : ''));
       const note = document.getElementById('visitorChartNote');
       if (!r.ok) { if (note) note.textContent = (r.data && r.data.error) || 'Could not load the visitor charts.'; return; }
@@ -8728,13 +8758,28 @@
         : formatBucketLabel(d.from, 'day') + ' ' + d.from.slice(0, 4) + ' – ' + formatBucketLabel(d.to, 'day') + ' ' + d.to.slice(0, 4));
       setText('visitorTz', d.timezone ? ' (' + d.timezone + ')' : '');
       setText('vsumRangeLabel', d.showHours ? 'Range, show hours' : 'Range');
-      const fmtClock = (t) => formatBucketLabel(t, 'time');
-      const notes = [];
-      if (d.showHours) notes.push('Only counting ' + fmtClock(d.showHours.from) + ' to ' + fmtClock(d.showHours.to) + ' each night.');
-      if (d.view === 'typical') notes.push('Each time is added up across ' + d.activeNights + (d.activeNights === 1 ? ' night' : ' nights') + ' with activity' + (agg === 'avg' ? ', then divided by ' + d.activeNights + ' for the average' : '') + '.');
-      if (d.byNight) notes.push('A night runs from 4am to 4am, so after-midnight visits stay with their evening.');
-      if (d.bucketLimit) notes.push('That would be ' + d.bucketLimit.needed.toLocaleString() + ' points on the chart, more than the ' + d.bucketLimit.max.toLocaleString() + ' it can show. Pick bigger groups, fewer days or show hours.');
-      if (note) note.textContent = notes.join(' ');
+      // One plain sentence saying what the charts show.
+      const dayName = (k) => formatBucketLabel(k, 'day');
+      const dates = d.from === d.to ? dayName(d.from) : dayName(d.from) + ' to ' + dayName(d.to);
+      const hoursText = d.showHours ? ', ' + fmtClock(d.showHours.from) + ' to ' + fmtClock(d.showHours.to) : '';
+      const stepText = d.bucketMinutes ? (d.bucketMinutes === 60 ? 'hour by hour' : 'every ' + d.bucketMinutes + ' minutes')
+        : ({ day: 'day by day', night: 'night by night', month: 'month by month' }[d.bucketStep] || '');
+      let sentence;
+      if (d.view === 'typical') {
+        const n = d.activeNights;
+        sentence = (agg === 'avg' ? 'An average night' : 'All nights added together') + ' (' + n + (n === 1 ? ' night' : ' nights') + ' with visitors, ' + dates + ')' + hoursText + ', ' + stepText + '.';
+      } else {
+        sentence = 'Showing ' + dates + hoursText + ', ' + stepText + '.';
+      }
+      if (note) {
+        note.textContent = sentence;
+        if (d.bucketLimit) {
+          const w = document.createElement('span');
+          w.className = 'vchart-warn';
+          w.textContent = ' That\'s too much detail for this many days (' + d.bucketLimit.needed.toLocaleString() + ' points). Pick Auto' + (d.showHours ? ' or a bigger Detail.' : ', a bigger Detail or Show hours.');
+          note.appendChild(w);
+        }
+      }
       setText('visitorLeftOut', d.leftOut > 0
         ? d.leftOut.toLocaleString() + (d.leftOut === 1 ? ' page load' : ' page loads') + ' in this range never checked in and were left out.'
         : '');
@@ -13091,6 +13136,9 @@
       const toEl = document.getElementById('statsTo');
       if (range === 'today') {
         fromEl.value = fmt(now); toEl.value = fmt(now);
+      } else if (range === 'yesterday') {
+        const y = new Date(now); y.setDate(y.getDate() - 1);
+        fromEl.value = fmt(y); toEl.value = fmt(y);
       } else if (range === 'week') {
         const w = new Date(now); w.setDate(w.getDate() - 6);
         fromEl.value = fmt(w); toEl.value = fmt(now);

@@ -26,6 +26,20 @@ Three summary boxes, **Today**, **Range** (the dates you picked) and **All time*
 
 Below them, charts show **Unique Visitors**, **Total Visits** and **Total Requests** (or **Total Votes**) across the range.
 
+### Seeing the busy times of a night
+
+Above the charts, three controls change how much detail they show. ShowPilot remembers your choices for your admin user.
+
+- **Group by** sets how much time each point on the chart covers: **5 minutes**, **15 minutes**, **30 minutes**, **1 hour** or **1 day**. **Auto** picks for you, as before: hours for one or two days, days up to 120 days, and months beyond that.
+- **Show hours** only counts what happens between two clock times each night, for example 6:00 PM to 12:30 AM. The charts drop the rest of the day, and the **Range** box counts only those hours. A To time earlier than the From time runs past midnight. **All day** clears them.
+- **Chart** switches between **Timeline**, every night one after another, and **Typical night**. Typical night adds up each time of the evening across every night in your range, so one chart shows when your show is usually busiest. **Typical night shows** picks **Total of all nights** or **Average per night**. The average divides by the nights that had any visits, requests or votes in your show hours, so nights you were dark don't pull it down.
+
+With show hours or Typical night, a night runs from 4 AM to 4 AM, so visits after midnight stay with the evening they belong to, and **From** and **To** pick whole nights.
+
+A chart shows at most 2,000 points. If your choice would need more, for example 5-minute groups over a whole season, the charts stay empty and the note under the controls tells you. Pick bigger groups, fewer days or show hours.
+
+> **Tip:** To find your busiest half hour of the season, pick **This season**, set your show hours, choose **Typical night** and group by **30 minutes**.
+
 A page load only counts once the viewer page's own script checks in, so bots, link previews and scanners that just fetch the page are left out. If any page loads in the range were left out this way, the note under the charts says how many.
 
 Visitors are recognized with a cookie and a shortened version of their network address. The data stays on your ShowPilot server.

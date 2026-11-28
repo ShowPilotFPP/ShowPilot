@@ -9,6 +9,7 @@ Pick **From** and **To** dates, or use a shortcut:
 | Button | Range |
 |---|---|
 | **Today** | Today only. |
+| **Yesterday** | Yesterday only (with show hours on, last night's show). |
 | **7 days** | Today and the 6 days before. |
 | **30 days** | Today and the 29 days before. |
 | **This season** | October 1 through January 1, covering Halloween and Christmas. Before October 1, it shows the season that ended last January. |
@@ -28,21 +29,17 @@ Below them, charts show **Unique Visitors**, **Total Visits** and **Total Reques
 
 ### Seeing the busy times of a night
 
-Above the charts, three controls change how much detail they show. ShowPilot remembers your choices for your admin user.
+Three rows of buttons above the charts choose what they cover. One click each, and ShowPilot remembers your choices for your admin user. The line under the buttons says in plain words what the charts are showing, for example "Showing Nov 27, 6:30pm to 11:30pm, every 15 minutes."
 
-- **Group by** sets how much time each point on the chart covers: **5 minutes**, **15 minutes**, **30 minutes**, **1 hour** or **1 day**. **Auto** picks for you, as before: hours for one or two days, days up to 120 days, and months beyond that.
-- **Show hours** only counts what happens between two clock times each night, for example 6:00 PM to 12:30 AM. The charts drop the rest of the day, and the **Range** box counts only those hours. A To time earlier than the From time runs past midnight. **All day** clears them.
-- **Chart** switches between **Timeline**, every night one after another, and **Typical night**. Typical night adds up each time of the evening across every night in your range, so one chart shows when your show is usually busiest. **Typical night shows** picks **Total of all nights** or **Average per night**. The average divides by the nights that had any visits, requests or votes in your show hours, so nights you were dark don't pull it down.
+- **Show**: **Night by night** shows every night in your dates one after another. **Typical night** adds all those nights together into one evening, so you can see when your show is usually busiest. With Typical night, pick **Total** (all nights added up) or **Average** (per night; nights with no visitors don't count, so nights you were dark don't pull it down).
+- **Hours**: **All day** counts the whole day. **Show hours** only counts your show's hours each night, and the **Range** box counts only those hours too. The first time, pick when your show starts and ends and click **Use these hours**; after that it's one click, and **change** sets new times. An end time earlier than the start, like 6:00 PM to 12:30 AM, runs past midnight.
+- **Detail**: how much time each point on the chart covers, from **5 min** to **1 day**. **Auto** picks for you. With show hours on, Auto shows one night every 15 minutes, up to 3 nights every 30 minutes, up to 2 weeks hour by hour, and longer ranges night by night. With all day, it's hours for one or two days, days up to 120 days, and months beyond.
 
 With show hours or Typical night, a night runs from 4 AM to 4 AM, so visits after midnight stay with the evening they belong to, and **From** and **To** pick whole nights.
 
-A chart shows at most 2,000 points. If your choice would need more, for example 5-minute groups over a whole season, the charts stay empty and the note under the controls tells you. Pick bigger groups, fewer days or show hours.
+If you pick more detail than the chart can show (more than 2,000 points, for example 5 minutes over a whole season), the charts stay empty and the line under the buttons says so. Pick **Auto**, a bigger **Detail** or **Show hours**.
 
-> **Tip:** To find your busiest half hour of the season, pick **This season**, set your show hours, choose **Typical night** and group by **30 minutes**.
-
-A page load only counts once the viewer page's own script checks in, so bots, link previews and scanners that just fetch the page are left out. If any page loads in the range were left out this way, the note under the charts says how many.
-
-Visitors are recognized with a cookie and a shortened version of their network address. The data stays on your ShowPilot server.
+> **Tip:** To see last night's show in detail, click **Yesterday**, then **Show hours**. To find your busiest half hour of the season, click **This season**, then **Typical night**, **Show hours** and **30 min**.
 
 ## Phone Listeners
 

@@ -1470,8 +1470,9 @@
     }
     /* Requests by song (Stats): one bar per requested song, most first */
     .song-req-card { border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem; }
-    .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.5rem; }
-    .song-req-wrap { position: relative; height: 120px; }
+    .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
+    .song-req-sub .vctl-link[hidden] { display: none; }
+    .song-req-wrap { position: relative; height: 100px; max-width: 560px; }
     .song-req-wrap[hidden] { display: none; }
 
     /* ============================================================
@@ -2905,7 +2906,7 @@
           <!-- Requests by song: same From/To range as the song table below. -->
           <div class="song-req-card">
             <div class="vchart-title"><span class="vchart-dot" style="background:#f59e0b;"></span>Requests by song</div>
-            <p class="muted song-req-sub" id="songReqSub"></p>
+            <p class="muted song-req-sub"><span id="songReqSub"></span> <button type="button" class="vctl-link" id="songReqMore" onclick="toggleSongRequestsAll()" hidden></button></p>
             <div class="song-req-wrap" id="songReqWrap"><canvas id="chartSongRequests" role="img" aria-label="Requests by song"></canvas></div>
           </div>
 
@@ -13302,6 +13303,9 @@
     // Uses the rows the song table already loaded for the From/To range:
     // requests received per song, songs with none left out, most first.
     let _songReqChart = null;
+    let _songReqAll = false; // top 10 unless "Show all" was clicked
+    const SONG_REQ_TOP = 10;
+    function toggleSongRequestsAll() { _songReqAll = !_songReqAll; renderSongRequestsChart(); }
     function renderSongRequestsChart() {
       const canvas = document.getElementById('chartSongRequests');
       const wrap = document.getElementById('songReqWrap');
@@ -13313,14 +13317,22 @@
           || String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true }));
       if (_songReqChart) { _songReqChart.destroy(); _songReqChart = null; }
       const total = rows.reduce((n, r) => n + Number(r.requests_received), 0);
+      const more = document.getElementById('songReqMore');
       if (!rows.length) {
         wrap.hidden = true;
+        if (more) more.hidden = true;
         sub.textContent = 'No requests in this range.';
         return;
       }
       wrap.hidden = false;
-      sub.textContent = total + (total === 1 ? ' request' : ' requests') + ' for ' + rows.length + (rows.length === 1 ? ' song' : ' songs') + ' in this range. Hover a bar to see how many of them played.';
-      wrap.style.height = Math.max(120, rows.length * 24 + 40) + 'px';
+      const capped = !_songReqAll && rows.length > SONG_REQ_TOP;
+      sub.textContent = total + (total === 1 ? ' request' : ' requests') + ' for ' + rows.length + (rows.length === 1 ? ' song.' : ' songs.') + (capped ? ' Top ' + SONG_REQ_TOP + ' shown.' : '');
+      if (more) {
+        more.hidden = rows.length <= SONG_REQ_TOP;
+        more.textContent = _songReqAll ? 'Show top ' + SONG_REQ_TOP : 'Show all ' + rows.length;
+      }
+      if (capped) rows.length = SONG_REQ_TOP;
+      wrap.style.height = Math.max(100, rows.length * 19 + 28) + 'px';
       const bodyClass = document.body.className || '';
       const isLight = LIGHT_THEMES && Array.from(LIGHT_THEMES).some(t => bodyClass.includes('theme-' + t));
       const tickColor = isLight ? '#64748b' : '#94a3b8';
@@ -13333,11 +13345,10 @@
           labels: rows.map(r => r.display_name || ''),
           datasets: [{
             data: rows.map(r => Number(r.requests_received)),
-            backgroundColor: '#f59e0b',
-            hoverBackgroundColor: '#fbbf24',
-            borderRadius: 3,
-            barThickness: 16,
-            maxBarThickness: 18,
+            backgroundColor: 'rgba(245, 158, 11, 0.5)',
+            hoverBackgroundColor: '#f59e0b',
+            borderRadius: 2,
+            barThickness: 9,
           }],
         },
         options: {
@@ -13364,8 +13375,8 @@
             },
           },
           scales: {
-            x: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } },
-            y: { ticks: { color: tickColor, autoSkip: false, callback: function (v) { return short(String(this.getLabelForValue(v)), this.chart.width < 500 ? 15 : 28); } }, grid: { display: false } },
+            x: { beginAtZero: true, border: { display: false }, ticks: { color: tickColor, precision: 0, font: { size: 10 }, maxTicksLimit: 6 }, grid: { color: gridColor } },
+            y: { border: { display: false }, ticks: { color: tickColor, autoSkip: false, font: { size: 11 }, callback: function (v) { return short(String(this.getLabelForValue(v)), this.chart.width < 450 ? 15 : 26); } }, grid: { display: false } },
           },
         },
       });

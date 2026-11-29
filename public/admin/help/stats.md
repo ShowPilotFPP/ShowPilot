@@ -50,6 +50,10 @@ How many phones used **Listen on Phone**. The line at the top shows how many are
 
 A phone with its screen locked may drop out of the live count for a while. Listener stats are kept for 90 days. For more on phone audio, see [Phone audio, start to finish](help:phone-audio).
 
+## Requests by song
+
+A bar for every song that was requested in the date range, the most requested at the top. Songs nobody requested are left out. Hover over (or tap) a bar to see how many of those requests played. It counts the same requests as the **Requests received** column in the song table below.
+
 ## Song table
 
 One row per sequence, sorted so the songs viewers chose most are at the top.

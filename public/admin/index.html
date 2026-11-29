@@ -1468,6 +1468,11 @@
       position: relative;
       height: 200px;
     }
+    /* Requests by song (Stats): one bar per requested song, most first */
+    .song-req-card { border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem; }
+    .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.5rem; }
+    .song-req-wrap { position: relative; height: 120px; }
+    .song-req-wrap[hidden] { display: none; }
 
     /* ============================================================
      * TABLES
@@ -2895,6 +2900,13 @@
             <p class="muted" style="font-size: 0.75rem; margin: 0.5rem 0 0;">
               Counts phones with Listen on Phone playing. A phone whose screen is locked may drop out of the live count for a while. Kept for 90 days.
             </p>
+          </div>
+
+          <!-- Requests by song: same From/To range as the song table below. -->
+          <div class="song-req-card">
+            <div class="vchart-title"><span class="vchart-dot" style="background:#f59e0b;"></span>Requests by song</div>
+            <p class="muted song-req-sub" id="songReqSub"></p>
+            <div class="song-req-wrap" id="songReqWrap"><canvas id="chartSongRequests" role="img" aria-label="Requests by song"></canvas></div>
           </div>
 
           <div style="overflow-x: auto;">
@@ -5017,6 +5029,7 @@
             loadVisitorStats();
           }
         } catch { /* charts not ready yet */ }
+        try { if (_songReqChart) renderSongRequestsChart(); } catch { /* not ready yet */ }
       }, 0);
     }
     // setTheme: user-driven theme change from the dropdown. Applies +
@@ -13193,6 +13206,7 @@
       if (!r.ok) return;
       statsCache = r.data;
       renderStatsTable();
+      renderSongRequestsChart();
     }
 
     // ---- Per-sequence table sorting (click a column heading) ----
@@ -13284,6 +13298,79 @@
           <td>${row.last_played_at ? new Date(row.last_played_at.replace(' ', 'T') + 'Z').toLocaleString() : '—'}</td>
         </tr>
       `).join('') || '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 1rem;">No data</td></tr>';
+    }
+
+    // ---- Requests by song (bar chart above the song table) ----
+    // Uses the rows the song table already loaded for the From/To range:
+    // requests received per song, songs with none left out, most first.
+    let _songReqChart = null;
+    function renderSongRequestsChart() {
+      const canvas = document.getElementById('chartSongRequests');
+      const wrap = document.getElementById('songReqWrap');
+      const sub = document.getElementById('songReqSub');
+      if (!canvas || !wrap || !statsCache || typeof Chart === 'undefined') return;
+      const rows = (statsCache.rows || [])
+        .filter(r => Number(r.requests_received) > 0)
+        .sort((a, b) => (Number(b.requests_received) - Number(a.requests_received))
+          || String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true }));
+      if (_songReqChart) { _songReqChart.destroy(); _songReqChart = null; }
+      const total = rows.reduce((n, r) => n + Number(r.requests_received), 0);
+      if (!rows.length) {
+        wrap.hidden = true;
+        sub.textContent = 'No requests in this range.';
+        return;
+      }
+      wrap.hidden = false;
+      sub.textContent = total + (total === 1 ? ' request' : ' requests') + ' for ' + rows.length + (rows.length === 1 ? ' song' : ' songs') + ' in this range. Hover a bar to see how many of them played.';
+      wrap.style.height = Math.max(120, rows.length * 24 + 40) + 'px';
+      const bodyClass = document.body.className || '';
+      const isLight = LIGHT_THEMES && Array.from(LIGHT_THEMES).some(t => bodyClass.includes('theme-' + t));
+      const tickColor = isLight ? '#64748b' : '#94a3b8';
+      const gridColor = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+      // Long names are shortened (the tooltip has the full name); more so on a phone.
+      const short = (t, max) => (t.length > max ? t.slice(0, max - 1) + '\u2026' : t);
+      _songReqChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.display_name || ''),
+          datasets: [{
+            data: rows.map(r => Number(r.requests_received)),
+            backgroundColor: '#f59e0b',
+            hoverBackgroundColor: '#fbbf24',
+            borderRadius: 3,
+            barThickness: 16,
+            maxBarThickness: 18,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.95)',
+              titleColor: isLight ? '#0f172a' : '#f1f5f9',
+              bodyColor: isLight ? '#0f172a' : '#f1f5f9',
+              borderColor: isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)',
+              borderWidth: 1,
+              callbacks: {
+                title: (items) => items.length ? rows[items[0].dataIndex].display_name : '',
+                label: (item) => {
+                  const r = rows[item.dataIndex];
+                  const n = Number(r.requests_received), played = Number(r.requests_played) || 0;
+                  return n + (n === 1 ? ' request' : ' requests') + ', ' + played + ' played from requests';
+                },
+              },
+            },
+          },
+          scales: {
+            x: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } },
+            y: { ticks: { color: tickColor, autoSkip: false, callback: function (v) { return short(String(this.getLabelForValue(v)), this.chart.width < 500 ? 15 : 28); } }, grid: { display: false } },
+          },
+        },
+      });
     }
 
     function exportStatsCSV() {

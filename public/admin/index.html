@@ -1378,6 +1378,15 @@
     .vctl-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .vctl-pill:disabled { opacity: 0.4; cursor: default; }
     .vctl-link { background: none; border: none; padding: 0 0.2rem; color: var(--accent); font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
+    /* Stats per-sequence table: click a heading to sort */
+    .th-sort { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; font-weight: inherit;
+               text-align: inherit; cursor: pointer; width: 100%; display: block; }
+    .th-sort:hover { color: var(--accent); }
+    .th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+    th.th-sorted .th-sort { color: var(--accent); }
+    .th-sort-arrow { font-size: 0.75em; }
+    .stats-sort-note { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.35rem; }
+    .stats-sort-note[hidden] { display: none; }
     .vchart-note { font-size: 0.9rem; margin: 0.25rem 0 0; min-height: 1.2em; color: var(--text); }
     .vchart-note .vchart-warn { color: var(--status-warning); }
     .vsum-label {
@@ -2879,17 +2888,21 @@
           </div>
 
           <div style="overflow-x: auto;">
+            <div class="stats-sort-note" id="statsSortNote" hidden>
+              <span id="statsSortText"></span>
+              <button type="button" class="vctl-link" onclick="setStatsSort('')">Back to the usual order</button>
+            </div>
             <table id="statsTable" class="seq-table" style="width: 100%; border-collapse: collapse;">
               <thead>
                 <tr>
-                  <th style="text-align: left;">Sequence</th>
-                  <th style="text-align: left;">Artist</th>
-                  <th style="text-align: right;">Plays</th>
-                  <th style="text-align: right;">From votes</th>
-                  <th style="text-align: right;">From requests</th>
-                  <th style="text-align: right;">Votes received</th>
-                  <th style="text-align: right;">Requests received</th>
-                  <th style="text-align: left;">Last played</th>
+                  <th style="text-align: left;" data-stats-sort="name" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('name')">Sequence<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: left;" data-stats-sort="artist" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('artist')">Artist<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="plays" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('plays')">Plays<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="fromVotes" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('fromVotes')">From votes<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="fromRequests" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('fromRequests')">From requests<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="votes" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('votes')">Votes received<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="requests" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('requests')">Requests received<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: left;" data-stats-sort="last" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('last')">Last played<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
                 </tr>
               </thead>
               <tbody id="statsTableBody"></tbody>
@@ -13167,10 +13180,87 @@
       const r = await api('/stats/sequences' + (params.toString() ? '?' + params : ''));
       if (!r.ok) return;
       statsCache = r.data;
+      renderStatsTable();
+    }
 
+    // ---- Per-sequence table sorting (click a column heading) ----
+    // Saved as "<column>:<asc|desc>" in the admin's preferences; empty means
+    // the server's order (most plays from votes and requests first).
+    const STATS_SORT_PREF = 'sp_stats_seq_sort';
+    const STATS_SORT_COLS = {
+      name:         { label: 'Sequence', text: (r) => r.display_name || '' },
+      artist:       { label: 'Artist', text: (r) => r.artist || '' },
+      plays:        { label: 'Plays', num: (r) => r.total_played },
+      fromVotes:    { label: 'From votes', num: (r) => r.votes_played },
+      fromRequests: { label: 'From requests', num: (r) => r.requests_played },
+      votes:        { label: 'Votes received', num: (r) => r.votes_received },
+      requests:     { label: 'Requests received', num: (r) => r.requests_received },
+      last:         { label: 'Last played', time: (r) => r.last_played_at ? Date.parse(r.last_played_at.replace(' ', 'T') + 'Z') : NaN },
+    };
+    // Text sorts A to Z first; numbers and dates sort most / newest first.
+    function statsSortDefaultDir(col) { return STATS_SORT_COLS[col] && STATS_SORT_COLS[col].text ? 'asc' : 'desc'; }
+    function statsSort() {
+      const v = String(visitorPref(STATS_SORT_PREF, '') || '');
+      const [col, dir] = v.split(':');
+      if (!STATS_SORT_COLS[col]) return null;
+      return { col, dir: dir === 'asc' || dir === 'desc' ? dir : statsSortDefaultDir(col) };
+    }
+    function setStatsSort(col) {
+      let value = '';
+      if (STATS_SORT_COLS[col]) {
+        const cur = statsSort();
+        const dir = cur && cur.col === col ? (cur.dir === 'asc' ? 'desc' : 'asc') : statsSortDefaultDir(col);
+        value = col + ':' + dir;
+      }
+      try { if (window.SPPrefs) SPPrefs.set(STATS_SORT_PREF, value); else localStorage.setItem(STATS_SORT_PREF, value); } catch (e) {}
+      renderStatsTable();
+    }
+    const statsNameCmp = (a, b) => String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true });
+    function statsSortedRows(rows) {
+      const s = statsSort();
+      const list = (rows || []).slice();
+      if (!s) return list;
+      const c = STATS_SORT_COLS[s.col];
+      const sign = s.dir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        let d = 0;
+        if (c.text) {
+          d = String(c.text(a)).localeCompare(String(c.text(b)), undefined, { sensitivity: 'base', numeric: true }) * sign;
+        } else if (c.num) {
+          d = ((Number(c.num(a)) || 0) - (Number(c.num(b)) || 0)) * sign;
+        } else {
+          const ta = c.time(a), tb = c.time(b);
+          const na = !Number.isFinite(ta), nb = !Number.isFinite(tb);
+          if (na || nb) d = na === nb ? 0 : (na ? 1 : -1); // never played: always last
+          else d = (ta - tb) * sign;
+        }
+        return d || statsNameCmp(a, b);
+      });
+      return list;
+    }
+    function renderStatsTable() {
+      const s = statsSort();
+      document.querySelectorAll('#statsTable th[data-stats-sort]').forEach((th) => {
+        const on = !!s && th.dataset.statsSort === s.col;
+        th.setAttribute('aria-sort', on ? (s.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+        th.classList.toggle('th-sorted', on);
+        const arrow = th.querySelector('.th-sort-arrow');
+        if (arrow) arrow.textContent = on ? (s.dir === 'asc' ? '\u00A0\u25B2' : '\u00A0\u25BC') : ''; // no-break space keeps it with the last word
+      });
+      const note = document.getElementById('statsSortNote');
+      if (note) {
+        note.hidden = !s;
+        if (s) {
+          const c = STATS_SORT_COLS[s.col];
+          const how = c.text ? (s.dir === 'asc' ? 'A to Z' : 'Z to A')
+            : c.time ? (s.dir === 'asc' ? 'oldest first' : 'newest first')
+            : (s.dir === 'asc' ? 'fewest first' : 'most first');
+          document.getElementById('statsSortText').textContent = 'Sorted by ' + c.label + ', ' + how + '.';
+        }
+      }
       const tbody = document.getElementById('statsTableBody');
-      if (!tbody) return;
-      tbody.innerHTML = (r.data.rows || []).map(row => `
+      if (!tbody || !statsCache) return;
+      tbody.innerHTML = statsSortedRows(statsCache.rows).map(row => `
         <tr>
           <td>${escapeHtml(row.display_name)}</td>
           <td>${escapeHtml(row.artist || '')}</td>
@@ -13216,7 +13306,7 @@
       doc.setTextColor(100);
       doc.text(`Range: ${range}  ·  Generated: ${dateStr}`, 14, 22);
 
-      const body = statsCache.rows.map(r => [
+      const body = statsSortedRows(statsCache.rows).map(r => [
         r.display_name,
         r.artist || '',
         r.total_played,

@@ -54,6 +54,14 @@ A phone with its screen locked may drop out of the live count for a while. Liste
 
 One row per sequence, sorted so the songs viewers chose most are at the top.
 
+To sort by something else, click a column heading. Click it again to reverse the order. The arrow shows which column is in use, and the table remembers your choice next time.
+
+- **Sequence** and **Artist** sort A to Z first.
+- The number columns sort most first.
+- **Last played** sorts newest first. Songs that haven't played in the range always go at the end.
+
+**Back to the usual order**, above the table, puts the songs viewers chose most back at the top. **Export PDF** uses the order you picked; **Export CSV** always uses the usual order.
+
 | Column | What it counts in the range |
 |---|---|
 | **Plays** | Every time the song played, including your show player's own schedule and PSAs. |

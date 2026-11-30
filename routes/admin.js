@@ -2558,7 +2558,40 @@ router.get('/queue', requireAdmin, (req, res) => {
     LIMIT 20
   `).all();
 
-  res.json({ pending, recentlyPlayed, recentMode });
+  // Songs cooling down right now (v0.33.286, GitHub #96), soonest-free
+  // first, so the Queue page can show the time left and clear one.
+  const cd = require('../lib/cooldown');
+  const cfg = getConfig();
+  const catMap = cd.categoryMap(cfg);
+  const cooling = db.prepare(`
+    SELECT id, name, display_name, artist, image_url, category,
+           last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
+    FROM sequences
+    WHERE last_played_at IS NOT NULL AND active = 1 AND is_psa = 0
+  `).all();
+  const cooldowns = [];
+  for (const s of cooling) {
+    const st = cd.status(s, cfg, catMap);
+    if (!st) continue;
+    cooldowns.push({
+      id: s.id, sequence_name: s.name, display_name: s.display_name, artist: s.artist, image_url: s.image_url,
+      unit: st.unit, left: st.left, until: st.until || null, text: cd.describe(st),
+    });
+  }
+  cooldowns.sort((a, b) => a.left - b.left);
+
+  res.json({ pending, recentlyPlayed, recentMode, cooldowns });
+});
+
+// Clear one song's cooldown now (v0.33.286, GitHub #96). Its next play
+// starts the cooldown again as normal.
+router.post('/cooldowns/:id/clear', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const r = db.prepare(`UPDATE sequences SET cooldown_cleared_at = CURRENT_TIMESTAMP WHERE id = ?`).run(id);
+  if (!r.changes) return res.status(404).json({ error: 'Song not found' });
+  const io = req.app.get('io');
+  if (io) { io.emit('sequencesReordered'); io.emit('queueUpdated'); }
+  res.json({ ok: true });
 });
 
 router.delete('/queue/:id', requireAdmin, (req, res) => {

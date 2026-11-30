@@ -54,6 +54,10 @@ body.ui-new:not(.rail-pinned) .spn-rail:has(:focus-visible) { box-shadow: 8px 0 
 .spn-brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; min-height: 40px; }
 .spn-mark { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 34px; height: 34px; flex: 0 0 34px; }
 .spn-mark span { border-radius: 2px; background: var(--text-dim); }
+/* The logo links to the ShowPilot GitHub page (v0.33.286, GitHub #96). */
+.spn-mark-link { text-decoration: none; border-radius: 6px; transition: transform 0.15s ease, filter 0.15s ease; }
+.spn-mark-link:hover { transform: scale(1.08); filter: drop-shadow(0 0 6px var(--accent)); }
+.spn-mark-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .spn-mark span:nth-child(1) { background: var(--rgb-red); }
 .spn-mark span:nth-child(3) { background: var(--rgb-green); }
 .spn-mark span:nth-child(5) { background: var(--accent); }

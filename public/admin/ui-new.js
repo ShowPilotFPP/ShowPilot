@@ -106,7 +106,7 @@
   function buildRail() {
     const version = (document.querySelector('.app-version') || {}).textContent || '';
     const rail = el('<aside class="spn-rail" id="spnRail" aria-label="Main"></aside>');
-    rail.appendChild(el('<div class="spn-brand"><div class="spn-mark" aria-hidden="true">' + '<span></span>'.repeat(9) + '</div>' +
+    rail.appendChild(el('<div class="spn-brand"><a class="spn-mark spn-mark-link" href="https://github.com/ShowPilotFPP/ShowPilot" target="_blank" rel="noopener noreferrer" title="ShowPilot on GitHub" aria-label="ShowPilot on GitHub (opens in a new tab)">' + '<span></span>'.repeat(9) + '</a>' +
       '<div class="spn-label"><div class="spn-brand-name">' + esc(document.querySelector('.app-brand-text') ? document.querySelector('.app-brand-text').textContent : 'ShowPilot') + '</div>' +
       '<div class="spn-brand-version">' + esc(version) + '</div></div></div>'));
     const nav = el('<nav class="spn-nav"></nav>');

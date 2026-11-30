@@ -207,7 +207,7 @@ router.get('/state', (req, res) => {
   const allSequences = db.prepare(`
     SELECT id, name, display_name, artist, category, image_url, badge,
            duration_seconds, votable, jukeboxable,
-           last_played_at, plays_since_hidden, cooldown_minutes, cooldown
+           last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
     FROM sequences
     WHERE visible = 1 AND active = 1 AND is_psa = 0
     ORDER BY display_order, display_name
@@ -237,7 +237,7 @@ router.get('/state', (req, res) => {
   const sequences = bustSequenceCovers(
     require('../lib/cooldown').applyToList(
       categories.applyCategoryView(allSequences, cfg).filter(s => !isSequenceHidden(s, cfg)), cfg)
-      .map(({ cooldown_minutes, cooldown, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest))
+      .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest))
   );
 
   const voteCounts = db.prepare(`

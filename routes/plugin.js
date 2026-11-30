@@ -530,7 +530,7 @@ router.get('/state', (req, res) => {
     // every poll and turns into enabled:true as soon as the cooldown ends.
     const cdLib = require('../lib/cooldown');
     const cooldownCandidates = db.prepare(`
-      SELECT name, category, last_played_at, plays_since_hidden, cooldown_minutes, cooldown
+      SELECT name, category, last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
       FROM sequences
       WHERE last_played_at IS NOT NULL
     `).all();

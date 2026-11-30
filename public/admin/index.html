@@ -339,6 +339,10 @@
       height: 28px;
       flex-shrink: 0;
     }
+    /* The logo links to the ShowPilot GitHub page (v0.33.286, GitHub #96). */
+    .app-brand-link { display: inline-flex; border-radius: 6px; line-height: 0; transition: transform 0.15s ease, filter 0.15s ease; }
+    .app-brand-link:hover { transform: scale(1.08); filter: drop-shadow(0 0 6px var(--logo-dim)); }
+    .app-brand-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .app-brand-mark rect.lp { fill: var(--logo-primary); }
     .app-brand-mark rect.la { fill: var(--logo-accent); }
     .app-brand-mark rect.ld { fill: var(--logo-dim); }
@@ -2089,7 +2093,7 @@
     <!-- Sticky header -->
     <header class="app-header">
       <span class="app-brand">
-        <svg class="app-brand-mark" viewBox="-70 -70 140 140" xmlns="http://www.w3.org/2000/svg" aria-label="ShowPilot logo">
+        <a class="app-brand-link" href="https://github.com/ShowPilotFPP/ShowPilot" target="_blank" rel="noopener noreferrer" title="ShowPilot on GitHub" aria-label="ShowPilot on GitHub (opens in a new tab)"><svg class="app-brand-mark" viewBox="-70 -70 140 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <rect class="ld" x="-2.3" y="-32" width="4.5" height="4.5" rx="0.9"/>
           <rect class="ld" x="26" y="-2.3" width="4.5" height="4.5" rx="0.9"/>
           <rect class="ld" x="-2.3" y="27" width="4.5" height="4.5" rx="0.9"/>
@@ -2112,9 +2116,9 @@
           <rect class="lp" x="-4"  y="3"   width="5" height="5" rx="1"/>
           <rect class="lp" x="2"   y="-3"  width="5" height="5" rx="1"/>
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
-        </svg>
+        </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.286-master.1</span>
+        <span class="app-version">v0.33.286</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2518,6 +2522,10 @@
 
           <h3 style="font-size: 1rem; color: var(--text-muted); margin: 1rem 0 0.5rem;">Pending requests</h3>
           <div id="queuePending" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+
+          <h3 style="font-size: 1rem; color: var(--text-muted); margin: 1.5rem 0 0.5rem;">Cooling down</h3>
+          <p class="muted" style="font-size: 0.8rem; margin: 0 0 0.5rem;">Songs viewers can't pick again yet. Clear a cooldown to make that song available right away; it cools down again the next time it plays.</p>
+          <div id="queueCooldowns" style="display: flex; flex-direction: column; gap: 0.4rem;"></div>
 
           <h3 id="queueRecentTitle" style="font-size: 1rem; color: var(--text-muted); margin: 1.5rem 0 0.5rem;">Recently played requests (last 20)</h3>
           <div id="queueRecent" style="display: flex; flex-direction: column; gap: 0.4rem; opacity: 0.85;"></div>
@@ -12820,6 +12828,7 @@
       const { pending, recentlyPlayed, recentMode } = r.data;
       renderQueueList('queuePending', pending, true);
       renderQueueList('queueRecent', recentlyPlayed, false);
+      renderCooldownList(r.data.cooldowns || []);
       // Jukebox lists played requests; other modes list every song played.
       const recentTitle = document.getElementById('queueRecentTitle');
       if (recentTitle) recentTitle.textContent = recentMode === 'plays'
@@ -12887,6 +12896,40 @@
       if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
       if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
       return d.toLocaleString();
+    }
+
+    // Songs cooling down (v0.33.286, GitHub #96) with a Clear button each.
+    function renderCooldownList(list) {
+      const el = document.getElementById('queueCooldowns');
+      if (!el) return;
+      if (!list.length) {
+        el.innerHTML = '<div style="color: var(--text-muted); font-style: italic; padding: 0.75rem 0;">— No songs are cooling down —</div>';
+        return;
+      }
+      el.innerHTML = list.map(c => {
+        const cover = c.image_url
+          ? `<img src="${escapeAttr(c.image_url)}" style="width: 36px; height: 36px; border-radius: 4px; object-fit: cover; flex-shrink: 0;" alt="" />`
+          : `<div style="width: 36px; height: 36px; border-radius: 4px; background: var(--bg-tertiary); flex-shrink: 0;"></div>`;
+        const left = c.unit === 'songs'
+          ? (c.left === 1 ? '1 more song' : c.left + ' more songs')
+          : (c.left <= 1 ? 'about 1 minute' : 'about ' + c.left + ' minutes');
+        return `
+          <div style="display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px;">
+            ${cover}
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(c.display_name || c.sequence_name)}</div>
+              <div style="font-size: 0.78rem; color: var(--text-muted);">${escapeHtml(c.artist || '')} ${c.artist ? '·' : ''} available again after <strong>${escapeHtml(left)}</strong></div>
+            </div>
+            <button class="secondary" onclick="clearSongCooldown(${Number(c.id)})" style="font-size: 0.75rem; padding: 4px 10px;" title="Let viewers pick this song again now">Clear cooldown</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function clearSongCooldown(id) {
+      const r = await api(`/cooldowns/${id}/clear`, { method: 'POST' });
+      if (r.ok) loadQueueTab();
+      else showAlert((r.data && r.data.error) || 'Could not clear the cooldown.');
     }
 
     async function removeQueueEntry(id) {

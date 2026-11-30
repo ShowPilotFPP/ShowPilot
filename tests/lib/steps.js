@@ -175,6 +175,24 @@ const STEPS = [
       });
       assert(up.status < 400, `audio upload → HTTP ${up.status}: ${(await up.text()).slice(0, 200)}`);
     } },
+  { doc: 'the show player has normalized "A" by -4.5 dB   (its own Normalize, sent with the playlist sync; "A" gets audio)',
+    re: new RegExp(`^the show player has normalized ${q} by (-?[0-9.]+) dB$`, 'i'),
+    fn: async (ctx, name, db) => {
+      ctx.player.gains = Object.assign(ctx.player.gains || {}, { [name]: Number(db) });
+      await syncWithAudio(ctx);
+    } },
+  { doc: 'the show player syncs again without Normalize settings   (e.g. a song was replaced, or an older plugin)',
+    re: /^the show player syncs again without normalize settings$/i,
+    fn: async (ctx) => { ctx.player.gains = {}; await syncWithAudio(ctx); } },
+  { doc: 'the phone player plays "A" -4.5 dB changed | the phone player plays "A" unchanged   (the volume change in the stream URL)',
+    re: new RegExp(`^the phone player plays ${q} (?:(-?[0-9.]+) dB changed|unchanged)$`, 'i'),
+    fn: async (ctx, name, db) => eventually(async () => {
+      const r = await http(ctx, 'GET', '/api/now-playing-audio', { cookie: ctx.sp.viewerCookie('player') });
+      assert(r.body.sequenceName === name && r.body.streamUrl, `expected the audio of "${name}", got ${JSON.stringify(r.body).slice(0, 200)}`);
+      const g = new URLSearchParams(r.body.streamUrl.split('?')[1] || '').get('g');
+      if (db == null) assert(g == null, `expected no volume change, the stream URL is ${r.body.streamUrl}`);
+      else assert(g != null && Math.abs(Number(g) - Number(db)) < 0.01, `expected ${db} dB, the stream URL is ${r.body.streamUrl}`);
+    }) },
   { doc: 'the show player syncs its playlist again   (the same songs, no lead-in)',
     re: /^the show player syncs its playlist again$/i,
     fn: async (ctx) => { await ctx.player.sync(ctx.player.playlist); } },
@@ -1185,5 +1203,26 @@ const STEPS = [
     re: /^(\d+) seconds? pass(?:es)?$/i,
     fn: async (_ctx, n) => { await new Promise(r => setTimeout(r, Number(n) * 1000)); } },
 ];
+
+// The playlist sync with audio for every song, as a real show player sends
+// it: mediaName, Normalize gains (ctx.player.gains) and the uploaded file.
+async function syncWithAudio(ctx) {
+  const songs = ctx.player.playlist;
+  const gains = ctx.player.gains || {};
+  const r = await ctx.player.call('POST', '/sync-sequences', {
+    playlistName: 'Show',
+    sequences: songs.map((n, i) => Object.assign({ name: n, mediaName: n + '.mp3', playlistIndex: i + 1, durationSeconds: 30 },
+      gains[n] != null ? { audioGainDb: gains[n] } : {})),
+  });
+  for (const n of songs) {
+    const bytes = Buffer.from('ID3 test audio for ' + n);
+    const hash = require('crypto').createHash('sha256').update(bytes).digest('hex');
+    const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(n + '.mp3')}`, {
+      method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: bytes,
+    });
+    assert(up.status < 400, `audio upload → HTTP ${up.status}`);
+  }
+  return r;
+}
 
 module.exports = { STEPS };

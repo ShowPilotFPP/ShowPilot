@@ -5556,6 +5556,32 @@
       }
     }
 
+    // v0.33.286: a song normalized on the show player carries its volume
+    // change in the stream URL (&g=<dB>, see audioVersionParam on the
+    // server). Scale the decoded samples once, right after decoding and
+    // before the buffer is cached or played, so every play path (fast
+    // start, crossfade, prefetched next song) gets it and nothing about
+    // timing changes. A language variant is a different recording: no gain.
+    function applyStreamGain(buffer, url) {
+      try {
+        if (!buffer || !url) return buffer;
+        const q = String(url).split('?')[1] || '';
+        const params = new URLSearchParams(q);
+        const lang = params.get('lang');
+        if (lang && lang !== 'default') return buffer;
+        const db = Number(params.get('g'));
+        if (!params.has('g') || !Number.isFinite(db) || Math.abs(db) < 0.05) return buffer;
+        const f = Math.pow(10, Math.max(-30, Math.min(20, db)) / 20);
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          const d = buffer.getChannelData(c);
+          for (let i = 0; i < d.length; i++) d[i] *= f;
+        }
+      } catch (e) {
+        console.warn('[ShowPilot] could not apply song gain:', e && e.message);
+      }
+      return buffer;
+    }
+
     // Download + decode a song in the background (v0.33.226). Before this,
     // the next song was only fetched when it started, so listeners heard
     // silence for the download + decode and then missed its opening. One
@@ -5572,6 +5598,7 @@
         .then(buf => new Promise((resolve, reject) => ctx.decodeAudioData(buf, resolve, reject)))
         .then(decoded => {
           if (audioCtx !== ctx) return null; // player closed meanwhile
+          applyStreamGain(decoded, key);
           prefetchRetryAt.delete(key);
           decodedBufferCache.set(key, decoded);
           pruneBufferCache();
@@ -7517,6 +7544,7 @@
             audioCtx.decodeAudioData(arrayBuf, resolve, reject);
           });
           vDecodeMs = Math.round(performance.now() - vDecT0);
+          applyStreamGain(audioBuffer, streamKey || chosenUrl);
           if (sliceStart > 0) {
             console.info('[ShowPilot] joined mid-song: loaded from ' + sliceStart.toFixed(2) + 's on');
             audioBuffer = placeAtSongTime(audioCtx, audioBuffer, sliceStart);

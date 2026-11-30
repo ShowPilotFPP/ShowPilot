@@ -8,6 +8,7 @@ Your audio files live on your show player (FPP). When the plugin syncs, it also 
 
 - The plugin only uploads files ShowPilot doesn't already have, so the first sync takes longest and later ones are quick.
 - If you replace a song on FPP (for example after the [Audio Normalizer](help:tools-normalizer)), sync again so phones get the new version.
+- Songs normalized with FPP's own **Normalize** (File Manager, FPP 10.3 and newer) play on phones with the same volume change, so phones match the speakers. FPP doesn't change the files, so nothing is uploaded again: the change travels with the sync. Sync again after normalizing (or turn on automatic sync in the plugin, which notices it by itself).
 - The **Plugin** tab's **Audio Cache** card shows how many files ShowPilot holds and their total size. **Show file list** lists them. **Prune Orphans** removes files no current song uses; **Clear All** wipes everything so the next sync uploads it all again.
 - If a song isn't in ShowPilot's copy, phones fall back to streaming it through your show player, as long as ShowPilot can reach it on your network.
 

@@ -1133,6 +1133,16 @@ router.get('/show-buttons', (req, res) => {
 // in `sequences` is a normal song. The answer's `audioOnly` count tells the
 // show player this server takes them; older servers ignore the field and
 // don't answer it, so show players only send their audio when it's there.
+//
+// audioGainDb (v0.33.286-master.1): optional per item, in both lists. The
+// volume change (dB) the show player's own Normalize stored for the song's
+// audio file (FPP 10.3+ File Manager → Normalize writes it to
+// config/media_gain.json; the show player applies it while playing). Show
+// players only send it while it still applies to the file (same size as
+// when it was measured, like fppd's own check). Stored as
+// sequences.audio_gain_db; Listen on Phone applies it so phones match the
+// speakers. Missing (older plugins, not normalized) = none. The answer's
+// `gains` count says how many songs carry one.
 // ============================================================
 router.post('/sync-sequences', (req, res) => {
   const { playlistName, sequences } = req.body || {};
@@ -1142,14 +1152,25 @@ router.post('/sync-sequences', (req, res) => {
     return res.status(400).json({ error: 'sequences must be an array' });
   }
 
+  // Same limits as fppd (-30..+20 dB); under 0.05 dB is no change.
+  const gainOf = (s) => {
+    if (!s || s.audioGainDb == null || s.audioGainDb === '') return null;
+    const g = Number(s.audioGainDb);
+    if (!Number.isFinite(g)) return null;
+    const c = Math.max(-30, Math.min(20, g));
+    return Math.abs(c) < 0.05 ? null : Math.round(c * 100) / 100;
+  };
+  let gains = 0;
+
   // For inserts: display_order defaults to sort_order so new sequences sort naturally.
   // For updates: only touch sort_order (FPP index) + display_name. display_order is admin-owned.
   const upsert = db.prepare(`
-    INSERT INTO sequences (name, display_name, artist, image_url, media_name, duration_seconds, visible, votable, jukeboxable, sort_order, display_order)
-    VALUES (@name, @display_name, @artist, @image_url, @media_name, @duration_seconds, 1, 1, 1, @sort_order, @sort_order)
+    INSERT INTO sequences (name, display_name, artist, image_url, media_name, duration_seconds, visible, votable, jukeboxable, sort_order, display_order, audio_gain_db)
+    VALUES (@name, @display_name, @artist, @image_url, @media_name, @duration_seconds, 1, 1, 1, @sort_order, @sort_order, @audio_gain_db)
     ON CONFLICT(name) DO UPDATE SET
       active = 1,
       duration_seconds = excluded.duration_seconds,
+      audio_gain_db = excluded.audio_gain_db,
       sort_order = excluded.sort_order,
       -- media_name comes straight from FPP — always trust the plugin's value
       media_name = excluded.media_name,
@@ -1218,7 +1239,9 @@ router.post('/sync-sequences', (req, res) => {
         media_name: String(seq.mediaName || '').trim() || null,
         duration_seconds: Number.isFinite(seq.durationSeconds) ? seq.durationSeconds : null,
         sort_order: position,
+        audio_gain_db: gainOf(seq),
       });
+      if (gainOf(seq) != null) gains++;
       inserted++;
     });
     // Lead-in/lead-out songs: audio for phones only. New rows start inactive;
@@ -1233,15 +1256,18 @@ router.post('/sync-sequences', (req, res) => {
         display_name: String(seq.displayName || toDisplayName(name)).trim(),
         media_name: String(seq.mediaName || '').trim() || null,
         duration_seconds: Number.isFinite(seq.durationSeconds) ? seq.durationSeconds : null,
+        audio_gain_db: gainOf(seq),
       });
+      if (gainOf(seq) != null) gains++;
     }
   });
   // sort_order 0: not a playlist position (viewer requests carry it as a hint).
   const upsertAudioOnly = db.prepare(`
-    INSERT INTO sequences (name, display_name, media_name, duration_seconds, visible, votable, jukeboxable, sort_order, display_order, active, audio_only)
-    VALUES (@name, @display_name, @media_name, @duration_seconds, 1, 1, 1, 0, 0, 0, 1)
+    INSERT INTO sequences (name, display_name, media_name, duration_seconds, visible, votable, jukeboxable, sort_order, display_order, active, audio_only, audio_gain_db)
+    VALUES (@name, @display_name, @media_name, @duration_seconds, 1, 1, 1, 0, 0, 0, 1, @audio_gain_db)
     ON CONFLICT(name) DO UPDATE SET
       audio_only = 1,
+      audio_gain_db = excluded.audio_gain_db,
       media_name = excluded.media_name,
       duration_seconds = excluded.duration_seconds,
       sort_order = 0,
@@ -1307,7 +1333,8 @@ router.post('/sync-sequences', (req, res) => {
   const io = req.app.get('io');
   if (io) io.emit('sequencesSynced', { count: inserted, removed, playlistName });
 
-  res.json({ ok: true, synced: inserted, removed, audioOnly: audioOnlyNames.size });
+  if (gains) console.log(`[sync] ${gains} song${gains === 1 ? '' : 's'} normalized on the show player — phones get the same volume change`);
+  res.json({ ok: true, synced: inserted, removed, audioOnly: audioOnlyNames.size, gains });
 
   // After responding, kick off auto-cover-fetch for any sequences without art.
   // Runs detached — sync response is already sent. Rate-limited internally.

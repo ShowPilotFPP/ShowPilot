@@ -38,7 +38,7 @@
   let busy = '';
   let err = '';
   let installTimer = null;
-  const clip = { name: '', leadIn: 0.5, tail: 1, target: -14 };
+  const clip = { name: '', leadIn: 0.5, tail: 1, target: -18 };
   const intro = { start: 1, duck: 12, boost: 0 };
 
   // ---------- helpers ----------
@@ -392,7 +392,7 @@
       num(clip, 'leadIn', 'Silence before (s)', { min: '0', max: '10', step: '0.5' }),
       num(clip, 'tail', 'Silence after (s)', { min: '0', max: '30', step: '0.5' }),
     ]));
-    box.appendChild(h('div', { style: 'margin-top:0.5rem;' }, num(clip, 'target', 'Loudness (LUFS)', { min: '-30', max: '-5', step: '0.5' }, 'Same as your normalized songs (-14 by default), so the clip isn\'t louder or quieter than the music.')));
+    box.appendChild(h('div', { style: 'margin-top:0.5rem;' }, num(clip, 'target', 'Loudness (LUFS)', { min: '-30', max: '-5', step: '0.5' }, 'Same as your normalized songs (-18 by default), so the clip isn\'t louder or quieter than the music.')));
     box.appendChild(h('div', { style: 'margin-top:0.75rem;' }, h('button', { disabled: !!busy, text: 'Make clip', onclick: () => act('Building…', async () => {
       if (!/\.mp3$/i.test(clip.name)) clip.name = clip.name.replace(/\.[^.]*$/, '') + '.mp3';
       clipOut = await runJob(call('/render/clip', { json: { voiceId: voice.id, name: clip.name, leadIn: clip.leadIn, tail: clip.tail, targetLufs: clip.target } }));

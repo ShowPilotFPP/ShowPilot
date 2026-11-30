@@ -1103,13 +1103,29 @@ router.get('/visual-config', (req, res) => {
 // Returns '' when the file isn't cached (FPP-proxy path) — there's no hash
 // to anchor to. The route ignores unknown query params, so adding ?v=...
 // is always safe.
+//
+// v0.33.286-master.1: a song normalized on the show player (FPP 10.3+
+// File Manager → Normalize, which stores a volume change instead of
+// rewriting the file) also gets &g=<dB>. The web player turns the decoded
+// song up or down by that much, so phones match the speakers; the bytes
+// served don't change. The gain is part of the URL, so a new gain is a new
+// cache entry in the player. Only for the cached file (the one the show
+// player measured); the FPP-proxy fallback gets none.
 function audioVersionParam(sequenceName) {
   try {
     const audioCache = require('../lib/audio-cache');
     // Look up via sequence name (resolves to sequence's audio_hash if
     // set, falls back to media_name for legacy installs).
     const cached = audioCache.getCachedFileForSequence(sequenceName);
-    if (cached && cached.hash) return '?v=' + cached.hash.slice(0, 8);
+    if (cached && cached.hash) {
+      let p = '?v=' + cached.hash.slice(0, 8);
+      const row = db.prepare(`SELECT audio_gain_db FROM sequences WHERE name = ? COLLATE NOCASE`).get(sequenceName);
+      const g = row ? Number(row.audio_gain_db) : NaN;
+      if (row && row.audio_gain_db != null && Number.isFinite(g) && Math.abs(g) >= 0.05) {
+        p += '&g=' + (Math.round(Math.max(-30, Math.min(20, g)) * 100) / 100);
+      }
+      return p;
+    }
   } catch (_) {
     // Non-fatal — proceed without cache busting.
   }

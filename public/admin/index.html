@@ -1399,6 +1399,24 @@
     .stats-sort-note[hidden] { display: none; }
     .vchart-note { font-size: 0.9rem; margin: 0.25rem 0 0; min-height: 1.2em; color: var(--text); }
     .vchart-note .vchart-warn { color: var(--status-warning); }
+    /* Settings > Help & FAQ editor */
+    .hf-list { display: flex; flex-direction: column; gap: 8px; margin-top: 0.75rem; }
+    .hf-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
+    .hf-row.hf-hidden { opacity: 0.6; }
+    .hf-row-text { flex: 1; min-width: 180px; }
+    .hf-row-q { font-weight: 600; }
+    .hf-row-meta { font-size: 0.8rem; }
+    .hf-row button { font-size: 0.85rem; }
+    .hf-preview-label { font-size: 0.78rem; color: var(--text-muted); margin: 0.6rem 0 0.2rem; }
+    .hf-preview { border: 1px dashed var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.9rem; line-height: 1.5; min-height: 2.5em; }
+    .hf-preview p, .hf-preview ul { margin: 0 0 0.6em; }
+    .hf-preview > :last-child { margin-bottom: 0; }
+    .hf-preview a { color: var(--accent); }
+    .hf-image-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin-top: 0.75rem; }
+    .hf-img-slot { width: 160px; height: 110px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border); border-radius: 10px; color: var(--text-muted); font-size: 0.8rem; overflow: hidden; }
+    .hf-img-slot.has-img { border-style: solid; }
+    .hf-img-slot img { width: 100%; height: 100%; object-fit: cover; }
+    #hf_image_remove[hidden] { display: none; }
     .vsum-label {
       font-size: 0.7rem;
       color: var(--text-muted);
@@ -2973,7 +2991,7 @@
             </div>
           </div>
           <p class="muted" style="margin-bottom: 0.75rem;">
-            Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code> and <code>{NOW_PLAYING_PROGRESS}</code>.
+            Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code>, <code>{NOW_PLAYING_PROGRESS}</code>, and <code>{HELP}</code> / <code>{HELP_BUTTON}</code> for your Help &amp; FAQ.
             <a href="/" target="_blank" style="color: var(--accent);">Open viewer page →</a>
             · <a href="/admin/template-reference.html" target="_blank" rel="noopener" style="color: var(--accent);" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
           </p>
@@ -3692,6 +3710,7 @@
             <div class="sub-tab" data-subtab="voting" onclick="switchTab('voting')">Voting</div>
             <div class="sub-tab" data-subtab="race" onclick="switchTab('race')">Race</div>
             <div class="sub-tab" data-subtab="show-buttons" onclick="switchTab('show-buttons')">Show Buttons</div>
+            <div class="sub-tab" data-subtab="help-faq" onclick="switchTab('help-faq')">Help &amp; FAQ</div>
             <div class="sub-tab" data-subtab="audio" onclick="switchTab('audio')">Audio</div>
             <div class="sub-tab" data-subtab="app" onclick="switchTab('app')">Install as App</div>
             <div class="sub-tab" data-subtab="showpilot-app" data-tag="Coming soon" onclick="switchTab('showpilot-app')">ShowPilot App</div>
@@ -4055,6 +4074,60 @@
               </div>
             </div>
             <p id="sbMsg" style="font-size: 0.85rem; margin-top: 0.5rem;"></p>
+          </div>
+
+          <!-- HELP & FAQ ({HELP} / {HELP_BUTTON}, lib/help-faq.js) -->
+          <div class="sub-tab-pane" data-subtab="help-faq">
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem;">
+              Questions and answers for your viewer page. Put <code>{HELP}</code> in your template to list the questions, each opening to show its answer, or <code>{HELP_BUTTON}</code> for a <strong>Help &amp; FAQ</strong> button that opens them in a pop-up. You can use both. In the Visual Designer, add the <strong>Help &amp; FAQ</strong> block.
+              Changes show the next time a viewer page loads.
+            </p>
+            <div class="row" style="gap: 8px; align-items: center;">
+              <button type="button" onclick="hfEdit(null)">+ Add a question</button>
+              <span id="hfMsg" style="font-size: 0.85rem;"></span>
+            </div>
+            <div id="hfList" class="hf-list"></div>
+            <p class="muted" id="hfEmpty" style="font-size: 0.85rem; display: none;">No questions yet.</p>
+
+            <div id="hfEditor" class="card" style="display: none; margin-top: 1rem;">
+              <h3 id="hfEditorTitle" style="margin-top: 0;">Add a question</h3>
+              <input type="hidden" id="hf_id" />
+              <label for="hf_question">Question</label>
+              <input type="text" id="hf_question" maxlength="200" placeholder="Where can I park?" />
+              <label for="hf_answer" style="margin-top: 0.6rem;">Answer</label>
+              <textarea id="hf_answer" rows="7" maxlength="4000" style="width: 100%; resize: vertical; font-family: inherit; font-size: 0.9rem;" oninput="hfPreviewSoon()"></textarea>
+              <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">
+                A blank line starts a new paragraph. Start lines with <code>- </code> for a list. <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://example.com)</code>.
+              </p>
+              <div class="hf-preview-label">Preview</div>
+              <div class="hf-preview" id="hf_preview"></div>
+
+              <div class="hf-image-row">
+                <div class="hf-img-slot" id="hf_img_slot"><span>No image</span></div>
+                <div style="flex: 1; min-width: 220px;">
+                  <label style="margin-top: 0;">Image (optional)</label>
+                  <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.4rem;">Shown above the answer, for example a photo of where to park or of the radio dial. JPEG, PNG, GIF or WebP.</p>
+                  <div class="row" style="gap: 6px; flex-wrap: wrap; margin: 0;">
+                    <button type="button" class="secondary" onclick="document.getElementById('hf_image_file').click()">Upload image</button>
+                    <button type="button" class="secondary" id="hf_image_remove" onclick="hfSetImage('')">Remove image</button>
+                    <input type="file" id="hf_image_file" accept="image/jpeg,image/png,image/gif,image/webp" style="display: none;" onchange="hfUploadImage(this)" />
+                  </div>
+                  <input type="hidden" id="hf_image_url" />
+                  <label for="hf_image_alt" style="margin-top: 0.5rem;">Describe the image (for screen readers)</label>
+                  <input type="text" id="hf_image_alt" maxlength="200" placeholder="The car park beside the house, with the entrance marked" />
+                </div>
+              </div>
+
+              <div class="row" style="margin-top: 0.75rem;">
+                <input type="checkbox" id="hf_hidden" />
+                <label for="hf_hidden" style="margin: 0;">Hidden (not shown on the viewer page)</label>
+              </div>
+              <div class="row" style="gap: 8px; margin-top: 0.75rem;">
+                <button type="button" onclick="hfSave()">Save question</button>
+                <button type="button" class="secondary" onclick="hfCloseEditor()">Cancel</button>
+                <span id="hfEditorMsg" style="font-size: 0.85rem;"></span>
+              </div>
+            </div>
           </div>
 
           <!-- AUDIO -->
@@ -7867,6 +7940,7 @@
       if (name === 'viewer-globalcss') loadGlobalCss();
       if (name === 'debug') loadServerLog();
       if (name === 'show-buttons') loadShowButtons();
+      if (name === 'help-faq') loadHelpFaq();
       if (name === 'tools-normalizer' && window.SPNormalizer) window.SPNormalizer.open();
       if (name === 'tools-announcer' && window.SPAnnouncer) window.SPAnnouncer.open();
       if (name === 'updates') {
@@ -7877,6 +7951,138 @@
         refreshUpdateStatus({ force: false });
         updatesLoadedOnce = true;
       }
+    }
+
+    // ---- Help & FAQ ({HELP}, lib/help-faq.js) ----
+    let hfEntries = [];
+    async function hfFetch(path, body) {
+      const res = await fetch('/api/admin/help-faq' + path, {
+        method: body ? 'POST' : 'GET', credentials: 'include',
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      return { ok: res.ok, data };
+    }
+    function hfSay(id, text, ok) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text || '';
+      el.style.color = ok === false ? 'var(--danger, #dc2626)' : '';
+    }
+    async function loadHelpFaq() {
+      const r = await hfFetch('');
+      if (!r.ok) { hfSay('hfMsg', 'Could not load the questions.', false); return; }
+      hfEntries = r.data.entries || [];
+      renderHelpFaq();
+    }
+    // [Brackets] still to fill in (not a [link](...)).
+    const hfTodo = (e) => /\[[^\]\n]+\](?!\()/.test(e.question + ' ' + e.answer);
+    function renderHelpFaq() {
+      const box = document.getElementById('hfList');
+      if (!box) return;
+      box.textContent = '';
+      document.getElementById('hfEmpty').style.display = hfEntries.length ? 'none' : '';
+      hfEntries.forEach((e, i) => {
+        const row = document.createElement('div');
+        row.className = 'hf-row' + (e.hidden ? ' hf-hidden' : '');
+        const text = document.createElement('div');
+        text.className = 'hf-row-text';
+        const q = document.createElement('div');
+        q.className = 'hf-row-q';
+        q.textContent = e.question;
+        const meta = document.createElement('div');
+        meta.className = 'muted hf-row-meta';
+        meta.textContent = [e.hidden ? 'Hidden' : 'Shown', e.imageUrl ? 'has an image' : '', hfTodo(e) ? 'fill in the [brackets]' : ''].filter(Boolean).join(' · ');
+        text.appendChild(q); text.appendChild(meta);
+        row.appendChild(text);
+        const btn = (label, fn, cls, dis, title) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.disabled = !!dis; if (title) { x.title = title; x.setAttribute('aria-label', title); } x.onclick = fn; row.appendChild(x); };
+        btn('↑', () => hfMove(i, -1), 'secondary', i === 0, 'Move up');
+        btn('↓', () => hfMove(i, 1), 'secondary', i === hfEntries.length - 1, 'Move down');
+        btn(e.hidden ? 'Show' : 'Hide', () => hfToggleHidden(e));
+        btn('Edit', () => hfEdit(e));
+        btn('Delete', () => hfDelete(e), 'danger');
+        box.appendChild(row);
+      });
+    }
+    function hfSetImage(url) {
+      document.getElementById('hf_image_url').value = url || '';
+      const slot = document.getElementById('hf_img_slot');
+      slot.textContent = '';
+      if (url) { const img = document.createElement('img'); img.src = url; img.alt = ''; slot.appendChild(img); slot.classList.add('has-img'); }
+      else { const sp = document.createElement('span'); sp.textContent = 'No image'; slot.appendChild(sp); slot.classList.remove('has-img'); }
+      document.getElementById('hf_image_remove').hidden = !url;
+    }
+    async function hfUploadImage(input) {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      hfSay('hfEditorMsg', 'Uploading…');
+      try {
+        const res = await fetch('/api/admin/help-faq/image', { method: 'POST', credentials: 'include', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { hfSay('hfEditorMsg', d.error || 'Could not upload the image.', false); return; }
+        hfSetImage(d.imageUrl);
+        hfSay('hfEditorMsg', 'Image added. Save the question to keep it.', true);
+      } catch (e) { hfSay('hfEditorMsg', 'Could not upload the image.', false); }
+    }
+    let hfPreviewTimer = null;
+    function hfPreviewSoon() { clearTimeout(hfPreviewTimer); hfPreviewTimer = setTimeout(hfPreview, 300); }
+    async function hfPreview() {
+      const r = await hfFetch('/preview', { answer: document.getElementById('hf_answer').value });
+      const el = document.getElementById('hf_preview');
+      if (r.ok) el.innerHTML = r.data.html || '<span class="muted">Nothing yet.</span>';
+    }
+    function hfEdit(e) {
+      document.getElementById('hfEditorTitle').textContent = e ? 'Edit question' : 'Add a question';
+      document.getElementById('hf_id').value = e ? e.id : '';
+      document.getElementById('hf_question').value = e ? e.question : '';
+      document.getElementById('hf_answer').value = e ? e.answer : '';
+      document.getElementById('hf_image_alt').value = e ? e.imageAlt : '';
+      document.getElementById('hf_hidden').checked = e ? e.hidden : false;
+      hfSetImage(e ? e.imageUrl : '');
+      hfSay('hfEditorMsg', '');
+      hfPreview();
+      const ed = document.getElementById('hfEditor');
+      ed.style.display = '';
+      ed.scrollIntoView({ block: 'nearest' });
+      document.getElementById('hf_question').focus();
+    }
+    function hfCloseEditor() { document.getElementById('hfEditor').style.display = 'none'; }
+    async function hfSave() {
+      const id = document.getElementById('hf_id').value;
+      const r = await hfFetch('', {
+        id: id ? Number(id) : undefined,
+        question: document.getElementById('hf_question').value,
+        answer: document.getElementById('hf_answer').value,
+        imageUrl: document.getElementById('hf_image_url').value,
+        imageAlt: document.getElementById('hf_image_alt').value,
+        hidden: document.getElementById('hf_hidden').checked,
+      });
+      if (!r.ok) { hfSay('hfEditorMsg', r.data.error || 'Could not save the question.', false); return; }
+      hfCloseEditor();
+      hfSay('hfMsg', 'Saved.', true);
+      loadHelpFaq();
+    }
+    async function hfToggleHidden(e) {
+      const r = await hfFetch('', { ...e, hidden: !e.hidden });
+      hfSay('hfMsg', r.ok ? (e.hidden ? 'Shown on the viewer page.' : 'Hidden from the viewer page.') : (r.data.error || 'Could not save.'), r.ok);
+      loadHelpFaq();
+    }
+    async function hfDelete(e) {
+      if (!confirm('Delete the question "' + e.question + '"?')) return;
+      const r = await hfFetch('/delete', { id: e.id });
+      hfSay('hfMsg', r.ok ? 'Deleted.' : 'Could not delete the question.', r.ok);
+      loadHelpFaq();
+    }
+    async function hfMove(i, d) {
+      const j = i + d;
+      if (j < 0 || j >= hfEntries.length) return;
+      const ids = hfEntries.map(e => e.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      await hfFetch('/order', { ids });
+      loadHelpFaq();
     }
 
     // ---- Show buttons (v0.33.278-master.12+, lib/show-buttons.js) ----

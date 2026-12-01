@@ -1034,6 +1034,35 @@ router.post('/psas/cancel', requireAdmin, (req, res) => {
   res.json(psaNow.cancel());
 });
 
+// ---- Help & FAQ for the viewer page ({HELP}, lib/help-faq.js) ----
+// GET → { entries: [{ id, question, answer, answerHtml, imageUrl, imageAlt, hidden }] }
+router.get('/help-faq', requireAdmin, (req, res) => {
+  res.json({ entries: require('../lib/help-faq').list() });
+});
+// POST { id?, question, answer, imageUrl, imageAlt, hidden } → create or update
+router.post('/help-faq', requireAdmin, (req, res) => {
+  const r = require('../lib/help-faq').save(req.body || {});
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+router.post('/help-faq/delete', requireAdmin, (req, res) => {
+  res.json({ ok: true, deleted: require('../lib/help-faq').remove((req.body || {}).id) });
+});
+// POST { ids: [..] } in the new order
+router.post('/help-faq/order', requireAdmin, (req, res) => {
+  res.json({ ok: true, changed: require('../lib/help-faq').reorder((req.body || {}).ids) });
+});
+// POST raw image bytes → { imageUrl } (then saved with an entry)
+router.post('/help-faq/image', requireAdmin, express.raw({ type: () => true, limit: '8mb' }), (req, res) => {
+  const r = require('../lib/help-faq').saveImage(Buffer.isBuffer(req.body) ? req.body : null);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+// POST { answer } → { html }: preview of the answer's formatting
+router.post('/help-faq/preview', requireAdmin, (req, res) => {
+  res.json({ html: require('../lib/help-faq').answerHtml((req.body || {}).answer) });
+});
+
 // ---- Show buttons (v0.33.278-master.12+, lib/show-buttons.js) ----
 // GET → { buttons, actions }  (actions: { effect: 'FPP effect (.eseq)', ... })
 router.get('/show-buttons', requireAdmin, (req, res) => {

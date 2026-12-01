@@ -27,6 +27,10 @@ Three summary boxes, **Today**, **Range** (the dates you picked) and **All time*
 
 Below them, charts show **Unique Visitors**, **Total Visits** and **Total Requests** (or **Total Votes**) across the range.
 
+A page load only counts once the viewer page's own script checks in, so bots, link previews and scanners that just fetch the page are left out. If any page loads in the range were left out this way, the note under the charts says how many.
+
+Visitors are recognized with a cookie and a shortened version of their network address. The data stays on your ShowPilot server.
+
 ### Seeing the busy times of a night
 
 Three rows of buttons above the charts choose what they cover. One click each, and ShowPilot remembers your choices for your admin user. The line under the buttons says in plain words what the charts are showing, for example "Showing Nov 27, 6:30pm to 11:30pm, every 15 minutes."

@@ -12,10 +12,11 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2583">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=263"></script>
+  <script src="/admin/ui-new.js?v=264"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=3"></script>
   <script src="/admin/fpp-monitor.js?v=3"></script>
+  <script src="/admin/psas.js?v=1"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
@@ -2118,7 +2119,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.286</span>
+        <span class="app-version">v0.33.287-master.1</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2178,6 +2179,7 @@
       <button class="tab-btn active" data-tab="dashboard" onclick="switchMainTab('dashboard')">Dashboard</button>
       <button class="tab-btn" data-tab="fpp" onclick="switchMainTab('fpp')">FPP Monitor</button>
       <button class="tab-btn" data-tab="sequences" onclick="switchMainTab('sequences')">Sequences</button>
+      <button class="tab-btn" data-tab="psas" onclick="switchMainTab('psas')">PSAs</button>
       <button class="tab-btn" data-tab="queue" onclick="switchMainTab('queue')">Queue</button>
       <button class="tab-btn" data-tab="messages" onclick="switchMainTab('messages')">Messages</button>
       <button class="tab-btn" data-tab="stats" onclick="switchMainTab('stats')">Stats</button>
@@ -2504,6 +2506,52 @@
           <div id="snapshotsList" style="display: flex; flex-direction: column; gap: 0.5rem;">
             <div class="muted" style="text-align: center; padding: 1rem;">Loading snapshots…</div>
           </div>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           TAB: PSAS (v0.33.287-master.1+, public/admin/psas.js)
+           PSA list with Play now / Play next, filled by SPPsas; the automatic
+           PSA settings below moved here from Interaction Safeguards (same ids).
+           ============================================================ -->
+      <div class="tab-pane" data-pane="psas">
+        <div id="psaRoot"></div>
+        <div class="card">
+            <h2 style="margin-top: 0;">Automatic PSAs</h2>
+            <div class="row">
+              <input type="checkbox" id="cfg_play_psa_enabled" onchange="saveSetting('play_psa_enabled', this.checked ? 1 : 0)" />
+              <label for="cfg_play_psa_enabled" style="margin: 0;">Inject PSAs into the show</label>
+            </div>
+            <p class="muted" style="font-size: 0.85rem; margin: 0.5rem 0 1rem;">
+              Periodically replaces a played sequence with a "PSA" sequence — useful for tip-jar reminders,
+              FM frequency callouts, safety messages, sponsor mentions. Mark sequences as PSAs above.
+              The least-recently-played PSA is chosen each time (PSAs with Visible turned off are skipped).
+            </p>
+
+            <label for="cfg_psa_trigger_mode" style="margin-top: 0.5rem;">When to fire</label>
+            <select id="cfg_psa_trigger_mode" onchange="onPsaTriggerModeChange(this.value)" style="max-width: 360px;">
+              <option value="interactions">After every N viewer interactions (votes / requests)</option>
+              <option value="sequences">After every N sequences played</option>
+            </select>
+            <!-- Two side-by-side help blocks; only one shows based on the selected mode.
+                 Concrete descriptions of what each mode means in practice — operators
+                 picked the wrong one historically because "every 5" was ambiguous. -->
+            <div id="psaModeHelp_interactions" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px;">
+              <strong>Interactions mode.</strong> The counter ticks up each time a viewer votes or makes a jukebox
+              request. After <em>N</em> of those, the next viewer-driven play is replaced with a PSA. Best for
+              shows where most plays are viewer-driven. <strong>If nobody is voting or requesting, PSAs never fire.</strong>
+            </div>
+            <div id="psaModeHelp_sequences" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px; display: none;">
+              <strong>Sequences mode.</strong> The counter ticks up each time a sequence plays (PSAs themselves
+              don't count). After <em>N</em> sequences, the next plugin poll receives a PSA to play. Fires regardless
+              of viewer activity — best for schedule-driven shows that want regular sponsor or safety
+              reminders even when no one is voting.
+            </div>
+
+            <div class="row">
+              <label for="cfg_psa_frequency" style="margin: 0;"><span id="cfg_psa_frequency_label">Frequency (interactions between PSAs):</span></label>
+              <input type="number" id="cfg_psa_frequency" min="1" max="100" style="max-width: 100px;" onchange="saveSetting('psa_frequency', this.value)" />
+            </div>
         </div>
       </div>
 
@@ -4187,41 +4235,10 @@
 
           <!-- INTERACTION SAFEGUARDS -->
           <div class="sub-tab-pane" data-subtab="safeguards">
-            <h3>PSA injection</h3>
-            <div class="row">
-              <input type="checkbox" id="cfg_play_psa_enabled" onchange="saveSetting('play_psa_enabled', this.checked ? 1 : 0)" />
-              <label for="cfg_play_psa_enabled" style="margin: 0;">Inject PSAs into the show</label>
-            </div>
-            <p class="muted" style="font-size: 0.85rem; margin: 0.5rem 0 1rem;">
-              Periodically replaces a played sequence with a "PSA" sequence — useful for tip-jar reminders,
-              FM frequency callouts, safety messages, sponsor mentions. Mark a sequence as a PSA in the
-              Sequences tab. The least-recently-played PSA is chosen each time.
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem;">
+              PSA settings (automatic PSAs, and sending a PSA right now) are on the
+              <a href="#" class="sp-page-link" onclick="switchMainTab('psas'); return false;">PSAs page</a>.
             </p>
-
-            <label for="cfg_psa_trigger_mode" style="margin-top: 0.5rem;">When to fire</label>
-            <select id="cfg_psa_trigger_mode" onchange="onPsaTriggerModeChange(this.value)" style="max-width: 360px;">
-              <option value="interactions">After every N viewer interactions (votes / requests)</option>
-              <option value="sequences">After every N sequences played</option>
-            </select>
-            <!-- Two side-by-side help blocks; only one shows based on the selected mode.
-                 Concrete descriptions of what each mode means in practice — operators
-                 picked the wrong one historically because "every 5" was ambiguous. -->
-            <div id="psaModeHelp_interactions" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px;">
-              <strong>Interactions mode.</strong> The counter ticks up each time a viewer votes or makes a jukebox
-              request. After <em>N</em> of those, the next viewer-driven play is replaced with a PSA. Best for
-              shows where most plays are viewer-driven. <strong>If nobody is voting or requesting, PSAs never fire.</strong>
-            </div>
-            <div id="psaModeHelp_sequences" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px; display: none;">
-              <strong>Sequences mode.</strong> The counter ticks up each time a sequence plays (PSAs themselves
-              don't count). After <em>N</em> sequences, the next plugin poll receives a PSA to play. Fires regardless
-              of viewer activity — best for schedule-driven shows that want regular sponsor or safety
-              reminders even when no one is voting.
-            </div>
-
-            <div class="row">
-              <label for="cfg_psa_frequency" style="margin: 0;"><span id="cfg_psa_frequency_label">Frequency (interactions between PSAs):</span></label>
-              <input type="number" id="cfg_psa_frequency" min="1" max="100" style="max-width: 100px;" onchange="saveSetting('psa_frequency', this.value)" />
-            </div>
 
             <h3>GPS proximity check</h3>
             <div class="row">
@@ -4974,6 +4991,8 @@
     function switchMainTab(name) {
       // FPP Monitor polls only while it's showing (v0.33.278-master.13).
       if (window.SPFpp) { if (name === 'fpp') window.SPFpp.open(); else window.SPFpp.close(); }
+      // PSAs page polls only while it's showing (v0.33.287-master.1).
+      if (window.SPPsas) { if (name === 'psas') window.SPPsas.open(); else window.SPPsas.close(); }
       // Leaving Sequences stops an audio preview (v0.33.248-beta.3).
       if (name !== 'sequences' && typeof closeSeqPreview === 'function') closeSeqPreview();
       document.querySelectorAll('.tab-btn').forEach(btn => {

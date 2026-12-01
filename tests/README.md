@@ -67,6 +67,14 @@ it and reports back. The scenario then stays in the suite.
 
 ```
   the show has songs "A", "B" and "C"
+  the show has the lead-in song "Intro" with audio   (sent by the show player as audio-only: phones get it, viewers don't; a song already in the playlist moves there)
+  the show player has normalized "A" by -4.5 dB   (its own Normalize, sent with the playlist sync; "A" gets audio)
+  the show player syncs again without Normalize settings   (e.g. a song was replaced, or an older plugin)
+  the phone player plays "A" -4.5 dB changed | the phone player plays "A" unchanged   (the volume change in the stream URL)
+  the show player syncs its playlist again   (the same songs, no lead-in)
+  "A" is offered to viewers | "A" is not offered to viewers   (the viewer page's song list)
+  the Sequences page marks "A" as lead-in or lead-out   (blue status dot)
+  the phone player is sent the audio of "A"   (Listen on Phone)
   "A" is a PSA
   a PSA plays after every N songs
   "A" has the artist "Name"
@@ -93,8 +101,10 @@ it and reports back. The scenario then stays in the suite.
   the show player checks the mode [with peek]   (the plugin's once-a-minute check; without peek it ignores everything but the mode)
   the mode check tells the show player requests come one at a time   (peek: true; plugin 0.14.21+ relies on it)
   nothing has been handed to the show player
+  "A" is N seconds long   (its length, as the show player syncs it)
   "A" has been playing for N seconds   (moves its start time back)
   the show player reports "A" at N seconds   (its playback position)
+  the show player carries on with "A" at N seconds   (a song resuming part-way, e.g. after a PSA cut in)
   the song shows N seconds played   (within 2 s, from the viewer state)
   the show player's own queue is "A" and "B"
   the show player clears the queue   (the "Clear Queue" FPP command)
@@ -105,8 +115,11 @@ it and reports back. The scenario then stays in the suite.
   ShowPilot "9.9.9" is out   (the newest release the update check finds)
   the show player switches the category "Kids" off | on
   phone 1 is at the show | is N miles away [with a rough location]
+  phone 1 is signed in to the admin   (its browser also has the admin session cookie)
+  phone 1 can listen | can't listen   (the check the Listen button makes, with the phone's location if it has one)
   phone 1 votes for "A"
   N phones vote for "A"
+  N phones tap "A" in the race
   phone 1 requests "A"
   phone 1 removes its request for "A"   (no browser)
   phone 1 requests and removes "A" N times   (no browser; the last removal is checked with "it is …")
@@ -114,13 +127,42 @@ it and reports back. The scenario then stays in the suite.
   phone 1 removes its request for "A" just as the show player takes it   (both at the same moment)
   the request for "A" was either removed or handed to the show player, never both or neither
   N phones are listening   (Listen on Phone open)
-  phone 1 opens the viewer page [as an iPhone | in Facebook's browser]
+  the show has a button "Fog" that runs the effect | command preset | script "Fog.eseq" [with a wait of N seconds]
+  show buttons are on [any time]   (Settings → Show Buttons)
+  show buttons are off
+  phone 1 presses the "Fog" button   (no browser)
+  the admin tests the "Fog" button   (Settings → Show Buttons → Test)
+  the heartbeat tells the show player to check for button presses | not to check
+  the show player checks for button presses
+  the show player runs "Effect Start" with "Fog.eseq"   (from the last check)
+  the show player is given N button presses | no button presses   (from the last check)
+  we wait N seconds
+  the admin sends the PSA "A" | any PSA to play now | next   (PSAs page or Cockpit; "it is accepted" / "it is refused" check it)
+  the admin cancels the PSA
+  the show player is told to play "A" now | next | is told to play no PSA   (from its last position report)
+  the PSAs page says "text"   (status from /api/admin/psas, any field)
+  the show player reports FPP playing "A.fseq" from "Christmas" | idle [, the CPU at N°C] [, N% disk free] [, with the remote "Name" online | offline] [, with MultiSync packets on | off]
+  the heartbeat asks the show player for FPP status
+  the admin asks FPP to start the playlist "A" [on repeat] | run the preset "A" | stop gracefully | stop now | restart FPPD
+  the show player is told to startPlaylist "A" [on repeat | once] | preset "A" | stopNow | stopGracefully | restartFppd   (from its last report)
+  the show player is told nothing   (from its last report)
+  the show player is asked to report every N seconds
+  the FPP page shows "text"   (from /api/admin/fpp, any field)
+  the last FPP control worked | is waiting   (Recent controls on the FPP page)
+  phone audio is turned off in Settings
+  the FPP health is ok | warn | bad
+  phone 1 opens the viewer page [as an iPhone | in Facebook's browser | with ?calibrate=1]
   phone 1 opens Listen on Phone   (taps the headphones button)
   phone 1's player shows "Title" with the cover of "A" | with the no-cover picture
   phone 1 opens Audio timing   (the timing button on the player)
+  phone 1 nudges the timing "later" | "earlier"   (one tap in the Audio timing sheet)
+  phone 1 saves the timing as "My car"   (My speakers in the Audio timing sheet)
+  phone 1 reloads the page
   phone 1's player has the "christmas" decoration
   phone 1 taps "A"
-  the admin opens the Dashboard | Sequences | Viewer Page | Queue | Stats | Users page
+  phone 1 taps the "Fog" button   (a show button on the page)
+  on phone 1, the "Fog" button can be pressed | is greyed out | is not shown
+  the admin opens the Dashboard | Sequences | PSAs | Viewer Page | Queue | Stats | Users page
   the admin logs out [in the classic layout]
   the admin sees only the login page   (no menu, no admin pages)
   the admin ticks "Hide PSAs"
@@ -131,7 +173,8 @@ it and reports back. The scenario then stays in the suite.
   the queue is "A" and "B" | the queue is empty
   Up Next is "A"   (what the viewer page shows as up next)
   the PSA count is N   (votes and requests counted toward the next PSA)
-  "A" plays next | "A" plays next as a vote | request | PSA
+  "A" plays next | "A" plays next as a vote | request | PSA | race winner
+  the race winner waits for the song to end | cuts the song off   (the interrupt flag the show player was given)
   the show player is not given a song   (it follows its own schedule)
   no PSA is handed out
   it is refused with "text"   (the last vote or request)
@@ -176,10 +219,23 @@ it and reports back. The scenario then stays in the suite.
   the admin opens the Cockpit [in edit mode]
   the admin taps the "Kids" tile on the cockpit
   the "Kids" tile on the cockpit says "Off"
+  on the PSAs page, the admin taps Play now | Play next for "A" | for any PSA   (taps twice: the first tap asks to confirm)
+  on the PSAs page, the admin marks "A" as a PSA   (Mark a sequence as a PSA → Add)
+  the PSAs page shows "text"   (on screen)
+  "A" is a PSA in the saved settings | is not a PSA
+  the admin taps Play now | Play next on the "A" tile on the cockpit   (twice: the first tap asks to confirm)
+  the "A" tile on the cockpit shows "text"
   the category "Kids" is off | on   (in the saved settings)
   the cockpit spacer is N rows tall and hidden | and visible
   the admin adds a Spacer on the cockpit   (edit mode, + Add)
   the saved cockpit has N spacers
+  visitors left the messages "Love the lights" and "Play Bravo please"   (oldest first, all unread)
+  the cockpit messages tile lists "Play Bravo please" first
+  the cockpit messages tile shows N new   (unread messages with the "New" pill)
+  the admin marks the message "X" read on the cockpit
+  the admin deletes the message "X" on the cockpit   (accepts the confirm)
+  the message "X" is read | unread   (in the database)
+  there is no message "X"   (in the database)
   the admin goes to the Dashboard and back to the Viewer Page   (without reloading)
   the draft is gone
   N seconds pass

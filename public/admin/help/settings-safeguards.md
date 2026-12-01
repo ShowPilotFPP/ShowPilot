@@ -1,31 +1,12 @@
 # Settings › Interaction Safeguards
 
-Controls who can vote, request songs and tap in races, and adds public service announcements (PSAs) to your show. These settings also set your show's location, which the audio distance gate in [Settings › Audio](help:settings-audio#audio-distance-gate) uses.
+Controls who can vote, request songs and tap in races. These settings also set your show's location, which the audio distance gate in [Settings › Audio](help:settings-audio#audio-distance-gate) uses.
 
 The checks on this page apply when a viewer votes, makes a jukebox request, taps in a race or sends you a message. Viewers can still open your page and see what's playing.
 
-## PSA injection
+## PSAs
 
-PSAs are short sequences you play between songs: tip-jar reminders, your FM frequency, safety messages, sponsor thanks. Turn on **Inject PSAs into the show** and ShowPilot slips one in every so often.
-
-First, mark one or more sequences as a PSA on the [Sequences](help:sequences) page. Each time a PSA is due, ShowPilot picks the PSA that has gone the longest without playing, so several PSAs take turns.
-
-### When to fire
-
-Choose how ShowPilot counts toward the next PSA:
-
-| Option | How it counts | Best for |
-|---|---|---|
-| **After every N viewer interactions (votes / requests)** | Each vote or jukebox request adds one. After N of them, the next viewer-driven play is replaced with a PSA. | Shows where most songs are picked by viewers. |
-| **After every N sequences played** | Each song your show player starts adds one. PSAs themselves don't count. | Shows that mostly run their own playlist and want regular reminders whether or not anyone is voting. |
-
-> **Careful:** In interactions mode, if nobody is voting or requesting, PSAs never play. If you want them on a schedule, use sequences mode.
-
-### Frequency
-
-The N in the option above: how many interactions, or how many songs, between PSAs. The default is **5**, and you can set 1 to 100. A viewer changing their vote doesn't count as a new interaction.
-
-> **Tip:** PSAs never play while the viewer mode is **Off** or **Listen only**. The count keeps going in the background, so PSAs pick up again when you switch back.
+PSA settings (automatic PSAs, and sending a PSA right now) are on the [PSAs](help:psas) page.
 
 ## GPS proximity check
 

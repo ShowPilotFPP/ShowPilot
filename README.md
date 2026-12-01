@@ -66,7 +66,7 @@ You get an admin with a live dashboard, a tablet show-remote mode (Cockpit), sta
 - **Song cooldowns** — keep a song from being requested again for a while after it plays; optionally also skip cooled-down songs in FPP's normal playlist rotation (the plugin skips ahead without editing your playlists)
 - **Sequence sync** — sequences imported from FPP into the admin, where you can reorder, rename for display, set artists, hide individual sequences, and toggle votable/jukeboxable per sequence
 - **Mid-track resume** — when a viewer-requested song interrupts the original, resuming the original picks up at the correct elapsed position (not the start)
-- **PSA injection** — auto-inject PSAs (sponsor messages, holiday greetings) every N interactions
+- **PSA injection** — auto-inject PSAs (sponsor messages, holiday greetings) every N interactions or songs, and a **PSAs page** to send one right now (Play now cuts in and the song carries on afterwards, or Play next) in any viewer mode, also from Cockpit tiles
 - **Real-time plugin status** — admin header shows whether FPP plugin is connected and last sync time, updated live via Socket.io
 
 ### Admin & operations

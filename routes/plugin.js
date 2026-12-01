@@ -151,6 +151,40 @@ const pluginStatus = (() => {
   };
 })();
 
+// Playlist patches, added to every full /state answer (see below).
+function addPlaylistPatches(response, cfg) {
+  // Playlist patches (v0.33.152+): when cooldown_suppress_fpp_playlist is
+  // enabled, sequences in cooldown are disabled in FPP's playlist JSON so
+  // FPP skips them in normal rotation. Off by default -- opt-in only, since
+  // not all operators want ShowPilot reaching into their FPP playlist.
+  // Requires plugin v0.13.40+.
+  if (cfg.cooldown_suppress_fpp_playlist === 1) {
+    // v0.33.258: tiered cooldowns in songs or minutes (lib/cooldown.js).
+    // A songs-based cooldown has no end time, so reenableAt is a generous
+    // estimate (10 minutes per song still to play); the patch is resent on
+    // every poll and turns into enabled:true as soon as the cooldown ends.
+    const cdLib = require('../lib/cooldown');
+    const cooldownCandidates = db.prepare(`
+      SELECT name, category, last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
+      FROM sequences
+      WHERE last_played_at IS NOT NULL
+    `).all();
+    const catMap = cdLib.categoryMap(cfg);
+    const now = Date.now();
+    const patches = [];
+    for (const s of cooldownCandidates) {
+      if (!(cdLib.effective(s, cfg, catMap) > 0)) continue;
+      const st = cdLib.status(s, cfg, catMap, now);
+      patches.push({
+        sequenceName: s.name,
+        enabled: !st,
+        reenableAt: st ? (st.until || new Date(now + st.left * 10 * 60_000).toISOString()) : null,
+      });
+    }
+    if (patches.length > 0) response.playlistPatches = patches;
+  }
+}
+
 // ============================================================
 // GET /api/plugin/state
 // ============================================================
@@ -179,6 +213,16 @@ router.get('/state', (req, res) => {
     nextRequest: null,
     psa: null,
   };
+
+  // A PSA sent from the PSAs page or the Cockpit is on its way (see
+  // lib/psa-now.js): hand out nothing until it starts, so a vote winner or
+  // request can't take FPP's single "after the current song" slot from it.
+  // Votes and requests wait and play after the PSA.
+  if (require('../lib/psa-now').holdsHandouts()) {
+    response.psaPending = true;
+    addPlaylistPatches(response, cfg);
+    return res.json(response);
+  }
 
   // PSA check — if enabled and threshold met, play a PSA instead.
   // Two counting modes (psa_trigger_mode):
@@ -518,36 +562,7 @@ router.get('/state', (req, res) => {
     }
   }
 
-  // Playlist patches (v0.33.152+): when cooldown_suppress_fpp_playlist is
-  // enabled, sequences in cooldown are disabled in FPP's playlist JSON so
-  // FPP skips them in normal rotation. Off by default -- opt-in only, since
-  // not all operators want ShowPilot reaching into their FPP playlist.
-  // Requires plugin v0.13.40+.
-  if (cfg.cooldown_suppress_fpp_playlist === 1) {
-    // v0.33.258: tiered cooldowns in songs or minutes (lib/cooldown.js).
-    // A songs-based cooldown has no end time, so reenableAt is a generous
-    // estimate (10 minutes per song still to play); the patch is resent on
-    // every poll and turns into enabled:true as soon as the cooldown ends.
-    const cdLib = require('../lib/cooldown');
-    const cooldownCandidates = db.prepare(`
-      SELECT name, category, last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
-      FROM sequences
-      WHERE last_played_at IS NOT NULL
-    `).all();
-    const catMap = cdLib.categoryMap(cfg);
-    const now = Date.now();
-    const patches = [];
-    for (const s of cooldownCandidates) {
-      if (!(cdLib.effective(s, cfg, catMap) > 0)) continue;
-      const st = cdLib.status(s, cfg, catMap, now);
-      patches.push({
-        sequenceName: s.name,
-        enabled: !st,
-        reenableAt: st ? (st.until || new Date(now + st.left * 10 * 60_000).toISOString()) : null,
-      });
-    }
-    if (patches.length > 0) response.playlistPatches = patches;
-  }
+  addPlaylistPatches(response, cfg);
 
   res.json(response);
 });
@@ -609,6 +624,19 @@ router.post('/playing', (req, res) => {
   // (See round-close logic below.)
   const previouslyPlaying = db.prepare(`SELECT sequence_name FROM now_playing WHERE id = 1`).get();
   const isSequenceChange = !!name && (!previouslyPlaying || previouslyPlaying.sequence_name !== name);
+  // PSAs page / Cockpit "Play now" (lib/psa-now.js): note the PSA starting,
+  // or another song starting in its place.
+  {
+    const psaNow = require('../lib/psa-now');
+    psaNow.attach(req.app.get('io'));
+    psaNow.onSongStarted(name, isSequenceChange);
+  }
+  // A song carrying on part-way through right after a PSA is the song the
+  // PSA cut into (Play now), not a new song: it doesn't end a voting round
+  // or count as a song passing over a waiting request.
+  const resumedAfterPsa = isSequenceChange && !!previouslyPlaying && !!previouslyPlaying.sequence_name &&
+    typeof seconds_played === 'number' && seconds_played > 2 &&
+    !!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(previouslyPlaying.sequence_name) || {}).is_psa;
 
   // When the main playlist resumes at the expected return point, clear the
   // baseline so subsequent "Up Next" display switches back to FPP's live report.
@@ -659,7 +687,7 @@ router.post('/playing', (req, res) => {
       markQueueEntryPlayed(name);
       const io = req.app.get('io');
       if (io) io.emit('queueUpdated');
-    } else if (isSequenceChange && source !== 'psa') {
+    } else if (isSequenceChange && source !== 'psa' && !resumedAfterPsa) {
       // Another song started while a request was handed over and waiting
       // (one at a time, so it should have been next). Allow one such pass
       // (the request can land one song late), then drop it so a song the
@@ -725,7 +753,10 @@ router.post('/playing', (req, res) => {
     if (isVoting && isSequenceChange && psaStarting) {
       console.log(`[playing] PSA "${name}" started; voting round ${cfgForRound.current_voting_round} stays open`);
     }
-    if (isVoting && isSequenceChange && !psaStarting && cfgForRound.reset_votes_after_round) {
+    if (isVoting && resumedAfterPsa) {
+      console.log(`[playing] "${name}" carries on after a PSA; voting round ${cfgForRound.current_voting_round} stays open`);
+    }
+    if (isVoting && isSequenceChange && !psaStarting && !resumedAfterPsa && cfgForRound.reset_votes_after_round) {
       // Determine if this song change is a tiebreak resolution.
       // Tiebreak rules:
       //   - If the winning sequence (by handoff) is a tiebreak candidate
@@ -963,7 +994,15 @@ router.post('/position', (req, res) => {
     });
   }
 
-  // Plugin doesn't care about response body — just status.
+  // A PSA sent from the PSAs page / Cockpit rides on this answer until it
+  // starts (lib/psa-now.js). Older plugins ignore the field.
+  const psaNow = require('../lib/psa-now');
+  psaNow.attach(req.app.get('io'));
+  const psa = psaNow.forPosition(name);
+  if (psa) {
+    rememberHandoff(psa.sequence, 'psa');
+    return res.json({ ok: true, psaNow: psa });
+  }
   res.json({ ok: true });
 });
 

@@ -14,10 +14,11 @@
 //   step    a number with − / +            action  button that asks to confirm
 //   status  read-only value                now     current song panel
 //   board   live standings / queue / song list
+//   psa     Play now / Play next for one PSA (or any PSA), v0.33.287-master.1
 (function () {
   'use strict';
 
-  const GROUPS = ['Show control', 'Safeguards', 'Songs & categories', 'Viewer page', 'Visitors', 'Status', 'FPP', 'Layout'];
+  const GROUPS = ['Show control', 'PSAs', 'Safeguards', 'Songs & categories', 'Viewer page', 'Visitors', 'Status', 'FPP', 'Layout'];
 
   // FPP tiles read the FPP Monitor's answer (ctx.fpp); its view is null
   // until the show player has reported.
@@ -28,6 +29,8 @@
   const usesFpp = (layout) => (layout || []).some((t) => /^fpp[A-Z]/.test(String(t && t.id)));
   // Same for the Visitor Messages tile: messages are only fetched while it's on the Cockpit.
   const usesMessages = (layout) => (layout || []).some((t) => t && t.id === 'messages');
+  // Same for PSA tiles: PSA status is only fetched while one is on the Cockpit.
+  const usesPsa = (layout) => (layout || []).some((t) => t && (t.id === 'psaAny' || /^psa:/.test(String(t.id))));
 
   const cfgSwitch = (id, group, label, key, hint) =>
     ({ id, group, label, kind: 'switch', key, hint, size: 1 });
@@ -47,6 +50,12 @@
     { id: 'resetVotes', group: 'Show control', label: 'Reset votes', kind: 'action', size: 1, path: '/reset-votes', done: 'Votes reset' },
     { id: 'purgeQueue', group: 'Show control', label: 'Purge queue', kind: 'action', size: 1, path: '/purge-queue', done: 'Queue purged' },
     { id: 'resetRace', group: 'Show control', label: 'Reset race', kind: 'action', size: 1, path: '/race/reset', done: 'Race reset' },
+
+    // ---- PSAs (v0.33.287-master.1) ----
+    // Send a PSA to the show (POST /psas/play, lib/psa-now.js). One tile per
+    // PSA is generated in catalog() ('psa:<sequence name>'); this one plays
+    // whichever PSA has gone longest without playing.
+    { id: 'psaAny', group: 'PSAs', label: 'Any PSA', kind: 'psa', psa: '', size: 2, hint: 'The PSA that has gone longest without playing' },
 
     // ---- Safeguards ----
     cfgSwitch('gate', 'Safeguards', 'Location check', 'check_viewer_present', 'Only nearby visitors can interact'),
@@ -127,7 +136,11 @@
       get: (cx) => { const x = parseCategories(cx.cfg).find(y => y.name === c.name); return !!x && x.enabled !== false && Number(x.enabled) !== 0; },
       set: (cx, on) => SP.post('/categories/enabled', { name: c.name, enabled: on }),
     }));
-    return STATIC.concat(cats);
+    // One tile per PSA (marked on the PSAs or Sequences page).
+    const psas = (ctx.seqs || []).filter(s => s.is_psa).map(s => ({
+      id: 'psa:' + s.name, group: 'PSAs', label: s.display_name || s.name, kind: 'psa', psa: s.name, size: 2, hint: 'Send this PSA to the show',
+    }));
+    return STATIC.concat(psas, cats);
   }
 
   const DEFAULT_LAYOUT = [
@@ -140,5 +153,5 @@
   // Layout ids that are copies of a repeatable tile ('spacer3' -> 'spacer').
   function baseId(id) { const m = /^(spacer)\d+$/.exec(String(id || '')); return m ? m[1] : id; }
 
-  window.SPTiles = { GROUPS, catalog, DEFAULT_LAYOUT, parseCategories, baseId, usesFpp, usesMessages };
+  window.SPTiles = { GROUPS, catalog, DEFAULT_LAYOUT, parseCategories, baseId, usesFpp, usesMessages, usesPsa };
 })();

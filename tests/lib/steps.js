@@ -137,7 +137,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -343,7 +343,10 @@ const STEPS = [
     } },
   { doc: 'the show player reports "A" at N seconds   (its playback position)',
     re: new RegExp(`^the show player reports ${q} at ([\\d.]+) seconds$`, 'i'),
-    fn: async (ctx, name, s) => { await ctx.player.reportPosition(name, Number(s)); } },
+    fn: async (ctx, name, s) => { ctx.last.positionAnswer = await ctx.player.reportPosition(name, Number(s)); } },
+  { doc: 'the show player carries on with "A" at N seconds   (a song resuming part-way, e.g. after a PSA cut in)',
+    re: new RegExp(`^the show player carries on with ${q} at ([\\d.]+) seconds$`, 'i'),
+    fn: async (ctx, name, s) => { ctx.player.playing = name; await ctx.player.call('POST', '/playing', { sequence: name, seconds_played: Number(s) }); } },
   { doc: 'the song shows N seconds played   (within 2 s, from the viewer state)',
     re: /^the song shows (\d+) seconds played$/i,
     fn: async (ctx, n) => eventually(async () => {
@@ -538,6 +541,32 @@ const STEPS = [
       assert(got === want, `got ${got}: ${JSON.stringify(ctx.last.presses)}`);
     } },
 
+  // ===== PSAs page / Cockpit: Play now / Play next =====
+  { doc: 'we wait N seconds',
+    re: /^we wait (\d+) seconds?$/i,
+    fn: async (ctx, n) => { await new Promise(r => setTimeout(r, Number(n) * 1000)); } },
+  { doc: 'the admin sends the PSA "A" | any PSA to play now | next   (PSAs page or Cockpit; "it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin sends (?:the PSA ${q}|any PSA) to play (now|next)$`, 'i'),
+    fn: async (ctx, name, when) => { ctx.last.answer = await admin(ctx, 'POST', '/psas/play', { name: name || '', when: when.toLowerCase() }); } },
+  { doc: 'the admin cancels the PSA',
+    re: /^the admin cancels the psa$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/psas/cancel', {}); } },
+  { doc: 'the show player is told to play "A" now | next | is told to play no PSA   (from its last position report)',
+    re: new RegExp(`^the show player is told to play (?:${q} (now|next)|no PSA)$`, 'i'),
+    fn: async (ctx, name, when) => {
+      const p = ctx.last.positionAnswer && ctx.last.positionAnswer.psaNow;
+      if (name === undefined) return assert(!p, `it was told ${JSON.stringify(p)}`);
+      assert(p && p.sequence === name && p.when === when.toLowerCase() && p.id, `it was told ${JSON.stringify(p)}`);
+      assert(Number(p.playlistIndex) > 0, `no playlist position: ${JSON.stringify(p)}`);
+    } },
+  { doc: 'the PSAs page says "text"   (status from /api/admin/psas, any field)',
+    re: new RegExp(`^the PSAs page (says|does not say) ${q}$`, 'i'),
+    fn: async (ctx, how, text) => eventually(async () => {
+      const r = await adminOk(ctx, 'GET', '/psas');
+      const has = JSON.stringify(r).toLowerCase().includes(text.toLowerCase());
+      assert(has === (how.toLowerCase() === 'says'), `/psas: ${JSON.stringify(r.status).slice(0, 400)}`);
+    }) },
+
   // ===== FPP monitor =====
   { doc: 'the show player reports FPP playing "A.fseq" from "Christmas" | idle [, the CPU at N°C] [, N% disk free] [, with the remote "Name" online | offline] [, with MultiSync packets on | off]',
     re: new RegExp(`^the show player reports FPP (playing ${q} from ${q}|idle)(?:, the CPU at (\\d+)°C)?(?:, (\\d+)% disk free)?(?:, with the remote ${q} (online|offline))?(?:, with MultiSync packets (on|off))?$`, 'i'),
@@ -712,8 +741,8 @@ const STEPS = [
         assert(st === want, `the button is ${st}`);
       });
     } },
-  { doc: 'the admin opens the Dashboard | Sequences | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|viewer page|queue|stats|settings|tools|users) page$/i,
+  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Viewer Page | Queue | Stats | Users page',
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin logs out [in the classic layout]',
@@ -1101,6 +1130,71 @@ const STEPS = [
     fn: async (ctx, label, want) => eventually(async () => {
       const t = await pageOf(ctx, 'admin').evaluate((label) => { const x = [...document.querySelectorAll('.tile')].find(e => (e.querySelector('.tile-label') || {}).textContent === label); return x ? x.querySelector('.tile-body').innerText.trim() : null; }, label);
       assert(t === want, `the "${label}" tile says ${JSON.stringify(t)}`);
+    }) },
+  { doc: 'on the PSAs page, the admin taps Play now | Play next for "A" | for any PSA   (taps twice: the first tap asks to confirm)',
+    re: new RegExp(`^on the psas page, the admin taps play (now|next) for (?:${q}|any psa)$`, 'i'),
+    browser: true,
+    fn: async (ctx, when, name) => {
+      const p = pageOf(ctx, 'admin');
+      const tap = () => p.evaluate(({ when, name }) => {
+        const rows = [...document.querySelectorAll('#psaRoot .psa-row')];
+        const row = rows.find(r => name === undefined ? r.classList.contains('psa-any') : (r.querySelector('.psa-name b') || {}).textContent === name);
+        const b = row && [...row.querySelectorAll('button')].find(x => /play (now|next)/i.test(x.textContent) && x.textContent.toLowerCase().includes(when));
+        if (!b || b.disabled) return b ? 'disabled' : 'missing';
+        b.click(); return 'ok';
+      }, { when: when.toLowerCase(), name });
+      const first = await tap();
+      assert(first === 'ok', `Play ${when} for ${name ? '"' + name + '"' : 'any PSA'} is ${first}`);
+      await p.waitForTimeout(300);
+      const second = await tap();
+      assert(second === 'ok', `the second tap found the button ${second}`);
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'on the PSAs page, the admin marks "A" as a PSA   (Mark a sequence as a PSA → Add)',
+    re: new RegExp(`^on the psas page, the admin marks ${q} as a psa$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin');
+      const id = seqId(ctx, name);
+      await eventually(async () => { const n = await p.$$eval('#psaAddSel option', (o, id) => o.filter(x => x.value === String(id)).length, id); assert(n === 1, `"${name}" isn't in the list`); });
+      await p.selectOption('#psaAddSel', String(id));
+      await p.click('#psaAddBtn');
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'the PSAs page shows "text"   (on screen)',
+    re: new RegExp(`^the psas page (shows|does not show) ${q}$`, 'i'),
+    fn: async (ctx, how, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'admin').evaluate(() => (document.getElementById('psaRoot') || {}).innerText || '');
+      assert(t.includes(text) === (how.toLowerCase() === 'shows'), `the PSAs page shows: ${t.slice(0, 500)}`);
+    }) },
+  { doc: '"A" is a PSA in the saved settings | is not a PSA',
+    re: new RegExp(`^${q} is (a|not a) psa in the saved settings$`, 'i'),
+    fn: async (ctx, name, a) => eventually(async () => {
+      const r = ctx.sp.db.prepare('SELECT is_psa FROM sequences WHERE name = ?').get(name);
+      assert(r && !!r.is_psa === (a.toLowerCase() === 'a'), `"${name}" is_psa = ${r && r.is_psa}`);
+    }) },
+  { doc: 'the admin taps Play now | Play next on the "A" tile on the cockpit   (twice: the first tap asks to confirm)',
+    re: new RegExp(`^the admin taps play (now|next) on the ${q} tile on the cockpit$`, 'i'),
+    fn: async (ctx, when, label) => {
+      const p = pageOf(ctx, 'admin');
+      const tap = (act) => p.evaluate(({ label, when, act }) => {
+        const t = [...document.querySelectorAll('.tile')].find(x => (x.querySelector('.tile-label') || {}).textContent === label);
+        const b = t && t.querySelector('[data-act="' + act + '"][data-w="' + when + '"]');
+        if (!b || b.disabled) return b ? 'disabled' : 'missing';
+        b.click(); return 'ok';
+      }, { label, when: when.toLowerCase(), act });
+      const first = await tap('psaarm');
+      assert(first === 'ok', `Play ${when} on the "${label}" tile is ${first}`);
+      await p.waitForTimeout(300);
+      const second = await tap('psago');
+      assert(second === 'ok', `the confirm button is ${second}`);
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'the "A" tile on the cockpit shows "text"',
+    re: new RegExp(`^the ${q} tile on the cockpit shows ${q}$`, 'i'),
+    fn: async (ctx, label, want) => eventually(async () => {
+      const t = await pageOf(ctx, 'admin').evaluate((label) => { const x = [...document.querySelectorAll('.tile')].find(e => (e.querySelector('.tile-label') || {}).textContent === label); return x ? x.querySelector('.tile-body').innerText.trim() : null; }, label);
+      assert(t !== null && t.includes(want), `the "${label}" tile shows ${JSON.stringify(t)}`);
     }) },
   { doc: 'the category "Kids" is off | on   (in the saved settings)',
     re: new RegExp(`^the category ${q} is (off|on)$`, 'i'),

@@ -2780,6 +2780,7 @@
             <div class="row" style="gap: 0.5rem; margin: 0;">
               <button class="secondary" onclick="exportStatsCSV()">Export CSV</button>
               <button class="secondary" onclick="exportStatsPDF()">Export PDF</button>
+              <button class="secondary" id="statsExportAll" onclick="exportAllStats()" title="All the stats for your dates, as spreadsheet files in one .zip">Export all stats</button>
             </div>
           </div>
 
@@ -13208,6 +13209,24 @@
       statsCache = r.data;
       renderStatsTable();
       renderSongRequestsChart();
+    }
+
+    // "Export all stats": a .zip of spreadsheet (CSV) files for the From/To
+    // range (GET /api/admin/stats/export.zip), with the visitor charts as
+    // they are set up now.
+    function exportAllStats() {
+      const from = document.getElementById('statsFrom')?.value || '';
+      const to = document.getElementById('statsTo')?.value || '';
+      const params = new URLSearchParams();
+      if (from) params.append('from', from);
+      if (to) params.append('to', to);
+      const view = visitorPref('sp_stats_view', 'timeline');
+      const bucket = visitorPref('sp_stats_bucket', 'auto');
+      const hours = visitorShowHours();
+      if (view === 'typical') params.append('view', 'typical');
+      if (bucket !== 'auto') params.append('bucket', bucket);
+      if (hours.on) { params.append('showFrom', hours.from); params.append('showTo', hours.to); }
+      window.location = '/api/admin/stats/export.zip' + (params.toString() ? '?' + params : '');
     }
 
     // ---- Per-sequence table sorting (click a column heading) ----

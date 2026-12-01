@@ -2181,7 +2181,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-master.5</span>
+        <span class="app-version">v0.33.287-master.6</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2633,7 +2633,10 @@
           <h3 style="font-size: 1rem; color: var(--text-muted); margin: 1rem 0 0.5rem;">Pending requests</h3>
           <div id="queuePending" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
 
-          <h3 style="font-size: 1rem; color: var(--text-muted); margin: 1.5rem 0 0.5rem;">Cooling down</h3>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin: 1.5rem 0 0.5rem;">
+            <h3 style="font-size: 1rem; color: var(--text-muted); margin: 0;">Cooling down</h3>
+            <button class="secondary" id="clearAllCooldownsBtn" onclick="clearAllCooldowns()" style="font-size: 0.75rem; padding: 4px 10px;" title="Let viewers pick every song again now" hidden>Clear all</button>
+          </div>
           <p class="muted" style="font-size: 0.8rem; margin: 0 0 0.5rem;">Songs viewers can't pick again yet. Clear a cooldown to make that song available right away; it cools down again the next time it plays.</p>
           <div id="queueCooldowns" style="display: flex; flex-direction: column; gap: 0.4rem;"></div>
 
@@ -13387,6 +13390,8 @@
     function renderCooldownList(list) {
       const el = document.getElementById('queueCooldowns');
       if (!el) return;
+      const allBtn = document.getElementById('clearAllCooldownsBtn');
+      if (allBtn) allBtn.hidden = !list.length;
       if (!list.length) {
         el.innerHTML = '<div style="color: var(--text-muted); font-style: italic; padding: 0.75rem 0;">— No songs are cooling down —</div>';
         return;
@@ -13415,6 +13420,15 @@
       const r = await api(`/cooldowns/${id}/clear`, { method: 'POST' });
       if (r.ok) loadQueueTab();
       else showAlert((r.data && r.data.error) || 'Could not clear the cooldown.');
+    }
+
+    // Clear every cooldown (GitHub #105), like the "ShowPilot - Clear
+    // Cooldowns" FPP command.
+    async function clearAllCooldowns() {
+      if (!await showConfirm('Clear all cooldowns?\nViewers can pick every song again right away. Each song cools down again the next time it plays.', { okLabel: 'Clear all' })) return;
+      const r = await api('/cooldowns/clear-all', { method: 'POST' });
+      if (r.ok) loadQueueTab();
+      else showAlert((r.data && r.data.error) || 'Could not clear the cooldowns.');
     }
 
     async function removeQueueEntry(id) {

@@ -1483,6 +1483,22 @@ router.post('/queue/clear', (req, res) => {
 });
 
 // ============================================================
+// POST /api/plugin/cooldowns/clear   (v0.33.287-master.6+, GitHub #105)
+// Clears every song's cooldown, like Clear all under Cooling down on the
+// admin's Queue page; each song cools down again the next time it plays.
+// Used by the "ShowPilot - Clear Cooldowns" FPP command, e.g. at the start
+// of a show night so last night's last songs can be requested right away.
+// Auth: same Bearer token as other plugin endpoints.
+// ============================================================
+router.post('/cooldowns/clear', (req, res) => {
+  const n = require('../lib/cooldown').clearAll(getConfig());
+  console.log(`[cooldown] all cleared by FPP command (${n} song${n === 1 ? '' : 's'} were cooling down)`);
+  const io = req.app.get('io');
+  if (io) { io.emit('sequencesReordered'); io.emit('queueUpdated'); }
+  res.json({ ok: true, cleared: n });
+});
+
+// ============================================================
 // POST /api/plugin/category   (v0.33.249+)
 // Body: { name: "Kids Songs", enabled: true | false }
 // Switches a category on or off, exactly like the toggle in the admin's

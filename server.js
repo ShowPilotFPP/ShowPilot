@@ -742,6 +742,10 @@ app.use('/covers', express.static(path.join(__dirname, 'data', 'covers'), {
   },
 }));
 
+// Images for the viewer page's Help & FAQ (lib/help-faq.js). File names are
+// unique per upload, so they can be cached.
+app.use('/help-images', express.static(path.join(__dirname, 'data', 'help-images'), { maxAge: '7d' }));
+
 // Admin static files (under /admin)
 // v0.33.208 briefly shipped the new layout as a separate /admin/new.html; it
 // is now the same admin page restyled (v0.33.209), so old links land there.

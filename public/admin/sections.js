@@ -261,6 +261,8 @@
     if (has('{after-hours-message}')) return 'After-hours message';
     if (has('{MESSAGE_WALL}')) return 'Message wall';
     if (has('{MESSAGE_BOX}')) return 'Message box';
+    if (has('{HELP}') || has('{help}')) return 'Help & FAQ';
+    if (has('{HELP_BUTTON}') || has('{help-button}')) return 'Help & FAQ button';
     if (has('{PLAYLISTS}')) {
       const v = has('{playlist-voting-dynamic-container}'), j = has('{jukebox-dynamic-container}') || has('{playlist-standard-dynamic-container}');
       return v && j ? 'Song lists (voting + jukebox)' : v ? 'Voting song list' : j ? 'Jukebox song list' : 'Song list';

@@ -1034,6 +1034,58 @@ router.post('/psas/cancel', requireAdmin, (req, res) => {
   res.json(psaNow.cancel());
 });
 
+// ---- Help & FAQ for the viewer page ({HELP}, lib/help-faq.js) ----
+// GET → { entries: [{ id, question, answer, answerHtml, imageUrl, imageAlt, hidden }] }
+router.get('/help-faq', requireAdmin, (req, res) => {
+  res.json({ entries: require('../lib/help-faq').list() });
+});
+// POST { id?, question, answer, imageUrl, imageAlt, hidden } → create or update
+// An https:// imageUrl is downloaded first and kept like an upload.
+router.post('/help-faq', requireAdmin, async (req, res) => {
+  try {
+    const hf = require('../lib/help-faq');
+    const body = { ...(req.body || {}) };
+    if (/^https:\/\//i.test(String(body.imageUrl || '').trim())) {
+      const d = await hf.fetchImage(body.imageUrl);
+      if (d.error) return res.status(400).json(d);
+      body.imageUrl = d.imageUrl;
+    }
+    const r = hf.save(body);
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (e) {
+    res.status(500).json({ error: 'Could not save the question.' });
+  }
+});
+// POST { url } → { imageUrl }: download an image from an https:// address
+// (then saved with an entry, like an upload).
+router.post('/help-faq/image-from-url', requireAdmin, async (req, res) => {
+  try {
+    const r = await require('../lib/help-faq').fetchImage((req.body || {}).url);
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (e) {
+    res.status(500).json({ error: 'Could not download the image.' });
+  }
+});
+router.post('/help-faq/delete', requireAdmin, (req, res) => {
+  res.json({ ok: true, deleted: require('../lib/help-faq').remove((req.body || {}).id) });
+});
+// POST { ids: [..] } in the new order
+router.post('/help-faq/order', requireAdmin, (req, res) => {
+  res.json({ ok: true, changed: require('../lib/help-faq').reorder((req.body || {}).ids) });
+});
+// POST raw image bytes → { imageUrl } (then saved with an entry)
+router.post('/help-faq/image', requireAdmin, express.raw({ type: () => true, limit: '8mb' }), (req, res) => {
+  const r = require('../lib/help-faq').saveImage(Buffer.isBuffer(req.body) ? req.body : null);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+// POST { answer } → { html }: preview of the answer's formatting
+router.post('/help-faq/preview', requireAdmin, (req, res) => {
+  res.json({ html: require('../lib/help-faq').answerHtml((req.body || {}).answer) });
+});
+
 // ---- Show buttons (v0.33.278-master.12+, lib/show-buttons.js) ----
 // GET → { buttons, actions }  (actions: { effect: 'FPP effect (.eseq)', ... })
 router.get('/show-buttons', requireAdmin, (req, res) => {

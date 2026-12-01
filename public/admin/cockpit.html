@@ -448,7 +448,8 @@
     let line = '';
     if (s.pending && mine(s.pending)) {
       line = (s.pending.stage === 'sent' ? 'Sent' : 'Sending') + (d.psa === '' ? ' \u201c' + s.pending.title + '\u201d' : '') +
-        (s.pending.when === 'next' ? ' \u2014 plays after this song' : ' \u2014 starting\u2026');
+        (s.pending.when === 'next' ? ' \u2014 plays after this song'
+          : s.pending.afterRequest ? ' \u2014 plays after the request playing now' : ' \u2014 starting\u2026');
     } else if (s.last && mine(s.last) && Date.now() - s.last.at < 120000) {
       line = s.last.result === 'started' ? (d.psa === '' ? '\u201c' + s.last.title + '\u201d started' : 'Started')
         : s.last.result === 'failed' ? 'Didn\u2019t play: ' + s.last.reason : 'Cancelled';

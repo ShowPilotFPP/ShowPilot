@@ -674,6 +674,7 @@ router.post('/playing', (req, res) => {
       `SELECT 1 FROM jukebox_queue WHERE sequence_name = ? AND played = 0 AND handed_off_at IS NOT NULL LIMIT 1`
     ).get(name) ? 'request' : null);
     const source = handoffSource || 'schedule';
+    require('../lib/psa-now').notePlayingSource(name, source);
 
     db.prepare(`
       INSERT INTO play_history (sequence_name, played_at, source)

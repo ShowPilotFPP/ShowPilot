@@ -122,7 +122,9 @@
     if (st.pending) {
       const w = st.pending.when === 'now' ? 'Play now' : 'Play next';
       text = st.pending.stage === 'sent'
-        ? '“' + st.pending.title + '” (' + w + ') was sent to your show player' + (st.pending.when === 'next' ? '; it plays when the current song ends.' : '; waiting for it to start.')
+        ? '“' + st.pending.title + '” (' + w + ') was sent to your show player' + (st.pending.when === 'next' ? '; it plays when the current song ends.'
+          : st.pending.afterRequest ? '. A viewer’s request is playing, so it plays right after that song. No need to press again.'
+          : '; waiting for it to start.')
         : 'Sending “' + st.pending.title + '” (' + w + ') to your show player…';
       level = 'warn'; cancel = true;
     } else if (note) {

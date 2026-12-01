@@ -30,6 +30,17 @@ Removes every request that hasn't played yet. You're asked to confirm, and it ca
 
 Use it to start a show night with an empty queue, or after a rush of requests you'd rather not play. The **Purge queue** button on the [Dashboard](help:dashboard) does the same thing.
 
+## Cooling down
+
+Songs that played recently and can't be picked again yet, with how long until they're free: a number of songs or minutes, depending on how cooldowns are counted in [Settings › Jukebox](help:settings-jukebox). It only lists songs while something is cooling down.
+
+- **Clear cooldown** on a song makes it available to viewers right away.
+- **Clear all** does that for every song at once, after you confirm.
+
+Either way, a song cools down again the next time it plays.
+
+> **Tip:** Cooldowns counted in songs only run down while other songs play, so the last songs of one night are still cooling down when the next show starts. To start each night fresh, add the **ShowPilot - Clear Cooldowns** command (ShowPilot plugin for FPP, version 0.14.38 or newer) to the playlist or schedule that starts your show. It does the same as **Clear all**.
+
 ## Recently played
 
 The last 20 songs, newest first, with how long ago each one played.

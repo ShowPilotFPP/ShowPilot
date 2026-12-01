@@ -2845,6 +2845,15 @@ router.post('/cooldowns/:id/clear', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
+// Clear every song's cooldown now (GitHub #105), like the "ShowPilot -
+// Clear Cooldowns" FPP command.
+router.post('/cooldowns/clear-all', requireAdmin, (req, res) => {
+  const n = require('../lib/cooldown').clearAll(getConfig());
+  const io = req.app.get('io');
+  if (io) { io.emit('sequencesReordered'); io.emit('queueUpdated'); }
+  res.json({ ok: true, cleared: n });
+});
+
 router.delete('/queue/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   db.prepare(`DELETE FROM jukebox_queue WHERE id = ?`).run(id);

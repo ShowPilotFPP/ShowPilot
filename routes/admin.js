@@ -1278,6 +1278,21 @@ function statsDateClause(col, from, to) {
 // included), plus summary KPIs for today, the range and all time. Buckets:
 // hourly for 1–2 days, daily up to 120 days, monthly beyond.
 //
+// Optional, for shows that only run a few hours a night:
+//   bucket=5m|15m|30m|1h|1d   bucket size instead of the automatic one (with
+//                              show hours, automatic is 15 min for one night,
+//                              30 min up to 3, an hour up to 14, else nights)
+//   showFrom=HH:MM&showTo=HH:MM  show hours: only count activity between these
+//                              clock times each night ("18:00" to "00:30" runs
+//                              past midnight). Range totals follow them too.
+//   view=typical              one evening-shaped series: each time slot added
+//                              up across every night in the range (the page
+//                              can divide by activeNights for an average).
+// With show hours or the typical view, a night runs from 4 AM to 4 AM (the
+// Stats rule in lib/page-stats.js), so activity after midnight stays with the
+// evening it belongs to, and the range covers whole nights. More than
+// AUDIENCE_MAX_BUCKETS buckets returns no series and a bucketLimit note.
+//
 // Visits only count page loads whose script checked in (confirmed IS NOT 0,
 // see lib/visit-tracking.js). Votes come from vote_log, which keeps every
 // round; the votes table only holds the current one.
@@ -1286,7 +1301,7 @@ function statsDateClause(col, from, to) {
 // ad/tracking blockers (uBlock Origin, AdGuard, Brave shields) flag any URL
 // containing "visitors" as analytics tracking and silently block the request
 // — even on first-party admin pages.
-router.get('/stats/audience', requireAdmin, (req, res) => {
+function statsAudience(req, res) {
   try {
     const { showTimezone, wallTime } = require('../lib/template-schedule');
     const tz = showTimezone();
@@ -1309,44 +1324,128 @@ router.get('/stats/audience', requireAdmin, (req, res) => {
     if (!to) to = today;
     if (to < from) [from, to] = [to, from];
 
-    const startSql = statsSqlUtc(statsDayStart(from, tz));
-    const endSql = statsSqlUtc(statsDayStart(to, tz, 1));
     const [fy, fm, fd] = from.split('-').map(Number);
     const [ty, tm, td] = to.split('-').map(Number);
     const days = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000) + 1;
-    const bucketStep = days <= 2 ? 'hour' : (days <= 120 ? 'day' : 'month');
 
-    const keyOf = (y, mo, d, h) => {
-      if (bucketStep === 'month') return `${y}-${statsPad(mo)}`;
-      if (bucketStep === 'day') return `${y}-${statsPad(mo)}-${statsPad(d)}`;
-      return `${y}-${statsPad(mo)}-${statsPad(d)} ${statsPad(h)}:00`;
+    const AUDIENCE_BUCKETS = { '5m': 5, '15m': 15, '30m': 30, '1h': 60, '1d': 'day' };
+    const bucketParam = AUDIENCE_BUCKETS[String(req.query.bucket || '')] !== undefined ? String(req.query.bucket) : 'auto';
+    const typical = String(req.query.view || '') === 'typical';
+    const parseTime = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v)); return m && +m[1] < 24 && +m[2] < 60 ? [+m[1], +m[2]] : null; };
+    const sf = req.query.showFrom ? parseTime(req.query.showFrom) : null;
+    const st = req.query.showTo ? parseTime(req.query.showTo) : null;
+    if ((req.query.showFrom && !sf) || (req.query.showTo && !st) || (!!sf !== !!st)) {
+      return res.status(400).json({ error: 'Show hours need a From and a To time, like 18:00 and 00:30' });
+    }
+    // Show hours as minutes after midnight; from === to means the whole day.
+    const win = sf ? { a: sf[0] * 60 + sf[1], b: st[0] * 60 + st[1] } : null;
+    const inWin = (m) => !win || win.a === win.b || (win.a < win.b ? (m >= win.a && m < win.b) : (m >= win.a || m < win.b));
+    const winMinutes = !win || win.a === win.b ? 1440 : (win.b - win.a + 1440) % 1440;
+    // Whole nights (4 AM to 4 AM) when show hours or the typical view are on;
+    // calendar days otherwise, as before.
+    const NIGHT_START = require('../lib/page-stats').DAY_START_HOUR;
+    const byNight = !!win || typical;
+    const { zonedToUtc } = require('../lib/template-schedule');
+    const rangeEdge = (y, mo, d, addDays) => {
+      const x = new Date(Date.UTC(y, mo - 1, d + addDays));
+      return zonedToUtc(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate(), byNight ? NIGHT_START : 0, 0, tz);
+    };
+    const startMs = rangeEdge(fy, fm, fd, 0);
+    const endMs = rangeEdge(ty, tm, td, 1);
+    const startSql = statsSqlUtc(startMs);
+    const endSql = statsSqlUtc(endMs);
+
+    // Bucket size in minutes, or 'day' / 'month' / 'night'.
+    let step = AUDIENCE_BUCKETS[bucketParam];
+    if (typical) {
+      if (step === undefined || step === 'day') step = win ? 15 : 60;
+    } else if (step === undefined && win) {
+      // Auto with show hours: finer, since the chart only covers a few hours a night.
+      step = days === 1 ? 15 : (days <= 3 ? 30 : (days <= 14 ? 60 : 'day'));
+    } else if (step === undefined) {
+      step = days <= 2 ? 60 : (days <= 120 ? 'day' : 'month');
+    }
+    if (step === 'day' && byNight) step = 'night';
+    const bucketStep = typical ? 'time' : (step === 60 ? 'hour' : (typeof step === 'number' ? 'minute' : step));
+
+    // Wall-clock time in the show's zone. The offset is looked up once per
+    // UTC quarter hour (time zone changes happen on those), so long ranges
+    // don't build thousands of date formatters.
+    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const offsets = new Map();
+    const wall = (ms) => {
+      const q = Math.floor(ms / 900000);
+      let off = offsets.get(q);
+      if (off === undefined) {
+        const p = {};
+        for (const x of fmt.formatToParts(new Date(q * 900000))) p[x.type] = x.value;
+        off = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - q * 900000;
+        offsets.set(q, off);
+      }
+      const d = new Date(ms + off);
+      return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes() };
+    };
+    const dateKey = (y, mo, d) => `${y}-${statsPad(mo)}-${statsPad(d)}`;
+    const nightOf = (w) => {
+      if (w.h >= NIGHT_START) return dateKey(w.y, w.mo, w.d);
+      const x = new Date(Date.UTC(w.y, w.mo - 1, w.d - 1));
+      return dateKey(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate());
+    };
+    // Typical view: slots in the order of an evening, starting at the show
+    // hours' From time (or 4 AM).
+    const tStart = win && win.a !== win.b ? win.a : NIGHT_START * 60;
+    const timeKey = (m) => `${statsPad(Math.floor(m / 60) % 24)}:${statsPad(m % 60)}`;
+    const keyOf = (w) => {
+      const m = w.h * 60 + w.mi;
+      if (typical) { const k = Math.floor(((m - tStart + 1440) % 1440) / step) * step; return timeKey((tStart + k) % 1440); }
+      if (step === 'month') return `${w.y}-${statsPad(w.mo)}`;
+      if (step === 'day') return dateKey(w.y, w.mo, w.d);
+      if (step === 'night') return nightOf(w);
+      const fl = Math.floor(m / step) * step;
+      return `${dateKey(w.y, w.mo, w.d)} ${statsPad(Math.floor(fl / 60))}:${statsPad(fl % 60)}`;
     };
 
     // Every bucket in the range, so the x-axis always spans what was picked.
+    const AUDIENCE_MAX_BUCKETS = 2000;
+    const perNight = typeof step === 'number' ? Math.ceil(winMinutes / step) : 1;
+    const needed = typical ? perNight : (step === 'month' ? Math.ceil(days / 28) : days * perNight);
+    const tooMany = needed > AUDIENCE_MAX_BUCKETS;
     const buckets = new Map();
     const addBucket = (key) => {
-      if (!buckets.has(key)) buckets.set(key, { bucket: key, uniques: 0, visits: 0, requests: 0, votes: 0, _ids: new Set() });
+      if (!buckets.has(key)) buckets.set(key, { bucket: key, uniques: 0, visits: 0, requests: 0, votes: 0, _ids: new Set(), _nightIds: new Map() });
     };
-    for (let i = 0; i < days; i++) {
-      const d = new Date(Date.UTC(fy, fm - 1, fd + i));
-      const y = d.getUTCFullYear(), mo = d.getUTCMonth() + 1, dd = d.getUTCDate();
-      if (bucketStep === 'hour') for (let h = 0; h < 24; h++) addBucket(keyOf(y, mo, dd, h));
-      else addBucket(keyOf(y, mo, dd, 0));
+    if (!tooMany) {
+      if (typical) {
+        for (let k = 0; k < perNight; k++) addBucket(timeKey((tStart + k * step) % 1440));
+      } else if (typeof step === 'number') {
+        for (let t = startMs; t < endMs; t += 5 * 60000) { const w = wall(t); if (inWin(w.h * 60 + w.mi)) addBucket(keyOf(w)); }
+      } else {
+        for (let i = 0; i < days; i++) {
+          const d = new Date(Date.UTC(fy, fm - 1, fd + i));
+          const w = { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: 12, mi: 0 };
+          addBucket(keyOf(w));
+        }
+      }
     }
 
-    // Rows are grouped by 15-minute UTC slot in SQL, then each slot is mapped
+    // Rows are grouped by 5-minute UTC slot in SQL, then each slot is mapped
     // to its local bucket once (works for half-hour time zones and DST).
-    const slot = (col) => `strftime('%Y-%m-%d %H:', ${col}) || printf('%02d', CAST(strftime('%M', ${col}) AS INTEGER) / 15 * 15)`;
-    const slotKeys = new Map();
-    const bucketFor = (s) => {
-      let key = slotKeys.get(s);
-      if (key === undefined) {
-        const w = wallTime(Date.parse(s.replace(' ', 'T') + ':00Z'), tz);
-        key = keyOf(w.y, w.mo, w.d, w.h);
-        slotKeys.set(s, key);
+    const slot = (col) => `strftime('%Y-%m-%d %H:', ${col}) || printf('%02d', CAST(strftime('%M', ${col}) AS INTEGER) / 5 * 5)`;
+    const slotInfo = new Map();
+    const infoFor = (s) => {
+      let info = slotInfo.get(s);
+      if (info === undefined) {
+        const w = wall(Date.parse(s.replace(' ', 'T') + ':00Z'));
+        info = inWin(w.h * 60 + w.mi) ? { key: keyOf(w), night: nightOf(w) } : null;
+        slotInfo.set(s, info);
       }
-      return buckets.get(key);
+      return info;
     };
+    // Range totals inside the show hours (with no show hours the SQL totals
+    // below are used, as before).
+    const winTotals = { uniques: 0, visits: 0, requests: 0, votes: 0 };
+    const winIds = new Set();
+    const activeNights = new Set();
 
     const visitRows = db.prepare(`
       SELECT ${slot('visited_at')} AS slot, visitor_id, COUNT(*) AS n
@@ -1355,19 +1454,40 @@ router.get('/stats/audience', requireAdmin, (req, res) => {
       GROUP BY slot, visitor_id
     `).all(startSql, endSql);
     for (const r of visitRows) {
-      const b = bucketFor(r.slot);
+      const info = infoFor(r.slot);
+      if (!info) continue;
+      activeNights.add(info.night);
+      winTotals.visits += r.n;
+      if (r.visitor_id) winIds.add(r.visitor_id);
+      const b = buckets.get(info.key);
       if (!b) continue;
       b.visits += r.n;
-      if (r.visitor_id) b._ids.add(r.visitor_id);
+      if (r.visitor_id) {
+        b._ids.add(r.visitor_id);
+        // Typical view: a visitor counts once per night in each slot.
+        if (typical) { let ids = b._nightIds.get(info.night); if (!ids) b._nightIds.set(info.night, ids = new Set()); ids.add(r.visitor_id); }
+      }
     }
     const countBySlot = (table, col) => db.prepare(`
       SELECT ${slot(col)} AS slot, COUNT(*) AS n FROM ${table}
       WHERE ${col} >= ? AND ${col} < ? GROUP BY slot
     `).all(startSql, endSql);
-    for (const r of countBySlot('jukebox_queue', 'requested_at')) { const b = bucketFor(r.slot); if (b) b.requests += r.n; }
-    for (const r of countBySlot('vote_log', 'voted_at')) { const b = bucketFor(r.slot); if (b) b.votes += r.n; }
+    for (const [kind, table, col] of [['requests', 'jukebox_queue', 'requested_at'], ['votes', 'vote_log', 'voted_at']]) {
+      for (const r of countBySlot(table, col)) {
+        const info = infoFor(r.slot);
+        if (!info) continue;
+        activeNights.add(info.night);
+        winTotals[kind] += r.n;
+        const b = buckets.get(info.key);
+        if (b) b[kind] += r.n;
+      }
+    }
+    winTotals.uniques = winIds.size;
 
-    const series = Array.from(buckets.values()).map(({ _ids, ...b }) => ({ ...b, uniques: _ids.size }));
+    const series = Array.from(buckets.values()).map(({ _ids, _nightIds, ...b }) => ({
+      ...b,
+      uniques: typical ? Array.from(_nightIds.values()).reduce((n, ids) => n + ids.size, 0) : _ids.size,
+    }));
 
     // Summary KPIs between two UTC timestamps.
     const totals = (a, z) => {
@@ -1396,11 +1516,19 @@ router.get('/stats/audience', requireAdmin, (req, res) => {
       timezone: tz,
       mode: getConfig().viewer_control_mode,
       bucketStep,
+      bucketMinutes: typeof step === 'number' ? step : null,
+      bucket: bucketParam,
+      view: typical ? 'typical' : 'timeline',
+      showHours: win ? { from: timeKey(win.a), to: timeKey(win.b) } : null,
+      byNight,
+      nights: days,
+      activeNights: activeNights.size,
+      bucketLimit: tooMany ? { needed, max: AUDIENCE_MAX_BUCKETS } : null,
       series,
       leftOut,
       summary: {
         today: totals(todayStart, todayEnd),
-        range: totals(startSql, endSql),
+        range: win ? winTotals : totals(startSql, endSql),
         allTime: totals('0000-00-00', '9999-12-31'),
       },
     });
@@ -1408,7 +1536,8 @@ router.get('/stats/audience', requireAdmin, (req, res) => {
     console.error('[stats/audience] failed:', err.message, err.stack);
     res.status(500).json({ error: err.message });
   }
-});
+}
+router.get('/stats/audience', requireAdmin, statsAudience);
 
 // Show the current show token (for pasting into FPP plugin)
 router.get('/show-token', requireAdmin, (req, res) => {
@@ -2375,7 +2504,7 @@ router.post('/sequences/scrape-all-metadata', requireAdmin, async (req, res) => 
 // Returns one row per sequence with plays/votes/requests/last_played.
 // Optional ?from=YYYY-MM-DD&to=YYYY-MM-DD to scope the date range.
 // ============================================================
-router.get('/stats/sequences', requireAdmin, (req, res) => {
+function statsSequences(req, res) {
   const from = req.query.from ? String(req.query.from) : null;
   const to = req.query.to ? String(req.query.to) : null;
 
@@ -2453,6 +2582,52 @@ router.get('/stats/sequences', requireAdmin, (req, res) => {
   );
 
   res.json({ rows, from, to });
+}
+router.get('/stats/sequences', requireAdmin, statsSequences);
+
+// The Stats tab's From/To as a UTC range for lib/stats-extra.js (same days
+// as the song table).
+function statsRange(from, to) {
+  const tz = require('../lib/template-schedule').showTimezone();
+  return {
+    start: from && STATS_DATE_RE.test(from) ? statsSqlUtc(statsDayStart(from, tz)) : null,
+    end: to && STATS_DATE_RE.test(to) ? statsSqlUtc(statsDayStart(to, tz, 1)) : null,
+  };
+}
+// "Export all stats": a zip of CSVs for the From/To range. The song table,
+// visitor charts and listener table come from the same handlers as the page
+// (with the page's chart settings passed along), so the numbers match.
+router.get('/stats/export.zip', requireAdmin, (req, res) => {
+  const run = (handler, query) => {
+    let out = null;
+    let code = 200;
+    handler({ query }, { status(c) { code = c; return this; }, json(d) { out = d; return this; } });
+    if (code !== 200 || !out) throw new Error((out && out.error) || 'stats failed');
+    return out;
+  };
+  try {
+    const from = req.query.from && STATS_DATE_RE.test(String(req.query.from)) ? String(req.query.from) : '';
+    const to = req.query.to && STATS_DATE_RE.test(String(req.query.to)) ? String(req.query.to) : '';
+    const q = { from, to };
+    for (const k of ['bucket', 'view', 'showFrom', 'showTo']) if (req.query[k]) q[k] = String(req.query[k]);
+    const songs = run(statsSequences, { from, to });
+    const audience = run(statsAudience, q);
+    const L = require('../lib/listeners');
+    const extra = require('../lib/stats-extra');
+    // Dates as the charts resolved them (no From = first activity, no To = today).
+    const files = extra.exportFiles({
+      range: statsRange(from, to), from: audience.from, to: audience.to,
+      songs, audience, listeners: L.byDay(from || audience.from, to || audience.to),
+    });
+    const buf = extra.zip(files);
+    res.set('Content-Type', 'application/zip');
+    res.set('Content-Disposition', `attachment; filename="showpilot-stats-${audience.from}_to_${audience.to}.zip"`);
+    res.set('Cache-Control', 'no-store');
+    res.send(buf);
+  } catch (err) {
+    console.error('[stats/export.zip] failed:', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // CSV export

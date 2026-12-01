@@ -1367,6 +1367,38 @@
       padding: 0.75rem 1rem;
       box-shadow: var(--shadow-card);
     }
+    .vchart-controls { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.25rem 0 0.5rem; }
+    .vctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .vctl-label { width: 3.5rem; font-size: 0.8rem; color: var(--text-muted); }
+    .vctl-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-left: 0.5rem; }
+    .vctl-sub[hidden] { display: none; }
+    .vctl-sub input[type=time] { padding: 0.2rem 0.4rem; }
+    .vctl-pill { border: 1px solid var(--border); background: transparent; color: var(--text-muted); border-radius: 999px;
+                 padding: 0.2rem 0.7rem; font-size: 0.8rem; cursor: pointer; }
+    .vctl-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .vctl-pill:disabled { opacity: 0.4; cursor: default; }
+    .vctl-link { background: none; border: none; padding: 0 0.2rem; color: var(--accent); font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
+    /* Stats per-sequence table: click a heading to sort. The headings are
+       <button>s for keyboard and screen readers, but must look like plain
+       heading text: the #statsTable scope outranks the admin's general
+       button rules (button:hover fill, ui-new's min-height and rounding). */
+    #statsTable .th-sort,
+    #statsTable .th-sort:hover,
+    #statsTable .th-sort:active {
+      all: unset;
+      cursor: pointer;
+      color: inherit; font: inherit; font-weight: inherit;
+      text-transform: inherit; letter-spacing: inherit; line-height: inherit;
+      text-align: inherit;
+    }
+    #statsTable .th-sort:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    #statsTable th.th-sorted .th-sort { color: var(--accent); font-weight: 700; }
+    #statsTable .th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+    #statsTable .th-sort-arrow { font-size: 0.8em; }
+    .stats-sort-note { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.35rem; }
+    .stats-sort-note[hidden] { display: none; }
+    .vchart-note { font-size: 0.9rem; margin: 0.25rem 0 0; min-height: 1.2em; color: var(--text); }
+    .vchart-note .vchart-warn { color: var(--status-warning); }
     .vsum-label {
       font-size: 0.7rem;
       color: var(--text-muted);
@@ -1436,6 +1468,12 @@
       position: relative;
       height: 200px;
     }
+    /* Requests by song (Stats): one bar per requested song, most first */
+    .song-req-card { border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem; }
+    .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
+    .song-req-sub .vctl-link[hidden] { display: none; }
+    .song-req-wrap { position: relative; height: 100px; max-width: 560px; }
+    .song-req-wrap[hidden] { display: none; }
 
     /* ============================================================
      * TABLES
@@ -2119,7 +2157,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-master.3</span>
+        <span class="app-version">v0.33.287-master.4</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2742,6 +2780,7 @@
             <div class="row" style="gap: 0.5rem; margin: 0;">
               <button class="secondary" onclick="exportStatsCSV()">Export CSV</button>
               <button class="secondary" onclick="exportStatsPDF()">Export PDF</button>
+              <button class="secondary" id="statsExportAll" onclick="exportAllStats()" title="All the stats for your dates, as spreadsheet files in one .zip">Export all stats</button>
             </div>
           </div>
 
@@ -2755,6 +2794,7 @@
               <input type="date" id="statsTo" onchange="loadStatsTab(); loadVisitorStats()" />
             </div>
             <button class="secondary" onclick="setStatsRange('today')">Today</button>
+            <button class="secondary" onclick="setStatsRange('yesterday')">Yesterday</button>
             <button class="secondary" onclick="setStatsRange('week')">7 days</button>
             <button class="secondary" onclick="setStatsRange('month')">30 days</button>
             <button class="secondary" onclick="setStatsRange('season')">This season</button>
@@ -2769,6 +2809,43 @@
               <span class="muted" id="visitorRangeLabel" style="font-size: 0.8rem;"></span>
             </div>
 
+            <!-- Chart detail: what the charts cover and how finely. One click
+                 each; remembered for this admin user. -->
+            <div class="vchart-controls">
+              <div class="vctl-row">
+                <span class="vctl-label">Show</span>
+                <button type="button" class="vctl-pill" data-vview="timeline" onclick="setVisitorPref('sp_stats_view', 'timeline')" title="Every night in your dates, one after another">Night by night</button>
+                <button type="button" class="vctl-pill" data-vview="typical" onclick="setVisitorPref('sp_stats_view', 'typical')" title="All the nights in your dates added together, to see your usual busy times">Typical night</button>
+                <span id="visitorAggPills" class="vctl-sub" hidden>
+                  <button type="button" class="vctl-pill" data-vagg="sum" onclick="setVisitorPref('sp_stats_typical_agg', 'sum')">Total</button>
+                  <button type="button" class="vctl-pill" data-vagg="avg" onclick="setVisitorPref('sp_stats_typical_agg', 'avg')">Average</button>
+                </span>
+              </div>
+              <div class="vctl-row">
+                <span class="vctl-label">Hours</span>
+                <button type="button" class="vctl-pill" data-vhours="all" onclick="setVisitorPref('sp_stats_show_on', '0')">All day</button>
+                <button type="button" class="vctl-pill" data-vhours="show" onclick="useVisitorShowHours()" id="visitorShowHoursBtn">Show hours</button>
+                <button type="button" class="vctl-link" onclick="editVisitorShowHours(true)" id="visitorShowHoursChange">change</button>
+                <span id="visitorShowHoursEdit" class="vctl-sub" hidden>
+                  <input type="time" id="visitorShowFrom" step="300" aria-label="Show starts" />
+                  <span class="muted">to</span>
+                  <input type="time" id="visitorShowTo" step="300" aria-label="Show ends" />
+                  <button type="button" onclick="saveVisitorShowHours()">Use these hours</button>
+                  <button type="button" class="secondary" onclick="editVisitorShowHours(false)">Cancel</button>
+                </span>
+              </div>
+              <div class="vctl-row">
+                <span class="vctl-label">Detail</span>
+                <button type="button" class="vctl-pill" data-vbucket="auto" onclick="setVisitorPref('sp_stats_bucket', 'auto')" title="Picks a sensible size for your dates">Auto</button>
+                <button type="button" class="vctl-pill" data-vbucket="5m" onclick="setVisitorPref('sp_stats_bucket', '5m')">5 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="15m" onclick="setVisitorPref('sp_stats_bucket', '15m')">15 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="30m" onclick="setVisitorPref('sp_stats_bucket', '30m')">30 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="1h" onclick="setVisitorPref('sp_stats_bucket', '1h')">1 hour</button>
+                <button type="button" class="vctl-pill" data-vbucket="1d" onclick="setVisitorPref('sp_stats_bucket', '1d')">1 day</button>
+              </div>
+            </div>
+            <p id="visitorChartNote" class="vchart-note"></p>
+
             <div class="visitor-summary-grid">
               <div class="vsum">
                 <div class="vsum-label">Today</div>
@@ -2777,7 +2854,7 @@
                 <div class="vsum-row"><span class="vsum-dot" style="background:#f59e0b;"></span><span class="vsum-key vsum-act-key">Requests</span><span class="vsum-val" id="vsumTodayR">—</span></div>
               </div>
               <div class="vsum">
-                <div class="vsum-label">Range</div>
+                <div class="vsum-label" id="vsumRangeLabel">Range</div>
                 <div class="vsum-row"><span class="vsum-dot" style="background:#22c55e;"></span><span class="vsum-key">Unique</span><span class="vsum-val" id="vsumRangeU">—</span></div>
                 <div class="vsum-row"><span class="vsum-dot" style="background:#3b82f6;"></span><span class="vsum-key">Visits</span><span class="vsum-val" id="vsumRangeV">—</span></div>
                 <div class="vsum-row"><span class="vsum-dot" style="background:#f59e0b;"></span><span class="vsum-key vsum-act-key">Requests</span><span class="vsum-val" id="vsumRangeR">—</span></div>
@@ -2827,18 +2904,29 @@
             </p>
           </div>
 
+          <!-- Requests by song: same From/To range as the song table below. -->
+          <div class="song-req-card">
+            <div class="vchart-title"><span class="vchart-dot" style="background:#f59e0b;"></span>Requests by song</div>
+            <p class="muted song-req-sub"><span id="songReqSub"></span> <button type="button" class="vctl-link" id="songReqMore" onclick="toggleSongRequestsAll()" hidden></button></p>
+            <div class="song-req-wrap" id="songReqWrap"><canvas id="chartSongRequests" role="img" aria-label="Requests by song"></canvas></div>
+          </div>
+
           <div style="overflow-x: auto;">
+            <div class="stats-sort-note" id="statsSortNote" hidden>
+              <span id="statsSortText"></span>
+              <button type="button" class="vctl-link" onclick="setStatsSort('')">Back to the usual order</button>
+            </div>
             <table id="statsTable" class="seq-table" style="width: 100%; border-collapse: collapse;">
               <thead>
                 <tr>
-                  <th style="text-align: left;">Sequence</th>
-                  <th style="text-align: left;">Artist</th>
-                  <th style="text-align: right;">Plays</th>
-                  <th style="text-align: right;">From votes</th>
-                  <th style="text-align: right;">From requests</th>
-                  <th style="text-align: right;">Votes received</th>
-                  <th style="text-align: right;">Requests received</th>
-                  <th style="text-align: left;">Last played</th>
+                  <th style="text-align: left;" data-stats-sort="name" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('name')">Sequence<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: left;" data-stats-sort="artist" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('artist')">Artist<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="plays" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('plays')">Plays<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="fromVotes" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('fromVotes')">From votes<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="fromRequests" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('fromRequests')">From requests<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="votes" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('votes')">Votes received<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="requests" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('requests')">Requests received<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: left;" data-stats-sort="last" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('last')">Last played<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
                 </tr>
               </thead>
               <tbody id="statsTableBody"></tbody>
@@ -4943,6 +5031,7 @@
             loadVisitorStats();
           }
         } catch { /* charts not ready yet */ }
+        try { if (_songReqChart) renderSongRequestsChart(); } catch { /* not ready yet */ }
       }, 0);
     }
     // setTheme: user-driven theme change from the dropdown. Applies +
@@ -8474,6 +8563,17 @@
     // bucketStep is 'hour' | 'day' | 'month'; withDay prefixes hour labels
     // with the date when the range spans more than one day.
     function formatBucketLabel(key, step, withDay) {
+      // Minute bucket: "2026-04-25 19:15" → "7:15pm" (or "Apr 25 7:15pm");
+      // typical-night slot: "19:15" → "7:15pm".
+      if (step === 'minute' || step === 'time') {
+        const m = key.match(/^(?:(\d{4}-\d{2}-\d{2}) )?(\d{2}):(\d{2})$/);
+        if (!m) return key;
+        const h = parseInt(m[2], 10);
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        const t = h12 + (m[3] === '00' ? '' : ':' + m[3]) + (h >= 12 ? 'pm' : 'am');
+        return (withDay && m[1] ? formatBucketLabel(m[1], 'day') + ' ' : '') + t;
+      }
+      if (step === 'night') return formatBucketLabel(key, 'day');
       // Hour bucket: "2026-04-25 14:00" → "2pm" (or "Apr 25 2pm")
       if (step === 'hour') {
         const m = key.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):/);
@@ -8499,7 +8599,7 @@
 
     // Build a Chart.js line config — gradient fill under the line, smooth curve,
     // themed grid + tick colors that respect light/dark mode.
-    function buildVisitorChartConfig(labels, data, color) {
+    function buildVisitorChartConfig(labels, data, color, decimals) {
       // LIGHT_THEMES is the set declared at the top of this script — currently
       // 'stage-light' and 'easter'. Match against body classes since that's how
       // applyTheme() actually applies themes.
@@ -8565,8 +8665,8 @@
               ticks: {
                 color: tickColor,
                 font: { size: 11 },
-                precision: 0,
-                callback: (v) => Number.isInteger(v) ? v : '',
+                precision: decimals ? 1 : 0,
+                callback: (v) => decimals ? v : (Number.isInteger(v) ? v : ''),
               },
               grid: { color: gridColor },
               border: { display: false },
@@ -8596,6 +8696,50 @@
         : '<tr><td colspan="3" class="muted">No phone listeners in this range yet.</td></tr>';
     }
 
+    // Chart detail choices, remembered for this admin user (SPPrefs, which
+    // falls back to this browser).
+    function visitorPref(key, fallback) {
+      try { const v = window.SPPrefs ? SPPrefs.get(key) : localStorage.getItem(key); return v == null || v === '' ? fallback : v; } catch (e) { return fallback; }
+    }
+    function setVisitorPref(key, value) {
+      try { if (window.SPPrefs) SPPrefs.set(key, value); else localStorage.setItem(key, value); } catch (e) {}
+      loadVisitorStats();
+    }
+    // Show hours: the times are kept even while "All day" is picked, so
+    // switching back is one click. Older saves had times but no on/off.
+    function visitorShowHours() {
+      const from = visitorPref('sp_stats_show_from', ''), to = visitorPref('sp_stats_show_to', '');
+      const on = visitorPref('sp_stats_show_on', from && to ? '1' : '0') === '1';
+      return { from, to, on: on && !!from && !!to };
+    }
+    function editVisitorShowHours(open) {
+      const box = document.getElementById('visitorShowHoursEdit');
+      if (!box) return;
+      box.hidden = !open;
+      if (open) {
+        const h = visitorShowHours();
+        document.getElementById('visitorShowFrom').value = h.from || '18:00';
+        document.getElementById('visitorShowTo').value = h.to || '23:00';
+        document.getElementById('visitorShowFrom').focus();
+      }
+    }
+    function useVisitorShowHours() {
+      const h = visitorShowHours();
+      if (!h.from || !h.to) { editVisitorShowHours(true); return; }
+      setVisitorPref('sp_stats_show_on', '1');
+    }
+    function saveVisitorShowHours() {
+      const a = document.getElementById('visitorShowFrom')?.value || '';
+      const b = document.getElementById('visitorShowTo')?.value || '';
+      if (!a || !b) { document.getElementById('visitorChartNote').textContent = 'Pick when your show starts and ends.'; return; }
+      try {
+        if (window.SPPrefs) { SPPrefs.set('sp_stats_show_from', a); SPPrefs.set('sp_stats_show_to', b); }
+        else { localStorage.setItem('sp_stats_show_from', a); localStorage.setItem('sp_stats_show_to', b); }
+      } catch (e) {}
+      editVisitorShowHours(false);
+      setVisitorPref('sp_stats_show_on', '1');
+    }
+
     async function loadVisitorStats() {
       loadListenerStats();
       const from = document.getElementById('statsFrom')?.value || '';
@@ -8603,8 +8747,33 @@
       const params = new URLSearchParams();
       if (from) params.append('from', from);
       if (to) params.append('to', to);
+      // Chart detail: put the remembered choices back on the controls, then
+      // send them.
+      const view = visitorPref('sp_stats_view', 'timeline');
+      const bucket = visitorPref('sp_stats_bucket', 'auto');
+      const agg = visitorPref('sp_stats_typical_agg', 'sum');
+      const hours = visitorShowHours();
+      const fmtClock = (t) => formatBucketLabel(t, 'time');
+      const mark = (attr, val) => document.querySelectorAll('[' + attr + ']').forEach(b => {
+        const on = b.getAttribute(attr) === val;
+        b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      mark('data-vview', view); mark('data-vagg', agg); mark('data-vbucket', bucket);
+      mark('data-vhours', hours.on ? 'show' : 'all');
+      const aggPills = document.getElementById('visitorAggPills');
+      if (aggPills) aggPills.hidden = view !== 'typical';
+      const dayBtn = document.querySelector('[data-vbucket="1d"]');
+      if (dayBtn) { dayBtn.disabled = view === 'typical'; dayBtn.title = view === 'typical' ? 'Not used for a typical night' : ''; }
+      const hoursBtn = document.getElementById('visitorShowHoursBtn');
+      if (hoursBtn) hoursBtn.textContent = hours.from && hours.to ? 'Show hours, ' + fmtClock(hours.from) + ' to ' + fmtClock(hours.to) : 'Show hours…';
+      const change = document.getElementById('visitorShowHoursChange');
+      if (change) change.hidden = !(hours.from && hours.to);
+      if (view === 'typical') params.append('view', 'typical');
+      if (bucket !== 'auto') params.append('bucket', bucket);
+      if (hours.on) { params.append('showFrom', hours.from); params.append('showTo', hours.to); }
       const r = await api('/stats/audience' + (params.toString() ? '?' + params : ''));
-      if (!r.ok) return;
+      const note = document.getElementById('visitorChartNote');
+      if (!r.ok) { if (note) note.textContent = (r.data && r.data.error) || 'Could not load the visitor charts.'; return; }
       const d = r.data;
       const act = d.mode === 'VOTING' ? 'votes' : 'requests';
 
@@ -8626,15 +8795,42 @@
         ? formatBucketLabel(d.from, 'day')
         : formatBucketLabel(d.from, 'day') + ' ' + d.from.slice(0, 4) + ' – ' + formatBucketLabel(d.to, 'day') + ' ' + d.to.slice(0, 4));
       setText('visitorTz', d.timezone ? ' (' + d.timezone + ')' : '');
+      setText('vsumRangeLabel', d.showHours ? 'Range, show hours' : 'Range');
+      // One plain sentence saying what the charts show.
+      const dayName = (k) => formatBucketLabel(k, 'day');
+      const dates = d.from === d.to ? dayName(d.from) : dayName(d.from) + ' to ' + dayName(d.to);
+      const hoursText = d.showHours ? ', ' + fmtClock(d.showHours.from) + ' to ' + fmtClock(d.showHours.to) : '';
+      const stepText = d.bucketMinutes ? (d.bucketMinutes === 60 ? 'hour by hour' : 'every ' + d.bucketMinutes + ' minutes')
+        : ({ day: 'day by day', night: 'night by night', month: 'month by month' }[d.bucketStep] || '');
+      let sentence;
+      if (d.view === 'typical') {
+        const n = d.activeNights;
+        sentence = (agg === 'avg' ? 'An average night' : 'All nights added together') + ' (' + n + (n === 1 ? ' night' : ' nights') + ' with visitors, ' + dates + ')' + hoursText + ', ' + stepText + '.';
+      } else {
+        sentence = 'Showing ' + dates + hoursText + ', ' + stepText + '.';
+      }
+      if (note) {
+        note.textContent = sentence;
+        if (d.bucketLimit) {
+          const w = document.createElement('span');
+          w.className = 'vchart-warn';
+          w.textContent = ' That\'s too much detail for this many days (' + d.bucketLimit.needed.toLocaleString() + ' points). Pick Auto' + (d.showHours ? ' or a bigger Detail.' : ', a bigger Detail or Show hours.');
+          note.appendChild(w);
+        }
+      }
       setText('visitorLeftOut', d.leftOut > 0
         ? d.leftOut.toLocaleString() + (d.leftOut === 1 ? ' page load' : ' page loads') + ' in this range never checked in and were left out.'
         : '');
 
       // Charts
       const labels = d.series.map(p => formatBucketLabel(p.bucket, d.bucketStep, d.from !== d.to));
-      const uniqueData = d.series.map(p => p.uniques);
-      const visitsData = d.series.map(p => p.visits);
-      const requestsData = d.series.map(p => p[act]);
+      // Typical night as an average: each slot's total over the nights that
+      // had any activity.
+      const avg = d.view === 'typical' && agg === 'avg' && d.activeNights > 0;
+      const per = (v) => avg ? Math.round((v / d.activeNights) * 10) / 10 : v;
+      const uniqueData = d.series.map(p => per(p.uniques));
+      const visitsData = d.series.map(p => per(p.visits));
+      const requestsData = d.series.map(p => per(p[act]));
 
       // Empty-state: if no buckets, render a flat zero line so the canvas isn't empty
       if (labels.length === 0) {
@@ -8649,7 +8845,7 @@
         if (_visitorCharts[key]) _visitorCharts[key].destroy();
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
-        _visitorCharts[key] = new Chart(canvas, buildVisitorChartConfig(labels, data, color));
+        _visitorCharts[key] = new Chart(canvas, buildVisitorChartConfig(labels, data, color, avg));
       };
       renderChart('unique', 'chartUnique', uniqueData, '#22c55e');
       renderChart('visits', 'chartVisits', visitsData, '#3b82f6');
@@ -12980,6 +13176,9 @@
       const toEl = document.getElementById('statsTo');
       if (range === 'today') {
         fromEl.value = fmt(now); toEl.value = fmt(now);
+      } else if (range === 'yesterday') {
+        const y = new Date(now); y.setDate(y.getDate() - 1);
+        fromEl.value = fmt(y); toEl.value = fmt(y);
       } else if (range === 'week') {
         const w = new Date(now); w.setDate(w.getDate() - 6);
         fromEl.value = fmt(w); toEl.value = fmt(now);
@@ -13008,10 +13207,106 @@
       const r = await api('/stats/sequences' + (params.toString() ? '?' + params : ''));
       if (!r.ok) return;
       statsCache = r.data;
+      renderStatsTable();
+      renderSongRequestsChart();
+    }
 
+    // "Export all stats": a .zip of spreadsheet (CSV) files for the From/To
+    // range (GET /api/admin/stats/export.zip), with the visitor charts as
+    // they are set up now.
+    function exportAllStats() {
+      const from = document.getElementById('statsFrom')?.value || '';
+      const to = document.getElementById('statsTo')?.value || '';
+      const params = new URLSearchParams();
+      if (from) params.append('from', from);
+      if (to) params.append('to', to);
+      const view = visitorPref('sp_stats_view', 'timeline');
+      const bucket = visitorPref('sp_stats_bucket', 'auto');
+      const hours = visitorShowHours();
+      if (view === 'typical') params.append('view', 'typical');
+      if (bucket !== 'auto') params.append('bucket', bucket);
+      if (hours.on) { params.append('showFrom', hours.from); params.append('showTo', hours.to); }
+      window.location = '/api/admin/stats/export.zip' + (params.toString() ? '?' + params : '');
+    }
+
+    // ---- Per-sequence table sorting (click a column heading) ----
+    // Saved as "<column>:<asc|desc>" in the admin's preferences; empty means
+    // the server's order (most plays from votes and requests first).
+    const STATS_SORT_PREF = 'sp_stats_seq_sort';
+    const STATS_SORT_COLS = {
+      name:         { label: 'Sequence', text: (r) => r.display_name || '' },
+      artist:       { label: 'Artist', text: (r) => r.artist || '' },
+      plays:        { label: 'Plays', num: (r) => r.total_played },
+      fromVotes:    { label: 'From votes', num: (r) => r.votes_played },
+      fromRequests: { label: 'From requests', num: (r) => r.requests_played },
+      votes:        { label: 'Votes received', num: (r) => r.votes_received },
+      requests:     { label: 'Requests received', num: (r) => r.requests_received },
+      last:         { label: 'Last played', time: (r) => r.last_played_at ? Date.parse(r.last_played_at.replace(' ', 'T') + 'Z') : NaN },
+    };
+    // Text sorts A to Z first; numbers and dates sort most / newest first.
+    function statsSortDefaultDir(col) { return STATS_SORT_COLS[col] && STATS_SORT_COLS[col].text ? 'asc' : 'desc'; }
+    function statsSort() {
+      const v = String(visitorPref(STATS_SORT_PREF, '') || '');
+      const [col, dir] = v.split(':');
+      if (!STATS_SORT_COLS[col]) return null;
+      return { col, dir: dir === 'asc' || dir === 'desc' ? dir : statsSortDefaultDir(col) };
+    }
+    function setStatsSort(col) {
+      let value = '';
+      if (STATS_SORT_COLS[col]) {
+        const cur = statsSort();
+        const dir = cur && cur.col === col ? (cur.dir === 'asc' ? 'desc' : 'asc') : statsSortDefaultDir(col);
+        value = col + ':' + dir;
+      }
+      try { if (window.SPPrefs) SPPrefs.set(STATS_SORT_PREF, value); else localStorage.setItem(STATS_SORT_PREF, value); } catch (e) {}
+      renderStatsTable();
+    }
+    const statsNameCmp = (a, b) => String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true });
+    function statsSortedRows(rows) {
+      const s = statsSort();
+      const list = (rows || []).slice();
+      if (!s) return list;
+      const c = STATS_SORT_COLS[s.col];
+      const sign = s.dir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        let d = 0;
+        if (c.text) {
+          d = String(c.text(a)).localeCompare(String(c.text(b)), undefined, { sensitivity: 'base', numeric: true }) * sign;
+        } else if (c.num) {
+          d = ((Number(c.num(a)) || 0) - (Number(c.num(b)) || 0)) * sign;
+        } else {
+          const ta = c.time(a), tb = c.time(b);
+          const na = !Number.isFinite(ta), nb = !Number.isFinite(tb);
+          if (na || nb) d = na === nb ? 0 : (na ? 1 : -1); // never played: always last
+          else d = (ta - tb) * sign;
+        }
+        return d || statsNameCmp(a, b);
+      });
+      return list;
+    }
+    function renderStatsTable() {
+      const s = statsSort();
+      document.querySelectorAll('#statsTable th[data-stats-sort]').forEach((th) => {
+        const on = !!s && th.dataset.statsSort === s.col;
+        th.setAttribute('aria-sort', on ? (s.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+        th.classList.toggle('th-sorted', on);
+        const arrow = th.querySelector('.th-sort-arrow');
+        if (arrow) arrow.textContent = on ? (s.dir === 'asc' ? '\u00A0\u25B2' : '\u00A0\u25BC') : ''; // no-break space keeps it with the last word
+      });
+      const note = document.getElementById('statsSortNote');
+      if (note) {
+        note.hidden = !s;
+        if (s) {
+          const c = STATS_SORT_COLS[s.col];
+          const how = c.text ? (s.dir === 'asc' ? 'A to Z' : 'Z to A')
+            : c.time ? (s.dir === 'asc' ? 'oldest first' : 'newest first')
+            : (s.dir === 'asc' ? 'fewest first' : 'most first');
+          document.getElementById('statsSortText').textContent = 'Sorted by ' + c.label + ', ' + how + '.';
+        }
+      }
       const tbody = document.getElementById('statsTableBody');
-      if (!tbody) return;
-      tbody.innerHTML = (r.data.rows || []).map(row => `
+      if (!tbody || !statsCache) return;
+      tbody.innerHTML = statsSortedRows(statsCache.rows).map(row => `
         <tr>
           <td>${escapeHtml(row.display_name)}</td>
           <td>${escapeHtml(row.artist || '')}</td>
@@ -13023,6 +13318,89 @@
           <td>${row.last_played_at ? new Date(row.last_played_at.replace(' ', 'T') + 'Z').toLocaleString() : '—'}</td>
         </tr>
       `).join('') || '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 1rem;">No data</td></tr>';
+    }
+
+    // ---- Requests by song (bar chart above the song table) ----
+    // Uses the rows the song table already loaded for the From/To range:
+    // requests received per song, songs with none left out, most first.
+    let _songReqChart = null;
+    let _songReqAll = false; // top 10 unless "Show all" was clicked
+    const SONG_REQ_TOP = 10;
+    function toggleSongRequestsAll() { _songReqAll = !_songReqAll; renderSongRequestsChart(); }
+    function renderSongRequestsChart() {
+      const canvas = document.getElementById('chartSongRequests');
+      const wrap = document.getElementById('songReqWrap');
+      const sub = document.getElementById('songReqSub');
+      if (!canvas || !wrap || !statsCache || typeof Chart === 'undefined') return;
+      const rows = (statsCache.rows || [])
+        .filter(r => Number(r.requests_received) > 0)
+        .sort((a, b) => (Number(b.requests_received) - Number(a.requests_received))
+          || String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true }));
+      if (_songReqChart) { _songReqChart.destroy(); _songReqChart = null; }
+      const total = rows.reduce((n, r) => n + Number(r.requests_received), 0);
+      const more = document.getElementById('songReqMore');
+      if (!rows.length) {
+        wrap.hidden = true;
+        if (more) more.hidden = true;
+        sub.textContent = 'No requests in this range.';
+        return;
+      }
+      wrap.hidden = false;
+      const capped = !_songReqAll && rows.length > SONG_REQ_TOP;
+      sub.textContent = total + (total === 1 ? ' request' : ' requests') + ' for ' + rows.length + (rows.length === 1 ? ' song.' : ' songs.') + (capped ? ' Top ' + SONG_REQ_TOP + ' shown.' : '');
+      if (more) {
+        more.hidden = rows.length <= SONG_REQ_TOP;
+        more.textContent = _songReqAll ? 'Show top ' + SONG_REQ_TOP : 'Show all ' + rows.length;
+      }
+      if (capped) rows.length = SONG_REQ_TOP;
+      wrap.style.height = Math.max(100, rows.length * 19 + 28) + 'px';
+      const bodyClass = document.body.className || '';
+      const isLight = LIGHT_THEMES && Array.from(LIGHT_THEMES).some(t => bodyClass.includes('theme-' + t));
+      const tickColor = isLight ? '#64748b' : '#94a3b8';
+      const gridColor = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+      // Long names are shortened (the tooltip has the full name); more so on a phone.
+      const short = (t, max) => (t.length > max ? t.slice(0, max - 1) + '\u2026' : t);
+      _songReqChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.display_name || ''),
+          datasets: [{
+            data: rows.map(r => Number(r.requests_received)),
+            backgroundColor: 'rgba(245, 158, 11, 0.5)',
+            hoverBackgroundColor: '#f59e0b',
+            borderRadius: 2,
+            barThickness: 9,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.95)',
+              titleColor: isLight ? '#0f172a' : '#f1f5f9',
+              bodyColor: isLight ? '#0f172a' : '#f1f5f9',
+              borderColor: isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)',
+              borderWidth: 1,
+              callbacks: {
+                title: (items) => items.length ? rows[items[0].dataIndex].display_name : '',
+                label: (item) => {
+                  const r = rows[item.dataIndex];
+                  const n = Number(r.requests_received), played = Number(r.requests_played) || 0;
+                  return n + (n === 1 ? ' request' : ' requests') + ', ' + played + ' played from requests';
+                },
+              },
+            },
+          },
+          scales: {
+            x: { beginAtZero: true, border: { display: false }, ticks: { color: tickColor, precision: 0, font: { size: 10 }, maxTicksLimit: 6 }, grid: { color: gridColor } },
+            y: { border: { display: false }, ticks: { color: tickColor, autoSkip: false, font: { size: 11 }, callback: function (v) { return short(String(this.getLabelForValue(v)), this.chart.width < 450 ? 15 : 26); } }, grid: { display: false } },
+          },
+        },
+      });
     }
 
     function exportStatsCSV() {
@@ -13057,7 +13435,7 @@
       doc.setTextColor(100);
       doc.text(`Range: ${range}  ·  Generated: ${dateStr}`, 14, 22);
 
-      const body = statsCache.rows.map(r => [
+      const body = statsSortedRows(statsCache.rows).map(r => [
         r.display_name,
         r.artist || '',
         r.total_played,

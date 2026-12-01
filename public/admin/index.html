@@ -1375,6 +1375,9 @@
     .hf-row-q { font-weight: 600; }
     .hf-row-meta { font-size: 0.8rem; }
     .hf-row button { font-size: 0.85rem; }
+    .hf-modes { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+    .hf-modes .row { margin: 0; gap: 6px; }
+    .hf-modes label { margin: 0; }
     .hf-preview-label { font-size: 0.78rem; color: var(--text-muted); margin: 0.6rem 0 0.2rem; }
     .hf-preview { border: 1px dashed var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.9rem; line-height: 1.5; min-height: 2.5em; }
     .hf-preview p, .hf-preview ul { margin: 0 0 0.6em; }
@@ -4040,6 +4043,9 @@
                 <input type="checkbox" id="hf_hidden" />
                 <label for="hf_hidden" style="margin: 0;">Hidden (not shown on the viewer page)</label>
               </div>
+              <label style="margin-top: 0.75rem;">Show in</label>
+              <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.3rem;">The viewer modes this question shows in, for example <strong>How do I vote?</strong> only in Voting. When you change the mode, the questions on open viewer pages change with it.</p>
+              <div class="hf-modes" id="hf_modes"></div>
               <div class="row" style="gap: 8px; margin-top: 0.75rem;">
                 <button type="button" onclick="hfSave()">Save question</button>
                 <button type="button" class="secondary" onclick="hfCloseEditor()">Cancel</button>
@@ -7894,6 +7900,26 @@
       hfEntries = r.data.entries || [];
       renderHelpFaq();
     }
+    // Viewer modes a question can be limited to (lib/help-faq.js MODES).
+    const HF_MODES = [['jukebox', 'Jukebox'], ['voting', 'Voting'], ['listen-only', 'Listen only'], ['race', 'Race'], ['off', 'Off']];
+    function hfModesText(e) {
+      const m = e.modes || [];
+      if (!m.length || m.length >= HF_MODES.length) return '';
+      if (m.length === HF_MODES.length - 1) return 'All but ' + HF_MODES.find(x => !m.includes(x[0]))[1];
+      return 'Only in ' + HF_MODES.filter(x => m.includes(x[0])).map(x => x[1]).join(', ');
+    }
+    function hfSetModes(modes) {
+      const box = document.getElementById('hf_modes');
+      if (!box.children.length) {
+        HF_MODES.forEach(([v, label]) => {
+          const row = document.createElement('div'); row.className = 'row';
+          const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'hf_mode_' + v; cb.value = v;
+          const lb = document.createElement('label'); lb.htmlFor = cb.id; lb.textContent = label;
+          row.appendChild(cb); row.appendChild(lb); box.appendChild(row);
+        });
+      }
+      HF_MODES.forEach(([v]) => { document.getElementById('hf_mode_' + v).checked = !modes || modes.includes(v); });
+    }
     // [Brackets] still to fill in (not a [link](...)).
     const hfTodo = (e) => /\[[^\]\n]+\](?!\()/.test(e.question + ' ' + e.answer);
     function renderHelpFaq() {
@@ -7911,7 +7937,7 @@
         q.textContent = e.question;
         const meta = document.createElement('div');
         meta.className = 'muted hf-row-meta';
-        meta.textContent = [e.hidden ? 'Hidden' : 'Shown', e.imageUrl ? 'has an image' : '', hfTodo(e) ? 'fill in the [brackets]' : ''].filter(Boolean).join(' · ');
+        meta.textContent = [e.hidden ? 'Hidden' : 'Shown', hfModesText(e), e.imageUrl ? 'has an image' : '', hfTodo(e) ? 'fill in the [brackets]' : ''].filter(Boolean).join(' · ');
         text.appendChild(q); text.appendChild(meta);
         row.appendChild(text);
         const btn = (label, fn, cls, dis, title) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.disabled = !!dis; if (title) { x.title = title; x.setAttribute('aria-label', title); } x.onclick = fn; row.appendChild(x); };
@@ -7967,6 +7993,7 @@
       document.getElementById('hf_answer').value = e ? e.answer : '';
       document.getElementById('hf_image_alt').value = e ? e.imageAlt : '';
       document.getElementById('hf_hidden').checked = e ? e.hidden : false;
+      hfSetModes(e ? e.modes : null);
       hfSetImage(e ? e.imageUrl : '');
       hfSay('hfEditorMsg', '');
       hfPreview();
@@ -7985,6 +8012,7 @@
         imageUrl: document.getElementById('hf_image_url').value,
         imageAlt: document.getElementById('hf_image_alt').value,
         hidden: document.getElementById('hf_hidden').checked,
+        modes: HF_MODES.map(x => x[0]).filter(v => document.getElementById('hf_mode_' + v).checked),
       });
       if (!r.ok) { hfSay('hfEditorMsg', r.data.error || 'Could not save the question.', false); return; }
       hfCloseEditor();

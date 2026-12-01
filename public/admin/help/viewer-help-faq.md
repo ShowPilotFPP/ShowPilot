@@ -1,4 +1,4 @@
-# Settings › Help & FAQ
+# Viewer Page › Help & FAQ
 
 Questions and answers for your viewer page, such as how to hear the music, how to request a song, or where to park. You write them once here and every template can show them.
 

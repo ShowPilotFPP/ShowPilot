@@ -71,7 +71,10 @@ body.ui-new:not(.rail-pinned) .spn-rail:has(:focus-visible) { box-shadow: 8px 0 
    Classic layout, Keep menu open) stays pinned to the bottom of the rail.
    Before, the whole rail scrolled, so once the open section's sub-pages made
    the list taller than the window, "Keep menu open" sat below the fold. */
-body.ui-new .spn-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+body.ui-new .spn-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+/* The menu still scrolls (wheel, touch, keyboard) but shows no scroll bar:
+   a bar beside the icons looked out of place once the list outgrew short windows. */
+body.ui-new .spn-nav::-webkit-scrollbar { display: none; }
 body.ui-new .spn-foot { flex: 0 0 auto; }
 body.ui-new .spn-rail:hover,
 body.ui-new.rail-pinned .spn-rail,

@@ -1399,7 +1399,7 @@
     .stats-sort-note[hidden] { display: none; }
     .vchart-note { font-size: 0.9rem; margin: 0.25rem 0 0; min-height: 1.2em; color: var(--text); }
     .vchart-note .vchart-warn { color: var(--status-warning); }
-    /* Settings > Help & FAQ editor */
+    /* Viewer Page > Help & FAQ editor */
     .hf-list { display: flex; flex-direction: column; gap: 8px; margin-top: 0.75rem; }
     .hf-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
     .hf-row.hf-hidden { opacity: 0.6; }
@@ -2977,6 +2977,7 @@
         <div class="card" style="padding-bottom: 0; margin-bottom: 0;">
           <div class="sub-tabs">
             <div class="sub-tab active" data-subtab="viewer-editor" onclick="switchTab('viewer-editor')">Template Editor</div>
+            <div class="sub-tab" data-subtab="help-faq" onclick="switchTab('help-faq')">Help &amp; FAQ</div>
             <div class="sub-tab" data-subtab="viewer-effects" onclick="switchTab('viewer-effects')">Page Effects</div>
             <div class="sub-tab" data-subtab="viewer-phone" onclick="switchTab('viewer-phone')">Listen-on-Phone</div>
             <div class="sub-tab" data-subtab="viewer-schedule" onclick="switchTab('viewer-schedule')">Scheduled Switches</div>
@@ -3210,6 +3211,66 @@
             Saved in ShowPilot's database, so it survives updates and is included in backups.
           </p>
         </div>
+        </div>
+
+        <!-- HELP & FAQ ({HELP} / {HELP_BUTTON}, lib/help-faq.js) -->
+        <div class="sub-tab-pane" data-subtab="help-faq">
+          <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem;">
+            Questions and answers for your viewer page. Put <code>{HELP}</code> in your template to list the questions, each opening to show its answer, or <code>{HELP_BUTTON}</code> for a <strong>Help &amp; FAQ</strong> button that opens them in a pop-up. You can use both. In the Visual Designer, add the <strong>Help &amp; FAQ</strong> block.
+            Changes show the next time a viewer page loads.
+          </p>
+          <div class="row" style="gap: 8px; align-items: center;">
+            <button type="button" onclick="hfEdit(null)">+ Add a question</button>
+            <span id="hfMsg" style="font-size: 0.85rem;"></span>
+          </div>
+          <div id="hfList" class="hf-list"></div>
+          <p class="muted" id="hfEmpty" style="font-size: 0.85rem; display: none;">No questions yet.</p>
+
+          <div id="hfEditor" class="card" style="display: none; margin-top: 1rem;">
+            <h3 id="hfEditorTitle" style="margin-top: 0;">Add a question</h3>
+            <input type="hidden" id="hf_id" />
+            <label for="hf_question">Question</label>
+            <input type="text" id="hf_question" maxlength="200" placeholder="Where can I park?" />
+            <label for="hf_answer" style="margin-top: 0.6rem;">Answer</label>
+            <textarea id="hf_answer" rows="7" maxlength="4000" style="width: 100%; resize: vertical; font-family: inherit; font-size: 0.9rem;" oninput="hfPreviewSoon()"></textarea>
+            <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">
+              A blank line starts a new paragraph. Start lines with <code>- </code> for a list. <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://example.com)</code>. <code>{audio-timing-icon}</code> shows the phone player's Audio timing button.
+            </p>
+            <div class="row" style="gap: 6px; margin: 0.35rem 0 0;">
+              <button type="button" class="secondary" onclick="hfInsertAtCursor('{audio-timing-icon}')">Insert Audio timing icon</button>
+            </div>
+            <div class="hf-preview-label">Preview</div>
+            <div class="hf-preview" id="hf_preview"></div>
+
+            <div class="hf-image-row">
+              <div class="hf-img-slot" id="hf_img_slot"><span>No image</span></div>
+              <div style="flex: 1; min-width: 220px;">
+                <label style="margin-top: 0;">Image (optional)</label>
+                <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.4rem;">Shown above the answer, for example a photo of where to park or of the radio dial. JPEG, PNG, GIF or WebP.</p>
+                <div class="row" style="gap: 6px; flex-wrap: wrap; margin: 0;">
+                  <button type="button" class="secondary" onclick="document.getElementById('hf_image_file').click()">Upload image</button>
+                  <button type="button" class="secondary" id="hf_image_remove" onclick="hfSetImage('')">Remove image</button>
+                  <input type="file" id="hf_image_file" accept="image/jpeg,image/png,image/gif,image/webp" style="display: none;" onchange="hfUploadImage(this)" />
+                </div>
+                <input type="hidden" id="hf_image_url" />
+                <label for="hf_image_alt" style="margin-top: 0.5rem;">Describe the image (for screen readers)</label>
+                <input type="text" id="hf_image_alt" maxlength="200" placeholder="The car park beside the house, with the entrance marked" />
+              </div>
+            </div>
+
+            <div class="row" style="margin-top: 0.75rem;">
+              <input type="checkbox" id="hf_hidden" />
+              <label for="hf_hidden" style="margin: 0;">Hidden (not shown on the viewer page)</label>
+            </div>
+            <label style="margin-top: 0.75rem;">Show in</label>
+            <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.3rem;">The viewer modes this question shows in, for example <strong>How do I vote?</strong> only in Voting. When you change the mode, the questions on open viewer pages change with it.</p>
+            <div class="hf-modes" id="hf_modes"></div>
+            <div class="row" style="gap: 8px; margin-top: 0.75rem;">
+              <button type="button" onclick="hfSave()">Save question</button>
+              <button type="button" class="secondary" onclick="hfCloseEditor()">Cancel</button>
+              <span id="hfEditorMsg" style="font-size: 0.85rem;"></span>
+            </div>
+          </div>
         </div>
 
         <div class="sub-tab-pane" data-subtab="viewer-effects">
@@ -3716,7 +3777,6 @@
             <div class="sub-tab" data-subtab="voting" onclick="switchTab('voting')">Voting</div>
             <div class="sub-tab" data-subtab="race" onclick="switchTab('race')">Race</div>
             <div class="sub-tab" data-subtab="show-buttons" onclick="switchTab('show-buttons')">Show Buttons</div>
-            <div class="sub-tab" data-subtab="help-faq" onclick="switchTab('help-faq')">Help &amp; FAQ</div>
             <div class="sub-tab" data-subtab="audio" onclick="switchTab('audio')">Audio</div>
             <div class="sub-tab" data-subtab="app" onclick="switchTab('app')">Install as App</div>
             <div class="sub-tab" data-subtab="showpilot-app" data-tag="Coming soon" onclick="switchTab('showpilot-app')">ShowPilot App</div>
@@ -4080,66 +4140,6 @@
               </div>
             </div>
             <p id="sbMsg" style="font-size: 0.85rem; margin-top: 0.5rem;"></p>
-          </div>
-
-          <!-- HELP & FAQ ({HELP} / {HELP_BUTTON}, lib/help-faq.js) -->
-          <div class="sub-tab-pane" data-subtab="help-faq">
-            <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem;">
-              Questions and answers for your viewer page. Put <code>{HELP}</code> in your template to list the questions, each opening to show its answer, or <code>{HELP_BUTTON}</code> for a <strong>Help &amp; FAQ</strong> button that opens them in a pop-up. You can use both. In the Visual Designer, add the <strong>Help &amp; FAQ</strong> block.
-              Changes show the next time a viewer page loads.
-            </p>
-            <div class="row" style="gap: 8px; align-items: center;">
-              <button type="button" onclick="hfEdit(null)">+ Add a question</button>
-              <span id="hfMsg" style="font-size: 0.85rem;"></span>
-            </div>
-            <div id="hfList" class="hf-list"></div>
-            <p class="muted" id="hfEmpty" style="font-size: 0.85rem; display: none;">No questions yet.</p>
-
-            <div id="hfEditor" class="card" style="display: none; margin-top: 1rem;">
-              <h3 id="hfEditorTitle" style="margin-top: 0;">Add a question</h3>
-              <input type="hidden" id="hf_id" />
-              <label for="hf_question">Question</label>
-              <input type="text" id="hf_question" maxlength="200" placeholder="Where can I park?" />
-              <label for="hf_answer" style="margin-top: 0.6rem;">Answer</label>
-              <textarea id="hf_answer" rows="7" maxlength="4000" style="width: 100%; resize: vertical; font-family: inherit; font-size: 0.9rem;" oninput="hfPreviewSoon()"></textarea>
-              <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">
-                A blank line starts a new paragraph. Start lines with <code>- </code> for a list. <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://example.com)</code>. <code>{audio-timing-icon}</code> shows the phone player's Audio timing button.
-              </p>
-              <div class="row" style="gap: 6px; margin: 0.35rem 0 0;">
-                <button type="button" class="secondary" onclick="hfInsertAtCursor('{audio-timing-icon}')">Insert Audio timing icon</button>
-              </div>
-              <div class="hf-preview-label">Preview</div>
-              <div class="hf-preview" id="hf_preview"></div>
-
-              <div class="hf-image-row">
-                <div class="hf-img-slot" id="hf_img_slot"><span>No image</span></div>
-                <div style="flex: 1; min-width: 220px;">
-                  <label style="margin-top: 0;">Image (optional)</label>
-                  <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.4rem;">Shown above the answer, for example a photo of where to park or of the radio dial. JPEG, PNG, GIF or WebP.</p>
-                  <div class="row" style="gap: 6px; flex-wrap: wrap; margin: 0;">
-                    <button type="button" class="secondary" onclick="document.getElementById('hf_image_file').click()">Upload image</button>
-                    <button type="button" class="secondary" id="hf_image_remove" onclick="hfSetImage('')">Remove image</button>
-                    <input type="file" id="hf_image_file" accept="image/jpeg,image/png,image/gif,image/webp" style="display: none;" onchange="hfUploadImage(this)" />
-                  </div>
-                  <input type="hidden" id="hf_image_url" />
-                  <label for="hf_image_alt" style="margin-top: 0.5rem;">Describe the image (for screen readers)</label>
-                  <input type="text" id="hf_image_alt" maxlength="200" placeholder="The car park beside the house, with the entrance marked" />
-                </div>
-              </div>
-
-              <div class="row" style="margin-top: 0.75rem;">
-                <input type="checkbox" id="hf_hidden" />
-                <label for="hf_hidden" style="margin: 0;">Hidden (not shown on the viewer page)</label>
-              </div>
-              <label style="margin-top: 0.75rem;">Show in</label>
-              <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.3rem;">The viewer modes this question shows in, for example <strong>How do I vote?</strong> only in Voting. When you change the mode, the questions on open viewer pages change with it.</p>
-              <div class="hf-modes" id="hf_modes"></div>
-              <div class="row" style="gap: 8px; margin-top: 0.75rem;">
-                <button type="button" onclick="hfSave()">Save question</button>
-                <button type="button" class="secondary" onclick="hfCloseEditor()">Cancel</button>
-                <span id="hfEditorMsg" style="font-size: 0.85rem;"></span>
-              </div>
-            </div>
           </div>
 
           <!-- AUDIO -->

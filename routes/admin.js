@@ -1040,10 +1040,33 @@ router.get('/help-faq', requireAdmin, (req, res) => {
   res.json({ entries: require('../lib/help-faq').list() });
 });
 // POST { id?, question, answer, imageUrl, imageAlt, hidden } → create or update
-router.post('/help-faq', requireAdmin, (req, res) => {
-  const r = require('../lib/help-faq').save(req.body || {});
-  if (r.error) return res.status(400).json(r);
-  res.json(r);
+// An https:// imageUrl is downloaded first and kept like an upload.
+router.post('/help-faq', requireAdmin, async (req, res) => {
+  try {
+    const hf = require('../lib/help-faq');
+    const body = { ...(req.body || {}) };
+    if (/^https:\/\//i.test(String(body.imageUrl || '').trim())) {
+      const d = await hf.fetchImage(body.imageUrl);
+      if (d.error) return res.status(400).json(d);
+      body.imageUrl = d.imageUrl;
+    }
+    const r = hf.save(body);
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (e) {
+    res.status(500).json({ error: 'Could not save the question.' });
+  }
+});
+// POST { url } → { imageUrl }: download an image from an https:// address
+// (then saved with an entry, like an upload).
+router.post('/help-faq/image-from-url', requireAdmin, async (req, res) => {
+  try {
+    const r = await require('../lib/help-faq').fetchImage((req.body || {}).url);
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (e) {
+    res.status(500).json({ error: 'Could not download the image.' });
+  }
 });
 router.post('/help-faq/delete', requireAdmin, (req, res) => {
   res.json({ ok: true, deleted: require('../lib/help-faq').remove((req.body || {}).id) });

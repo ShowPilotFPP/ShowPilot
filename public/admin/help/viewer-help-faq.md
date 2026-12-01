@@ -55,7 +55,7 @@ Choose **+ Add a question**, or **Edit** on a question.
 |---|---|
 | **Question** | What viewers tap, up to 200 characters. |
 | **Answer** | Shown when the question is opened, up to 4,000 characters. The **Preview** underneath shows how it will look. |
-| **Image (optional)** | A picture above the answer, such as a photo of where to park or of the radio dial. **Upload image** takes a JPEG, PNG, GIF or WebP from your computer. **Remove image** takes it off. |
+| **Image (optional)** | A picture above the answer, such as a photo of where to park or of the radio dial. **Upload image** takes a JPEG, PNG, GIF or WebP (up to 8 MB) from your computer. Or paste an image's web address (starting with https://) and click **Add from address**: ShowPilot downloads it once and keeps its own copy, so viewers' phones never load it from the other site, and it keeps working if that site removes it. **Remove image** takes it off. |
 | **Describe the image** | Read out by screen readers in place of the picture. |
 | **Hidden** | Keeps the question off the viewer page. |
 | **Show in** | The viewer modes the question shows in. Tick them all for every mode. |

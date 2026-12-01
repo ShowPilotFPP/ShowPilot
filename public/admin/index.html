@@ -3252,6 +3252,11 @@
                   <button type="button" class="secondary" id="hf_image_remove" onclick="hfSetImage('')">Remove image</button>
                   <input type="file" id="hf_image_file" accept="image/jpeg,image/png,image/gif,image/webp" style="display: none;" onchange="hfUploadImage(this)" />
                 </div>
+                <div class="row" style="gap: 6px; flex-wrap: wrap; margin: 0.4rem 0 0;">
+                  <input type="url" id="hf_image_from" placeholder="…or paste an image address (https://…)" style="flex: 1 1 14rem; min-width: 0;" onkeydown="if (event.key === 'Enter') { event.preventDefault(); hfImageFromUrl(); }" />
+                  <button type="button" class="secondary" onclick="hfImageFromUrl()">Add from address</button>
+                </div>
+                <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">ShowPilot downloads it once and keeps a copy, so viewers' phones never load it from the other site.</p>
                 <input type="hidden" id="hf_image_url" />
                 <label for="hf_image_alt" style="margin-top: 0.5rem;">Describe the image (for screen readers)</label>
                 <input type="text" id="hf_image_alt" maxlength="200" placeholder="The car park beside the house, with the entrance marked" />
@@ -8059,6 +8064,19 @@
         hfSay('hfEditorMsg', 'Image added. Save the question to keep it.', true);
       } catch (e) { hfSay('hfEditorMsg', 'Could not upload the image.', false); }
     }
+    async function hfImageFromUrl() {
+      const input = document.getElementById('hf_image_from');
+      const url = input.value.trim();
+      if (!/^https:\/\//i.test(url)) { hfSay('hfEditorMsg', 'Paste an image address that starts with https://', false); return; }
+      hfSay('hfEditorMsg', 'Downloading…');
+      try {
+        const r = await hfFetch('/image-from-url', { url });
+        if (!r.ok) { hfSay('hfEditorMsg', r.data.error || 'Could not download the image.', false); return; }
+        input.value = '';
+        hfSetImage(r.data.imageUrl);
+        hfSay('hfEditorMsg', 'Image added. Save the question to keep it.', true);
+      } catch (e) { hfSay('hfEditorMsg', 'Could not download the image.', false); }
+    }
     let hfPreviewTimer = null;
     function hfInsertAtCursor(text) {
       const ta = document.getElementById('hf_answer');
@@ -8084,6 +8102,7 @@
       document.getElementById('hf_hidden').checked = e ? e.hidden : false;
       hfSetModes(e ? e.modes : null);
       hfSetImage(e ? e.imageUrl : '');
+      document.getElementById('hf_image_from').value = '';
       hfSay('hfEditorMsg', '');
       hfPreview();
       const ed = document.getElementById('hfEditor');

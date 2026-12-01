@@ -81,6 +81,20 @@ To sort by something else, click a column heading. Click it again to reverse the
 
 - **Export CSV** downloads the song table for the current range as a spreadsheet file.
 - **Export PDF** downloads a report: the song table, and a second page with the visitor summary and the three charts.
+- **Export all stats** downloads a `.zip` with all the stats for your dates, as spreadsheet (CSV) files that open in Excel, Numbers or Google Sheets. It's named after the dates, like `showpilot-stats-2026-11-01_to_2026-11-30.zip`.
+
+| File | What's in it |
+|---|---|
+| `songs.csv` | The song table. |
+| `viewers.csv` | One row per viewer who requested or voted: requests, votes, how many played, nights and favourite song. Viewers are shown by the first 8 characters of their ID only. |
+| `nights.csv` | One row per night: visitors, requests, votes, songs played and the average wait from request to play. |
+| `audience.csv` | The visitor charts, set up as they are on the page (night by night or typical night, detail and show hours). |
+| `summary.csv` | The Today, range and All time boxes. |
+| `phone-listeners.csv` | The Phone Listeners table. |
+| `requests.csv`, `votes.csv`, `plays.csv` | Every request, vote and song played, one per line. |
+| `README.txt` | The dates, the time zone and what each file holds. |
+
+Times in the files are in your show's time zone. A night runs from 4 AM to 4 AM, so requests after midnight count toward the evening before.
 
 ## Reset stats
 

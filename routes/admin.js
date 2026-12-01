@@ -1301,7 +1301,7 @@ function statsDateClause(col, from, to) {
 // ad/tracking blockers (uBlock Origin, AdGuard, Brave shields) flag any URL
 // containing "visitors" as analytics tracking and silently block the request
 // — even on first-party admin pages.
-router.get('/stats/audience', requireAdmin, (req, res) => {
+function statsAudience(req, res) {
   try {
     const { showTimezone, wallTime } = require('../lib/template-schedule');
     const tz = showTimezone();
@@ -1536,7 +1536,8 @@ router.get('/stats/audience', requireAdmin, (req, res) => {
     console.error('[stats/audience] failed:', err.message, err.stack);
     res.status(500).json({ error: err.message });
   }
-});
+}
+router.get('/stats/audience', requireAdmin, statsAudience);
 
 // Show the current show token (for pasting into FPP plugin)
 router.get('/show-token', requireAdmin, (req, res) => {
@@ -2503,7 +2504,7 @@ router.post('/sequences/scrape-all-metadata', requireAdmin, async (req, res) => 
 // Returns one row per sequence with plays/votes/requests/last_played.
 // Optional ?from=YYYY-MM-DD&to=YYYY-MM-DD to scope the date range.
 // ============================================================
-router.get('/stats/sequences', requireAdmin, (req, res) => {
+function statsSequences(req, res) {
   const from = req.query.from ? String(req.query.from) : null;
   const to = req.query.to ? String(req.query.to) : null;
 
@@ -2581,6 +2582,52 @@ router.get('/stats/sequences', requireAdmin, (req, res) => {
   );
 
   res.json({ rows, from, to });
+}
+router.get('/stats/sequences', requireAdmin, statsSequences);
+
+// The Stats tab's From/To as a UTC range for lib/stats-extra.js (same days
+// as the song table).
+function statsRange(from, to) {
+  const tz = require('../lib/template-schedule').showTimezone();
+  return {
+    start: from && STATS_DATE_RE.test(from) ? statsSqlUtc(statsDayStart(from, tz)) : null,
+    end: to && STATS_DATE_RE.test(to) ? statsSqlUtc(statsDayStart(to, tz, 1)) : null,
+  };
+}
+// "Export all stats": a zip of CSVs for the From/To range. The song table,
+// visitor charts and listener table come from the same handlers as the page
+// (with the page's chart settings passed along), so the numbers match.
+router.get('/stats/export.zip', requireAdmin, (req, res) => {
+  const run = (handler, query) => {
+    let out = null;
+    let code = 200;
+    handler({ query }, { status(c) { code = c; return this; }, json(d) { out = d; return this; } });
+    if (code !== 200 || !out) throw new Error((out && out.error) || 'stats failed');
+    return out;
+  };
+  try {
+    const from = req.query.from && STATS_DATE_RE.test(String(req.query.from)) ? String(req.query.from) : '';
+    const to = req.query.to && STATS_DATE_RE.test(String(req.query.to)) ? String(req.query.to) : '';
+    const q = { from, to };
+    for (const k of ['bucket', 'view', 'showFrom', 'showTo']) if (req.query[k]) q[k] = String(req.query[k]);
+    const songs = run(statsSequences, { from, to });
+    const audience = run(statsAudience, q);
+    const L = require('../lib/listeners');
+    const extra = require('../lib/stats-extra');
+    // Dates as the charts resolved them (no From = first activity, no To = today).
+    const files = extra.exportFiles({
+      range: statsRange(from, to), from: audience.from, to: audience.to,
+      songs, audience, listeners: L.byDay(from || audience.from, to || audience.to),
+    });
+    const buf = extra.zip(files);
+    res.set('Content-Type', 'application/zip');
+    res.set('Content-Disposition', `attachment; filename="showpilot-stats-${audience.from}_to_${audience.to}.zip"`);
+    res.set('Cache-Control', 'no-store');
+    res.send(buf);
+  } catch (err) {
+    console.error('[stats/export.zip] failed:', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // CSV export

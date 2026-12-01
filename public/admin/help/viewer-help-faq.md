@@ -35,8 +35,6 @@ ShowPilot starts you off with seven questions. Edit them to suit your show:
   - **Can I listen on my phone?** (and **How do I hear the music?**): every mode except Off.
 - **Where can I park?** shows in every mode.
 
-If you set up Help & FAQ before modes were added, ShowPilot gave the starter questions you hadn't changed their modes, and added **How do I vote?** and **Why can't I pick a song?**. Questions you had edited show in every mode until you change them.
-
 The list marks questions that still have [brackets] to fill in.
 
 ## The list

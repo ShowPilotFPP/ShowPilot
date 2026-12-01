@@ -1412,6 +1412,9 @@
     .hf-preview p, .hf-preview ul { margin: 0 0 0.6em; }
     .hf-preview > :last-child { margin-bottom: 0; }
     .hf-preview a { color: var(--accent); }
+    /* Same as .sp-help-icon on the viewer page (lib/help-faq.js) */
+    .hf-preview .sp-help-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.75em; height: 1.75em; margin: 0 .1em; vertical-align: middle; border-radius: 7px; background: #1e2433; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+    .hf-preview .sp-help-icon svg { width: 1.1em; height: 1.1em; }
     .hf-image-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin-top: 0.75rem; }
     .hf-img-slot { width: 160px; height: 110px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border); border-radius: 10px; color: var(--text-muted); font-size: 0.8rem; overflow: hidden; }
     .hf-img-slot.has-img { border-style: solid; }
@@ -4097,8 +4100,11 @@
               <label for="hf_answer" style="margin-top: 0.6rem;">Answer</label>
               <textarea id="hf_answer" rows="7" maxlength="4000" style="width: 100%; resize: vertical; font-family: inherit; font-size: 0.9rem;" oninput="hfPreviewSoon()"></textarea>
               <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">
-                A blank line starts a new paragraph. Start lines with <code>- </code> for a list. <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://example.com)</code>.
+                A blank line starts a new paragraph. Start lines with <code>- </code> for a list. <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://example.com)</code>. <code>{audio-timing-icon}</code> shows the phone player's Audio timing button.
               </p>
+              <div class="row" style="gap: 6px; margin: 0.35rem 0 0;">
+                <button type="button" class="secondary" onclick="hfInsertAtCursor('{audio-timing-icon}')">Insert Audio timing icon</button>
+              </div>
               <div class="hf-preview-label">Preview</div>
               <div class="hf-preview" id="hf_preview"></div>
 
@@ -8028,6 +8034,15 @@
       } catch (e) { hfSay('hfEditorMsg', 'Could not upload the image.', false); }
     }
     let hfPreviewTimer = null;
+    function hfInsertAtCursor(text) {
+      const ta = document.getElementById('hf_answer');
+      const at = ta.selectionStart != null ? ta.selectionStart : ta.value.length, end = ta.selectionEnd != null ? ta.selectionEnd : at;
+      const before = ta.value.slice(0, at), after = ta.value.slice(end);
+      const pad = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+      ta.value = before + pad + after;
+      ta.focus(); ta.selectionStart = ta.selectionEnd = before.length + pad.length;
+      hfPreview();
+    }
     function hfPreviewSoon() { clearTimeout(hfPreviewTimer); hfPreviewTimer = setTimeout(hfPreview, 300); }
     async function hfPreview() {
       const r = await hfFetch('/preview', { answer: document.getElementById('hf_answer').value });

@@ -56,6 +56,7 @@ Answers are plain text with a few extras:
 - Lines starting with `- ` become a bulleted list.
 - `**bold**` and `*italic*`.
 - `[link text](https://example.com)` makes a link. Links to other websites open in a new tab.
+- `{audio-timing-icon}` shows the icon of the phone player's **Audio timing** button, so viewers know which button to tap. **Insert Audio timing icon** under the answer puts it where your cursor is.
 
 HTML isn't allowed in answers; it shows as typed.
 

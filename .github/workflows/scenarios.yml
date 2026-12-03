@@ -37,6 +37,13 @@ jobs:
       # package.json: later versions download Chrome for Testing, which has
       # no Linux ARM build, so the install fails on the Mac runner.
       - run: npx playwright install --with-deps --only-shell chromium
+      # ffmpeg for the Announcements and Audio Normalizer tools (without it
+      # their tabs show "ffmpeg is needed" and those scenarios fail). The
+      # self-hosted runner already has it, so this skips there; GitHub's
+      # runners (pull requests from forks) start empty each run, so it
+      # installs there (about 30-45 s).
+      - name: ffmpeg
+        run: command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
       - name: Run scenarios
         run: npm test
       - name: Summary on the run page

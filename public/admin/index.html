@@ -2181,7 +2181,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-master.7</span>
+        <span class="app-version">v0.33.287-master.8</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -3837,6 +3837,60 @@
                 It's your viewer page's address, and ShowPilot uses it for the Viewer QR code, for phone audio
                 away from your home network, and for the ShowPilot phone app. Leave it blank if your ShowPilot
                 isn't reachable from the internet.
+              </p>
+            </div>
+
+            <!-- Search & link previews (lib/seo.js) -->
+            <div id="seoSection" style="margin-top: 1.5rem;">
+              <h3>Search &amp; link previews</h3>
+              <p class="muted" style="font-size: 0.85rem; margin: 0.25rem 0 0.75rem;">
+                What Google shows for your viewer page, and the card people see when they share its address on
+                Facebook, in a text message or in a chat. The title is your show name (or your template's own &lt;title&gt;).
+              </p>
+
+              <label for="cfg_seo_description">Description</label>
+              <textarea id="cfg_seo_description" rows="3" maxlength="300" style="width: 100%; max-width: 560px;"
+                        placeholder="e.g. A free drive-by Christmas light show synchronized to music. Tune your radio to 99.9 FM, or listen on your phone, and vote for the next song."
+                        oninput="seoRenderPreview()"
+                        onchange="saveSetting('seo_description', this.value.trim()).then(seoLoadPreview)"></textarea>
+              <p class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
+                One or two sentences: what the show is, where, and what visitors can do. Leave it blank and ShowPilot
+                writes one from your show name and the town in Settings &rarr; ShowPilot app.
+              </p>
+
+              <label style="margin-top: 0.75rem;">Preview picture</label>
+              <div class="row" style="gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <label class="secondary" style="margin: 0; display: inline-block; cursor: pointer; padding: 0.45rem 0.9rem; border: 1px solid var(--border); border-radius: 6px; font-weight: normal;">
+                  Choose picture…
+                  <input type="file" id="seoShareImageFile" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" onchange="seoUploadImage(this)" />
+                </label>
+                <button type="button" class="secondary" id="seoShareImageRemove" onclick="seoRemoveImage()" hidden>Remove picture</button>
+                <span id="seoImageMsg" class="muted" style="font-size: 0.8rem;"></span>
+              </div>
+              <p class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
+                A photo of your display works best: 1200 &times; 630 pixels (wide), JPEG, under 1 MB.
+                Without one, previews use your viewer app icon if you've uploaded one, or show no picture.
+              </p>
+
+              <div style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem;">
+                <input type="checkbox" id="cfg_seo_indexing" onchange="saveSetting('seo_indexing', this.checked ? 1 : 0)" />
+                <label for="cfg_seo_indexing" style="margin: 0;">Let search engines list my viewer page</label>
+              </div>
+
+              <label style="margin-top: 1rem;">How a shared link looks</label>
+              <div id="seoPreviewCard" style="max-width: 500px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-elevated);">
+                <div id="seoPreviewImg" style="display: none; background: #000 center / cover no-repeat; aspect-ratio: 1.91 / 1;"></div>
+                <div style="padding: 0.6rem 0.8rem;">
+                  <div id="seoPreviewHost" class="muted" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.02em;"></div>
+                  <div id="seoPreviewTitle" style="font-weight: 600; margin: 0.1rem 0;"></div>
+                  <div id="seoPreviewDesc" class="muted" style="font-size: 0.82rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"></div>
+                </div>
+              </div>
+              <div id="seoNotes" class="muted" style="font-size: 0.8rem; margin-top: 0.4rem;"></div>
+              <p class="muted" style="font-size: 0.8rem; margin-top: 0.4rem;">
+                Facebook remembers a link's preview for a while. After changing these, paste your address into
+                <a href="https://developers.facebook.com/tools/debug/" target="_blank" rel="noopener" class="sp-page-link">Facebook's Sharing Debugger</a>
+                and click <strong>Scrape Again</strong>.
               </p>
             </div>
 
@@ -7282,6 +7336,9 @@
       setChk('cfg_cooldown_show_cooled', c.cooldown_show_cooled);
       setVal('cfg_blocked_ips', c.blocked_ips || '');
       setVal('cfg_public_base_url', c.public_base_url || '');
+      setVal('cfg_seo_description', c.seo_description || '');
+      setChk('cfg_seo_indexing', c.seo_indexing !== 0);
+      seoLoadPreview();
       setVal('cfg_player_decoration', c.player_decoration || 'none');
       setChk('cfg_player_decoration_animated', c.player_decoration_animated);
       // Page-wide effect controls (v0.32.0+). Reads from the new
@@ -7612,6 +7669,58 @@
         reader.readAsDataURL(file);
       });
     }, 0);
+
+    // ---- Search & link previews (Settings → General; lib/seo.js) ----
+    let _seoPreview = null;
+    async function seoLoadPreview() {
+      const r = await api('/share-preview');
+      if (!r.ok || !r.data) return;
+      _seoPreview = r.data;
+      seoRenderPreview();
+    }
+    function seoRenderPreview() {
+      const p = _seoPreview;
+      if (!p) return;
+      const own = (document.getElementById('cfg_seo_description') || {}).value;
+      const desc = own && own.trim() ? own.trim() : p.description;
+      const name = ((document.getElementById('cfg_show_name') || {}).value || '').trim() || 'My Light Show';
+      let host = '';
+      try { host = p.address ? new URL(p.address).host : ''; } catch (e) { /* ignore */ }
+      document.getElementById('seoPreviewHost').textContent = host || 'your-show-address';
+      document.getElementById('seoPreviewTitle').textContent = name;
+      document.getElementById('seoPreviewDesc').textContent = desc;
+      const imgBox = document.getElementById('seoPreviewImg');
+      const imgUrl = p.image ? p.image.url : (p.usingAppIcon ? '/viewer-icon' : '');
+      imgBox.style.display = imgUrl ? 'block' : 'none';
+      imgBox.style.backgroundImage = imgUrl ? 'url("' + imgUrl + '")' : '';
+      imgBox.style.backgroundSize = p.image ? 'cover' : 'contain';
+      document.getElementById('seoShareImageRemove').hidden = !p.image;
+      const notes = [];
+      if (!p.addressConfigured) notes.push('Set your Public web address above so previews and Google always use the right address.');
+      if (p.image && p.image.width && p.image.width < 600) notes.push('This picture is narrow (' + p.image.width + ' px), so Facebook shows it as a small thumbnail. Use one at least 1200 px wide for a big preview.');
+      if (p.hiddenSource) notes.push('The view-source deterrent is on (Settings → Interaction Safeguards): link previews and search engines still get this title, description and picture, but crawlers that don\'t run JavaScript can\'t read your song list or the rest of the page.');
+      document.getElementById('seoNotes').textContent = notes.join(' ');
+    }
+    async function seoUploadImage(input) {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      const say = (t) => { document.getElementById('seoImageMsg').textContent = t; };
+      if (f.size > 8 * 1024 * 1024) { say('That picture is larger than 8 MB. Please use a smaller one.'); return; }
+      say('Uploading…');
+      try {
+        const res = await fetch('/api/admin/share-image', { method: 'POST', credentials: 'include', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { say(d.error || 'Could not upload the picture.'); return; }
+        say(f.size > 1024 * 1024 ? 'Saved. Tip: a picture under 1 MB loads faster in previews.' : 'Saved.');
+        seoLoadPreview();
+      } catch (e) { say('Could not upload the picture.'); }
+    }
+    async function seoRemoveImage() {
+      const r = await api('/share-image', { method: 'DELETE' });
+      document.getElementById('seoImageMsg').textContent = r.ok ? 'Picture removed.' : 'Could not remove the picture.';
+      seoLoadPreview();
+    }
 
     // ============================================================
     // LISTEN-ON-PHONE LAUNCHER BUTTON

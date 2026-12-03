@@ -383,6 +383,8 @@ router.put('/config', requireAdmin, (req, res) => {
     'audio_sync_offset_ms',
     'audio_daemon_port',
     'viewer_source_obfuscate',
+    'seo_description',
+    'seo_indexing',
     'debug_overlay_enabled',
     'player_stats_enabled',
     'listener_timing_enabled',
@@ -467,8 +469,13 @@ router.put('/config', requireAdmin, (req, res) => {
   if ('install_count_location' in updates && !['off', 'country', 'region', 'city'].includes(updates.install_count_location)) {
     return res.status(400).json({ error: 'Location must be off, country, region or city' });
   }
-  for (const k of ['install_count_enabled', 'install_count_notice_seen']) {
+  for (const k of ['install_count_enabled', 'install_count_notice_seen', 'seo_indexing']) {
     if (k in updates) updates[k] = updates[k] ? 1 : 0;
+  }
+  // Search & link previews (lib/seo.js): one line of plain text.
+  if ('seo_description' in updates) {
+    updates.seo_description = String(updates.seo_description || '').replace(/\s+/g, ' ').trim()
+      .slice(0, require('../lib/seo').DESCRIPTION_MAX);
   }
   if ('viewer_control_mode' in updates && !['VOTING', 'JUKEBOX', 'RACE', 'LISTEN', 'OFF'].includes(updates.viewer_control_mode)) {
     return res.status(400).json({ error: 'Unknown viewer mode' });
@@ -1084,6 +1091,36 @@ router.post('/help-faq/image', requireAdmin, express.raw({ type: () => true, lim
 // POST { answer } → { html }: preview of the answer's formatting
 router.post('/help-faq/preview', requireAdmin, (req, res) => {
   res.json({ html: require('../lib/help-faq').answerHtml((req.body || {}).answer) });
+});
+
+// ---- Search & link previews: the share picture (lib/seo.js) ----
+// POST raw image bytes → { ok, name, width, height }
+router.post('/share-image', requireAdmin, express.raw({ type: () => true, limit: '9mb' }), (req, res) => {
+  const seo = require('../lib/seo');
+  const r = seo.saveShareImage(Buffer.isBuffer(req.body) ? req.body : null);
+  if (r.error) return res.status(400).json(r);
+  updateConfig({ seo_share_image: r.name });
+  res.json({ ok: true, ...r });
+});
+router.delete('/share-image', requireAdmin, (req, res) => {
+  updateConfig({ seo_share_image: '' });
+  require('../lib/seo').removeShareImages('');
+  res.json({ ok: true });
+});
+// GET → what link previews and search engines are shown (for the admin's preview card)
+router.get('/share-preview', requireAdmin, (req, res) => {
+  const seo = require('../lib/seo');
+  const cfg = getConfig();
+  const site = seo.siteBase(cfg, req);
+  const img = seo.shareImage(cfg);
+  res.json({
+    address: site.base ? site.base + '/' : '',
+    addressConfigured: site.configured,
+    description: seo.description(cfg),
+    image: img ? { url: '/share-image?v=' + img.name.split('-')[1], width: img.width || null, height: img.height || null } : null,
+    usingAppIcon: !img && typeof cfg.pwa_viewer_icon === 'string' && cfg.pwa_viewer_icon.startsWith('data:image/'),
+    hiddenSource: cfg.viewer_source_obfuscate === 1,
+  });
 });
 
 // ---- Show buttons (v0.33.278-master.12+, lib/show-buttons.js) ----

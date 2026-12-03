@@ -332,6 +332,35 @@ app.get('/viewer-icon', (req, res) => {
   res.send(decoded.buffer);
 });
 
+// Search engines and link previews (lib/seo.js). The share picture is a
+// file under data/share-image, served here so Facebook, iMessage and the
+// like can fetch it by a plain URL (the ?v= in the page's og:image changes
+// with every upload, so it can be cached).
+app.get('/share-image', (req, res) => {
+  const img = require('./lib/seo').shareImage(require('./lib/db').getConfig());
+  if (!img) return res.status(404).send('No share picture set');
+  res.setHeader('Content-Type', img.mime || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Facebook's crawler and other sites load this from their own servers.
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Cache-Control', req.query.v ? 'public, max-age=86400' : 'no-cache');
+  res.sendFile(img.file);
+});
+app.get('/robots.txt', (req, res) => {
+  const seo = require('./lib/seo');
+  const cfg = require('./lib/db').getConfig();
+  res.type('text/plain');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(seo.robotsTxt(cfg, seo.siteBase(cfg, req)));
+});
+app.get('/sitemap.xml', (req, res) => {
+  const seo = require('./lib/seo');
+  const cfg = require('./lib/db').getConfig();
+  res.type('application/xml');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(seo.sitemapXml(cfg, seo.siteBase(cfg, req)));
+});
+
 // Admin icon route — admin uses the bundled monogram SVG. Direct
 // serving avoids the redirect-to-favicon.ico chain that was failing
 // in v0.23.1 when no favicon.ico existed in the public root.
@@ -589,9 +618,23 @@ app.get('/', async (req, res) => {
     // Disabled by default. Admin toggles in Settings → Interaction Safeguards
     // (or whichever section). Skipped automatically for the preview iframe so
     // the visual designer keeps working.
+    // Search and link-preview tags (lib/seo.js): description, Open Graph
+    // (Facebook, iMessage, Discord…), structured data for Google. Added after
+    // translation so they're never sent to the translator; the template's
+    // own tags win.
+    if (!req.query.preview) {
+      try {
+        const seo = require('./lib/seo');
+        finalHtml = seo.injectHead(finalHtml, cfg, seo.siteBase(cfg, req));
+      } catch (e) {
+        console.error('[viewer] search/preview tags error (serving without):', e.message);
+      }
+    }
+
     if (cfg.viewer_source_obfuscate === 1 && !req.query.preview) {
       const encoded = Buffer.from(finalHtml, 'utf8').toString('base64');
-      res.send(buildObfuscationStub(encoded));
+      const seo = require('./lib/seo');
+      res.send(buildObfuscationStub(encoded, seo.stubHead(finalHtml), seo.stubAbout(finalHtml, cfg)));
     } else {
       res.send(finalHtml);
     }
@@ -618,8 +661,16 @@ app.get('/', async (req, res) => {
 
 // Stub HTML used when viewer_source_obfuscate is enabled. The encoded
 // argument is the Base64-encoded rendered HTML; runtime JS decodes and
-// replaces the document.
-function buildObfuscationStub(encoded) {
+// replaces the document. headTags and about come from lib/seo.js: the real
+// page's title, search and link-preview tags, and its title + description
+// for the loading screen. Sites that build link previews (Facebook…) and
+// many crawlers don't run JavaScript, so this stub is all they ever see.
+function buildObfuscationStub(encoded, headTags, about) {
+  const esc = require('./lib/seo').escAttr;
+  const head = headTags || '<title>Light Show</title>';
+  const aboutHtml = about
+    ? `<h1 class="of-stub-title">${esc(about.title)}</h1>\n<p class="of-stub-desc">${esc(about.description)}</p>\n`
+    : '';
   // Strategy: parse the decoded HTML using DOMParser, then swap the live
   // documentElement with the parsed one. This reliably replaces the entire
   // page including <head> and <body>. document.write() doesn't work mid-parse;
@@ -647,16 +698,18 @@ function buildObfuscationStub(encoded) {
 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Light Show</title>
+${head}
 <style>
   html,body{margin:0;padding:0;background:#0a0e27;color:#fff;font-family:system-ui,sans-serif;}
-  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;}
+  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;padding:1.5rem;box-sizing:border-box;text-align:center;}
+  .of-stub-title{margin:0;font-size:1.4rem;font-weight:600;}
+  .of-stub-desc{margin:0;max-width:32rem;font-size:0.9rem;opacity:0.7;line-height:1.4;}
   .of-stub-loading .pulse{width:48px;height:48px;border-radius:50%;background:#dc2626;animation:ofStubPulse 1.2s ease-in-out infinite;}
   @keyframes ofStubPulse{0%,100%{transform:scale(0.85);opacity:0.6;}50%{transform:scale(1.1);opacity:1;}}
 </style>
 </head>
 <body>
-<div class="of-stub-loading"><div class="pulse"></div><div>Loading show…</div></div>
+<div class="of-stub-loading">${aboutHtml}<div class="pulse"></div><div>Loading show…</div></div>
 <script>
 (function(){
   var p='${encoded}';

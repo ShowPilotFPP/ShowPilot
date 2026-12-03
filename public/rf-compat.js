@@ -5351,20 +5351,22 @@
       const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
       return has && !ios;
     }
-    // Firefox on Android (testing, v0.33.287-master.9): with the screen off
+    // Firefox on Android (v0.33.287-master.9, default since master.10): with the screen off
     // the sound stopped after about 2 minutes (seen on a Galaxy S24 Ultra).
     // Firefox only keeps a page alive in the background (media notification,
     // Android foreground service) while an <audio> element plays AUDIBLE
     // sound; the player's music comes from Web Audio, and the anchor below
     // is pure zeros, which Firefox treats as silent, so Android freezes the
-    // browser soon after the screen goes off. With ?ffkeep=1, on Firefox for
-    // Android only, the anchor carries a constant -50 dBFS level instead of
+    // browser soon after the screen goes off. On Firefox for Android only,
+    // the anchor carries a constant -50 dBFS level instead of
     // zeros: a flat DC offset, no tone, nothing a speaker can play, but not
-    // silence. Off by default until tested; ?ffkeep=0 forces it off.
+    // silence. On by default for Firefox on Android since master.10, after
+    // testing showed the sound kept going with the screen off (without it,
+    // Firefox stopped it within seconds). ?ffkeep=0 turns it off.
     function spFirefoxKeepOn() {
       let q = null;
       try { q = new URLSearchParams(window.location.search).get('ffkeep'); } catch (_) {}
-      if (q !== '1') return false;
+      if (q === '0') return false;
       const ua = navigator.userAgent || '';
       return /Android/i.test(ua) && /Firefox\//.test(ua);
     }

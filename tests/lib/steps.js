@@ -240,6 +240,11 @@ const STEPS = [
       await ctx.player.sync(ctx.player.playlist.concat(songs));
       ctx.sp.db.prepare(`UPDATE sequences SET visible = 1, votable = 1, jukeboxable = 1, cooldown_minutes = 0 WHERE name IN (${songs.map(() => '?').join(',')})`).run(...songs);
     } },
+  { doc: 'the title of "A" is changed to "Zed"   (the Display Name box or a title lookup on the Sequences page)',
+    re: new RegExp(`^the title of ${q} is changed to ${q}$`, 'i'),
+    fn: async (ctx, name, title) => {
+      await adminOk(ctx, 'PATCH', `/sequences/${seqId(ctx, name)}`, { display_name: title });
+    } },
   { doc: 'the song list is "A", "B" and "C"   (the Sequences page and viewer order, top to bottom)',
     re: new RegExp(`^the song list is ${LIST}$`, 'i'),
     fn: async (ctx, list) => {

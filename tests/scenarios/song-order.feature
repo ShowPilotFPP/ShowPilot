@@ -18,3 +18,17 @@ Scenario: A custom order is kept and new songs go at the end
   Then the song list is "Charlie", "Alpha", "Bravo" and "Apple"
   When the show player syncs its playlist again
   Then the song list is "Charlie", "Alpha", "Bravo" and "Apple"
+
+Scenario: A song renamed in a list sorted A–Z moves to its new spot
+  Given the show has songs "Bravo", "Alpha" and "Charlie"
+  And the songs are sorted A-Z on the Sequences page
+  When the show player adds "Apple" to its playlist
+  Then the song list is "Alpha", "Apple", "Bravo" and "Charlie"
+  When the title of "Apple" is changed to "Zebra"
+  Then the song list is "Alpha", "Bravo", "Charlie" and "Apple"
+
+Scenario: A song renamed in a custom order stays where it is
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the songs are dragged into the order "Charlie", "Alpha" and "Bravo"
+  When the title of "Alpha" is changed to "Zebra"
+  Then the song list is "Charlie", "Alpha" and "Bravo"

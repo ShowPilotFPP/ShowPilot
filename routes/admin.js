@@ -725,7 +725,14 @@ function updateSequence(req, res) {
   }
 
   const setClause = Object.keys(updates).map(k => `${k} = @${k}`).join(', ');
+  // A renamed song in an A–Z list moves to its new spot (GitHub #112).
+  const seqOrder = require('../lib/sequence-order');
+  const wasAZ = 'display_name' in updates && !('display_order' in updates) && seqOrder.isAlphabetical(db);
   db.prepare(`UPDATE sequences SET ${setClause} WHERE id = @id`).run({ ...updates, id });
+  if (seqOrder.keepAZ(db, wasAZ)) {
+    const io = req.app.get('io');
+    if (io) io.emit('sequencesReordered');
+  }
   res.json({ ok: true });
 }
 
@@ -2372,7 +2379,11 @@ router.post('/sequences/:id/apply-search-result', requireAdmin, async (req, res)
     params.push(localCoverPath);
   }
   params.push(id);
+  // A renamed song in an A–Z list moves to its new spot (GitHub #112).
+  const seqOrder = require('../lib/sequence-order');
+  const wasAZ = seqOrder.isAlphabetical(db);
   db.prepare(`UPDATE sequences SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+  seqOrder.keepAZ(db, wasAZ);
 
   const io = req.app.get('io');
   if (io) io.emit('sequencesReordered');
@@ -2534,8 +2545,14 @@ router.post('/sequences/:id/scrape-metadata', requireAdmin, async (req, res) => 
     if (!meta || !meta.title) {
       return res.json({ ok: false, message: 'No metadata found' });
     }
+    const seqOrder = require('../lib/sequence-order');
+    const wasAZ = seqOrder.isAlphabetical(db);
     db.prepare(`UPDATE sequences SET display_name = ?, artist = ? WHERE id = ?`)
       .run(meta.title, meta.artist || null, id);
+    if (seqOrder.keepAZ(db, wasAZ)) {
+      const io = req.app.get('io');
+      if (io) io.emit('sequencesReordered');
+    }
     res.json({ ok: true, ...meta });
   } catch (err) {
     console.error('scrape-metadata error:', err.message);
@@ -2558,6 +2575,9 @@ router.post('/sequences/scrape-all-metadata', requireAdmin, async (req, res) => 
 
   const { scrapeMetadata } = require('../lib/metadata-scraper');
   const update = db.prepare(`UPDATE sequences SET display_name = ?, artist = ? WHERE id = ?`);
+  // Titles change below; an A–Z list is sorted again at the end (GitHub #112).
+  const seqOrder = require('../lib/sequence-order');
+  const wasAZ = seqOrder.isAlphabetical(db);
   let success = 0;
   let failed = 0;
   console.log(`[metadata] Scraping ${rows.length} sequences (skipExisting=${skipExisting})`);
@@ -2582,6 +2602,7 @@ router.post('/sequences/scrape-all-metadata', requireAdmin, async (req, res) => 
   }
 
   console.log(`[metadata] Bulk scrape complete: ${success} updated, ${failed} skipped/failed`);
+  if (seqOrder.keepAZ(db, wasAZ)) console.log('[metadata] the list was A-Z, sorted it again with the new titles');
 
   // Tell admin clients to refresh their sequence list
   const io = req.app.get('io');

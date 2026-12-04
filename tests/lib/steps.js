@@ -224,6 +224,29 @@ const STEPS = [
   { doc: 'the show player syncs its playlist again   (the same songs, no lead-in)',
     re: /^the show player syncs its playlist again$/i,
     fn: async (ctx) => { await ctx.player.sync(ctx.player.playlist); } },
+  // ===== Song list order (GitHub #112) =====
+  { doc: 'the songs are sorted A-Z on the Sequences page   (the Sort A–Z button)',
+    re: /^the songs are sorted a[-–]z on the sequences page$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/sequences/sort-alphabetically'); } },
+  { doc: 'the songs are dragged into the order "C", "A" and "B"   (the drag handles on the Sequences page)',
+    re: new RegExp(`^the songs are dragged into the order ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      await adminOk(ctx, 'POST', '/sequences/reorder', { ids: names(list).map((n) => seqId(ctx, n)) });
+    } },
+  { doc: 'the show player adds "D" to its playlist | the show player adds "D" and "E" to its playlist   (new songs at the end of the FPP playlist)',
+    re: new RegExp(`^the show player adds ${LIST} to its playlist$`, 'i'),
+    fn: async (ctx, list) => {
+      const songs = names(list);
+      await ctx.player.sync(ctx.player.playlist.concat(songs));
+      ctx.sp.db.prepare(`UPDATE sequences SET visible = 1, votable = 1, jukeboxable = 1, cooldown_minutes = 0 WHERE name IN (${songs.map(() => '?').join(',')})`).run(...songs);
+    } },
+  { doc: 'the song list is "A", "B" and "C"   (the Sequences page and viewer order, top to bottom)',
+    re: new RegExp(`^the song list is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const want = names(list);
+      const got = ctx.sp.db.prepare(`SELECT name FROM sequences WHERE audio_only = 0 ORDER BY display_order, display_name`).all().map((r) => r.name);
+      assert(JSON.stringify(got) === JSON.stringify(want), `expected the list ${JSON.stringify(want)}, it is ${JSON.stringify(got)}`);
+    } },
   { doc: '"A" is offered to viewers | "A" is not offered to viewers   (the viewer page\'s song list)',
     re: new RegExp(`^${q} is (not )?offered to viewers$`, 'i'),
     fn: async (ctx, name, not) => eventually(async () => {

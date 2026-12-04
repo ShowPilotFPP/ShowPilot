@@ -1202,7 +1202,8 @@ router.post('/sync-sequences', (req, res) => {
   };
   let gains = 0;
 
-  // For inserts: display_order defaults to sort_order so new sequences sort naturally.
+  // For inserts: display_order starts as sort_order, then lib/sequence-order
+  // places new songs (A–Z spot or end of the list, GitHub #112).
   // For updates: only touch sort_order (FPP index) + display_name. display_order is admin-owned.
   const upsert = db.prepare(`
     INSERT INTO sequences (name, display_name, artist, image_url, media_name, duration_seconds, visible, votable, jukeboxable, sort_order, display_order, audio_gain_db)
@@ -1316,7 +1317,14 @@ router.post('/sync-sequences', (req, res) => {
         THEN excluded.display_name ELSE sequences.display_name END
   `);
   const audioOnlyNames = new Set();
+  // Where new songs go in the list (GitHub #112): see lib/sequence-order.js.
+  const seqOrder = require('../lib/sequence-order');
+  const orderSnap = seqOrder.snapshot(db);
   tx(sequences);
+  // A row adopted under its corrected name (mojibake fix) isn't new.
+  for (const r of renamed) if (r && r.to) orderSnap.names.add(r.to);
+  const placedNew = seqOrder.placeNew(db, orderSnap, [...firstAt.keys()]);
+  if (placedNew) console.log(`[sync] new sequence(s) placed ${placedNew === 'alphabetical' ? 'in A-Z order (the list is sorted A-Z)' : 'at the end of the list (custom order kept)'}`);
   // Songs back in the main playlist, or no longer listed at all, stop being
   // audio-only (main songs are re-activated by the upsert above).
   const notAudioOnly = db.prepare(`UPDATE sequences SET audio_only = 0 WHERE id = ?`);

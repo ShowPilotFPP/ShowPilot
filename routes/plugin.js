@@ -1324,7 +1324,8 @@ router.post('/sync-sequences', (req, res) => {
   // A row adopted under its corrected name (mojibake fix) isn't new.
   for (const r of renamed) if (r && r.to) orderSnap.names.add(r.to);
   const placedNew = seqOrder.placeNew(db, orderSnap, [...firstAt.keys()]);
-  if (placedNew) console.log(`[sync] new sequence(s) placed ${placedNew === 'alphabetical' ? 'in A-Z order (the list is sorted A-Z)' : 'at the end of the list (custom order kept)'}`);
+  if (placedNew) console.log(placedNew === 'resorted' ? '[sync] a song title changed; the A-Z list was sorted again'
+    : `[sync] new sequence(s) placed ${placedNew === 'alphabetical' ? 'in A-Z order (the list is sorted A-Z)' : 'at the end of the list (custom order kept)'}`);
   // Songs back in the main playlist, or no longer listed at all, stop being
   // audio-only (main songs are re-activated by the upsert above).
   const notAudioOnly = db.prepare(`UPDATE sequences SET audio_only = 0 WHERE id = ?`);

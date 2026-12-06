@@ -1333,11 +1333,23 @@
     })();
   }
 
+  // Blocked from the whole page (Visitors page, v0.33.288-beta.1): reload, so
+  // the server's "isn't available" page replaces this one and every sound and
+  // timer on it stops at once.
+  let spDark = false;
+  function spGoDark() {
+    if (spDark) return;
+    spDark = true;
+    try { document.documentElement.style.background = '#000'; document.body.style.visibility = 'hidden'; } catch (_) {}
+    try { document.querySelectorAll('audio,video').forEach(m => { try { m.pause(); } catch (_) {} }); } catch (_) {}
+    location.reload();
+  }
   async function refreshState() {
     try {
       const sentAt = Date.now();
       const res = await fetch('/api/state', { credentials: 'include' });
       const receivedAt = Date.now(); // headers in; before parsing the body
+      if (res.status === 403) { const d = await res.json().catch(() => null); if (d && d.blocked) spGoDark(); return; }
       if (!res.ok) return;
       const data = await res.json();
       noteServerTime(data.serverNowMs, sentAt, receivedAt);
@@ -2386,6 +2398,7 @@
   try {
     if (window.io) {
       const socket = window.io();
+      socket.on('spBlocked', () => spGoDark());
       socket.on('voteUpdate', () => refreshState());
       socket.on('queueUpdated', () => refreshState());
       socket.on('nowPlaying', () => refreshState());

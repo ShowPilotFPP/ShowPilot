@@ -11,6 +11,7 @@ For each visitor you see its IP address, when it was last seen, and what it did:
 - **N visitors share this IP** means several phones used the same address lately. That's normal on a phone carrier, a school or a business network.
 - **N turned away** counts actions that were refused because the visitor is blocked.
 - **Activity** lists that visitor's last 100 actions, with times.
+- **Remove** takes a visitor off the list. A block on it stays, and if it comes back it shows up again.
 
 ## Blocking someone
 
@@ -20,7 +21,9 @@ Press **Block…** next to a visitor, then choose:
 - **How long:** **1 hour**, **Until 6 AM** (the rest of tonight), or **Forever**.
 - **What it blocks:** **Actions only** keeps the page and the audio working but turns away votes, requests, messages and button presses. **Whole page** also stops the page and its audio.
 
-A blocked visitor just sees your page's usual "that didn't work" message (or **That isn't available right now.**). They aren't told they're blocked. With **Whole page** they see a plain page saying it isn't available.
+A blocked visitor just sees your page's usual "that didn't work" message (or **That isn't available right now.**). They aren't told they're blocked. With **Whole page** their page goes dark within a few seconds, even if it's already open, and shows a plain page saying it isn't available.
+
+> **Tip:** The browser you're signed in to the admin with is never blocked. To try a block on yourself, use another browser or a private window.
 
 > **Careful:** Blocking an IP can block innocent viewers who share it. Start with the visitor ID; use the IP only if the person keeps coming back with new IDs.
 

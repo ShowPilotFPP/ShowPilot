@@ -26,6 +26,8 @@
     try {
       const res = await fetch('/api/state', { credentials: 'include' });
       const data = await res.json();
+      // Blocked from the whole page (v0.33.288-beta.1): show the server's page.
+      if (res.status === 403 && data && data.blocked) { location.reload(); return; }
       applyState(data);
     } catch (e) {
       console.error('Failed to fetch state:', e);
@@ -361,6 +363,7 @@
   // Socket.io live updates
   try {
     const socket = io();
+    socket.on('spBlocked', () => location.reload());
     socket.on('nowPlaying', (data) => {
       // Only update from the list when the song is in it; otherwise wait for
       // fetchState() below (it carries the server's display name) instead

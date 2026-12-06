@@ -118,3 +118,22 @@ Scenario: The admin blocks a visitor from the Visitors page
   Then the admin sees "Blocked, until"
   When phone 1 votes for "Delta"
   Then it is refused with "isn't available right now"
+
+Scenario: A page that's open goes dark as soon as the admin blocks it from the whole page
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  When phone 1 opens the viewer page
+  And phone 1 votes for "Charlie"
+  And the admin blocks phone 1 forever from the whole page
+  Then phone 1 sees "This page isn't available right now."
+
+Scenario: The admin can take a visitor off the list
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  When phone 1 votes for "Charlie"
+  And phone 2 votes for "Charlie"
+  And the admin removes phone 1 from the Visitors list
+  Then the Visitors page doesn't show phone 1
+  And the Visitors page shows phone 2 with 1 vote

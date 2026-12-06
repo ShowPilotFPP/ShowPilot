@@ -230,7 +230,8 @@
         h('div', { class: 'vis-btns' },
           h('button', { type: 'button', class: 'secondary', onclick: () => toggleActivity(v) }, openActivity === k ? 'Hide activity' : 'Activity'),
           b && b.id ? h('button', { type: 'button', class: 'secondary', onclick: () => unblock(b.id) }, 'Unblock')
-            : h('button', { type: 'button', class: 'danger', onclick: () => { openForm = openForm === k ? null : k; forceList(); } }, openForm === k ? 'Cancel' : 'Block…'))));
+            : h('button', { type: 'button', class: 'danger', onclick: () => { openForm = openForm === k ? null : k; forceList(); } }, openForm === k ? 'Cancel' : 'Block…'),
+          h('button', { type: 'button', class: 'secondary', title: 'Take this visitor off the list (deletes what it did). A block stays.', onclick: () => removeVisitor(v) }, 'Remove'))));
     if (openForm === k) el.appendChild(blockForm(v));
     if (openActivity === k) el.appendChild(activityList(k));
     return el;
@@ -315,6 +316,18 @@
       legacy.hidden = !data.legacy.length;
       legacy.textContent = data.legacy.length ? 'Also blocked from Settings → Interaction Safeguards → IP blocking: ' + data.legacy.map(l => l.value).join(', ') + '.' : '';
     }
+  }
+
+  async function removeVisitor(v) {
+    const k = rowKey(v);
+    const r = await call('/activity?' + (v.key ? 'key=' + encodeURIComponent(v.key) : 'ip=' + encodeURIComponent(v.ips[0] || '')), { method: 'DELETE' });
+    if (!r.ok) { showNote('Couldn’t remove that visitor.', 'bad'); return; }
+    if (openForm === k) openForm = null;
+    if (openActivity === k) openActivity = null;
+    showNote('Removed ' + (v.id || v.ips[0] || 'the visitor') + ' from the list.' + (v.blocked ? ' The block stays; unblock it under Blocked.' : ''), 'ok');
+    setTimeout(() => { if (note && note.level === 'ok') showNote(''); }, 5000);
+    await load();
+    forceList();
   }
 
   async function unblock(id) {

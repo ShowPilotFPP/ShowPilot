@@ -140,6 +140,26 @@ to `https://<counter host>/api/shows/…` (`DEFAULT_URL` in
 Testing only: `VERIFY_REWRITE_TO=http://127.0.0.1:3100` sends the ownership
 check to a local server instead of the show's real address.
 
+## App sync handoff page (`/sync`)
+
+`sync.js`. A show's web player sends a listener here to have the ShowPilot
+app measure their car or speaker delay:
+`GET /sync?t=<token>&s=<show address>&r=<show page to come back to>`.
+
+With the app installed, iOS and Android open the app straight from that
+address (once the app-link files are added), so this page is only what
+someone **without** the app sees: what the app does, store links, and a
+way back to the show.
+
+- **Back link:** only offered when `r` is `https://` on the same site as
+  `s` and that site is a listed, verified show in the directory. Otherwise
+  the button goes to the show's own page, or there is no button, so the
+  page can't send people to other sites.
+- **Nothing stored or logged.** The token is for the app only.
+- **Store links:** set `SHOWPILOT_APP_STORE_URL` and
+  `SHOWPILOT_PLAY_STORE_URL` (https only) once the apps are published.
+  Until then the page says the app is coming soon.
+
 ## Directory admin
 
 `/admin`, signed in with a username and password (`admin-user.js`). The

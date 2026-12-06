@@ -27,6 +27,7 @@ const crypto = require('crypto');
 const express = require('express');
 const Database = require('better-sqlite3');
 const { createDirectory } = require('./directory');
+const { createSync } = require('./sync');
 const { createAdminAuth } = require('./admin-auth');
 
 const PORT = Number(process.env.PORT || 3040);
@@ -144,6 +145,9 @@ app.set('trust proxy', false); // we never look at the client IP
 // ShowPilot app nearby-shows directory (opt-in listings only).
 const directory = createDirectory(db);
 app.use(directory.router);
+
+// ShowPilot app sync handoff: the page someone without the app lands on.
+app.use(createSync(db).router);
 
 app.post('/ping', express.json({ limit: '1kb' }), (req, res) => {
   const b = req.body || {};

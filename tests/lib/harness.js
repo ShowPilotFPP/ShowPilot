@@ -81,6 +81,10 @@ async function startShowPilot() {
   const jwt = require(path.join(REPO, 'node_modules', 'jsonwebtoken'));
   const adminId = db.prepare('SELECT id FROM users ORDER BY id LIMIT 1').get().id;
   const adminToken = jwt.sign({ userId: adminId }, JWT_SECRET);
+  const crypto = require('crypto');
+  const tokenSecret = db.prepare(`SELECT value FROM visitor_guard_meta WHERE key = 'token_secret'`).get().value;
+  const viewerId = (phone) => crypto.createHash('md5').update('phone-' + String(phone)).digest('hex');
+  const viewerValue = (phone) => { const id = viewerId(phone); return id + '.' + crypto.createHmac('sha256', tokenSecret).update(id).digest('hex').slice(0, 16); };
 
   return {
     dir, app, port, base, db, logPath,
@@ -88,7 +92,12 @@ async function startShowPilot() {
     cookieName: COOKIE,
     adminToken,
     adminCookie: `${COOKIE}=${adminToken}`,
-    viewerCookie: (phone) => `${COOKIE}_viewer=phone-${String(phone).replace(/[^\w-]/g, '_')}`,
+    // Visitor IDs are signed since v0.33.288-beta.1 (lib/viewer-token.js):
+    // each test phone gets a fixed ID made from its name, signed with this
+    // server's secret.
+    viewerId: (phone) => viewerId(phone),
+    viewerValue: (phone) => viewerValue(phone),
+    viewerCookie: (phone) => `${COOKIE}_viewer=${viewerValue(phone)}`,
     log: () => tail(logPath, 60),
     async stop() {
       try { db.close(); } catch {}

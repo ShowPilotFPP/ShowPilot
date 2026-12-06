@@ -166,6 +166,10 @@ app.use('/api/plugin', require('./routes/plugin'));
 // see the comment up there for why the order matters.
 app.use('/api/admin', adminRouter);
 
+// Visitors page: recent activity, blocks, spam guard (v0.33.288-beta.1+,
+// lib/visitor-guard.js, public/admin/visitors.js).
+app.use('/api/admin/visitors', adminRouter.requireAdmin, require('./lib/visitor-guard').router());
+
 // Cloudflare Tunnel admin endpoints (v0.29.0+). Mounted as a sibling of
 // /api/admin/backup. Auth applied at the mount point, same pattern as
 // backup. See lib/cloudflared.js for the supervisor design — this is a
@@ -470,6 +474,16 @@ app.get('/', async (req, res) => {
     const { renderTemplate, getActiveTemplate } = require('./lib/viewer-renderer');
     const { db, getConfig, getNowPlaying, getNextUp } = require('./lib/db');
     const { logVisit } = require('./lib/visit-tracking');
+
+    // Whole-page blocks (lib/visitor-guard.js, v0.33.288-beta.1+). Also notes
+    // the page load on the admin Visitors page (once per visitor per 10 min).
+    if (!req.query.preview) {
+      const guard = require('./lib/visitor-guard');
+      if (guard.pageBlocked(req, { log: true })) {
+        res.set('Cache-Control', 'no-store');
+        return res.status(403).type('html').send(guard.BLOCKED_PAGE);
+      }
+    }
 
     // Log this visit for analytics (skips bots and preview-mode requests).
     // Sets of_vid cookie on first visit.

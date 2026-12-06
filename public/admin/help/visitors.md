@@ -29,7 +29,7 @@ A blocked visitor just sees your page's usual "that didn't work" message (or **T
 
 ## Blocked
 
-Everyone blocked right now, how long for, and how many times they were turned away. **Unblock** lifts a block straight away. Blocks that ended in the last day stay listed, greyed out.
+Everyone blocked right now, how long for, and how many times they were turned away. **Unblock** lifts a block straight away; a page that went dark comes back on its own within a few seconds. Blocks that ended in the last day stay listed, greyed out.
 
 **Block an IP address or range** blocks an address you already know, like `203.0.113.7`, or a range like `203.0.113.0/24`. Ranges wider than `/16` aren't allowed, and you can't block your own address.
 

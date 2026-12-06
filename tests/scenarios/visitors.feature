@@ -127,6 +127,8 @@ Scenario: A page that's open goes dark as soon as the admin blocks it from the w
   And phone 1 votes for "Charlie"
   And the admin blocks phone 1 forever from the whole page
   Then phone 1 sees "This page isn't available right now."
+  When the admin unblocks phone 1
+  Then phone 1 does not see "This page isn't available right now."
 
 Scenario: The admin can take a visitor off the list
   Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"

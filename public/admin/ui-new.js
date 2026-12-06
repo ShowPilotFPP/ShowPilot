@@ -23,6 +23,7 @@
     dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
     sequences: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     queue: 'M4 6h16M4 12h10M4 18h7M17 15v6M14 18h6',
+    psas: 'M3 10v4h3l6 4V6L6 10zM16 9a3 3 0 0 1 0 6M19 6a7 7 0 0 1 0 12',
     messages: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
     stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
     viewer: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
@@ -106,7 +107,7 @@
   function buildRail() {
     const version = (document.querySelector('.app-version') || {}).textContent || '';
     const rail = el('<aside class="spn-rail" id="spnRail" aria-label="Main"></aside>');
-    rail.appendChild(el('<div class="spn-brand"><div class="spn-mark" aria-hidden="true">' + '<span></span>'.repeat(9) + '</div>' +
+    rail.appendChild(el('<div class="spn-brand"><a class="spn-mark spn-mark-link" href="https://github.com/ShowPilotFPP/ShowPilot" target="_blank" rel="noopener noreferrer" title="ShowPilot on GitHub" aria-label="ShowPilot on GitHub (opens in a new tab)">' + '<span></span>'.repeat(9) + '</a>' +
       '<div class="spn-label"><div class="spn-brand-name">' + esc(document.querySelector('.app-brand-text') ? document.querySelector('.app-brand-text').textContent : 'ShowPilot') + '</div>' +
       '<div class="spn-brand-version">' + esc(version) + '</div></div></div>'));
     const nav = el('<nav class="spn-nav"></nav>');

@@ -33,7 +33,10 @@
   const picked = new Set();
   let localFiles = [];
   // Setup choices live here so re-rendering (e.g. ticking a song) keeps them.
-  const opts = { target: '-14', custom: '-14', peak: '-1.5', limiter: true, match: 'speakers' };
+  // -18 by default (v0.33.286-master.1): the same level and choices as the
+  // show player's own Normalize (FPP 10.3+ File Manager), so songs done
+  // either way play at the same level.
+  const opts = { target: '-18', custom: '-18', peak: '-1.5', limiter: true, match: 'speakers' };
   const MATCH_KEY = 'sp_norm_match';
   try { const m = (window.SPPrefs ? SPPrefs.get(MATCH_KEY) : localStorage.getItem(MATCH_KEY)); if (m === 'lufs' || m === 'speakers') opts.match = m; } catch (_) {}
 
@@ -197,10 +200,15 @@
     batch = await call('/batches/' + batch.id).catch(() => batch);
   }
 
-  function confirmSend(count, original) {
+  function confirmSend(count, original, items) {
+    const own = original ? 0 : (items || []).filter(i => {
+      const f = (fppFiles || []).find(x => x.name === i.name);
+      return f && f.playerGainDb != null;
+    }).length;
     let text = original
       ? 'Put the ORIGINAL version back on ' + T() + ', replacing the file with the same name?'
       : 'Replace ' + count + ' song file(s) in ' + T() + '\'s music folder with the fixed versions (same names)?\n\nDownload the originals first if you want your own backup.';
+    if (own) text += '\n\n' + (own === count && count === 1 ? 'This song is' : own + ' of these songs are') + ' already normalized by ' + T() + '\'s own Normalize. Once replaced, ' + T() + ' stops applying that setting to ' + (own === 1 ? 'it' : 'them') + ' (the fixed file already has the change), so ' + (own === 1 ? 'it isn\'t' : 'they aren\'t') + ' changed twice.';
     if (status && status.showActive) text += '\n\nYour show is playing right now. Replacing a song while it plays can cause a glitch — it\'s safest to do this with the show stopped.';
     return askConfirm(text, {
       title: original ? 'Restore original' : 'Send to ' + T(),
@@ -211,7 +219,7 @@
   async function sendAll() {
     const items = batch.items.filter(i => i.status === 'done' && i.canSend && i.sent !== 'normalized');
     if (!items.length) return;
-    if (!(await confirmSend(items.length, false))) return;
+    if (!(await confirmSend(items.length, false, items))) return;
     for (let n = 0; n < items.length; n++) {
       busyMsg = 'Sending ' + (n + 1) + ' of ' + items.length + ' to ' + T() + '…';
       render();
@@ -333,9 +341,11 @@
       opts.target = targetSel.value;
       root.querySelector('#spnTargetCustomWrap').style.display = targetSel.value === 'custom' ? '' : 'none';
     } }, [
-      h('option', { value: '-14', text: '-14 LUFS — standard (recommended)' }),
-      h('option', { value: '-16', text: '-16 LUFS — a little quieter, fewer songs need limiting' }),
-      h('option', { value: '-11', text: '-11 LUFS — loud' }),
+      h('option', { value: '-14', text: '-14 LUFS — loud' }),
+      h('option', { value: '-16', text: '-16 LUFS' }),
+      h('option', { value: '-18', text: '-18 LUFS (recommended)' }),
+      h('option', { value: '-20', text: '-20 LUFS' }),
+      h('option', { value: '-23', text: '-23 LUFS' }),
       h('option', { value: 'custom', text: 'Custom…' }),
     ]);
     targetSel.value = opts.target;
@@ -347,7 +357,8 @@
         ' LUFS',
       ]),
       h('div', { class: 'muted', style: 'font-size:0.8rem;margin-top:0.3rem;' },
-        'Most commercial songs are mastered around -8 to -11 LUFS, so the show will usually get a bit quieter overall — raise your ' + (isPlayer() ? 'amplifier' : 'FPP') + ' or transmitter level once afterwards.'),
+        '-18 is the same level ' + T() + '\'s own Normalize uses, so songs done either way match. ' +
+        'Most commercial songs are mastered around -8 to -11 LUFS, so the show will usually get quieter overall — raise your ' + (isPlayer() ? 'amplifier' : 'FPP') + ' or transmitter level once afterwards.'),
       h('div', { id: 'spnSpeakerNote', class: 'muted', style: (opts.match === 'speakers' ? '' : 'display:none;') + 'font-size:0.8rem;margin-top:0.3rem;' },
         'With show-speaker matching this is the overall level of the show: a typical song ends up here, bass-heavy songs a little above it and bright ones a little below, so they all sound the same.'),
     ]));
@@ -434,6 +445,15 @@
       filterText = e.target.value;
       fillRows();
     } });
+    const already = fppFiles.filter(f => f.playerGainDb != null).length;
+    if (already) {
+      box.appendChild(h('div', { style: 'padding:0.6rem 0.75rem;margin-bottom:0.6rem;border:1px solid var(--accent, #f4b942);border-radius:8px;font-size:0.85rem;' }, [
+        h('strong', { text: already + ' of these songs ' + (already === 1 ? 'is' : 'are') + ' already normalized by ' + T() + '\'s own Normalize. ' }),
+        T() + ' evens ' + (already === 1 ? 'it' : 'them') + ' out while playing, without changing the file' + (already === 1 ? '' : 's') +
+        (status.edition === 'main' ? ', and phone listeners get the same change when the songs sync. ' : '. ') +
+        'You don\'t need this tool for ' + (already === 1 ? 'it' : 'them') + '. Sending a fixed file here replaces the song, and ' + T() + ' stops applying its own setting to it until the song is measured again — use one or the other.',
+      ]));
+    }
     box.appendChild(h('div', { class: 'row', style: 'gap:0.5rem;align-items:center;flex-wrap:wrap;' }, [
       filter,
       h('button', { class: 'secondary', onclick: () => { picked.clear(); fillRows(); }, text: 'Clear' }),
@@ -466,6 +486,7 @@
             updatePickUi();
           } }),
           h('span', { style: 'flex:1;overflow-wrap:anywhere;', text: f.name }),
+          f.playerGainDb != null ? h('span', { class: 'muted', style: 'font-size:0.75rem;white-space:nowrap;', title: 'Normalized by ' + T() + '\'s own Normalize: ' + signed(f.playerGainDb) + ' dB as it plays', text: 'normalized on ' + T() }) : null,
           h('span', { class: 'muted', style: 'font-size:0.8rem;white-space:nowrap;', text: mb(f.size) }),
         ]));
       });
@@ -562,7 +583,7 @@
         actions.appendChild(h('button', { class: 'secondary', title: 'Download the fixed file', onclick: () => download(API + '/batches/' + batch.id + '/items/' + i.id + '/file'), text: 'Download' }));
         if (status.fppHost && i.canSend) {
           actions.appendChild(h('button', { class: 'secondary', style: 'margin-left:0.25rem;', title: 'Replace the file on ' + T() + ' with the fixed version',
-            onclick: async () => { if (!(await confirmSend(1, false))) return; busyMsg = 'Sending ' + i.name + '…'; render(); await sendItem(i, false); busyMsg = ''; render(); },
+            onclick: async () => { if (!(await confirmSend(1, false, [i]))) return; busyMsg = 'Sending ' + i.name + '…'; render(); await sendItem(i, false); busyMsg = ''; render(); },
             text: i.sent === 'normalized' ? 'Send again' : 'Send to ' + T() }));
           if (i.sent === 'normalized') {
             actions.appendChild(h('button', { class: 'secondary', style: 'margin-left:0.25rem;', title: 'Put the original file back on ' + T(),

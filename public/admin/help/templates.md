@@ -40,6 +40,8 @@ Some of the most used:
 | `{JUKEBOX_QUEUE}` | The songs waiting to play. |
 | `{LISTEN_BUTTON}` | A small Listen-on-Phone button inside your text. |
 | `{SHOW_BUTTONS}` | Buttons visitors press to run an effect on your show. See [Show Buttons](help:settings-show-buttons). |
+| `{HELP}` | Your questions and answers, each opening to show its answer. See [Help & FAQ](help:viewer-help-faq). |
+| `{HELP_BUTTON}` | A **Help & FAQ** button that opens the same questions in a pop-up. |
 
 ### Show / hide sections
 

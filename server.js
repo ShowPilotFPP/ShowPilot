@@ -332,6 +332,35 @@ app.get('/viewer-icon', (req, res) => {
   res.send(decoded.buffer);
 });
 
+// Search engines and link previews (lib/seo.js). The share picture is a
+// file under data/share-image, served here so Facebook, iMessage and the
+// like can fetch it by a plain URL (the ?v= in the page's og:image changes
+// with every upload, so it can be cached).
+app.get('/share-image', (req, res) => {
+  const img = require('./lib/seo').shareImage(require('./lib/db').getConfig());
+  if (!img) return res.status(404).send('No share picture set');
+  res.setHeader('Content-Type', img.mime || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Facebook's crawler and other sites load this from their own servers.
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Cache-Control', req.query.v ? 'public, max-age=86400' : 'no-cache');
+  res.sendFile(img.file);
+});
+app.get('/robots.txt', (req, res) => {
+  const seo = require('./lib/seo');
+  const cfg = require('./lib/db').getConfig();
+  res.type('text/plain');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(seo.robotsTxt(cfg, seo.siteBase(cfg, req)));
+});
+app.get('/sitemap.xml', (req, res) => {
+  const seo = require('./lib/seo');
+  const cfg = require('./lib/db').getConfig();
+  res.type('application/xml');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(seo.sitemapXml(cfg, seo.siteBase(cfg, req)));
+});
+
 // Admin icon route — admin uses the bundled monogram SVG. Direct
 // serving avoids the redirect-to-favicon.ico chain that was failing
 // in v0.23.1 when no favicon.ico existed in the public root.
@@ -467,7 +496,7 @@ app.get('/', async (req, res) => {
     const sequences = db.prepare(`
       SELECT id, name, display_name, artist, category, image_url, badge,
              duration_seconds, votable, jukeboxable,
-             last_played_at, plays_since_hidden, cooldown_minutes, cooldown
+             last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
       FROM sequences
       WHERE visible = 1 AND active = 1 AND is_psa = 0
       ORDER BY display_order, display_name
@@ -479,7 +508,7 @@ app.get('/', async (req, res) => {
     // marked when the show keeps them on the page (same as /api/state).
     const sequencesBusted = bustSequenceCovers(
       require('./lib/cooldown').applyToList(require('./lib/categories').applyCategoryView(sequences, cfg), cfg)
-        .map(({ cooldown_minutes, cooldown, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest)));
+        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest)));
 
     const voteCounts = db.prepare(`
       SELECT sequence_name, COUNT(*) AS count FROM votes
@@ -499,23 +528,10 @@ app.get('/', async (req, res) => {
     // Detect admin login so the viewer can render a small "Admin" pill
     // that takes logged-in admins back to the admin dashboard. Failing
     // verification (no cookie, expired, tampered) just leaves isAdmin
-    // false — the pill silently doesn't render. The check is cheap;
-    // we already require jwt for admin routes.
-    let isAdmin = false;
-    try {
-      const adminToken = req.cookies[config.sessionCookieName];
-      if (adminToken) {
-        const jwt = require('jsonwebtoken');
-        const payload = jwt.verify(adminToken, config.jwtSecret);
-        if (payload && payload.userId) {
-          const user = db.prepare('SELECT enabled FROM users WHERE id = ?').get(payload.userId);
-          if (user && user.enabled) isAdmin = true;
-        }
-      }
-    } catch {
-      // Invalid/expired token — leave isAdmin false. Don't clear the
-      // cookie here; that's the admin auth path's job.
-    }
+    // false — the pill silently doesn't render. The same flag turns off the
+    // page's GPS prompt (signed-in admins skip the GPS check). Doesn't clear
+    // a bad cookie; that's the admin auth path's job.
+    const isAdmin = require('./lib/admin-session').isAdminRequest(req);
 
     // Now-playing timer (v0.32.9+) — same convention as /api/state. Look
     // up the now-playing sequence's duration directly so PSAs / hidden /
@@ -602,9 +618,23 @@ app.get('/', async (req, res) => {
     // Disabled by default. Admin toggles in Settings → Interaction Safeguards
     // (or whichever section). Skipped automatically for the preview iframe so
     // the visual designer keeps working.
+    // Search and link-preview tags (lib/seo.js): description, Open Graph
+    // (Facebook, iMessage, Discord…), structured data for Google. Added after
+    // translation so they're never sent to the translator; the template's
+    // own tags win.
+    if (!req.query.preview) {
+      try {
+        const seo = require('./lib/seo');
+        finalHtml = seo.injectHead(finalHtml, cfg, seo.siteBase(cfg, req));
+      } catch (e) {
+        console.error('[viewer] search/preview tags error (serving without):', e.message);
+      }
+    }
+
     if (cfg.viewer_source_obfuscate === 1 && !req.query.preview) {
       const encoded = Buffer.from(finalHtml, 'utf8').toString('base64');
-      res.send(buildObfuscationStub(encoded));
+      const seo = require('./lib/seo');
+      res.send(buildObfuscationStub(encoded, seo.stubHead(finalHtml), seo.stubAbout(finalHtml, cfg)));
     } else {
       res.send(finalHtml);
     }
@@ -631,8 +661,16 @@ app.get('/', async (req, res) => {
 
 // Stub HTML used when viewer_source_obfuscate is enabled. The encoded
 // argument is the Base64-encoded rendered HTML; runtime JS decodes and
-// replaces the document.
-function buildObfuscationStub(encoded) {
+// replaces the document. headTags and about come from lib/seo.js: the real
+// page's title, search and link-preview tags, and its title + description
+// for the loading screen. Sites that build link previews (Facebook…) and
+// many crawlers don't run JavaScript, so this stub is all they ever see.
+function buildObfuscationStub(encoded, headTags, about) {
+  const esc = require('./lib/seo').escAttr;
+  const head = headTags || '<title>Light Show</title>';
+  const aboutHtml = about
+    ? `<h1 class="of-stub-title">${esc(about.title)}</h1>\n<p class="of-stub-desc">${esc(about.description)}</p>\n`
+    : '';
   // Strategy: parse the decoded HTML using DOMParser, then swap the live
   // documentElement with the parsed one. This reliably replaces the entire
   // page including <head> and <body>. document.write() doesn't work mid-parse;
@@ -660,16 +698,18 @@ function buildObfuscationStub(encoded) {
 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Light Show</title>
+${head}
 <style>
   html,body{margin:0;padding:0;background:#0a0e27;color:#fff;font-family:system-ui,sans-serif;}
-  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;}
+  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;padding:1.5rem;box-sizing:border-box;text-align:center;}
+  .of-stub-title{margin:0;font-size:1.4rem;font-weight:600;}
+  .of-stub-desc{margin:0;max-width:32rem;font-size:0.9rem;opacity:0.7;line-height:1.4;}
   .of-stub-loading .pulse{width:48px;height:48px;border-radius:50%;background:#dc2626;animation:ofStubPulse 1.2s ease-in-out infinite;}
   @keyframes ofStubPulse{0%,100%{transform:scale(0.85);opacity:0.6;}50%{transform:scale(1.1);opacity:1;}}
 </style>
 </head>
 <body>
-<div class="of-stub-loading"><div class="pulse"></div><div>Loading show…</div></div>
+<div class="of-stub-loading">${aboutHtml}<div class="pulse"></div><div>Loading show…</div></div>
 <script>
 (function(){
   var p='${encoded}';
@@ -754,6 +794,10 @@ app.use('/covers', express.static(path.join(__dirname, 'data', 'covers'), {
     res.setHeader('Cache-Control', 'public, max-age=604800, must-revalidate');
   },
 }));
+
+// Images for the viewer page's Help & FAQ (lib/help-faq.js). File names are
+// unique per upload, so they can be cached.
+app.use('/help-images', express.static(path.join(__dirname, 'data', 'help-images'), { maxAge: '7d' }));
 
 // Admin static files (under /admin)
 // v0.33.208 briefly shipped the new layout as a separate /admin/new.html; it

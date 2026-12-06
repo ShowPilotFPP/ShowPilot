@@ -121,7 +121,7 @@
   // The page loads /socket.io/socket.io.js with a plain <script> tag.
   SP.onLive = function (handler) {
     const events = ['viewerModeChanged', 'voteUpdate', 'voteReset', 'queueUpdated',
-      'nowPlaying', 'pluginStatus', 'sequencesSynced', 'raceUpdate', 'raceReset'];
+      'nowPlaying', 'pluginStatus', 'sequencesSynced', 'raceUpdate', 'raceReset', 'psaNow'];
     if (typeof window.io !== 'function') return;
     try {
       const socket = window.io();

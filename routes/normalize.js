@@ -91,7 +91,11 @@ router.get('/fpp-files', async (req, res) => {
   if (!host) return fail(res, 409, noHostMsg());
   const who = target().name;
   try {
-    res.json({ files: await norm.listFppMusic(host, who) });
+    const [files, gains] = await Promise.all([norm.listFppMusic(host, who), norm.readShowPlayerGains(host, who)]);
+    // playerGainDb on songs the show player's own Normalize already
+    // handles (v0.33.286-master.1), so the page can say so before they're
+    // replaced with rewritten files.
+    res.json({ files: norm.attachShowPlayerGains(files, gains) });
   } catch (e) {
     fail(res, 502, 'Could not list ' + who + '\'s music folder: ' + (e.message || e));
   }

@@ -29,7 +29,7 @@ The count next to the title shows how many are active and inactive.
 | **Visible** | Listed on the viewer page. |
 | **Vote** | Can be voted for in Voting mode. |
 | **Jukebox** | Can be requested in Jukebox mode. |
-| **PSA** | Played as an announcement between songs and never listed for viewers. |
+| **PSA** | Played as an announcement between songs and never listed for viewers. The [PSAs](help:psas) page lists them and can send one to the show right now. |
 | **Cooldown** | How long after this song plays before viewers can pick it again (minutes, or songs, depending on [Settings › Jukebox](help:settings-jukebox)). Leave it empty to use the category's or the show's cooldown; the faded number shows what applies. **0** means it never cools down. |
 
 Drag the **⋮⋮** handle to change the order songs appear in here and on the viewer page. This never changes what your show player plays: picks are always matched to the playlist by name.

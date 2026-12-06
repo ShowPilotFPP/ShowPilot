@@ -107,9 +107,19 @@ function cooldownRejection(st) {
   };
 }
 
+// The GPS check applies to this request: it's turned on, and the caller isn't
+// a signed-in admin with "Signed-in admins skip location checks" on. That lets
+// the show owner test requests and votes from anywhere (inside the house, away
+// from home) by signing in to the admin on the same phone. The access code
+// still applies to everyone.
+function gpsCheckApplies(req, cfg) {
+  return !!cfg.check_viewer_present && cfg.viewer_present_mode === 'GPS'
+    && !require('../lib/admin-session').skipsLocationChecks(req, cfg);
+}
+
 function viewerPresenceCheck(req, cfg) {
-  // GPS check
-  if (cfg.check_viewer_present && cfg.viewer_present_mode === 'GPS') {
+  // GPS check (can be skipped for signed-in admins, see gpsCheckApplies)
+  if (gpsCheckApplies(req, cfg)) {
     if (!cfg.show_latitude || !cfg.show_longitude) {
       return { ok: false, error: 'Show location not configured on server' };
     }
@@ -197,7 +207,7 @@ router.get('/state', (req, res) => {
   const allSequences = db.prepare(`
     SELECT id, name, display_name, artist, category, image_url, badge,
            duration_seconds, votable, jukeboxable,
-           last_played_at, plays_since_hidden, cooldown_minutes, cooldown
+           last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
     FROM sequences
     WHERE visible = 1 AND active = 1 AND is_psa = 0
     ORDER BY display_order, display_name
@@ -227,7 +237,7 @@ router.get('/state', (req, res) => {
   const sequences = bustSequenceCovers(
     require('../lib/cooldown').applyToList(
       categories.applyCategoryView(allSequences, cfg).filter(s => !isSequenceHidden(s, cfg)), cfg)
-      .map(({ cooldown_minutes, cooldown, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest))
+      .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest))
   );
 
   const voteCounts = db.prepare(`
@@ -317,7 +327,9 @@ router.get('/state', (req, res) => {
     uncategorizedLabel: categories.uncategorizedLabel(cfg),
     voteCounts,
     queue,
-    requiresLocation: cfg.check_viewer_present === 1 && cfg.viewer_present_mode === 'GPS',
+    // false for a signed-in admin when admins skip location checks, so their
+    // page doesn't ask for location
+    requiresLocation: gpsCheckApplies(req, cfg),
     requiresLocationCode: cfg.location_code_enabled === 1,
     // Vote shifting (v0.32.6+): mirror of bootstrap allowVoteChange so an
     // admin toggling this mid-show propagates to viewers without a reload.
@@ -1024,7 +1036,9 @@ router.get('/visual-config', (req, res) => {
   } else if (req.query.gateCheck === 'mode') {
     // Page-level visibility check — only care about control mode here.
     // Location enforcement is the click-time + in-player concern.
-  } else if (cfg.audio_gate_enabled === 1 && cfg.show_latitude && cfg.show_longitude) {
+  } else if (cfg.audio_gate_enabled === 1 && cfg.show_latitude && cfg.show_longitude
+             && !require('../lib/admin-session').skipsLocationChecks(req, cfg)) {
+    // (signed-in admins can skip the audio distance limit: admin_skip_location)
     const lat = parseFloat(req.query.lat);
     const lng = parseFloat(req.query.lng);
     if (!isFinite(lat) || !isFinite(lng)) {
@@ -1089,13 +1103,29 @@ router.get('/visual-config', (req, res) => {
 // Returns '' when the file isn't cached (FPP-proxy path) — there's no hash
 // to anchor to. The route ignores unknown query params, so adding ?v=...
 // is always safe.
+//
+// v0.33.286-master.1: a song normalized on the show player (FPP 10.3+
+// File Manager → Normalize, which stores a volume change instead of
+// rewriting the file) also gets &g=<dB>. The web player turns the decoded
+// song up or down by that much, so phones match the speakers; the bytes
+// served don't change. The gain is part of the URL, so a new gain is a new
+// cache entry in the player. Only for the cached file (the one the show
+// player measured); the FPP-proxy fallback gets none.
 function audioVersionParam(sequenceName) {
   try {
     const audioCache = require('../lib/audio-cache');
     // Look up via sequence name (resolves to sequence's audio_hash if
     // set, falls back to media_name for legacy installs).
     const cached = audioCache.getCachedFileForSequence(sequenceName);
-    if (cached && cached.hash) return '?v=' + cached.hash.slice(0, 8);
+    if (cached && cached.hash) {
+      let p = '?v=' + cached.hash.slice(0, 8);
+      const row = db.prepare(`SELECT audio_gain_db FROM sequences WHERE name = ? COLLATE NOCASE`).get(sequenceName);
+      const g = row ? Number(row.audio_gain_db) : NaN;
+      if (row && row.audio_gain_db != null && Number.isFinite(g) && Math.abs(g) >= 0.05) {
+        p += '&g=' + (Math.round(Math.max(-30, Math.min(20, g)) * 100) / 100);
+      }
+      return p;
+    }
   } catch (_) {
     // Non-fatal — proceed without cache busting.
   }
@@ -1128,7 +1158,7 @@ router.get('/now-playing-audio', (req, res) => {
   const cfg = getConfig();
 
   // Master audio kill-switch. When admin has disabled audio entirely
-  // (e.g. they use PulseMesh / Icecast / FM and don't want ShowPilot
+  // (e.g. they use a separate phone-audio service / Icecast / FM and don't want ShowPilot
   // hosting audio at all), respond with a stable shape that signals
   // the viewer to hide the launcher and skip polling. We bypass the
   // gate logic below — there's nothing to gate.
@@ -1154,7 +1184,8 @@ router.get('/now-playing-audio', (req, res) => {
   if (cfg.viewer_control_mode === 'OFF') {
     audioGateBlocked = true;
     audioGateReason = 'Show is offline.';
-  } else if (cfg.audio_gate_enabled === 1) {
+  } else if (cfg.audio_gate_enabled === 1 && !require('../lib/admin-session').skipsLocationChecks(req, cfg)) {
+    // (signed-in admins can skip the audio distance limit: admin_skip_location)
     if (!cfg.show_latitude || !cfg.show_longitude) {
       // Admin enabled gate but didn't set show coords — fail open (otherwise
       // they'd lock everyone out and not realize why).

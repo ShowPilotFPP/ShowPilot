@@ -9,13 +9,14 @@
        the classic layout. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/admin/ui-new.css?v=2583">
+  <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=263"></script>
-  <script src="/admin/audio-normalizer.js?v=4"></script>
-  <script src="/admin/announcer.js?v=2"></script>
+  <script src="/admin/ui-new.js?v=264"></script>
+  <script src="/admin/audio-normalizer.js?v=5"></script>
+  <script src="/admin/announcer.js?v=3"></script>
   <script src="/admin/fpp-monitor.js?v=3"></script>
+  <script src="/admin/psas.js?v=1"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
@@ -339,6 +340,10 @@
       height: 28px;
       flex-shrink: 0;
     }
+    /* The logo links to the ShowPilot GitHub page (v0.33.286, GitHub #96). */
+    .app-brand-link { display: inline-flex; border-radius: 6px; line-height: 0; transition: transform 0.15s ease, filter 0.15s ease; }
+    .app-brand-link:hover { transform: scale(1.08); filter: drop-shadow(0 0 6px var(--logo-dim)); }
+    .app-brand-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .app-brand-mark rect.lp { fill: var(--logo-primary); }
     .app-brand-mark rect.la { fill: var(--logo-accent); }
     .app-brand-mark rect.ld { fill: var(--logo-dim); }
@@ -1362,6 +1367,62 @@
       padding: 0.75rem 1rem;
       box-shadow: var(--shadow-card);
     }
+    .vchart-controls { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.25rem 0 0.5rem; }
+    .vctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .vctl-label { width: 3.5rem; font-size: 0.8rem; color: var(--text-muted); }
+    .vctl-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-left: 0.5rem; }
+    .vctl-sub[hidden] { display: none; }
+    .vctl-sub input[type=time] { padding: 0.2rem 0.4rem; }
+    .vctl-pill { border: 1px solid var(--border); background: transparent; color: var(--text-muted); border-radius: 999px;
+                 padding: 0.2rem 0.7rem; font-size: 0.8rem; cursor: pointer; }
+    .vctl-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .vctl-pill:disabled { opacity: 0.4; cursor: default; }
+    .vctl-link { background: none; border: none; padding: 0 0.2rem; color: var(--accent); font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
+    /* Stats per-sequence table: click a heading to sort. The headings are
+       <button>s for keyboard and screen readers, but must look like plain
+       heading text: the #statsTable scope outranks the admin's general
+       button rules (button:hover fill, ui-new's min-height and rounding). */
+    #statsTable .th-sort,
+    #statsTable .th-sort:hover,
+    #statsTable .th-sort:active {
+      all: unset;
+      cursor: pointer;
+      color: inherit; font: inherit; font-weight: inherit;
+      text-transform: inherit; letter-spacing: inherit; line-height: inherit;
+      text-align: inherit;
+    }
+    #statsTable .th-sort:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    #statsTable th.th-sorted .th-sort { color: var(--accent); font-weight: 700; }
+    #statsTable .th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+    #statsTable .th-sort-arrow { font-size: 0.8em; }
+    .stats-sort-note { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.35rem; }
+    .stats-sort-note[hidden] { display: none; }
+    .vchart-note { font-size: 0.9rem; margin: 0.25rem 0 0; min-height: 1.2em; color: var(--text); }
+    .vchart-note .vchart-warn { color: var(--status-warning); }
+    /* Viewer Page > Help & FAQ editor */
+    .hf-list { display: flex; flex-direction: column; gap: 8px; margin-top: 0.75rem; }
+    .hf-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; }
+    .hf-row.hf-hidden { opacity: 0.6; }
+    .hf-row-text { flex: 1; min-width: 180px; }
+    .hf-row-q { font-weight: 600; }
+    .hf-row-meta { font-size: 0.8rem; }
+    .hf-row button { font-size: 0.85rem; }
+    .hf-modes { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+    .hf-modes .row { margin: 0; gap: 6px; }
+    .hf-modes label { margin: 0; }
+    .hf-preview-label { font-size: 0.78rem; color: var(--text-muted); margin: 0.6rem 0 0.2rem; }
+    .hf-preview { border: 1px dashed var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.9rem; line-height: 1.5; min-height: 2.5em; }
+    .hf-preview p, .hf-preview ul { margin: 0 0 0.6em; }
+    .hf-preview > :last-child { margin-bottom: 0; }
+    .hf-preview a { color: var(--accent); }
+    /* Same as .sp-help-icon on the viewer page (lib/help-faq.js) */
+    .hf-preview .sp-help-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.75em; height: 1.75em; margin: 0 .1em; vertical-align: middle; border-radius: 7px; background: #1e2433; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+    .hf-preview .sp-help-icon svg { width: 1.1em; height: 1.1em; }
+    .hf-image-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin-top: 0.75rem; }
+    .hf-img-slot { width: 160px; height: 110px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--border); border-radius: 10px; color: var(--text-muted); font-size: 0.8rem; overflow: hidden; }
+    .hf-img-slot.has-img { border-style: solid; }
+    .hf-img-slot img { width: 100%; height: 100%; object-fit: cover; }
+    #hf_image_remove[hidden] { display: none; }
     .vsum-label {
       font-size: 0.7rem;
       color: var(--text-muted);
@@ -1431,6 +1492,12 @@
       position: relative;
       height: 200px;
     }
+    /* Requests by song (Stats): one bar per requested song, most first */
+    .song-req-card { border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem; }
+    .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
+    .song-req-sub .vctl-link[hidden] { display: none; }
+    .song-req-wrap { position: relative; height: 100px; max-width: 560px; }
+    .song-req-wrap[hidden] { display: none; }
 
     /* ============================================================
      * TABLES
@@ -2089,7 +2156,7 @@
     <!-- Sticky header -->
     <header class="app-header">
       <span class="app-brand">
-        <svg class="app-brand-mark" viewBox="-70 -70 140 140" xmlns="http://www.w3.org/2000/svg" aria-label="ShowPilot logo">
+        <a class="app-brand-link" href="https://github.com/ShowPilotFPP/ShowPilot" target="_blank" rel="noopener noreferrer" title="ShowPilot on GitHub" aria-label="ShowPilot on GitHub (opens in a new tab)"><svg class="app-brand-mark" viewBox="-70 -70 140 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <rect class="ld" x="-2.3" y="-32" width="4.5" height="4.5" rx="0.9"/>
           <rect class="ld" x="26" y="-2.3" width="4.5" height="4.5" rx="0.9"/>
           <rect class="ld" x="-2.3" y="27" width="4.5" height="4.5" rx="0.9"/>
@@ -2112,9 +2179,9 @@
           <rect class="lp" x="-4"  y="3"   width="5" height="5" rx="1"/>
           <rect class="lp" x="2"   y="-3"  width="5" height="5" rx="1"/>
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
-        </svg>
+        </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.285-beta.7</span>
+        <span class="app-version">v0.33.287-beta.1</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2174,6 +2241,7 @@
       <button class="tab-btn active" data-tab="dashboard" onclick="switchMainTab('dashboard')">Dashboard</button>
       <button class="tab-btn" data-tab="fpp" onclick="switchMainTab('fpp')">FPP Monitor</button>
       <button class="tab-btn" data-tab="sequences" onclick="switchMainTab('sequences')">Sequences</button>
+      <button class="tab-btn" data-tab="psas" onclick="switchMainTab('psas')">PSAs</button>
       <button class="tab-btn" data-tab="queue" onclick="switchMainTab('queue')">Queue</button>
       <button class="tab-btn" data-tab="messages" onclick="switchMainTab('messages')">Messages</button>
       <button class="tab-btn" data-tab="stats" onclick="switchMainTab('stats')">Stats</button>
@@ -2504,6 +2572,52 @@
       </div>
 
       <!-- ============================================================
+           TAB: PSAS (v0.33.287-master.1+, public/admin/psas.js)
+           PSA list with Play now / Play next, filled by SPPsas; the automatic
+           PSA settings below moved here from Interaction Safeguards (same ids).
+           ============================================================ -->
+      <div class="tab-pane" data-pane="psas">
+        <div id="psaRoot"></div>
+        <div class="card">
+            <h2 style="margin-top: 0;">Automatic PSAs</h2>
+            <div class="row">
+              <input type="checkbox" id="cfg_play_psa_enabled" onchange="saveSetting('play_psa_enabled', this.checked ? 1 : 0)" />
+              <label for="cfg_play_psa_enabled" style="margin: 0;">Inject PSAs into the show</label>
+            </div>
+            <p class="muted" style="font-size: 0.85rem; margin: 0.5rem 0 1rem;">
+              Periodically replaces a played sequence with a "PSA" sequence — useful for tip-jar reminders,
+              FM frequency callouts, safety messages, sponsor mentions. Mark sequences as PSAs above.
+              The least-recently-played PSA is chosen each time (PSAs with Visible turned off are skipped).
+            </p>
+
+            <label for="cfg_psa_trigger_mode" style="margin-top: 0.5rem;">When to fire</label>
+            <select id="cfg_psa_trigger_mode" onchange="onPsaTriggerModeChange(this.value)" style="max-width: 360px;">
+              <option value="interactions">After every N viewer interactions (votes / requests)</option>
+              <option value="sequences">After every N sequences played</option>
+            </select>
+            <!-- Two side-by-side help blocks; only one shows based on the selected mode.
+                 Concrete descriptions of what each mode means in practice — operators
+                 picked the wrong one historically because "every 5" was ambiguous. -->
+            <div id="psaModeHelp_interactions" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px;">
+              <strong>Interactions mode.</strong> The counter ticks up each time a viewer votes or makes a jukebox
+              request. After <em>N</em> of those, the next viewer-driven play is replaced with a PSA. Best for
+              shows where most plays are viewer-driven. <strong>If nobody is voting or requesting, PSAs never fire.</strong>
+            </div>
+            <div id="psaModeHelp_sequences" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px; display: none;">
+              <strong>Sequences mode.</strong> The counter ticks up each time a sequence plays (PSAs themselves
+              don't count). After <em>N</em> sequences, the next plugin poll receives a PSA to play. Fires regardless
+              of viewer activity — best for schedule-driven shows that want regular sponsor or safety
+              reminders even when no one is voting.
+            </div>
+
+            <div class="row">
+              <label for="cfg_psa_frequency" style="margin: 0;"><span id="cfg_psa_frequency_label">Frequency (interactions between PSAs):</span></label>
+              <input type="number" id="cfg_psa_frequency" min="1" max="100" style="max-width: 100px;" onchange="saveSetting('psa_frequency', this.value)" />
+            </div>
+        </div>
+      </div>
+
+      <!-- ============================================================
            TAB: QUEUE
            ============================================================ -->
       <div class="tab-pane" data-pane="queue">
@@ -2518,6 +2632,13 @@
 
           <h3 style="font-size: 1rem; color: var(--text-muted); margin: 1rem 0 0.5rem;">Pending requests</h3>
           <div id="queuePending" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin: 1.5rem 0 0.5rem;">
+            <h3 style="font-size: 1rem; color: var(--text-muted); margin: 0;">Cooling down</h3>
+            <button class="secondary" id="clearAllCooldownsBtn" onclick="clearAllCooldowns()" style="font-size: 0.75rem; padding: 4px 10px;" title="Let viewers pick every song again now" hidden>Clear all</button>
+          </div>
+          <p class="muted" style="font-size: 0.8rem; margin: 0 0 0.5rem;">Songs viewers can't pick again yet. Clear a cooldown to make that song available right away; it cools down again the next time it plays.</p>
+          <div id="queueCooldowns" style="display: flex; flex-direction: column; gap: 0.4rem;"></div>
 
           <h3 id="queueRecentTitle" style="font-size: 1rem; color: var(--text-muted); margin: 1.5rem 0 0.5rem;">Recently played requests (last 20)</h3>
           <div id="queueRecent" style="display: flex; flex-direction: column; gap: 0.4rem; opacity: 0.85;"></div>
@@ -2686,6 +2807,7 @@
             <div class="row" style="gap: 0.5rem; margin: 0;">
               <button class="secondary" onclick="exportStatsCSV()">Export CSV</button>
               <button class="secondary" onclick="exportStatsPDF()">Export PDF</button>
+              <button class="secondary" id="statsExportAll" onclick="exportAllStats()" title="All the stats for your dates, as spreadsheet files in one .zip">Export all stats</button>
             </div>
           </div>
 
@@ -2699,6 +2821,7 @@
               <input type="date" id="statsTo" onchange="loadStatsTab(); loadVisitorStats()" />
             </div>
             <button class="secondary" onclick="setStatsRange('today')">Today</button>
+            <button class="secondary" onclick="setStatsRange('yesterday')">Yesterday</button>
             <button class="secondary" onclick="setStatsRange('week')">7 days</button>
             <button class="secondary" onclick="setStatsRange('month')">30 days</button>
             <button class="secondary" onclick="setStatsRange('season')">This season</button>
@@ -2713,6 +2836,43 @@
               <span class="muted" id="visitorRangeLabel" style="font-size: 0.8rem;"></span>
             </div>
 
+            <!-- Chart detail: what the charts cover and how finely. One click
+                 each; remembered for this admin user. -->
+            <div class="vchart-controls">
+              <div class="vctl-row">
+                <span class="vctl-label">Show</span>
+                <button type="button" class="vctl-pill" data-vview="timeline" onclick="setVisitorPref('sp_stats_view', 'timeline')" title="Every night in your dates, one after another">Night by night</button>
+                <button type="button" class="vctl-pill" data-vview="typical" onclick="setVisitorPref('sp_stats_view', 'typical')" title="All the nights in your dates added together, to see your usual busy times">Typical night</button>
+                <span id="visitorAggPills" class="vctl-sub" hidden>
+                  <button type="button" class="vctl-pill" data-vagg="sum" onclick="setVisitorPref('sp_stats_typical_agg', 'sum')">Total</button>
+                  <button type="button" class="vctl-pill" data-vagg="avg" onclick="setVisitorPref('sp_stats_typical_agg', 'avg')">Average</button>
+                </span>
+              </div>
+              <div class="vctl-row">
+                <span class="vctl-label">Hours</span>
+                <button type="button" class="vctl-pill" data-vhours="all" onclick="setVisitorPref('sp_stats_show_on', '0')">All day</button>
+                <button type="button" class="vctl-pill" data-vhours="show" onclick="useVisitorShowHours()" id="visitorShowHoursBtn">Show hours</button>
+                <button type="button" class="vctl-link" onclick="editVisitorShowHours(true)" id="visitorShowHoursChange">change</button>
+                <span id="visitorShowHoursEdit" class="vctl-sub" hidden>
+                  <input type="time" id="visitorShowFrom" step="300" aria-label="Show starts" />
+                  <span class="muted">to</span>
+                  <input type="time" id="visitorShowTo" step="300" aria-label="Show ends" />
+                  <button type="button" onclick="saveVisitorShowHours()">Use these hours</button>
+                  <button type="button" class="secondary" onclick="editVisitorShowHours(false)">Cancel</button>
+                </span>
+              </div>
+              <div class="vctl-row">
+                <span class="vctl-label">Detail</span>
+                <button type="button" class="vctl-pill" data-vbucket="auto" onclick="setVisitorPref('sp_stats_bucket', 'auto')" title="Picks a sensible size for your dates">Auto</button>
+                <button type="button" class="vctl-pill" data-vbucket="5m" onclick="setVisitorPref('sp_stats_bucket', '5m')">5 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="15m" onclick="setVisitorPref('sp_stats_bucket', '15m')">15 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="30m" onclick="setVisitorPref('sp_stats_bucket', '30m')">30 min</button>
+                <button type="button" class="vctl-pill" data-vbucket="1h" onclick="setVisitorPref('sp_stats_bucket', '1h')">1 hour</button>
+                <button type="button" class="vctl-pill" data-vbucket="1d" onclick="setVisitorPref('sp_stats_bucket', '1d')">1 day</button>
+              </div>
+            </div>
+            <p id="visitorChartNote" class="vchart-note"></p>
+
             <div class="visitor-summary-grid">
               <div class="vsum">
                 <div class="vsum-label">Today</div>
@@ -2721,7 +2881,7 @@
                 <div class="vsum-row"><span class="vsum-dot" style="background:#f59e0b;"></span><span class="vsum-key vsum-act-key">Requests</span><span class="vsum-val" id="vsumTodayR">—</span></div>
               </div>
               <div class="vsum">
-                <div class="vsum-label">Range</div>
+                <div class="vsum-label" id="vsumRangeLabel">Range</div>
                 <div class="vsum-row"><span class="vsum-dot" style="background:#22c55e;"></span><span class="vsum-key">Unique</span><span class="vsum-val" id="vsumRangeU">—</span></div>
                 <div class="vsum-row"><span class="vsum-dot" style="background:#3b82f6;"></span><span class="vsum-key">Visits</span><span class="vsum-val" id="vsumRangeV">—</span></div>
                 <div class="vsum-row"><span class="vsum-dot" style="background:#f59e0b;"></span><span class="vsum-key vsum-act-key">Requests</span><span class="vsum-val" id="vsumRangeR">—</span></div>
@@ -2771,18 +2931,29 @@
             </p>
           </div>
 
+          <!-- Requests by song: same From/To range as the song table below. -->
+          <div class="song-req-card">
+            <div class="vchart-title"><span class="vchart-dot" style="background:#f59e0b;"></span>Requests by song</div>
+            <p class="muted song-req-sub"><span id="songReqSub"></span> <button type="button" class="vctl-link" id="songReqMore" onclick="toggleSongRequestsAll()" hidden></button></p>
+            <div class="song-req-wrap" id="songReqWrap"><canvas id="chartSongRequests" role="img" aria-label="Requests by song"></canvas></div>
+          </div>
+
           <div style="overflow-x: auto;">
+            <div class="stats-sort-note" id="statsSortNote" hidden>
+              <span id="statsSortText"></span>
+              <button type="button" class="vctl-link" onclick="setStatsSort('')">Back to the usual order</button>
+            </div>
             <table id="statsTable" class="seq-table" style="width: 100%; border-collapse: collapse;">
               <thead>
                 <tr>
-                  <th style="text-align: left;">Sequence</th>
-                  <th style="text-align: left;">Artist</th>
-                  <th style="text-align: right;">Plays</th>
-                  <th style="text-align: right;">From votes</th>
-                  <th style="text-align: right;">From requests</th>
-                  <th style="text-align: right;">Votes received</th>
-                  <th style="text-align: right;">Requests received</th>
-                  <th style="text-align: left;">Last played</th>
+                  <th style="text-align: left;" data-stats-sort="name" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('name')">Sequence<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: left;" data-stats-sort="artist" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('artist')">Artist<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="plays" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('plays')">Plays<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="fromVotes" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('fromVotes')">From votes<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="fromRequests" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('fromRequests')">From requests<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="votes" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('votes')">Votes received<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: right;" data-stats-sort="requests" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('requests')">Requests received<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
+                  <th style="text-align: left;" data-stats-sort="last" aria-sort="none"><button type="button" class="th-sort" onclick="setStatsSort('last')">Last played<span class="th-sort-arrow" aria-hidden="true"></span></button></th>
                 </tr>
               </thead>
               <tbody id="statsTableBody"></tbody>
@@ -2809,6 +2980,7 @@
         <div class="card" style="padding-bottom: 0; margin-bottom: 0;">
           <div class="sub-tabs">
             <div class="sub-tab active" data-subtab="viewer-editor" onclick="switchTab('viewer-editor')">Template Editor</div>
+            <div class="sub-tab" data-subtab="help-faq" onclick="switchTab('help-faq')">Help &amp; FAQ</div>
             <div class="sub-tab" data-subtab="viewer-effects" onclick="switchTab('viewer-effects')">Page Effects</div>
             <div class="sub-tab" data-subtab="viewer-phone" onclick="switchTab('viewer-phone')">Listen-on-Phone</div>
             <div class="sub-tab" data-subtab="viewer-schedule" onclick="switchTab('viewer-schedule')">Scheduled Switches</div>
@@ -2829,7 +3001,7 @@
             </div>
           </div>
           <p class="muted" style="margin-bottom: 0.75rem;">
-            Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code> and <code>{NOW_PLAYING_PROGRESS}</code>.
+            Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code>, <code>{NOW_PLAYING_PROGRESS}</code>, and <code>{HELP}</code> / <code>{HELP_BUTTON}</code> for your Help &amp; FAQ.
             <a href="/" target="_blank" style="color: var(--accent);">Open viewer page →</a>
             · <a href="/admin/template-reference.html" target="_blank" rel="noopener" style="color: var(--accent);" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
           </p>
@@ -3042,6 +3214,71 @@
             Saved in ShowPilot's database, so it survives updates and is included in backups.
           </p>
         </div>
+        </div>
+
+        <!-- HELP & FAQ ({HELP} / {HELP_BUTTON}, lib/help-faq.js) -->
+        <div class="sub-tab-pane" data-subtab="help-faq">
+          <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem;">
+            Questions and answers for your viewer page. Put <code>{HELP}</code> in your template to list the questions, each opening to show its answer, or <code>{HELP_BUTTON}</code> for a <strong>Help &amp; FAQ</strong> button that opens them in a pop-up. You can use both. In the Visual Designer, add the <strong>Help &amp; FAQ</strong> block.
+            Changes show the next time a viewer page loads.
+          </p>
+          <div class="row" style="gap: 8px; align-items: center;">
+            <button type="button" onclick="hfEdit(null)">+ Add a question</button>
+            <span id="hfMsg" style="font-size: 0.85rem;"></span>
+          </div>
+          <div id="hfList" class="hf-list"></div>
+          <p class="muted" id="hfEmpty" style="font-size: 0.85rem; display: none;">No questions yet.</p>
+
+          <div id="hfEditor" class="card" style="display: none; margin-top: 1rem;">
+            <h3 id="hfEditorTitle" style="margin-top: 0;">Add a question</h3>
+            <input type="hidden" id="hf_id" />
+            <label for="hf_question">Question</label>
+            <input type="text" id="hf_question" maxlength="200" placeholder="Where can I park?" />
+            <label for="hf_answer" style="margin-top: 0.6rem;">Answer</label>
+            <textarea id="hf_answer" rows="7" maxlength="4000" style="width: 100%; resize: vertical; font-family: inherit; font-size: 0.9rem;" oninput="hfPreviewSoon()"></textarea>
+            <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">
+              A blank line starts a new paragraph. Start lines with <code>- </code> for a list. <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://example.com)</code>. <code>{audio-timing-icon}</code> shows the phone player's Audio timing button.
+            </p>
+            <div class="row" style="gap: 6px; margin: 0.35rem 0 0;">
+              <button type="button" class="secondary" onclick="hfInsertAtCursor('{audio-timing-icon}')">Insert Audio timing icon</button>
+            </div>
+            <div class="hf-preview-label">Preview</div>
+            <div class="hf-preview" id="hf_preview"></div>
+
+            <div class="hf-image-row">
+              <div class="hf-img-slot" id="hf_img_slot"><span>No image</span></div>
+              <div style="flex: 1; min-width: 220px;">
+                <label style="margin-top: 0;">Image (optional)</label>
+                <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.4rem;">Shown above the answer, for example a photo of where to park or of the radio dial. JPEG, PNG, GIF or WebP.</p>
+                <div class="row" style="gap: 6px; flex-wrap: wrap; margin: 0;">
+                  <button type="button" class="secondary" onclick="document.getElementById('hf_image_file').click()">Upload image</button>
+                  <button type="button" class="secondary" id="hf_image_remove" onclick="hfSetImage('')">Remove image</button>
+                  <input type="file" id="hf_image_file" accept="image/jpeg,image/png,image/gif,image/webp" style="display: none;" onchange="hfUploadImage(this)" />
+                </div>
+                <div class="row" style="gap: 6px; flex-wrap: wrap; margin: 0.4rem 0 0;">
+                  <input type="url" id="hf_image_from" placeholder="…or paste an image address (https://…)" style="flex: 1 1 14rem; min-width: 0;" onkeydown="if (event.key === 'Enter') { event.preventDefault(); hfImageFromUrl(); }" />
+                  <button type="button" class="secondary" onclick="hfImageFromUrl()">Add from address</button>
+                </div>
+                <p class="muted" style="font-size: 0.78rem; margin: 0.25rem 0 0;">ShowPilot downloads it once and keeps a copy, so viewers' phones never load it from the other site.</p>
+                <input type="hidden" id="hf_image_url" />
+                <label for="hf_image_alt" style="margin-top: 0.5rem;">Describe the image (for screen readers)</label>
+                <input type="text" id="hf_image_alt" maxlength="200" placeholder="The car park beside the house, with the entrance marked" />
+              </div>
+            </div>
+
+            <div class="row" style="margin-top: 0.75rem;">
+              <input type="checkbox" id="hf_hidden" />
+              <label for="hf_hidden" style="margin: 0;">Hidden (not shown on the viewer page)</label>
+            </div>
+            <label style="margin-top: 0.75rem;">Show in</label>
+            <p class="muted" style="font-size: 0.78rem; margin: 0 0 0.3rem;">The viewer modes this question shows in, for example <strong>How do I vote?</strong> only in Voting. When you change the mode, the questions on open viewer pages change with it.</p>
+            <div class="hf-modes" id="hf_modes"></div>
+            <div class="row" style="gap: 8px; margin-top: 0.75rem;">
+              <button type="button" onclick="hfSave()">Save question</button>
+              <button type="button" class="secondary" onclick="hfCloseEditor()">Cancel</button>
+              <span id="hfEditorMsg" style="font-size: 0.85rem;"></span>
+            </div>
+          </div>
         </div>
 
         <div class="sub-tab-pane" data-subtab="viewer-effects">
@@ -3603,6 +3840,61 @@
               </p>
             </div>
 
+            <!-- Search & link previews (lib/seo.js) -->
+            <div id="seoSection" style="margin-top: 1.5rem;">
+              <h3>Search &amp; link previews</h3>
+              <p class="muted" style="font-size: 0.85rem; margin: 0.25rem 0 0.75rem;">
+                What Google shows for your viewer page, and the card people see when they share its address on
+                Facebook, in a text message or in a chat. The title is your show name (or your template's own &lt;title&gt;).
+              </p>
+
+              <label for="cfg_seo_description">Description</label>
+              <textarea id="cfg_seo_description" rows="3" maxlength="300" style="width: 100%; max-width: 560px;"
+                        placeholder="e.g. A free drive-by Christmas light show synchronized to music. Tune your radio to 99.9 FM, or listen on your phone, and vote for the next song."
+                        oninput="seoRenderPreview()"
+                        onchange="saveSetting('seo_description', this.value.trim()).then(seoLoadPreview)"></textarea>
+              <p class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
+                One or two sentences: what the show is, where, and what visitors can do. Leave it blank and ShowPilot
+                writes one from your show name (plus your town, if your show is listed in Settings &rarr; ShowPilot app).
+                Your town and address are only shared with search engines while your show is listed there.
+              </p>
+
+              <label style="margin-top: 0.75rem;">Preview picture</label>
+              <div class="row" style="gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <label class="secondary" style="margin: 0; display: inline-block; cursor: pointer; padding: 0.45rem 0.9rem; border: 1px solid var(--border); border-radius: 6px; font-weight: normal;">
+                  Choose picture…
+                  <input type="file" id="seoShareImageFile" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" onchange="seoUploadImage(this)" />
+                </label>
+                <button type="button" class="secondary" id="seoShareImageRemove" onclick="seoRemoveImage()" hidden>Remove picture</button>
+                <span id="seoImageMsg" class="muted" style="font-size: 0.8rem;"></span>
+              </div>
+              <p class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
+                A photo of your display works best: 1200 &times; 630 pixels (wide), JPEG, under 1 MB.
+                Without one, previews use your viewer app icon if you've uploaded one, or show no picture.
+              </p>
+
+              <div style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem;">
+                <input type="checkbox" id="cfg_seo_indexing" onchange="saveSetting('seo_indexing', this.checked ? 1 : 0)" />
+                <label for="cfg_seo_indexing" style="margin: 0;">Let search engines list my viewer page</label>
+              </div>
+
+              <label style="margin-top: 1rem;">How a shared link looks</label>
+              <div id="seoPreviewCard" style="max-width: 500px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-elevated);">
+                <div id="seoPreviewImg" style="display: none; background: #000 center / cover no-repeat; aspect-ratio: 1.91 / 1;"></div>
+                <div style="padding: 0.6rem 0.8rem;">
+                  <div id="seoPreviewHost" class="muted" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.02em;"></div>
+                  <div id="seoPreviewTitle" style="font-weight: 600; margin: 0.1rem 0;"></div>
+                  <div id="seoPreviewDesc" class="muted" style="font-size: 0.82rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;"></div>
+                </div>
+              </div>
+              <div id="seoNotes" class="muted" style="font-size: 0.8rem; margin-top: 0.4rem;"></div>
+              <p class="muted" style="font-size: 0.8rem; margin-top: 0.4rem;">
+                Facebook remembers a link's preview for a while. After changing these, paste your address into
+                <a href="https://developers.facebook.com/tools/debug/" target="_blank" rel="noopener" class="sp-page-link">Facebook's Sharing Debugger</a>
+                and click <strong>Scrape Again</strong>.
+              </p>
+            </div>
+
             <div id="installCountSection" style="margin-top: 1.5rem;">
               <h3>Install count</h3>
               <p class="muted" style="font-size: 0.85rem; margin: 0.25rem 0 0.75rem;">
@@ -3929,7 +4221,7 @@
             <h3>Audio enabled</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
               Master switch for ShowPilot's built-in audio. Turn off if you
-              deliver audio externally (PulseMesh, FM transmitter, Icecast)
+              deliver audio externally (FM transmitter, a separate phone-audio service, Icecast)
               and don't want ShowPilot to host audio at all. When disabled:
               the listen-on-phone button is hidden from viewers, audio
               streaming endpoints are turned off, and your show player skips
@@ -3985,9 +4277,10 @@
               Adds a "Calibrate with beeps" button to the timing sheet. The player pauses the song, plays a few short beeps
               and listens through the phone's own microphone to measure how late the car, Bluetooth speaker or headphones play,
               then sets the timing. Listeners can save the result under a name (like "My car") and switch between saved speakers.
-              Needs the microphone and the https:// page. Android only: on iPhone the button doesn't appear, because iPhones switch to
-              phone-call audio when a web page uses the microphone, which measures the wrong path in a car or on Bluetooth.
-              iPhone listeners still get the timing buttons and saved speakers.
+              Needs the microphone and the https:// page. On Android the page measures by itself. On iPhone the page can't
+              (iPhones switch to phone-call audio when a web page uses the microphone), so iPhone listeners get
+              "Measure with the ShowPilot app" instead: the free ShowPilot app measures for about 10 seconds and sends them
+              back to your page with the timing set. Your show needs to be listed in the ShowPilot app for the way back.
             </p>
 
             <div id="cfg_audio_subsection" style="margin-top: 1.5rem;">
@@ -4179,47 +4472,23 @@
 
           <!-- INTERACTION SAFEGUARDS -->
           <div class="sub-tab-pane" data-subtab="safeguards">
-            <h3>PSA injection</h3>
-            <div class="row">
-              <input type="checkbox" id="cfg_play_psa_enabled" onchange="saveSetting('play_psa_enabled', this.checked ? 1 : 0)" />
-              <label for="cfg_play_psa_enabled" style="margin: 0;">Inject PSAs into the show</label>
-            </div>
-            <p class="muted" style="font-size: 0.85rem; margin: 0.5rem 0 1rem;">
-              Periodically replaces a played sequence with a "PSA" sequence — useful for tip-jar reminders,
-              FM frequency callouts, safety messages, sponsor mentions. Mark a sequence as a PSA in the
-              Sequences tab. The least-recently-played PSA is chosen each time.
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem;">
+              PSA settings (automatic PSAs, and sending a PSA right now) are on the
+              <a href="#" class="sp-page-link" onclick="switchMainTab('psas'); return false;">PSAs page</a>.
             </p>
-
-            <label for="cfg_psa_trigger_mode" style="margin-top: 0.5rem;">When to fire</label>
-            <select id="cfg_psa_trigger_mode" onchange="onPsaTriggerModeChange(this.value)" style="max-width: 360px;">
-              <option value="interactions">After every N viewer interactions (votes / requests)</option>
-              <option value="sequences">After every N sequences played</option>
-            </select>
-            <!-- Two side-by-side help blocks; only one shows based on the selected mode.
-                 Concrete descriptions of what each mode means in practice — operators
-                 picked the wrong one historically because "every 5" was ambiguous. -->
-            <div id="psaModeHelp_interactions" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px;">
-              <strong>Interactions mode.</strong> The counter ticks up each time a viewer votes or makes a jukebox
-              request. After <em>N</em> of those, the next viewer-driven play is replaced with a PSA. Best for
-              shows where most plays are viewer-driven. <strong>If nobody is voting or requesting, PSAs never fire.</strong>
-            </div>
-            <div id="psaModeHelp_sequences" class="muted" style="font-size: 0.85rem; margin: 0.4rem 0 1rem; padding: 0.6rem 0.8rem; background: var(--surface-elevated); border-radius: 6px; display: none;">
-              <strong>Sequences mode.</strong> The counter ticks up each time a sequence plays (PSAs themselves
-              don't count). After <em>N</em> sequences, the next plugin poll receives a PSA to play. Fires regardless
-              of viewer activity — best for schedule-driven shows that want regular sponsor or safety
-              reminders even when no one is voting.
-            </div>
-
-            <div class="row">
-              <label for="cfg_psa_frequency" style="margin: 0;"><span id="cfg_psa_frequency_label">Frequency (interactions between PSAs):</span></label>
-              <input type="number" id="cfg_psa_frequency" min="1" max="100" style="max-width: 100px;" onchange="saveSetting('psa_frequency', this.value)" />
-            </div>
 
             <h3>GPS proximity check</h3>
             <div class="row">
               <input type="checkbox" id="cfg_check_viewer_present" onchange="saveSetting('check_viewer_present', this.checked ? 1 : 0)" />
               <label for="cfg_check_viewer_present" style="margin: 0;">Require viewers be within radius of show location</label>
             </div>
+            <div class="row">
+              <input type="checkbox" id="cfg_admin_skip_location" onchange="saveSetting('admin_skip_location', this.checked ? 1 : 0)" />
+              <label for="cfg_admin_skip_location" style="margin: 0;">Signed-in admins skip location checks</label>
+            </div>
+            <p class="muted" style="font-size: 0.8rem; margin: 0.2rem 0 0.6rem;">
+              A phone that's signed in to the admin can vote, request and listen from anywhere: it skips this check and the audio distance limit. Sign in to the admin in the same browser you open the viewer page in. The location code still applies.
+            </p>
             <div class="grid-3">
               <div>
                 <label for="cfg_show_latitude">Show latitude</label>
@@ -4911,6 +5180,7 @@
             loadVisitorStats();
           }
         } catch { /* charts not ready yet */ }
+        try { if (_songReqChart) renderSongRequestsChart(); } catch { /* not ready yet */ }
       }, 0);
     }
     // setTheme: user-driven theme change from the dropdown. Applies +
@@ -4959,6 +5229,8 @@
     function switchMainTab(name) {
       // FPP Monitor polls only while it's showing (v0.33.278-master.13).
       if (window.SPFpp) { if (name === 'fpp') window.SPFpp.open(); else window.SPFpp.close(); }
+      // PSAs page polls only while it's showing (v0.33.287-master.1).
+      if (window.SPPsas) { if (name === 'psas') window.SPPsas.open(); else window.SPPsas.close(); }
       // Leaving Sequences stops an audio preview (v0.33.248-beta.3).
       if (name !== 'sequences' && typeof closeSeqPreview === 'function') closeSeqPreview();
       document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -5249,6 +5521,10 @@
           cfSetStatusMessage('cfUpdateStatus', 'Update failed: ' + (res.error || 'unknown error') + '. Your existing install was kept.', 'error');
         } else if (!res.updated) {
           cfSetStatusMessage('cfUpdateStatus', res.message || 'Already up to date.', 'success');
+        } else if (res.restartError) {
+          cfSetStatusMessage('cfUpdateStatus',
+            'Updated ' + (res.from || '?') + ' → ' + res.to + ', but the tunnel did not restart: ' + res.restartError,
+            'error');
         } else {
           cfSetStatusMessage('cfUpdateStatus',
             'Updated ' + (res.from || '?') + ' → ' + res.to + (res.restarted ? '. Tunnel restarted.' : '.') + ' Your token was kept.',
@@ -7013,6 +7289,7 @@
       setVal('cfg_psa_trigger_mode', trigMode);
       applyPsaTriggerModeUi(trigMode);
       setChk('cfg_check_viewer_present', c.check_viewer_present);
+      setChk('cfg_admin_skip_location', c.admin_skip_location);
       setVal('cfg_show_latitude', c.show_latitude);
       setVal('cfg_show_longitude', c.show_longitude);
       setVal('cfg_check_radius_miles', spToUnits(c.check_radius_miles));
@@ -7061,6 +7338,9 @@
       setChk('cfg_cooldown_show_cooled', c.cooldown_show_cooled);
       setVal('cfg_blocked_ips', c.blocked_ips || '');
       setVal('cfg_public_base_url', c.public_base_url || '');
+      setVal('cfg_seo_description', c.seo_description || '');
+      setChk('cfg_seo_indexing', c.seo_indexing !== 0);
+      seoLoadPreview();
       setVal('cfg_player_decoration', c.player_decoration || 'none');
       setChk('cfg_player_decoration_animated', c.player_decoration_animated);
       // Page-wide effect controls (v0.32.0+). Reads from the new
@@ -7391,6 +7671,58 @@
         reader.readAsDataURL(file);
       });
     }, 0);
+
+    // ---- Search & link previews (Settings → General; lib/seo.js) ----
+    let _seoPreview = null;
+    async function seoLoadPreview() {
+      const r = await api('/share-preview');
+      if (!r.ok || !r.data) return;
+      _seoPreview = r.data;
+      seoRenderPreview();
+    }
+    function seoRenderPreview() {
+      const p = _seoPreview;
+      if (!p) return;
+      const own = (document.getElementById('cfg_seo_description') || {}).value;
+      const desc = own && own.trim() ? own.trim() : p.description;
+      const name = ((document.getElementById('cfg_show_name') || {}).value || '').trim() || 'My Light Show';
+      let host = '';
+      try { host = p.address ? new URL(p.address).host : ''; } catch (e) { /* ignore */ }
+      document.getElementById('seoPreviewHost').textContent = host || 'your-show-address';
+      document.getElementById('seoPreviewTitle').textContent = name;
+      document.getElementById('seoPreviewDesc').textContent = desc;
+      const imgBox = document.getElementById('seoPreviewImg');
+      const imgUrl = p.image ? p.image.url : (p.usingAppIcon ? '/viewer-icon' : '');
+      imgBox.style.display = imgUrl ? 'block' : 'none';
+      imgBox.style.backgroundImage = imgUrl ? 'url("' + imgUrl + '")' : '';
+      imgBox.style.backgroundSize = p.image ? 'cover' : 'contain';
+      document.getElementById('seoShareImageRemove').hidden = !p.image;
+      const notes = [];
+      if (!p.addressConfigured) notes.push('Set your Public web address above so previews and Google always use the right address.');
+      if (p.image && p.image.width && p.image.width < 600) notes.push('This picture is narrow (' + p.image.width + ' px), so Facebook shows it as a small thumbnail. Use one at least 1200 px wide for a big preview.');
+      if (p.hiddenSource) notes.push('The view-source deterrent is on (Settings → Interaction Safeguards): link previews and search engines still get this title, description and picture, but crawlers that don\'t run JavaScript can\'t read your song list or the rest of the page.');
+      document.getElementById('seoNotes').textContent = notes.join(' ');
+    }
+    async function seoUploadImage(input) {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      const say = (t) => { document.getElementById('seoImageMsg').textContent = t; };
+      if (f.size > 8 * 1024 * 1024) { say('That picture is larger than 8 MB. Please use a smaller one.'); return; }
+      say('Uploading…');
+      try {
+        const res = await fetch('/api/admin/share-image', { method: 'POST', credentials: 'include', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { say(d.error || 'Could not upload the picture.'); return; }
+        say(f.size > 1024 * 1024 ? 'Saved. Tip: a picture under 1 MB loads faster in previews.' : 'Saved.');
+        seoLoadPreview();
+      } catch (e) { say('Could not upload the picture.'); }
+    }
+    async function seoRemoveImage() {
+      const r = await api('/share-image', { method: 'DELETE' });
+      document.getElementById('seoImageMsg').textContent = r.ok ? 'Picture removed.' : 'Could not remove the picture.';
+      seoLoadPreview();
+    }
 
     // ============================================================
     // LISTEN-ON-PHONE LAUNCHER BUTTON
@@ -7739,6 +8071,7 @@
       if (name === 'viewer-globalcss') loadGlobalCss();
       if (name === 'debug') loadServerLog();
       if (name === 'show-buttons') loadShowButtons();
+      if (name === 'help-faq') loadHelpFaq();
       if (name === 'tools-normalizer' && window.SPNormalizer) window.SPNormalizer.open();
       if (name === 'tools-announcer' && window.SPAnnouncer) window.SPAnnouncer.open();
       if (name === 'updates') {
@@ -7749,6 +8082,183 @@
         refreshUpdateStatus({ force: false });
         updatesLoadedOnce = true;
       }
+    }
+
+    // ---- Help & FAQ ({HELP}, lib/help-faq.js) ----
+    let hfEntries = [];
+    async function hfFetch(path, body) {
+      const res = await fetch('/api/admin/help-faq' + path, {
+        method: body ? 'POST' : 'GET', credentials: 'include',
+        headers: body ? { 'Content-Type': 'application/json' } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      return { ok: res.ok, data };
+    }
+    function hfSay(id, text, ok) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text || '';
+      el.style.color = ok === false ? 'var(--danger, #dc2626)' : '';
+    }
+    async function loadHelpFaq() {
+      const r = await hfFetch('');
+      if (!r.ok) { hfSay('hfMsg', 'Could not load the questions.', false); return; }
+      hfEntries = r.data.entries || [];
+      renderHelpFaq();
+    }
+    // Viewer modes a question can be limited to (lib/help-faq.js MODES).
+    const HF_MODES = [['jukebox', 'Jukebox'], ['voting', 'Voting'], ['listen-only', 'Listen only'], ['race', 'Race'], ['off', 'Off']];
+    function hfModesText(e) {
+      const m = e.modes || [];
+      if (!m.length || m.length >= HF_MODES.length) return '';
+      if (m.length === HF_MODES.length - 1) return 'All but ' + HF_MODES.find(x => !m.includes(x[0]))[1];
+      return 'Only in ' + HF_MODES.filter(x => m.includes(x[0])).map(x => x[1]).join(', ');
+    }
+    function hfSetModes(modes) {
+      const box = document.getElementById('hf_modes');
+      if (!box.children.length) {
+        HF_MODES.forEach(([v, label]) => {
+          const row = document.createElement('div'); row.className = 'row';
+          const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'hf_mode_' + v; cb.value = v;
+          const lb = document.createElement('label'); lb.htmlFor = cb.id; lb.textContent = label;
+          row.appendChild(cb); row.appendChild(lb); box.appendChild(row);
+        });
+      }
+      HF_MODES.forEach(([v]) => { document.getElementById('hf_mode_' + v).checked = !modes || modes.includes(v); });
+    }
+    // [Brackets] still to fill in (not a [link](...)).
+    const hfTodo = (e) => /\[[^\]\n]+\](?!\()/.test(e.question + ' ' + e.answer);
+    function renderHelpFaq() {
+      const box = document.getElementById('hfList');
+      if (!box) return;
+      box.textContent = '';
+      document.getElementById('hfEmpty').style.display = hfEntries.length ? 'none' : '';
+      hfEntries.forEach((e, i) => {
+        const row = document.createElement('div');
+        row.className = 'hf-row' + (e.hidden ? ' hf-hidden' : '');
+        const text = document.createElement('div');
+        text.className = 'hf-row-text';
+        const q = document.createElement('div');
+        q.className = 'hf-row-q';
+        q.textContent = e.question;
+        const meta = document.createElement('div');
+        meta.className = 'muted hf-row-meta';
+        meta.textContent = [e.hidden ? 'Hidden' : 'Shown', hfModesText(e), e.imageUrl ? 'has an image' : '', hfTodo(e) ? 'fill in the [brackets]' : ''].filter(Boolean).join(' · ');
+        text.appendChild(q); text.appendChild(meta);
+        row.appendChild(text);
+        const btn = (label, fn, cls, dis, title) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.disabled = !!dis; if (title) { x.title = title; x.setAttribute('aria-label', title); } x.onclick = fn; row.appendChild(x); };
+        btn('↑', () => hfMove(i, -1), 'secondary', i === 0, 'Move up');
+        btn('↓', () => hfMove(i, 1), 'secondary', i === hfEntries.length - 1, 'Move down');
+        btn(e.hidden ? 'Show' : 'Hide', () => hfToggleHidden(e));
+        btn('Edit', () => hfEdit(e));
+        btn('Delete', () => hfDelete(e), 'danger');
+        box.appendChild(row);
+      });
+    }
+    function hfSetImage(url) {
+      document.getElementById('hf_image_url').value = url || '';
+      const slot = document.getElementById('hf_img_slot');
+      slot.textContent = '';
+      if (url) { const img = document.createElement('img'); img.src = url; img.alt = ''; slot.appendChild(img); slot.classList.add('has-img'); }
+      else { const sp = document.createElement('span'); sp.textContent = 'No image'; slot.appendChild(sp); slot.classList.remove('has-img'); }
+      document.getElementById('hf_image_remove').hidden = !url;
+    }
+    async function hfUploadImage(input) {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      hfSay('hfEditorMsg', 'Uploading…');
+      try {
+        const res = await fetch('/api/admin/help-faq/image', { method: 'POST', credentials: 'include', headers: { 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { hfSay('hfEditorMsg', d.error || 'Could not upload the image.', false); return; }
+        hfSetImage(d.imageUrl);
+        hfSay('hfEditorMsg', 'Image added. Save the question to keep it.', true);
+      } catch (e) { hfSay('hfEditorMsg', 'Could not upload the image.', false); }
+    }
+    async function hfImageFromUrl() {
+      const input = document.getElementById('hf_image_from');
+      const url = input.value.trim();
+      if (!/^https:\/\//i.test(url)) { hfSay('hfEditorMsg', 'Paste an image address that starts with https://', false); return; }
+      hfSay('hfEditorMsg', 'Downloading…');
+      try {
+        const r = await hfFetch('/image-from-url', { url });
+        if (!r.ok) { hfSay('hfEditorMsg', r.data.error || 'Could not download the image.', false); return; }
+        input.value = '';
+        hfSetImage(r.data.imageUrl);
+        hfSay('hfEditorMsg', 'Image added. Save the question to keep it.', true);
+      } catch (e) { hfSay('hfEditorMsg', 'Could not download the image.', false); }
+    }
+    let hfPreviewTimer = null;
+    function hfInsertAtCursor(text) {
+      const ta = document.getElementById('hf_answer');
+      const at = ta.selectionStart != null ? ta.selectionStart : ta.value.length, end = ta.selectionEnd != null ? ta.selectionEnd : at;
+      const before = ta.value.slice(0, at), after = ta.value.slice(end);
+      const pad = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+      ta.value = before + pad + after;
+      ta.focus(); ta.selectionStart = ta.selectionEnd = before.length + pad.length;
+      hfPreview();
+    }
+    function hfPreviewSoon() { clearTimeout(hfPreviewTimer); hfPreviewTimer = setTimeout(hfPreview, 300); }
+    async function hfPreview() {
+      const r = await hfFetch('/preview', { answer: document.getElementById('hf_answer').value });
+      const el = document.getElementById('hf_preview');
+      if (r.ok) el.innerHTML = r.data.html || '<span class="muted">Nothing yet.</span>';
+    }
+    function hfEdit(e) {
+      document.getElementById('hfEditorTitle').textContent = e ? 'Edit question' : 'Add a question';
+      document.getElementById('hf_id').value = e ? e.id : '';
+      document.getElementById('hf_question').value = e ? e.question : '';
+      document.getElementById('hf_answer').value = e ? e.answer : '';
+      document.getElementById('hf_image_alt').value = e ? e.imageAlt : '';
+      document.getElementById('hf_hidden').checked = e ? e.hidden : false;
+      hfSetModes(e ? e.modes : null);
+      hfSetImage(e ? e.imageUrl : '');
+      document.getElementById('hf_image_from').value = '';
+      hfSay('hfEditorMsg', '');
+      hfPreview();
+      const ed = document.getElementById('hfEditor');
+      ed.style.display = '';
+      ed.scrollIntoView({ block: 'nearest' });
+      document.getElementById('hf_question').focus();
+    }
+    function hfCloseEditor() { document.getElementById('hfEditor').style.display = 'none'; }
+    async function hfSave() {
+      const id = document.getElementById('hf_id').value;
+      const r = await hfFetch('', {
+        id: id ? Number(id) : undefined,
+        question: document.getElementById('hf_question').value,
+        answer: document.getElementById('hf_answer').value,
+        imageUrl: document.getElementById('hf_image_url').value,
+        imageAlt: document.getElementById('hf_image_alt').value,
+        hidden: document.getElementById('hf_hidden').checked,
+        modes: HF_MODES.map(x => x[0]).filter(v => document.getElementById('hf_mode_' + v).checked),
+      });
+      if (!r.ok) { hfSay('hfEditorMsg', r.data.error || 'Could not save the question.', false); return; }
+      hfCloseEditor();
+      hfSay('hfMsg', 'Saved.', true);
+      loadHelpFaq();
+    }
+    async function hfToggleHidden(e) {
+      const r = await hfFetch('', { ...e, hidden: !e.hidden });
+      hfSay('hfMsg', r.ok ? (e.hidden ? 'Shown on the viewer page.' : 'Hidden from the viewer page.') : (r.data.error || 'Could not save.'), r.ok);
+      loadHelpFaq();
+    }
+    async function hfDelete(e) {
+      if (!confirm('Delete the question "' + e.question + '"?')) return;
+      const r = await hfFetch('/delete', { id: e.id });
+      hfSay('hfMsg', r.ok ? 'Deleted.' : 'Could not delete the question.', r.ok);
+      loadHelpFaq();
+    }
+    async function hfMove(i, d) {
+      const j = i + d;
+      if (j < 0 || j >= hfEntries.length) return;
+      const ids = hfEntries.map(e => e.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      await hfFetch('/order', { ids });
+      loadHelpFaq();
     }
 
     // ---- Show buttons (v0.33.278-master.12+, lib/show-buttons.js) ----
@@ -8435,6 +8945,17 @@
     // bucketStep is 'hour' | 'day' | 'month'; withDay prefixes hour labels
     // with the date when the range spans more than one day.
     function formatBucketLabel(key, step, withDay) {
+      // Minute bucket: "2026-04-25 19:15" → "7:15pm" (or "Apr 25 7:15pm");
+      // typical-night slot: "19:15" → "7:15pm".
+      if (step === 'minute' || step === 'time') {
+        const m = key.match(/^(?:(\d{4}-\d{2}-\d{2}) )?(\d{2}):(\d{2})$/);
+        if (!m) return key;
+        const h = parseInt(m[2], 10);
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        const t = h12 + (m[3] === '00' ? '' : ':' + m[3]) + (h >= 12 ? 'pm' : 'am');
+        return (withDay && m[1] ? formatBucketLabel(m[1], 'day') + ' ' : '') + t;
+      }
+      if (step === 'night') return formatBucketLabel(key, 'day');
       // Hour bucket: "2026-04-25 14:00" → "2pm" (or "Apr 25 2pm")
       if (step === 'hour') {
         const m = key.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):/);
@@ -8460,7 +8981,7 @@
 
     // Build a Chart.js line config — gradient fill under the line, smooth curve,
     // themed grid + tick colors that respect light/dark mode.
-    function buildVisitorChartConfig(labels, data, color) {
+    function buildVisitorChartConfig(labels, data, color, decimals) {
       // LIGHT_THEMES is the set declared at the top of this script — currently
       // 'stage-light' and 'easter'. Match against body classes since that's how
       // applyTheme() actually applies themes.
@@ -8526,8 +9047,8 @@
               ticks: {
                 color: tickColor,
                 font: { size: 11 },
-                precision: 0,
-                callback: (v) => Number.isInteger(v) ? v : '',
+                precision: decimals ? 1 : 0,
+                callback: (v) => decimals ? v : (Number.isInteger(v) ? v : ''),
               },
               grid: { color: gridColor },
               border: { display: false },
@@ -8557,6 +9078,50 @@
         : '<tr><td colspan="3" class="muted">No phone listeners in this range yet.</td></tr>';
     }
 
+    // Chart detail choices, remembered for this admin user (SPPrefs, which
+    // falls back to this browser).
+    function visitorPref(key, fallback) {
+      try { const v = window.SPPrefs ? SPPrefs.get(key) : localStorage.getItem(key); return v == null || v === '' ? fallback : v; } catch (e) { return fallback; }
+    }
+    function setVisitorPref(key, value) {
+      try { if (window.SPPrefs) SPPrefs.set(key, value); else localStorage.setItem(key, value); } catch (e) {}
+      loadVisitorStats();
+    }
+    // Show hours: the times are kept even while "All day" is picked, so
+    // switching back is one click. Older saves had times but no on/off.
+    function visitorShowHours() {
+      const from = visitorPref('sp_stats_show_from', ''), to = visitorPref('sp_stats_show_to', '');
+      const on = visitorPref('sp_stats_show_on', from && to ? '1' : '0') === '1';
+      return { from, to, on: on && !!from && !!to };
+    }
+    function editVisitorShowHours(open) {
+      const box = document.getElementById('visitorShowHoursEdit');
+      if (!box) return;
+      box.hidden = !open;
+      if (open) {
+        const h = visitorShowHours();
+        document.getElementById('visitorShowFrom').value = h.from || '18:00';
+        document.getElementById('visitorShowTo').value = h.to || '23:00';
+        document.getElementById('visitorShowFrom').focus();
+      }
+    }
+    function useVisitorShowHours() {
+      const h = visitorShowHours();
+      if (!h.from || !h.to) { editVisitorShowHours(true); return; }
+      setVisitorPref('sp_stats_show_on', '1');
+    }
+    function saveVisitorShowHours() {
+      const a = document.getElementById('visitorShowFrom')?.value || '';
+      const b = document.getElementById('visitorShowTo')?.value || '';
+      if (!a || !b) { document.getElementById('visitorChartNote').textContent = 'Pick when your show starts and ends.'; return; }
+      try {
+        if (window.SPPrefs) { SPPrefs.set('sp_stats_show_from', a); SPPrefs.set('sp_stats_show_to', b); }
+        else { localStorage.setItem('sp_stats_show_from', a); localStorage.setItem('sp_stats_show_to', b); }
+      } catch (e) {}
+      editVisitorShowHours(false);
+      setVisitorPref('sp_stats_show_on', '1');
+    }
+
     async function loadVisitorStats() {
       loadListenerStats();
       const from = document.getElementById('statsFrom')?.value || '';
@@ -8564,8 +9129,33 @@
       const params = new URLSearchParams();
       if (from) params.append('from', from);
       if (to) params.append('to', to);
+      // Chart detail: put the remembered choices back on the controls, then
+      // send them.
+      const view = visitorPref('sp_stats_view', 'timeline');
+      const bucket = visitorPref('sp_stats_bucket', 'auto');
+      const agg = visitorPref('sp_stats_typical_agg', 'sum');
+      const hours = visitorShowHours();
+      const fmtClock = (t) => formatBucketLabel(t, 'time');
+      const mark = (attr, val) => document.querySelectorAll('[' + attr + ']').forEach(b => {
+        const on = b.getAttribute(attr) === val;
+        b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      mark('data-vview', view); mark('data-vagg', agg); mark('data-vbucket', bucket);
+      mark('data-vhours', hours.on ? 'show' : 'all');
+      const aggPills = document.getElementById('visitorAggPills');
+      if (aggPills) aggPills.hidden = view !== 'typical';
+      const dayBtn = document.querySelector('[data-vbucket="1d"]');
+      if (dayBtn) { dayBtn.disabled = view === 'typical'; dayBtn.title = view === 'typical' ? 'Not used for a typical night' : ''; }
+      const hoursBtn = document.getElementById('visitorShowHoursBtn');
+      if (hoursBtn) hoursBtn.textContent = hours.from && hours.to ? 'Show hours, ' + fmtClock(hours.from) + ' to ' + fmtClock(hours.to) : 'Show hours…';
+      const change = document.getElementById('visitorShowHoursChange');
+      if (change) change.hidden = !(hours.from && hours.to);
+      if (view === 'typical') params.append('view', 'typical');
+      if (bucket !== 'auto') params.append('bucket', bucket);
+      if (hours.on) { params.append('showFrom', hours.from); params.append('showTo', hours.to); }
       const r = await api('/stats/audience' + (params.toString() ? '?' + params : ''));
-      if (!r.ok) return;
+      const note = document.getElementById('visitorChartNote');
+      if (!r.ok) { if (note) note.textContent = (r.data && r.data.error) || 'Could not load the visitor charts.'; return; }
       const d = r.data;
       const act = d.mode === 'VOTING' ? 'votes' : 'requests';
 
@@ -8587,15 +9177,42 @@
         ? formatBucketLabel(d.from, 'day')
         : formatBucketLabel(d.from, 'day') + ' ' + d.from.slice(0, 4) + ' – ' + formatBucketLabel(d.to, 'day') + ' ' + d.to.slice(0, 4));
       setText('visitorTz', d.timezone ? ' (' + d.timezone + ')' : '');
+      setText('vsumRangeLabel', d.showHours ? 'Range, show hours' : 'Range');
+      // One plain sentence saying what the charts show.
+      const dayName = (k) => formatBucketLabel(k, 'day');
+      const dates = d.from === d.to ? dayName(d.from) : dayName(d.from) + ' to ' + dayName(d.to);
+      const hoursText = d.showHours ? ', ' + fmtClock(d.showHours.from) + ' to ' + fmtClock(d.showHours.to) : '';
+      const stepText = d.bucketMinutes ? (d.bucketMinutes === 60 ? 'hour by hour' : 'every ' + d.bucketMinutes + ' minutes')
+        : ({ day: 'day by day', night: 'night by night', month: 'month by month' }[d.bucketStep] || '');
+      let sentence;
+      if (d.view === 'typical') {
+        const n = d.activeNights;
+        sentence = (agg === 'avg' ? 'An average night' : 'All nights added together') + ' (' + n + (n === 1 ? ' night' : ' nights') + ' with visitors, ' + dates + ')' + hoursText + ', ' + stepText + '.';
+      } else {
+        sentence = 'Showing ' + dates + hoursText + ', ' + stepText + '.';
+      }
+      if (note) {
+        note.textContent = sentence;
+        if (d.bucketLimit) {
+          const w = document.createElement('span');
+          w.className = 'vchart-warn';
+          w.textContent = ' That\'s too much detail for this many days (' + d.bucketLimit.needed.toLocaleString() + ' points). Pick Auto' + (d.showHours ? ' or a bigger Detail.' : ', a bigger Detail or Show hours.');
+          note.appendChild(w);
+        }
+      }
       setText('visitorLeftOut', d.leftOut > 0
         ? d.leftOut.toLocaleString() + (d.leftOut === 1 ? ' page load' : ' page loads') + ' in this range never checked in and were left out.'
         : '');
 
       // Charts
       const labels = d.series.map(p => formatBucketLabel(p.bucket, d.bucketStep, d.from !== d.to));
-      const uniqueData = d.series.map(p => p.uniques);
-      const visitsData = d.series.map(p => p.visits);
-      const requestsData = d.series.map(p => p[act]);
+      // Typical night as an average: each slot's total over the nights that
+      // had any activity.
+      const avg = d.view === 'typical' && agg === 'avg' && d.activeNights > 0;
+      const per = (v) => avg ? Math.round((v / d.activeNights) * 10) / 10 : v;
+      const uniqueData = d.series.map(p => per(p.uniques));
+      const visitsData = d.series.map(p => per(p.visits));
+      const requestsData = d.series.map(p => per(p[act]));
 
       // Empty-state: if no buckets, render a flat zero line so the canvas isn't empty
       if (labels.length === 0) {
@@ -8610,7 +9227,7 @@
         if (_visitorCharts[key]) _visitorCharts[key].destroy();
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
-        _visitorCharts[key] = new Chart(canvas, buildVisitorChartConfig(labels, data, color));
+        _visitorCharts[key] = new Chart(canvas, buildVisitorChartConfig(labels, data, color, avg));
       };
       renderChart('unique', 'chartUnique', uniqueData, '#22c55e');
       renderChart('visits', 'chartVisits', visitsData, '#3b82f6');
@@ -12645,10 +13262,12 @@
       list.textContent = '';
       messages.forEach(m => {
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;gap:0.75rem;align-items:flex-start;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:8px;' +
+        // Wraps on narrow screens: the buttons drop below the message instead of
+        // squeezing its text into a few letters per line.
+        row.style.cssText = 'display:flex;flex-wrap:wrap;gap:0.5rem 0.75rem;align-items:flex-start;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:8px;' +
           (m.is_read ? 'opacity:0.75;' : 'border-left:3px solid var(--accent);');
         const body = document.createElement('div');
-        body.style.cssText = 'flex:1;min-width:0;';
+        body.style.cssText = 'flex:1 1 14rem;min-width:0;';
         const meta = document.createElement('div');
         meta.className = 'muted';
         meta.style.cssText = 'font-size:0.8rem;margin-bottom:0.2rem;';
@@ -12666,7 +13285,7 @@
         text.textContent = m.message;
         body.appendChild(meta); body.appendChild(text);
         const acts = document.createElement('div');
-        acts.style.cssText = 'display:flex;gap:0.4rem;flex-shrink:0;';
+        acts.style.cssText = 'display:flex;flex-wrap:wrap;gap:0.4rem;flex:0 1 auto;max-width:100%;margin-left:auto;';
         const readBtn = document.createElement('button');
         readBtn.className = 'secondary';
         readBtn.style.fontSize = '0.8rem';
@@ -12808,6 +13427,7 @@
       const { pending, recentlyPlayed, recentMode } = r.data;
       renderQueueList('queuePending', pending, true);
       renderQueueList('queueRecent', recentlyPlayed, false);
+      renderCooldownList(r.data.cooldowns || []);
       // Jukebox lists played requests; other modes list every song played.
       const recentTitle = document.getElementById('queueRecentTitle');
       if (recentTitle) recentTitle.textContent = recentMode === 'plays'
@@ -12877,6 +13497,51 @@
       return d.toLocaleString();
     }
 
+    // Songs cooling down (v0.33.286, GitHub #96) with a Clear button each.
+    function renderCooldownList(list) {
+      const el = document.getElementById('queueCooldowns');
+      if (!el) return;
+      const allBtn = document.getElementById('clearAllCooldownsBtn');
+      if (allBtn) allBtn.hidden = !list.length;
+      if (!list.length) {
+        el.innerHTML = '<div style="color: var(--text-muted); font-style: italic; padding: 0.75rem 0;">— No songs are cooling down —</div>';
+        return;
+      }
+      el.innerHTML = list.map(c => {
+        const cover = c.image_url
+          ? `<img src="${escapeAttr(c.image_url)}" style="width: 36px; height: 36px; border-radius: 4px; object-fit: cover; flex-shrink: 0;" alt="" />`
+          : `<div style="width: 36px; height: 36px; border-radius: 4px; background: var(--bg-tertiary); flex-shrink: 0;"></div>`;
+        const left = c.unit === 'songs'
+          ? (c.left === 1 ? '1 more song' : c.left + ' more songs')
+          : (c.left <= 1 ? 'about 1 minute' : 'about ' + c.left + ' minutes');
+        return `
+          <div style="display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem 0.75rem; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px;">
+            ${cover}
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(c.display_name || c.sequence_name)}</div>
+              <div style="font-size: 0.78rem; color: var(--text-muted);">${escapeHtml(c.artist || '')} ${c.artist ? '·' : ''} available again after <strong>${escapeHtml(left)}</strong></div>
+            </div>
+            <button class="secondary" onclick="clearSongCooldown(${Number(c.id)})" style="font-size: 0.75rem; padding: 4px 10px;" title="Let viewers pick this song again now">Clear cooldown</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function clearSongCooldown(id) {
+      const r = await api(`/cooldowns/${id}/clear`, { method: 'POST' });
+      if (r.ok) loadQueueTab();
+      else showAlert((r.data && r.data.error) || 'Could not clear the cooldown.');
+    }
+
+    // Clear every cooldown (GitHub #105), like the "ShowPilot - Clear
+    // Cooldowns" FPP command.
+    async function clearAllCooldowns() {
+      if (!await showConfirm('Clear all cooldowns?\nViewers can pick every song again right away. Each song cools down again the next time it plays.', { okLabel: 'Clear all' })) return;
+      const r = await api('/cooldowns/clear-all', { method: 'POST' });
+      if (r.ok) loadQueueTab();
+      else showAlert((r.data && r.data.error) || 'Could not clear the cooldowns.');
+    }
+
     async function removeQueueEntry(id) {
       if (!await showConfirm('Remove this request from the queue?', { okLabel: 'Remove' })) return;
       const r = await api(`/queue/${id}`, { method: 'DELETE' });
@@ -12904,6 +13569,9 @@
       const toEl = document.getElementById('statsTo');
       if (range === 'today') {
         fromEl.value = fmt(now); toEl.value = fmt(now);
+      } else if (range === 'yesterday') {
+        const y = new Date(now); y.setDate(y.getDate() - 1);
+        fromEl.value = fmt(y); toEl.value = fmt(y);
       } else if (range === 'week') {
         const w = new Date(now); w.setDate(w.getDate() - 6);
         fromEl.value = fmt(w); toEl.value = fmt(now);
@@ -12932,10 +13600,106 @@
       const r = await api('/stats/sequences' + (params.toString() ? '?' + params : ''));
       if (!r.ok) return;
       statsCache = r.data;
+      renderStatsTable();
+      renderSongRequestsChart();
+    }
 
+    // "Export all stats": a .zip of spreadsheet (CSV) files for the From/To
+    // range (GET /api/admin/stats/export.zip), with the visitor charts as
+    // they are set up now.
+    function exportAllStats() {
+      const from = document.getElementById('statsFrom')?.value || '';
+      const to = document.getElementById('statsTo')?.value || '';
+      const params = new URLSearchParams();
+      if (from) params.append('from', from);
+      if (to) params.append('to', to);
+      const view = visitorPref('sp_stats_view', 'timeline');
+      const bucket = visitorPref('sp_stats_bucket', 'auto');
+      const hours = visitorShowHours();
+      if (view === 'typical') params.append('view', 'typical');
+      if (bucket !== 'auto') params.append('bucket', bucket);
+      if (hours.on) { params.append('showFrom', hours.from); params.append('showTo', hours.to); }
+      window.location = '/api/admin/stats/export.zip' + (params.toString() ? '?' + params : '');
+    }
+
+    // ---- Per-sequence table sorting (click a column heading) ----
+    // Saved as "<column>:<asc|desc>" in the admin's preferences; empty means
+    // the server's order (most plays from votes and requests first).
+    const STATS_SORT_PREF = 'sp_stats_seq_sort';
+    const STATS_SORT_COLS = {
+      name:         { label: 'Sequence', text: (r) => r.display_name || '' },
+      artist:       { label: 'Artist', text: (r) => r.artist || '' },
+      plays:        { label: 'Plays', num: (r) => r.total_played },
+      fromVotes:    { label: 'From votes', num: (r) => r.votes_played },
+      fromRequests: { label: 'From requests', num: (r) => r.requests_played },
+      votes:        { label: 'Votes received', num: (r) => r.votes_received },
+      requests:     { label: 'Requests received', num: (r) => r.requests_received },
+      last:         { label: 'Last played', time: (r) => r.last_played_at ? Date.parse(r.last_played_at.replace(' ', 'T') + 'Z') : NaN },
+    };
+    // Text sorts A to Z first; numbers and dates sort most / newest first.
+    function statsSortDefaultDir(col) { return STATS_SORT_COLS[col] && STATS_SORT_COLS[col].text ? 'asc' : 'desc'; }
+    function statsSort() {
+      const v = String(visitorPref(STATS_SORT_PREF, '') || '');
+      const [col, dir] = v.split(':');
+      if (!STATS_SORT_COLS[col]) return null;
+      return { col, dir: dir === 'asc' || dir === 'desc' ? dir : statsSortDefaultDir(col) };
+    }
+    function setStatsSort(col) {
+      let value = '';
+      if (STATS_SORT_COLS[col]) {
+        const cur = statsSort();
+        const dir = cur && cur.col === col ? (cur.dir === 'asc' ? 'desc' : 'asc') : statsSortDefaultDir(col);
+        value = col + ':' + dir;
+      }
+      try { if (window.SPPrefs) SPPrefs.set(STATS_SORT_PREF, value); else localStorage.setItem(STATS_SORT_PREF, value); } catch (e) {}
+      renderStatsTable();
+    }
+    const statsNameCmp = (a, b) => String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true });
+    function statsSortedRows(rows) {
+      const s = statsSort();
+      const list = (rows || []).slice();
+      if (!s) return list;
+      const c = STATS_SORT_COLS[s.col];
+      const sign = s.dir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        let d = 0;
+        if (c.text) {
+          d = String(c.text(a)).localeCompare(String(c.text(b)), undefined, { sensitivity: 'base', numeric: true }) * sign;
+        } else if (c.num) {
+          d = ((Number(c.num(a)) || 0) - (Number(c.num(b)) || 0)) * sign;
+        } else {
+          const ta = c.time(a), tb = c.time(b);
+          const na = !Number.isFinite(ta), nb = !Number.isFinite(tb);
+          if (na || nb) d = na === nb ? 0 : (na ? 1 : -1); // never played: always last
+          else d = (ta - tb) * sign;
+        }
+        return d || statsNameCmp(a, b);
+      });
+      return list;
+    }
+    function renderStatsTable() {
+      const s = statsSort();
+      document.querySelectorAll('#statsTable th[data-stats-sort]').forEach((th) => {
+        const on = !!s && th.dataset.statsSort === s.col;
+        th.setAttribute('aria-sort', on ? (s.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+        th.classList.toggle('th-sorted', on);
+        const arrow = th.querySelector('.th-sort-arrow');
+        if (arrow) arrow.textContent = on ? (s.dir === 'asc' ? '\u00A0\u25B2' : '\u00A0\u25BC') : ''; // no-break space keeps it with the last word
+      });
+      const note = document.getElementById('statsSortNote');
+      if (note) {
+        note.hidden = !s;
+        if (s) {
+          const c = STATS_SORT_COLS[s.col];
+          const how = c.text ? (s.dir === 'asc' ? 'A to Z' : 'Z to A')
+            : c.time ? (s.dir === 'asc' ? 'oldest first' : 'newest first')
+            : (s.dir === 'asc' ? 'fewest first' : 'most first');
+          document.getElementById('statsSortText').textContent = 'Sorted by ' + c.label + ', ' + how + '.';
+        }
+      }
       const tbody = document.getElementById('statsTableBody');
-      if (!tbody) return;
-      tbody.innerHTML = (r.data.rows || []).map(row => `
+      if (!tbody || !statsCache) return;
+      tbody.innerHTML = statsSortedRows(statsCache.rows).map(row => `
         <tr>
           <td>${escapeHtml(row.display_name)}</td>
           <td>${escapeHtml(row.artist || '')}</td>
@@ -12947,6 +13711,89 @@
           <td>${row.last_played_at ? new Date(row.last_played_at.replace(' ', 'T') + 'Z').toLocaleString() : '—'}</td>
         </tr>
       `).join('') || '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 1rem;">No data</td></tr>';
+    }
+
+    // ---- Requests by song (bar chart above the song table) ----
+    // Uses the rows the song table already loaded for the From/To range:
+    // requests received per song, songs with none left out, most first.
+    let _songReqChart = null;
+    let _songReqAll = false; // top 10 unless "Show all" was clicked
+    const SONG_REQ_TOP = 10;
+    function toggleSongRequestsAll() { _songReqAll = !_songReqAll; renderSongRequestsChart(); }
+    function renderSongRequestsChart() {
+      const canvas = document.getElementById('chartSongRequests');
+      const wrap = document.getElementById('songReqWrap');
+      const sub = document.getElementById('songReqSub');
+      if (!canvas || !wrap || !statsCache || typeof Chart === 'undefined') return;
+      const rows = (statsCache.rows || [])
+        .filter(r => Number(r.requests_received) > 0)
+        .sort((a, b) => (Number(b.requests_received) - Number(a.requests_received))
+          || String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity: 'base', numeric: true }));
+      if (_songReqChart) { _songReqChart.destroy(); _songReqChart = null; }
+      const total = rows.reduce((n, r) => n + Number(r.requests_received), 0);
+      const more = document.getElementById('songReqMore');
+      if (!rows.length) {
+        wrap.hidden = true;
+        if (more) more.hidden = true;
+        sub.textContent = 'No requests in this range.';
+        return;
+      }
+      wrap.hidden = false;
+      const capped = !_songReqAll && rows.length > SONG_REQ_TOP;
+      sub.textContent = total + (total === 1 ? ' request' : ' requests') + ' for ' + rows.length + (rows.length === 1 ? ' song.' : ' songs.') + (capped ? ' Top ' + SONG_REQ_TOP + ' shown.' : '');
+      if (more) {
+        more.hidden = rows.length <= SONG_REQ_TOP;
+        more.textContent = _songReqAll ? 'Show top ' + SONG_REQ_TOP : 'Show all ' + rows.length;
+      }
+      if (capped) rows.length = SONG_REQ_TOP;
+      wrap.style.height = Math.max(100, rows.length * 19 + 28) + 'px';
+      const bodyClass = document.body.className || '';
+      const isLight = LIGHT_THEMES && Array.from(LIGHT_THEMES).some(t => bodyClass.includes('theme-' + t));
+      const tickColor = isLight ? '#64748b' : '#94a3b8';
+      const gridColor = isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)';
+      // Long names are shortened (the tooltip has the full name); more so on a phone.
+      const short = (t, max) => (t.length > max ? t.slice(0, max - 1) + '\u2026' : t);
+      _songReqChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: rows.map(r => r.display_name || ''),
+          datasets: [{
+            data: rows.map(r => Number(r.requests_received)),
+            backgroundColor: 'rgba(245, 158, 11, 0.5)',
+            hoverBackgroundColor: '#f59e0b',
+            borderRadius: 2,
+            barThickness: 9,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: isLight ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.95)',
+              titleColor: isLight ? '#0f172a' : '#f1f5f9',
+              bodyColor: isLight ? '#0f172a' : '#f1f5f9',
+              borderColor: isLight ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)',
+              borderWidth: 1,
+              callbacks: {
+                title: (items) => items.length ? rows[items[0].dataIndex].display_name : '',
+                label: (item) => {
+                  const r = rows[item.dataIndex];
+                  const n = Number(r.requests_received), played = Number(r.requests_played) || 0;
+                  return n + (n === 1 ? ' request' : ' requests') + ', ' + played + ' played from requests';
+                },
+              },
+            },
+          },
+          scales: {
+            x: { beginAtZero: true, border: { display: false }, ticks: { color: tickColor, precision: 0, font: { size: 10 }, maxTicksLimit: 6 }, grid: { color: gridColor } },
+            y: { border: { display: false }, ticks: { color: tickColor, autoSkip: false, font: { size: 11 }, callback: function (v) { return short(String(this.getLabelForValue(v)), this.chart.width < 450 ? 15 : 26); } }, grid: { display: false } },
+          },
+        },
+      });
     }
 
     function exportStatsCSV() {
@@ -12981,7 +13828,7 @@
       doc.setTextColor(100);
       doc.text(`Range: ${range}  ·  Generated: ${dateStr}`, 14, 22);
 
-      const body = statsCache.rows.map(r => [
+      const body = statsSortedRows(statsCache.rows).map(r => [
         r.display_name,
         r.artist || '',
         r.total_played,

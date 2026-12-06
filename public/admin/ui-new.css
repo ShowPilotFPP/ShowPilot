@@ -54,6 +54,10 @@ body.ui-new:not(.rail-pinned) .spn-rail:has(:focus-visible) { box-shadow: 8px 0 
 .spn-brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; min-height: 40px; }
 .spn-mark { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 34px; height: 34px; flex: 0 0 34px; }
 .spn-mark span { border-radius: 2px; background: var(--text-dim); }
+/* The logo links to the ShowPilot GitHub page (v0.33.286, GitHub #96). */
+.spn-mark-link { text-decoration: none; border-radius: 6px; transition: transform 0.15s ease, filter 0.15s ease; }
+.spn-mark-link:hover { transform: scale(1.08); filter: drop-shadow(0 0 6px var(--accent)); }
+.spn-mark-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .spn-mark span:nth-child(1) { background: var(--rgb-red); }
 .spn-mark span:nth-child(3) { background: var(--rgb-green); }
 .spn-mark span:nth-child(5) { background: var(--accent); }
@@ -67,7 +71,10 @@ body.ui-new:not(.rail-pinned) .spn-rail:has(:focus-visible) { box-shadow: 8px 0 
    Classic layout, Keep menu open) stays pinned to the bottom of the rail.
    Before, the whole rail scrolled, so once the open section's sub-pages made
    the list taller than the window, "Keep menu open" sat below the fold. */
-body.ui-new .spn-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+body.ui-new .spn-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+/* The menu still scrolls (wheel, touch, keyboard) but shows no scroll bar:
+   a bar beside the icons looked out of place once the list outgrew short windows. */
+body.ui-new .spn-nav::-webkit-scrollbar { display: none; }
 body.ui-new .spn-foot { flex: 0 0 auto; }
 body.ui-new .spn-rail:hover,
 body.ui-new.rail-pinned .spn-rail,

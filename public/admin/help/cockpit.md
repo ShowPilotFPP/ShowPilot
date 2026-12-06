@@ -46,6 +46,12 @@ Every change a tile makes is the same change you'd make in the full admin, and i
 | **Purge queue** | Empties the request queue. |
 | **Reset race** | Resets the current race. |
 
+### PSAs
+
+One tile per PSA, plus **Any PSA** (whichever PSA has gone the longest without playing). Each has **Play now**, which cuts in and lets the interrupted song carry on afterwards, and **Play next**, which plays it when the current song ends. Both ask you to tap again to confirm. The line under the buttons says when the PSA was sent and when it started, or why it didn't play. They work in every viewer mode while a song is playing. See [PSAs](help:psas).
+
+New PSAs appear in the **Add tiles** list within a minute of marking them.
+
 ### Safeguards
 
 Switches for **Location check**, **Location code**, **One vote per round**, **Viewers can change vote**, **Tiebreak rounds**, **One request at a time**, **Block requests for the playing song** and **Block requests for the next song**, plus number tiles for **Queue depth** (1 to 50) and **Requests per viewer** (1 to 20). These are the same settings as [Interaction Safeguards](help:settings-safeguards), [Voting](help:settings-voting) and [Jukebox](help:settings-jukebox).
@@ -96,4 +102,4 @@ The cards from the [FPP Monitor](help:fpp-monitor) page, as tiles. They need the
 
 Changes save automatically. Your layout belongs to your user account, so it follows you to any tablet you sign in on, and other users keep their own. **Reset to default** puts back the standard layout.
 
-If you delete a song category that had a tile, the tile is hidden and shows **No longer available** while you're editing, so you can remove it.
+If you delete a song category that had a tile, or a PSA tile's sequence is no longer a PSA, the tile is hidden and shows **No longer available** while you're editing, so you can remove it.

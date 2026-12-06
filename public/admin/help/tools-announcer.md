@@ -51,7 +51,7 @@ Makes a standalone MP3.
 | **File name** | The name the clip is saved under. It always ends in .mp3. |
 | **Silence before (s)** | Quiet time before the voice starts (0 to 10 seconds). |
 | **Silence after (s)** | Quiet time after it ends (0 to 30 seconds). |
-| **Loudness (LUFS)** | How loud the clip is. Use the same level as your normalized songs (-14 by default) so it isn't louder or quieter than the music. |
+| **Loudness (LUFS)** | How loud the clip is. Use the same level as your normalized songs (-18 by default) so it isn't louder or quieter than the music. |
 
 Press **Make clip**, listen, then **Download** it or press **Send to FPP** to save it in FPP's music folder. A file with the same name there is replaced. Add the clip to a playlist in FPP as a media-only entry; it doesn't need a sequence.
 

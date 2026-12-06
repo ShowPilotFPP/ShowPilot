@@ -163,3 +163,16 @@ Scenario: Logging out shows only the login page (classic layout)
   When the admin opens the Users page
   And the admin logs out in the classic layout
   Then the admin sees only the login page
+
+Scenario: Stats show a night in 15-minute groups, show hours and a typical night
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the setting "show_timezone" is "Australia/Perth"
+  And "Bravo" was requested 1 night ago at "19:05", "19:10" and "00:20"
+  And "Charlie" was requested 1 night ago at "12:00"
+  And "Bravo" was requested 2 nights ago at "19:12" and "21:40"
+  # Without show hours a day is a calendar day, so 00:20 belongs to the next one.
+  Then the visitor chart for 1 night ago grouped by 15 minutes shows 2 requests at "19:00"
+  # With show hours past midnight, 00:20 stays with its evening and noon is left out.
+  And the visitor chart for 1 night ago grouped by 15 minutes with show hours "18:00" to "00:30" shows 1 request at "00:15"
+  And the visitor chart for 1 night ago with show hours "18:00" to "00:30" counts 3 requests
+  And the typical night over the last 2 nights grouped by 30 minutes with show hours "18:00" to "00:30" shows 3 requests at "19:00"

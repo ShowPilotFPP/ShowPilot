@@ -108,6 +108,10 @@
     .row .switch { min-height: 40px; padding: 0 4px; border: 0; }
     .row .small { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-hover); background: transparent; font-weight: 600; }
     .empty { color: var(--text-muted); padding: 6px 0; }
+    .psa-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .psa-btns .action { flex: 1 1 120px; padding: 0 12px; }
+    .action:disabled { opacity: .45; cursor: not-allowed; }
+    .psa-line { color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
 
     /* FPP tiles (v0.33.278-master.15): the FPP Monitor's cards */
     .fpp-head { display: flex; align-items: center; gap: 12px; }
@@ -205,7 +209,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/admin/shared.js"></script>
-<script src="/admin/cockpit-tiles.js?v=3"></script>
+<script src="/admin/cockpit-tiles.js?v=4"></script>
 <script>
 (function () {
   'use strict';
@@ -233,6 +237,7 @@
     layout = next; saveLayout(); render();
     if (SPTiles.usesFpp(layout) && !ctx.fpp) loadFpp().then(() => { if (!dragging) render(); });
     if (SPTiles.usesMessages(layout) && !ctx.msgs) loadMessages().then(() => { if (!dragging) render(); });
+    if (SPTiles.usesPsa(layout) && !ctx.psa) loadPsa().then(() => { if (!dragging) render(); });
   }
   function defsById() {
     const m = {};
@@ -293,6 +298,7 @@
       case 'board': return boardHtml(d.board);
       case 'fpp': return fppHtml(d);
       case 'messages': return messagesHtml();
+      case 'psa': return psaHtml(d);
     }
     return '';
   }
@@ -430,6 +436,43 @@
     if (r.ok && r.data) ctx.msgs = r.data;
   }
 
+  // ---------- PSA tiles (v0.33.287-master.1) ----------
+  // Play now / Play next for one PSA ('' = any PSA), each asking for a second
+  // tap. Status from GET /api/admin/psas, fetched on the 5-second poll while a
+  // PSA tile is on the layout and straight away on the 'psaNow' event.
+  function psaHtml(d) {
+    const st = ctx.psa;
+    if (!st) return '<div class="empty">Loading…</div>';
+    const s = st.status || {};
+    const mine = (x) => x && (d.psa === '' || x.name === d.psa);
+    let line = '';
+    if (s.pending && mine(s.pending)) {
+      line = (s.pending.stage === 'sent' ? 'Sent' : 'Sending') + (d.psa === '' ? ' \u201c' + s.pending.title + '\u201d' : '') +
+        (s.pending.when === 'next' ? ' \u2014 plays after this song'
+          : s.pending.afterRequest ? ' \u2014 plays after the request playing now' : ' \u2014 starting\u2026');
+    } else if (s.last && mine(s.last) && Date.now() - s.last.at < 120000) {
+      line = s.last.result === 'started' ? (d.psa === '' ? '\u201c' + s.last.title + '\u201d started' : 'Started')
+        : s.last.result === 'failed' ? 'Didn\u2019t play: ' + s.last.reason : 'Cancelled';
+    } else if (s.support && s.support.ok === false) {
+      line = 'Needs ' + s.support.need + ' or newer';
+    } else if (!s.showPlaying) {
+      line = 'The show isn\u2019t playing';
+    }
+    const seq = d.psa ? (st.psas || []).find(p => p.name === d.psa) : null;
+    if (d.psa && seq && seq.active === 0 && !line) line = 'Not in your show player\u2019s playlist';
+    const off = !s.showPlaying || (s.support && s.support.ok === false) || (seq && seq.active === 0) || (!d.psa && !(st.psas || []).some(p => p.active !== 0));
+    const b = (w, label) => confirmId === d.id + ':' + w
+      ? '<button type="button" class="action confirm" data-act="psago" data-w="' + w + '">Tap again to ' + (w === 'now' ? 'play now' : 'play next') + '</button>'
+      : '<button type="button" class="action" data-act="psaarm" data-w="' + w + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
+    return '<div class="psa-btns">' + b('now', 'Play now') + b('next', 'Play next') + '</div>' +
+      (line ? '<div class="psa-line">' + esc(line) + '</div>' : '');
+  }
+  async function loadPsa() {
+    if (!SPTiles.usesPsa(layout)) { ctx.psa = null; return; }
+    const r = await SP.api('/psas');
+    if (r.ok && r.data) ctx.psa = r.data;
+  }
+
   function info(name) {
     const s = ctx.seqs.find(x => x.name === name);
     return { title: (s && s.display_name) || name || '', artist: (s && s.artist) || '' };
@@ -490,7 +533,7 @@
       if (!d) {
         // e.g. a category that was deleted: visible only while editing, so it can be removed.
         return '<div class="tile s' + size + ' missing" data-i="' + i + '"' + (editing ? '' : ' hidden') + '>' + strip +
-          '<div class="tile-label">' + esc(t.id.replace(/^cat:/, '')) + '</div><div class="tile-hint">No longer available</div></div>';
+          '<div class="tile-label">' + esc(t.id.replace(/^(cat|psa):/, '')) + '</div><div class="tile-hint">No longer available</div></div>';
       }
       if (isSpacer) {
         return '<div class="tile s' + size + ' spacer r' + rows + '" data-i="' + i + '" draggable="' + editing + '" aria-hidden="' + !editing + '">' + strip +
@@ -516,7 +559,7 @@
     if (!editing) return;
     const used = new Set(layout.map(t => t.id));
     const all = SPTiles.catalog(ctx);
-    const kindLabel = { spacer: 'Empty space · any size', switch: 'On/off switch', seg: 'Choice', select: 'Choice (list)', step: 'Number', action: 'Button · asks to confirm', status: 'Status', now: 'Now playing panel', board: 'Live panel', fpp: 'FPP panel', messages: 'Message list' };
+    const kindLabel = { spacer: 'Empty space · any size', switch: 'On/off switch', seg: 'Choice', select: 'Choice (list)', step: 'Number', action: 'Button · asks to confirm', status: 'Status', now: 'Now playing panel', board: 'Live panel', fpp: 'FPP panel', messages: 'Message list', psa: 'Play now / Play next' };
     $('catalogList').innerHTML = SPTiles.GROUPS.map(g => {
       const items = all.filter(d => d.group === g);
       if (!items.length) return '';
@@ -599,6 +642,20 @@
       return SP.post('/fpp/command', { action: a, name, ...(a === 'startPlaylist' && fppPick.repeat ? { repeat: true } : {}) }).then((r) => {
         SP.toast(r && r.ok ? 'Sent to your show player' : ((r && r.data && r.data.error) || 'That did not work — try again'), !(r && r.ok));
         setTimeout(() => loadFpp().then(() => { if (!dragging) render(); }), 2500);
+        render();
+      });
+    }
+    if (act === 'psaarm') {
+      confirmId = d.id + ':' + el.dataset.w; render();
+      clearTimeout(confirmTimer); confirmTimer = setTimeout(() => { confirmId = null; render(); }, 4000);
+      return;
+    }
+    if (act === 'psago') {
+      confirmId = null; clearTimeout(confirmTimer);
+      const w = el.dataset.w;
+      return SP.post('/psas/play', { name: d.psa || '', when: w }).then((r) => {
+        if (r && r.data && r.data.status && ctx.psa) ctx.psa.status = r.data.status;
+        SP.toast(r && r.ok ? (w === 'now' ? 'PSA sent \u2014 it cuts in now' : 'PSA sent \u2014 it plays after this song') : ((r && r.data && r.data.error) || 'That did not work \u2014 try again'), !(r && r.ok));
         render();
       });
     }
@@ -706,7 +763,7 @@
     if (busy) return;
     busy = true;
     try {
-      const [c, s, v, q] = await Promise.all([SP.api('/config'), SP.api('/stats'), SP.viewerState(), SP.api('/queue'), loadFpp(), loadMessages()]);
+      const [c, s, v, q] = await Promise.all([SP.api('/config'), SP.api('/stats'), SP.viewerState(), SP.api('/queue'), loadFpp(), loadMessages(), loadPsa()]);
       if (c.ok && c.data) ctx.cfg = c.data;
       if (s.ok && s.data) ctx.stats = s.data;
       if (v) ctx.vstate = v;
@@ -732,6 +789,8 @@
     setInterval(refresh, 5000);
     setInterval(() => loadPlugin(), 15000);
     setInterval(loadTemplates, 60000);
+    // PSAs marked or unmarked in the full admin show up as tiles within a minute.
+    setInterval(() => loadSeqs().then(() => { if (!dragging) render(); }), 60000);
     setInterval(paintLive, 1000);
   })();
 })();

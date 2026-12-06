@@ -6,6 +6,17 @@ It measures how loud each song actually sounds and turns the whole song up or do
 
 > **Tip:** This is different from peak normalizers and gain tags (MP3Gain or ReplayGain). Those don't match how loud songs *sound*, and FPP ignores gain tags anyway.
 
+## FPP's own Normalize (FPP 10.3 and newer)
+
+FPP 10.3 has its own **Normalize** in the File Manager. It measures songs the same way, but instead of changing the files it stores a volume change for each song and applies it as the song plays. ShowPilot passes that change on to phone listeners when the plugin syncs, so phones match the speakers.
+
+Use one or the other for a song, not both:
+
+- **FPP's Normalize** leaves your files alone. It never turns a song up past the point where it would clip, so a few quiet songs with sharp peaks may stay a little quieter.
+- **This tool** rewrites the files and can use a gentle limiter, so those songs match too. It also works on older FPP.
+
+Songs FPP has already normalized are marked **normalized on FPP** in the song list. If you send a fixed file for one of them, FPP stops applying its own setting to that song (the fixed file already has the change), so it isn't changed twice. **Restore original** brings FPP's setting back.
+
 If the page says **ffmpeg is needed for this tool**, ShowPilot can't find the audio program it uses. The message lists what's missing and how to install it for your system. Install it, restart ShowPilot, and open the page again.
 
 ## Match songs by
@@ -23,12 +34,12 @@ The overall level the show ends up at.
 
 | Choice | When to use it |
 |---|---|
-| **-14 LUFS — standard (recommended)** | Right for most shows. |
-| **-16 LUFS — a little quieter, fewer songs need limiting** | If you'd rather touch fewer songs with the limiter. |
-| **-11 LUFS — loud** | Closer to how loud commercial releases are mastered. |
+| **-18 LUFS (recommended)** | Right for most shows. The same level FPP's own Normalize uses, so songs done either way match. |
+| **-14 LUFS — loud** or **-16 LUFS** | Louder; more quiet songs need the limiter to keep up. |
+| **-20 LUFS** or **-23 LUFS** | Quieter; almost no song needs the limiter. |
 | **Custom…** | Any value from -30 to -5 LUFS. |
 
-Most commercial songs are mastered around -8 to -11 LUFS, so at -14 your show usually gets a little quieter overall. Raise your FPP or transmitter level once afterwards to make up for it.
+Most commercial songs are mastered around -8 to -11 LUFS, so at -18 your show gets quieter overall. Raise your FPP or transmitter level once afterwards to make up for it.
 
 With show-speaker matching, this is the level a typical song lands on. Bass-heavy songs end up slightly above it and bright ones slightly below, which is what makes them *sound* the same.
 

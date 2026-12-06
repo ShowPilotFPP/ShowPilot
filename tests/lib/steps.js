@@ -20,6 +20,34 @@ const fs = require('fs');
 const q = '"([^"]*)"';                       // one quoted value
 const LIST = '((?:"[^"]*"(?:\\s*,\\s*|\\s+and\\s+)?)+)';  // "A", "B" and "C"
 const names = (s) => [...s.matchAll(/"([^"]*)"/g)].map(m => m[1]);
+
+// Stats nights (4 AM to 4 AM in the show's time zone, like the Stats page).
+const showTz = (ctx) => {
+  const tz = String((ctx.sp.db.prepare('SELECT show_timezone AS tz FROM config').get() || {}).tz || '').trim();
+  return tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+};
+const tzOffsetMs = (ms, tz) => {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value;
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - Math.floor(ms / 60000) * 60000;
+};
+// The date (YYYY-MM-DD) of the night N nights before tonight.
+const nightDate = (ctx, n) => {
+  const tz = showTz(ctx);
+  const local = new Date(Date.now() + tzOffsetMs(Date.now(), tz) - 4 * 3600e3);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - Number(n))).toISOString().slice(0, 10);
+};
+// "19:05" on that night (times before 4 AM are the next morning) as a UTC database time.
+const nightTimeSql = (ctx, date, hm) => {
+  const tz = showTz(ctx);
+  const [h, m] = hm.split(':').map(Number);
+  const [y, mo, d] = date.split('-').map(Number);
+  const guess = Date.UTC(y, mo - 1, d + (h < 4 ? 1 : 0), h, m);
+  const ms = guess - tzOffsetMs(guess - tzOffsetMs(guess, tz), tz);
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+};
+const audience = async (ctx, query) => adminOk(ctx, 'GET', '/stats/audience?' + new URLSearchParams(query));
+const groupParam = (min) => (Number(min) === 60 ? '1h' : min + 'm');
 const MODES = { voting: 'VOTING', jukebox: 'JUKEBOX', race: 'RACE', 'listen only': 'LISTEN', off: 'OFF', on: 'ON' };
 const mode = (s) => { const m = MODES[s.toLowerCase()]; if (!m) throw new Error(`unknown mode "${s}"`); return m; };
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -61,6 +89,13 @@ const seqId = (ctx, name) => {
   assert(row, `no song called "${name}"`);
   return row.id;
 };
+// A phone's cookies: its viewer cookie, plus the admin session cookie once
+// "phone 1 is signed in to the admin".
+const adminPhones = (ctx) => (ctx.adminPhones ||= new Set());
+function phoneCookie(ctx, phone) {
+  const c = ctx.sp.viewerCookie(phone);
+  return adminPhones(ctx).has(String(phone)) ? `${c}; ${ctx.sp.adminCookie}` : c;
+}
 function phoneBody(ctx, phone, extra) {
   const loc = ctx.phoneLoc.get(phone);
   return loc ? { ...extra, viewerLat: loc.lat, viewerLng: loc.lng } : extra;
@@ -84,6 +119,7 @@ async function openPhone(ctx, phone, how = '') {
   const browser = await ctx.browser();
   const c = await browser.newContext(opts);
   await c.addCookies([{ name: ctx.sp.cookieName + '_viewer', value: 'phone-' + phone, url: ctx.sp.base }]);
+  if (adminPhones(ctx).has(String(phone))) await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
   const page = await c.newPage();
   page.on('pageerror', e => ctx.pageErrors.push(`phone ${phone}: ${e.message}`));
   ctx.pages.set('phone ' + phone, page);
@@ -129,7 +165,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -167,9 +203,55 @@ const STEPS = [
       });
       assert(up.status < 400, `audio upload → HTTP ${up.status}: ${(await up.text()).slice(0, 200)}`);
     } },
+  { doc: 'the show player has normalized "A" by -4.5 dB   (its own Normalize, sent with the playlist sync; "A" gets audio)',
+    re: new RegExp(`^the show player has normalized ${q} by (-?[0-9.]+) dB$`, 'i'),
+    fn: async (ctx, name, db) => {
+      ctx.player.gains = Object.assign(ctx.player.gains || {}, { [name]: Number(db) });
+      await syncWithAudio(ctx);
+    } },
+  { doc: 'the show player syncs again without Normalize settings   (e.g. a song was replaced, or an older plugin)',
+    re: /^the show player syncs again without normalize settings$/i,
+    fn: async (ctx) => { ctx.player.gains = {}; await syncWithAudio(ctx); } },
+  { doc: 'the phone player plays "A" -4.5 dB changed | the phone player plays "A" unchanged   (the volume change in the stream URL)',
+    re: new RegExp(`^the phone player plays ${q} (?:(-?[0-9.]+) dB changed|unchanged)$`, 'i'),
+    fn: async (ctx, name, db) => eventually(async () => {
+      const r = await http(ctx, 'GET', '/api/now-playing-audio', { cookie: ctx.sp.viewerCookie('player') });
+      assert(r.body.sequenceName === name && r.body.streamUrl, `expected the audio of "${name}", got ${JSON.stringify(r.body).slice(0, 200)}`);
+      const g = new URLSearchParams(r.body.streamUrl.split('?')[1] || '').get('g');
+      if (db == null) assert(g == null, `expected no volume change, the stream URL is ${r.body.streamUrl}`);
+      else assert(g != null && Math.abs(Number(g) - Number(db)) < 0.01, `expected ${db} dB, the stream URL is ${r.body.streamUrl}`);
+    }) },
   { doc: 'the show player syncs its playlist again   (the same songs, no lead-in)',
     re: /^the show player syncs its playlist again$/i,
     fn: async (ctx) => { await ctx.player.sync(ctx.player.playlist); } },
+  // ===== Song list order (GitHub #112) =====
+  { doc: 'the songs are sorted A-Z on the Sequences page   (the Sort A–Z button)',
+    re: /^the songs are sorted a[-–]z on the sequences page$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/sequences/sort-alphabetically'); } },
+  { doc: 'the songs are dragged into the order "C", "A" and "B"   (the drag handles on the Sequences page)',
+    re: new RegExp(`^the songs are dragged into the order ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      await adminOk(ctx, 'POST', '/sequences/reorder', { ids: names(list).map((n) => seqId(ctx, n)) });
+    } },
+  { doc: 'the show player adds "D" to its playlist | the show player adds "D" and "E" to its playlist   (new songs at the end of the FPP playlist)',
+    re: new RegExp(`^the show player adds ${LIST} to its playlist$`, 'i'),
+    fn: async (ctx, list) => {
+      const songs = names(list);
+      await ctx.player.sync(ctx.player.playlist.concat(songs));
+      ctx.sp.db.prepare(`UPDATE sequences SET visible = 1, votable = 1, jukeboxable = 1, cooldown_minutes = 0 WHERE name IN (${songs.map(() => '?').join(',')})`).run(...songs);
+    } },
+  { doc: 'the title of "A" is changed to "Zed"   (the Display Name box or a title lookup on the Sequences page)',
+    re: new RegExp(`^the title of ${q} is changed to ${q}$`, 'i'),
+    fn: async (ctx, name, title) => {
+      await adminOk(ctx, 'PATCH', `/sequences/${seqId(ctx, name)}`, { display_name: title });
+    } },
+  { doc: 'the song list is "A", "B" and "C"   (the Sequences page and viewer order, top to bottom)',
+    re: new RegExp(`^the song list is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const want = names(list);
+      const got = ctx.sp.db.prepare(`SELECT name FROM sequences WHERE audio_only = 0 ORDER BY display_order, display_name`).all().map((r) => r.name);
+      assert(JSON.stringify(got) === JSON.stringify(want), `expected the list ${JSON.stringify(want)}, it is ${JSON.stringify(got)}`);
+    } },
   { doc: '"A" is offered to viewers | "A" is not offered to viewers   (the viewer page\'s song list)',
     re: new RegExp(`^${q} is (not )?offered to viewers$`, 'i'),
     fn: async (ctx, name, not) => eventually(async () => {
@@ -274,6 +356,14 @@ const STEPS = [
   { doc: 'phones must be within N miles to vote or request',
     re: /^phones must be within ([\d.]+) miles? to vote or request$/i,
     fn: async (ctx, mi) => { await adminOk(ctx, 'PUT', '/config', { check_viewer_present: 1, viewer_present_mode: 'GPS', show_latitude: SHOW.lat, show_longitude: SHOW.lng, check_radius_miles: Number(mi) }); } },
+  { doc: '"A" was requested N night(s) ago at "19:05" and "00:20"   (already played; times before 4 AM are that night\'s early morning)',
+    re: new RegExp(`^${q} was requested (\\d+) nights? ago at ${LIST}$`, 'i'),
+    fn: async (ctx, name, n, list) => {
+      const id = seqId(ctx, name);
+      const date = nightDate(ctx, n);
+      const ins = ctx.sp.db.prepare("INSERT INTO jukebox_queue (sequence_id, sequence_name, viewer_token, requested_at, played, played_at) VALUES (?, ?, 'stats-scenario', ?, 1, ?)");
+      for (const hm of names(list)) { const t = nightTimeSql(ctx, date, hm); ins.run(id, name, t, t); }
+    } },
   { doc: 'the setting "name" is on / off (any admin setting by its database name)',
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
@@ -317,7 +407,10 @@ const STEPS = [
     } },
   { doc: 'the show player reports "A" at N seconds   (its playback position)',
     re: new RegExp(`^the show player reports ${q} at ([\\d.]+) seconds$`, 'i'),
-    fn: async (ctx, name, s) => { await ctx.player.reportPosition(name, Number(s)); } },
+    fn: async (ctx, name, s) => { ctx.last.positionAnswer = await ctx.player.reportPosition(name, Number(s)); } },
+  { doc: 'the show player carries on with "A" at N seconds   (a song resuming part-way, e.g. after a PSA cut in)',
+    re: new RegExp(`^the show player carries on with ${q} at ([\\d.]+) seconds$`, 'i'),
+    fn: async (ctx, name, s) => { ctx.player.playing = name; await ctx.player.call('POST', '/playing', { sequence: name, seconds_played: Number(s) }); } },
   { doc: 'the song shows N seconds played   (within 2 s, from the viewer state)',
     re: /^the song shows (\d+) seconds played$/i,
     fn: async (ctx, n) => eventually(async () => {
@@ -370,9 +463,22 @@ const STEPS = [
       loc.accuracy = rough ? 6000 : 10;
       ctx.phoneLoc.set(phone, loc);
     } },
+  { doc: 'phone 1 is signed in to the admin   (its browser also has the admin session cookie)',
+    re: /^phone (\w+) is signed in to the admin$/i,
+    fn: async (ctx, phone) => { adminPhones(ctx).add(String(phone)); } },
+  { doc: 'phone 1 can listen | can\'t listen   (the check the Listen button makes, with the phone\'s location if it has one)',
+    re: /^phone (\w+) (can|can't|cannot) listen$/i,
+    fn: async (ctx, phone, can) => {
+      const loc = ctx.phoneLoc.get(phone);
+      const qs = loc ? `?lat=${encodeURIComponent(loc.lat)}&lng=${encodeURIComponent(loc.lng)}` : '';
+      const r = await http(ctx, 'GET', '/api/visual-config' + qs, { cookie: phoneCookie(ctx, phone) });
+      assert(r.status === 200 && r.body && typeof r.body.audioGateBlocked === 'boolean', `listen check answered HTTP ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
+      const want = can.toLowerCase() === 'can';
+      assert(r.body.audioGateBlocked === !want, want ? `phone ${phone} was refused: "${r.body.audioGateReason}"` : `phone ${phone} was allowed to listen`);
+    } },
   { doc: 'phone 1 votes for "A"',
     re: new RegExp(`^phone (\\w+) votes for ${q}$`, 'i'),
-    fn: async (ctx, phone, name) => { ctx.last.answer = await http(ctx, 'POST', '/api/vote', { cookie: ctx.sp.viewerCookie(phone), body: phoneBody(ctx, phone, { sequenceName: name }) }); } },
+    fn: async (ctx, phone, name) => { ctx.last.answer = await http(ctx, 'POST', '/api/vote', { cookie: phoneCookie(ctx, phone), body: phoneBody(ctx, phone, { sequenceName: name }) }); } },
   { doc: 'N phones vote for "A"',
     re: new RegExp(`^(\\d+) phones vote for ${q}$`, 'i'),
     fn: async (ctx, n, name) => {
@@ -391,7 +497,7 @@ const STEPS = [
     } },
   { doc: 'phone 1 requests "A"',
     re: new RegExp(`^phone (\\w+) requests ${q}$`, 'i'),
-    fn: async (ctx, phone, name) => { ctx.last.answer = await http(ctx, 'POST', '/api/jukebox/add', { cookie: ctx.sp.viewerCookie(phone), body: phoneBody(ctx, phone, { sequenceName: name }) }); } },
+    fn: async (ctx, phone, name) => { ctx.last.answer = await http(ctx, 'POST', '/api/jukebox/add', { cookie: phoneCookie(ctx, phone), body: phoneBody(ctx, phone, { sequenceName: name }) }); } },
   { doc: 'phone 1 removes its request for "A"   (no browser)',
     re: new RegExp(`^phone (\\w+) removes (?:its|their) request for ${q}$`, 'i'),
     fn: async (ctx, phone, name) => {
@@ -498,6 +604,32 @@ const STEPS = [
       const got = (ctx.last.presses || []).length;
       assert(got === want, `got ${got}: ${JSON.stringify(ctx.last.presses)}`);
     } },
+
+  // ===== PSAs page / Cockpit: Play now / Play next =====
+  { doc: 'we wait N seconds',
+    re: /^we wait (\d+) seconds?$/i,
+    fn: async (ctx, n) => { await new Promise(r => setTimeout(r, Number(n) * 1000)); } },
+  { doc: 'the admin sends the PSA "A" | any PSA to play now | next   (PSAs page or Cockpit; "it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin sends (?:the PSA ${q}|any PSA) to play (now|next)$`, 'i'),
+    fn: async (ctx, name, when) => { ctx.last.answer = await admin(ctx, 'POST', '/psas/play', { name: name || '', when: when.toLowerCase() }); } },
+  { doc: 'the admin cancels the PSA',
+    re: /^the admin cancels the psa$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/psas/cancel', {}); } },
+  { doc: 'the show player is told to play "A" now | next | is told to play no PSA   (from its last position report)',
+    re: new RegExp(`^the show player is told to play (?:${q} (now|next)|no PSA)$`, 'i'),
+    fn: async (ctx, name, when) => {
+      const p = ctx.last.positionAnswer && ctx.last.positionAnswer.psaNow;
+      if (name === undefined) return assert(!p, `it was told ${JSON.stringify(p)}`);
+      assert(p && p.sequence === name && p.when === when.toLowerCase() && p.id, `it was told ${JSON.stringify(p)}`);
+      assert(Number(p.playlistIndex) > 0, `no playlist position: ${JSON.stringify(p)}`);
+    } },
+  { doc: 'the PSAs page says "text"   (status from /api/admin/psas, any field)',
+    re: new RegExp(`^the PSAs page (says|does not say) ${q}$`, 'i'),
+    fn: async (ctx, how, text) => eventually(async () => {
+      const r = await adminOk(ctx, 'GET', '/psas');
+      const has = JSON.stringify(r).toLowerCase().includes(text.toLowerCase());
+      assert(has === (how.toLowerCase() === 'says'), `/psas: ${JSON.stringify(r.status).slice(0, 400)}`);
+    }) },
 
   // ===== FPP monitor =====
   { doc: 'the show player reports FPP playing "A.fseq" from "Christmas" | idle [, the CPU at N°C] [, N% disk free] [, with the remote "Name" online | offline] [, with MultiSync packets on | off]',
@@ -630,6 +762,38 @@ const STEPS = [
       await p.click('.sp-lt-spk-form button[type="submit"]');
       await p.waitForTimeout(300);
     } },
+  { doc: 'phone 1 comes back from the ShowPilot app with "Android Auto" measured at 446 ms   (app sync handoff; the directory server is answered in the test)',
+    re: new RegExp(`^phone (\\w+) comes back from the ShowPilot app with ${q} measured at (-?\\d+) ms$`, 'i'),
+    fn: async (ctx, phone, routeName, ms) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const origin = new URL(ctx.sp.base).origin;
+      const token = 'TestHandoffToken000001';
+      await p.evaluate(([t, o]) => localStorage.setItem('sp_sync_handoff', JSON.stringify({ token: t, show: o, at: Date.now() })), [token, origin]);
+      await p.route('https://installs.showpilot.dev/api/sync/**', (route) => route.fulfill({
+        status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ show: origin, totalMs: Number(ms) + 260, extraMs: Number(ms), osLatencyMs: 260, routeName, routeType: 'android_auto', platform: 'android' }),
+      }));
+      await p.goto(ctx.sp.base + '/?spsync=' + token, { timeout: 15000 });
+      await p.waitForTimeout(2500);
+    } },
+  { doc: 'phone 1 taps Measure with the ShowPilot app and lands on the sync page for this show',
+    re: /^phone (\w+) taps measure with the showpilot app and lands on the sync page for this show$/i,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const origin = new URL(ctx.sp.base).origin;
+      await p.route('https://installs.showpilot.dev/sync**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>sync page</p>' }));
+      await Promise.all([p.waitForURL(/installs\.showpilot\.dev\/sync/, { timeout: 15000 }), p.click('.sp-lt-appgo')]);
+      const u = new URL(p.url());
+      const t = u.searchParams.get('t'), s = u.searchParams.get('s'), r = u.searchParams.get('r');
+      if (!/^[A-Za-z0-9_-]{32}$/.test(t || '')) throw new Error('bad token in ' + p.url());
+      if (s !== origin) throw new Error('s is ' + s + ', expected ' + origin);
+      const back = new URL(r);
+      if (back.origin !== origin || back.searchParams.get('spsync') !== t) throw new Error('bad return link ' + r);
+      // The token lives on the show's site, so look from there.
+      await p.goBack({ timeout: 15000 });
+      const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('sp_sync_handoff') || 'null'));
+      if (!saved || saved.token !== t || saved.show !== origin) throw new Error('token not saved on the phone');
+    } },
   { doc: 'phone 1 reloads the page',
     re: /^phone (\w+) reloads the page$/i,
     fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.reload({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(1500); } },
@@ -673,8 +837,8 @@ const STEPS = [
         assert(st === want, `the button is ${st}`);
       });
     } },
-  { doc: 'the admin opens the Dashboard | Sequences | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|viewer page|queue|stats|settings|tools|users) page$/i,
+  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Viewer Page | Queue | Stats | Users page',
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin logs out [in the classic layout]',
@@ -799,6 +963,31 @@ const STEPS = [
       const s = await adminOk(ctx, 'GET', '/stats');
       const got = (hidden ? s.topSequencesNoPsa : s.topSequences).map(x => x.sequence_name);
       assert(JSON.stringify(got) === JSON.stringify(names(list)), `Top Sequences is [${got.join(', ')}]`);
+    } },
+
+  { doc: 'the visitor chart for N night(s) ago grouped by 15 minutes [with show hours "18:00" to "00:30"] shows N request(s) at "19:00"',
+    re: new RegExp(`^the visitor chart for (\\d+) nights? ago grouped by (5|15|30|60) minutes(?: with show hours ${q} to ${q})? shows (\\d+) requests? at ${q}$`, 'i'),
+    fn: async (ctx, n, min, a, b, want, at) => {
+      const date = nightDate(ctx, n);
+      const d = await audience(ctx, { from: date, to: date, bucket: groupParam(min), ...(a ? { showFrom: a, showTo: b } : {}) });
+      const hits = d.series.filter(p => p.bucket.endsWith(' ' + at));
+      assert(hits.length === 1, `${hits.length} chart points at ${at}: ${d.series.map(p => p.bucket).join(', ').slice(0, 300)}`);
+      assert(hits[0].requests === Number(want), `${hits[0].requests} requests at ${hits[0].bucket}`);
+    } },
+  { doc: 'the visitor chart for N night(s) ago with show hours "18:00" to "00:30" counts N request(s)   (the Range box)',
+    re: new RegExp(`^the visitor chart for (\\d+) nights? ago with show hours ${q} to ${q} counts (\\d+) requests?$`, 'i'),
+    fn: async (ctx, n, a, b, want) => {
+      const date = nightDate(ctx, n);
+      const d = await audience(ctx, { from: date, to: date, showFrom: a, showTo: b });
+      assert(d.summary.range.requests === Number(want), `the Range box counts ${d.summary.range.requests} requests`);
+    } },
+  { doc: 'the typical night over the last N nights grouped by 30 minutes [with show hours "18:00" to "00:30"] shows N request(s) at "19:00"',
+    re: new RegExp(`^the typical night over the last (\\d+) nights grouped by (5|15|30|60) minutes(?: with show hours ${q} to ${q})? shows (\\d+) requests? at ${q}$`, 'i'),
+    fn: async (ctx, n, min, a, b, want, at) => {
+      const d = await audience(ctx, { from: nightDate(ctx, n), to: nightDate(ctx, 1), view: 'typical', bucket: groupParam(min), ...(a ? { showFrom: a, showTo: b } : {}) });
+      const hit = d.series.find(p => p.bucket === at);
+      assert(hit, `no ${at} on the typical night: ${d.series.map(p => p.bucket).join(', ')}`);
+      assert(hit.requests === Number(want), `${hit.requests} requests at ${at} on the typical night`);
     } },
 
   // ===== Checks: what a phone sees =====
@@ -1063,6 +1252,71 @@ const STEPS = [
       const t = await pageOf(ctx, 'admin').evaluate((label) => { const x = [...document.querySelectorAll('.tile')].find(e => (e.querySelector('.tile-label') || {}).textContent === label); return x ? x.querySelector('.tile-body').innerText.trim() : null; }, label);
       assert(t === want, `the "${label}" tile says ${JSON.stringify(t)}`);
     }) },
+  { doc: 'on the PSAs page, the admin taps Play now | Play next for "A" | for any PSA   (taps twice: the first tap asks to confirm)',
+    re: new RegExp(`^on the psas page, the admin taps play (now|next) for (?:${q}|any psa)$`, 'i'),
+    browser: true,
+    fn: async (ctx, when, name) => {
+      const p = pageOf(ctx, 'admin');
+      const tap = () => p.evaluate(({ when, name }) => {
+        const rows = [...document.querySelectorAll('#psaRoot .psa-row')];
+        const row = rows.find(r => name === undefined ? r.classList.contains('psa-any') : (r.querySelector('.psa-name b') || {}).textContent === name);
+        const b = row && [...row.querySelectorAll('button')].find(x => /play (now|next)/i.test(x.textContent) && x.textContent.toLowerCase().includes(when));
+        if (!b || b.disabled) return b ? 'disabled' : 'missing';
+        b.click(); return 'ok';
+      }, { when: when.toLowerCase(), name });
+      const first = await tap();
+      assert(first === 'ok', `Play ${when} for ${name ? '"' + name + '"' : 'any PSA'} is ${first}`);
+      await p.waitForTimeout(300);
+      const second = await tap();
+      assert(second === 'ok', `the second tap found the button ${second}`);
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'on the PSAs page, the admin marks "A" as a PSA   (Mark a sequence as a PSA → Add)',
+    re: new RegExp(`^on the psas page, the admin marks ${q} as a psa$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin');
+      const id = seqId(ctx, name);
+      await eventually(async () => { const n = await p.$$eval('#psaAddSel option', (o, id) => o.filter(x => x.value === String(id)).length, id); assert(n === 1, `"${name}" isn't in the list`); });
+      await p.selectOption('#psaAddSel', String(id));
+      await p.click('#psaAddBtn');
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'the PSAs page shows "text"   (on screen)',
+    re: new RegExp(`^the psas page (shows|does not show) ${q}$`, 'i'),
+    fn: async (ctx, how, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'admin').evaluate(() => (document.getElementById('psaRoot') || {}).innerText || '');
+      assert(t.includes(text) === (how.toLowerCase() === 'shows'), `the PSAs page shows: ${t.slice(0, 500)}`);
+    }) },
+  { doc: '"A" is a PSA in the saved settings | is not a PSA',
+    re: new RegExp(`^${q} is (a|not a) psa in the saved settings$`, 'i'),
+    fn: async (ctx, name, a) => eventually(async () => {
+      const r = ctx.sp.db.prepare('SELECT is_psa FROM sequences WHERE name = ?').get(name);
+      assert(r && !!r.is_psa === (a.toLowerCase() === 'a'), `"${name}" is_psa = ${r && r.is_psa}`);
+    }) },
+  { doc: 'the admin taps Play now | Play next on the "A" tile on the cockpit   (twice: the first tap asks to confirm)',
+    re: new RegExp(`^the admin taps play (now|next) on the ${q} tile on the cockpit$`, 'i'),
+    fn: async (ctx, when, label) => {
+      const p = pageOf(ctx, 'admin');
+      const tap = (act) => p.evaluate(({ label, when, act }) => {
+        const t = [...document.querySelectorAll('.tile')].find(x => (x.querySelector('.tile-label') || {}).textContent === label);
+        const b = t && t.querySelector('[data-act="' + act + '"][data-w="' + when + '"]');
+        if (!b || b.disabled) return b ? 'disabled' : 'missing';
+        b.click(); return 'ok';
+      }, { label, when: when.toLowerCase(), act });
+      const first = await tap('psaarm');
+      assert(first === 'ok', `Play ${when} on the "${label}" tile is ${first}`);
+      await p.waitForTimeout(300);
+      const second = await tap('psago');
+      assert(second === 'ok', `the confirm button is ${second}`);
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'the "A" tile on the cockpit shows "text"',
+    re: new RegExp(`^the ${q} tile on the cockpit shows ${q}$`, 'i'),
+    fn: async (ctx, label, want) => eventually(async () => {
+      const t = await pageOf(ctx, 'admin').evaluate((label) => { const x = [...document.querySelectorAll('.tile')].find(e => (e.querySelector('.tile-label') || {}).textContent === label); return x ? x.querySelector('.tile-body').innerText.trim() : null; }, label);
+      assert(t !== null && t.includes(want), `the "${label}" tile shows ${JSON.stringify(t)}`);
+    }) },
   { doc: 'the category "Kids" is off | on   (in the saved settings)',
     re: new RegExp(`^the category ${q} is (off|on)$`, 'i'),
     fn: async (ctx, name, onoff) => eventually(async () => {
@@ -1164,5 +1418,26 @@ const STEPS = [
     re: /^(\d+) seconds? pass(?:es)?$/i,
     fn: async (_ctx, n) => { await new Promise(r => setTimeout(r, Number(n) * 1000)); } },
 ];
+
+// The playlist sync with audio for every song, as a real show player sends
+// it: mediaName, Normalize gains (ctx.player.gains) and the uploaded file.
+async function syncWithAudio(ctx) {
+  const songs = ctx.player.playlist;
+  const gains = ctx.player.gains || {};
+  const r = await ctx.player.call('POST', '/sync-sequences', {
+    playlistName: 'Show',
+    sequences: songs.map((n, i) => Object.assign({ name: n, mediaName: n + '.mp3', playlistIndex: i + 1, durationSeconds: 30 },
+      gains[n] != null ? { audioGainDb: gains[n] } : {})),
+  });
+  for (const n of songs) {
+    const bytes = Buffer.from('ID3 test audio for ' + n);
+    const hash = require('crypto').createHash('sha256').update(bytes).digest('hex');
+    const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(n + '.mp3')}`, {
+      method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: bytes,
+    });
+    assert(up.status < 400, `audio upload → HTTP ${up.status}`);
+  }
+  return r;
+}
 
 module.exports = { STEPS };

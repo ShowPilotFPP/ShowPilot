@@ -8,7 +8,7 @@ Everything about **Listen on Phone**, ShowPilot's built-in way for viewers to he
 
 The master switch for ShowPilot's phone audio. Leave it on to let viewers listen on their phones.
 
-Turn it off if you send audio another way (an FM transmitter, PulseMesh, Icecast) and don't want ShowPilot involved at all. With it off:
+Turn it off if you send audio another way (an FM transmitter, a separate phone-audio service, Icecast) and don't want ShowPilot involved at all. With it off:
 
 - the Listen button disappears from your viewer page,
 - ShowPilot stops serving audio,
@@ -40,6 +40,8 @@ Only lets people listen if they're near your show. Recommended if you play licen
 - **Audio radius (miles)** is how close a listener has to be. It's usually smaller than the radius used for voting and requests.
 
 When a viewer taps the Listen button, their phone does a fresh location check, so an old or faked location doesn't get through. Location is checked again every 15 minutes while they listen, so someone who drives away is cut off.
+
+> **Admins:** with **Signed-in admins skip location checks** on in [Interaction Safeguards](help:settings-safeguards#gps-proximity-check), a phone that's signed in to the admin skips this limit, so you can listen from anywhere. Everyone else is still checked.
 
 > **Important:** The gate measures distance from your show's location, which you set in [Interaction Safeguards](help:settings-safeguards). Set that first, or the gate can't work.
 

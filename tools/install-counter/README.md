@@ -159,6 +159,22 @@ way back to the show.
 - **Store links:** set `SHOWPILOT_APP_STORE_URL` and
   `SHOWPILOT_PLAY_STORE_URL` (https only) once the apps are published.
   Until then the page says the app is coming soon.
+- **"I have the app: open it"** opens `showpilot://sync?…` for when the
+  https link didn't open the app by itself.
+
+The rest of the handoff (all in `sync.js`):
+
+| Call | From | Does |
+| --- | --- | --- |
+| `POST /api/sync/:token` | the app | stores one measurement: `show` (https address), `totalMs` (0–3000), `extraMs`, `osLatencyMs`, `routeName`, `routeType`, `platform`, `appVersion`, `sweepsUsed`, `spreadMs`. A second send for the same token is refused (409). |
+| `GET /api/sync/:token?s=<show>` | the show's page | hands the measurement out once, only to the show it was for; `404 {pending:true}` until then. CORS `*`, no cookies. |
+| `GET /api/shows/lookup?url=` | the app | `{listed, name, viewerUrl}` for a listed, verified show |
+| `GET /.well-known/apple-app-site-association` | iOS | from `SHOWPILOT_IOS_APP_IDS` (`TEAMID.bundle.id`, comma-separated; App Clip IDs in `SHOWPILOT_IOS_CLIP_IDS`). 404 until set. |
+| `GET /.well-known/assetlinks.json` | Android | from `SHOWPILOT_ANDROID_SHA256` (Play app signing key SHA-256, comma-separated). 404 until set. |
+
+Measurements are kept in memory for 15 minutes (5000 at most); a restart
+only loses ones in flight. Settings go on the pm2 command line, e.g.
+`SHOWPILOT_IOS_APP_IDS=ABCDE12345.com.showpilot.showpilot pm2 restart showpilot-install-counter --update-env`.
 
 ## Directory admin
 

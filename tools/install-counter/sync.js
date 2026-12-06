@@ -9,7 +9,7 @@
 //
 // With the app installed, iOS (universal link) and Android (verified app
 // link) open the app straight from that address and this page is never
-// seen. The token (t) is only for the app; this page ignores it.
+// seen. The token (t) is passed on to the app by the "I have the app" button.
 // This page is what someone WITHOUT the app sees: what the app is,
 // where to get it, and a way back to the show.
 //
@@ -22,11 +22,30 @@
 // to the app. Store links come from SHOWPILOT_APP_STORE_URL and
 // SHOWPILOT_PLAY_STORE_URL; until they're set the page says the app is
 // coming soon.
+//
+// The rest of the handoff:
+//   POST /api/sync/:token          the app sends its measurement
+//   GET  /api/sync/:token?s=<show> the show's page collects it, once
+//   GET  /api/shows/lookup?url=    the app checks a show is listed
+//   GET  /.well-known/apple-app-site-association   (iOS universal link)
+//   GET  /.well-known/assetlinks.json              (Android app link)
+//
+// Results live in memory for 15 minutes and are handed out once; a restart
+// only loses measurements in flight. The app-link files come from
+// SHOWPILOT_IOS_APP_IDS ("TEAMID.bundle.id", comma-separated) and
+// SHOWPILOT_ANDROID_SHA256 (the Play app signing key's SHA-256, comma-
+// separated); each answers 404 until its setting is there.
 // ============================================================
 'use strict';
 const express = require('express');
 
 const LIST_STALE_S = 24 * 3600;   // same as the directory: no check-in for a day → not listed
+const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const RESULT_TTL_MS = 15 * 60 * 1000;
+const MAX_RESULTS = 5000;           // memory cap; new results are refused past it
+const MAX_DELAY_MS = 3000;
+const ANDROID_PACKAGE = 'com.showpilotfpp.showpilot';
+const ROUTE_TYPES = ['bluetooth', 'usb', 'aux', 'android_auto', 'carplay', 'wired', 'speaker', 'airplay', 'hdmi', 'unknown'];
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,6 +57,17 @@ function httpsUrl(v) {
     const u = new URL(v);
     return u.protocol === 'https:' && !u.username && !u.password ? u : null;
   } catch (_) { return null; }
+}
+
+function num(v, lo, hi) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+}
+
+function text(v, max) {
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return t ? t.slice(0, max) : null;
 }
 
 function storeUrl(name) {
@@ -63,6 +93,82 @@ function createSync(db) {
     return null;
   }
 
+  // ---- Measurement results, by token ----
+  const results = new Map(); // token → { at, data }
+  setInterval(() => {
+    const cutoff = Date.now() - RESULT_TTL_MS;
+    for (const [k, v] of results) if (v.at < cutoff) results.delete(k);
+  }, 60 * 1000).unref();
+
+  router.post('/api/sync/:token', express.json({ limit: '2kb' }), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const token = req.params.token;
+    if (!TOKEN_RE.test(token)) return res.status(400).json({ error: 'bad token' });
+    if (results.has(token)) return res.status(409).json({ error: 'already sent' });
+    if (results.size >= MAX_RESULTS) return res.status(503).json({ error: 'busy, try again' });
+    const b = req.body || {};
+    const site = httpsUrl(b.show);
+    const totalMs = num(b.totalMs, 0, MAX_DELAY_MS);
+    if (!site) return res.status(400).json({ error: 'show must be an https:// address' });
+    if (totalMs === null) return res.status(400).json({ error: 'totalMs must be 0-' + MAX_DELAY_MS });
+    const routeType = ROUTE_TYPES.includes(b.routeType) ? b.routeType : 'unknown';
+    const data = {
+      show: site.origin,
+      totalMs: Math.round(totalMs),
+      extraMs: num(b.extraMs, -1000, MAX_DELAY_MS),
+      osLatencyMs: num(b.osLatencyMs, 0, MAX_DELAY_MS),
+      routeName: text(b.routeName, 60),
+      routeType,
+      platform: b.platform === 'ios' || b.platform === 'android' ? b.platform : null,
+      appVersion: text(b.appVersion, 20),
+      sweepsUsed: num(b.sweepsUsed, 0, 50),
+      spreadMs: num(b.spreadMs, 0, 1000),
+      measuredAt: new Date().toISOString(),
+    };
+    results.set(token, { at: Date.now(), data });
+    res.json({ ok: true });
+  });
+
+  router.get('/api/sync/:token', (req, res) => {
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Cache-Control', 'no-store');
+    const token = req.params.token;
+    if (!TOKEN_RE.test(token)) return res.status(400).json({ error: 'bad token' });
+    const hit = results.get(token);
+    if (!hit || hit.at < Date.now() - RESULT_TTL_MS) return res.status(404).json({ pending: true });
+    // The page says which show it is; a result for another show isn't handed out.
+    const site = httpsUrl(req.query.s);
+    if (!site || site.origin !== hit.data.show) return res.status(404).json({ pending: true });
+    results.delete(token);
+    res.json(hit.data);
+  });
+
+  // ---- Is this address a listed show? (for the app) ----
+  router.get('/api/shows/lookup', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const site = httpsUrl(req.query.url);
+    const show = findShow(site);
+    res.json(show ? { listed: true, name: show.name, viewerUrl: show.viewer ? show.viewer.href : null } : { listed: false });
+  });
+
+  // ---- App-link files ----
+  router.get('/.well-known/apple-app-site-association', (req, res) => {
+    const ids = String(process.env.SHOWPILOT_IOS_APP_IDS || '').split(',').map(x => x.trim()).filter(x => /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/.test(x));
+    if (!ids.length) return res.status(404).send('Not found');
+    const clips = String(process.env.SHOWPILOT_IOS_CLIP_IDS || '').split(',').map(x => x.trim()).filter(x => /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/.test(x));
+    const body = { applinks: { details: [{ appIDs: ids, components: [{ '/': '/sync', comment: 'Sync handoff' }, { '/': '/sync/*' }] }] } };
+    if (clips.length) body.appclips = { apps: clips };
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('application/json').send(JSON.stringify(body));
+  });
+
+  router.get('/.well-known/assetlinks.json', (req, res) => {
+    const prints = String(process.env.SHOWPILOT_ANDROID_SHA256 || '').split(',').map(x => x.trim().toUpperCase()).filter(x => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
+    if (!prints.length) return res.status(404).send('Not found');
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.json([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: prints } }]);
+  });
+
   router.get('/sync', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex');
@@ -79,7 +185,6 @@ function createSync(db) {
     const appStore = storeUrl('SHOWPILOT_APP_STORE_URL');
     const playStore = storeUrl('SHOWPILOT_PLAY_STORE_URL');
     const ua = String(req.get('user-agent') || '');
-    const isIos = /iPhone|iPad|iPod/.test(ua);
     const isAndroid = /Android/.test(ua);
 
     const stores = [];
@@ -89,6 +194,15 @@ function createSync(db) {
     else { if (apple) stores.push(apple); if (google) stores.push(google); }
 
     const showName = show ? esc(show.name) : null;
+    // Custom-scheme link into the app, for when the https link didn't open it
+    // (app links not set up yet, or a browser that doesn't hand links off).
+    const tok = typeof req.query.t === 'string' && TOKEN_RE.test(req.query.t) ? req.query.t : null;
+    let appLink = null;
+    if (tok && site) {
+      const q = new URLSearchParams({ t: tok, s: site.origin });
+      if (back) q.set('r', back);
+      appLink = 'showpilot://sync?' + q.toString();
+    }
     res.type('html').send(`<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -119,7 +233,7 @@ p{margin:0 0 16px;color:var(--muted)}
 <p>Car stereos and Bluetooth speakers play a little late, so the music can trail the lights. The free <b>ShowPilot app</b> measures that delay in about 10 seconds${showName ? ` and sends it back to <span class="show">${showName}</span>` : ''}.</p>
 ${stores.length ? stores.join('\n') : '<p class="soon">The ShowPilot app is coming soon to the App Store and Google Play.</p>'}
 ${back ? `<a class="btn quiet" href="${esc(back)}">Back to ${showName || 'the show'}</a>` : `<p class="fine">Go back to the show's page in your browser and use the timing buttons to set it by ear.</p>`}
-${stores.length ? `<p class="fine">Already have the app? Go back to the show and tap the button again${isIos ? ' — it opens the app directly' : ''}.</p>` : ''}
+${appLink ? `<a class="btn quiet" href="${esc(appLink)}">I have the app: open it</a>` : ''}
 </main></body></html>`);
   });
 

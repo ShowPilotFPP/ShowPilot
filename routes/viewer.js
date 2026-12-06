@@ -18,28 +18,21 @@ const { launcherColors } = require('../lib/launcher-style');
 const visitorMessages = require('../lib/visitor-messages');
 const showButtons = require('../lib/show-buttons');
 
+// The visitor ID: a signed cookie since v0.33.288-beta.1 (lib/viewer-token.js).
+const viewerToken = require('../lib/viewer-token');
+const visitorGuard = require('../lib/visitor-guard');
 function ensureViewerToken(req, res) {
-  let token = req.cookies[config.sessionCookieName + '_viewer'];
-  if (!token) {
-    token = crypto.randomBytes(16).toString('hex');
-    res.cookie(config.sessionCookieName + '_viewer', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      // Auto-set secure flag when served over HTTPS. Same logic as admin
-      // session cookie — req.secure respects Express's trust proxy.
-      secure: !!req.secure,
-      maxAge: 1000 * 60 * 60 * 24 * 365,
-    });
-  }
-  return token;
+  return viewerToken.ensure(req, res);
 }
 
 function hashIp(ip) {
   return crypto.createHash('sha256').update(ip || '').digest('hex').substring(0, 16);
 }
 
+// The visitor's real IP (lib/client-ip.js): proxy headers are only believed
+// from this machine / the LAN (cloudflared, a local proxy) or with trustProxy.
 function getClientIp(req) {
-  return req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip;
+  return require('../lib/client-ip').clientIp(req);
 }
 
 // True if the client is on the same private LAN as FPP. Used to decide
@@ -78,11 +71,9 @@ function distanceMiles(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-function ipIsBlocked(cfg, ip) {
-  if (!cfg.blocked_ips) return false;
-  const list = cfg.blocked_ips.split(',').map(s => s.trim()).filter(Boolean);
-  return list.includes(ip);
-}
+// Blocks and the spam guard (lib/visitor-guard.js) replaced the old exact-match
+// blocked_ips check in v0.33.288-beta.1; that list still counts there.
+const GUARD_ACTION = { '/vote': 'vote', '/tiebreak-vote': 'tiebreak', '/race/tap': 'race', '/jukebox/add': 'request' };
 
 function isSequenceHidden(seq, cfg) {
   if (!cfg.hide_sequence_after_played || cfg.hide_sequence_after_played === 0) return false;
@@ -156,17 +147,13 @@ function runSafeguards(req, res, requiredMode) {
     res.status(400).json({ error: `${requiredMode.toLowerCase()} is not currently enabled` });
     return null;
   }
-  const ip = getClientIp(req);
-  if (ipIsBlocked(cfg, ip)) {
-    res.status(403).json({ error: 'Your IP has been blocked' });
-    return null;
-  }
   const presence = viewerPresenceCheck(req, cfg);
   if (!presence.ok) {
     const status = presence.invalidLocationCode ? 403 : 403;
     res.status(status).json({ error: presence.error, invalidLocationCode: !!presence.invalidLocationCode });
     return null;
   }
+  if (!visitorGuard.check(req, res, GUARD_ACTION[req.path] || 'vote')) return null;
   return cfg;
 }
 
@@ -261,7 +248,7 @@ router.get('/state', (req, res) => {
   // remove button); the token itself never leaves the server. The cookie is
   // only read here, never created: a phone without one has no requests.
   const nowPlayingName = nowPlaying.sequence_name || null;
-  const callerToken = req.cookies[config.sessionCookieName + '_viewer'] || null;
+  const callerToken = viewerToken.peek(req);
   const queue = queueAll
     .filter(q => !(q.sequence_name === nowPlayingName && q.handed_off_at))
     .map(({ viewer_token, ...rest }) => ({ ...rest, mine: !!callerToken && viewer_token === callerToken }));
@@ -377,12 +364,12 @@ router.get('/state', (req, res) => {
 router.post('/message', (req, res) => {
   const cfg = getConfig();
   const ip = getClientIp(req);
-  if (ipIsBlocked(cfg, ip)) return res.status(403).json({ error: 'Your IP has been blocked', reason: 'failed' });
   if (cfg.visitor_messages_enabled !== 1) return res.status(400).json({ error: 'Messages are closed right now.', reason: 'closed' });
   const presence = viewerPresenceCheck(req, cfg);
   if (!presence.ok) {
     return res.status(403).json({ error: presence.error, invalidLocationCode: !!presence.invalidLocationCode, reason: 'location' });
   }
+  if (!visitorGuard.check(req, res, 'message')) return;
   const token = ensureViewerToken(req, res);
   const body = req.body || {};
   let result;
@@ -415,11 +402,10 @@ router.post('/message', (req, res) => {
 // queues it for the plugin. Every open page gets the new cooldown at once.
 router.post('/show-button', (req, res) => {
   const cfg = getConfig();
-  const ip = getClientIp(req);
-  if (ipIsBlocked(cfg, ip)) return res.status(403).json({ error: 'Your IP has been blocked' });
   if (cfg.show_buttons_enabled !== 1) return res.status(400).json({ error: 'The show buttons are off right now.', closed: true });
   const presence = viewerPresenceCheck(req, cfg);
   if (!presence.ok) return res.status(403).json({ error: presence.error, invalidLocationCode: !!presence.invalidLocationCode });
+  if (!visitorGuard.check(req, res, 'button')) return;
   const token = ensureViewerToken(req, res);
   const np = getNowPlaying();
   const r = showButtons.press((req.body || {}).id, cfg, np, { viewer: showButtons.viewerHash(token, '') });
@@ -439,7 +425,7 @@ router.post('/heartbeat', (req, res) => {
   const ua = (req.headers['user-agent'] || '').substring(0, 255);
 
   // An admin's browser (e.g. a viewer tab left open) isn't a viewer.
-  if (require('../lib/admin-viewers').isAdminViewerToken(token)) return res.json({ ok: true, token });
+  if (require('../lib/admin-viewers').isAdminViewerToken(token)) return res.json({ ok: true, token, vt: viewerToken.signed(token) });
 
   // The page's script is running, so its page load was a real visit.
   require('../lib/visit-tracking').confirmVisit(req, db);
@@ -452,7 +438,9 @@ router.post('/heartbeat', (req, res) => {
       ip_hash = excluded.ip_hash
   `).run(token, ipHash, ua);
 
-  res.json({ ok: true, token });
+  // `vt` is the signed cookie value; the page keeps a copy in localStorage
+  // and sends it back as X-SP-Viewer if the cookie is ever cleared.
+  res.json({ ok: true, token, vt: viewerToken.signed(token) });
 });
 
 router.post('/vote', (req, res) => {
@@ -935,11 +923,11 @@ router.post('/jukebox/cancel', (req, res) => {
   if (cfg.viewer_control_mode !== 'JUKEBOX') {
     return res.status(400).json({ error: 'Requests are closed for now, so they can\'t be removed.' });
   }
-  if (ipIsBlocked(cfg, getClientIp(req))) return res.status(403).json({ error: 'Your IP has been blocked' });
+  if (!visitorGuard.check(req, res, 'cancel')) return;
 
   const id = parseInt((req.body || {}).queueId, 10);
   if (!Number.isFinite(id)) return res.status(400).json({ error: 'Missing queueId' });
-  const token = req.cookies[config.sessionCookieName + '_viewer'] || null;
+  const token = viewerToken.peek(req);
   const now = Date.now();
   const recent = token ? (recentCancels.get(token) || []).filter(t => now - t < CANCEL_WINDOW_MS) : [];
   if (recent.length >= CANCEL_LIMIT) {
@@ -1139,7 +1127,7 @@ function audioVersionParam(sequenceName) {
 const lastSyncReport = new Map();
 router.post('/sync-report', (req, res) => {
   res.status(204).end();
-  const tok = req.cookies[config.sessionCookieName + '_viewer'];
+  const tok = viewerToken.peek(req);
   if (!tok) return;
   const now = Date.now();
   if (now - (lastSyncReport.get(tok) || 0) < 2000) return;
@@ -1154,6 +1142,8 @@ router.post('/sync-report', (req, res) => {
 
 // Lightweight metadata endpoint — viewer page polls this to know what to play
 router.get('/now-playing-audio', (req, res) => {
+  // A whole-page block (lib/visitor-guard.js) also stops the audio.
+  if (visitorGuard.pageBlocked(req)) return res.status(403).json({ playing: false, error: visitorGuard.BLOCKED_MSG, blocked: true });
   const np = getNowPlaying();
   const cfg = getConfig();
 
@@ -1169,7 +1159,7 @@ router.get('/now-playing-audio', (req, res) => {
   // Listener count (v0.33.249+): a phone with its player open polls here
   // about once a second, so each poll counts it as listening (lib/listeners).
   {
-    const tok = req.cookies[config.sessionCookieName + '_viewer'];
+    const tok = viewerToken.peek(req);
     if (tok && !require('../lib/admin-viewers').isAdminViewerToken(tok)) require('../lib/listeners').touch(tok);
   }
 
@@ -1466,6 +1456,7 @@ router.get('/audio-relay/:sequence', (req, res) => {
 });
 
 router.get('/audio-stream/:sequence', async (req, res) => {
+  if (visitorGuard.pageBlocked(req)) return res.status(403).end();
   // Master audio kill-switch — admin disabled audio entirely. Bail before
   // any cache lookup or FPP proxy work. 404 (not 403) so the browser
   // treats this the same as a missing file rather than a permission

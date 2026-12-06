@@ -12,11 +12,12 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=264"></script>
+  <script src="/admin/ui-new.js?v=265"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=3"></script>
   <script src="/admin/fpp-monitor.js?v=3"></script>
   <script src="/admin/psas.js?v=1"></script>
+  <script src="/admin/visitors.js?v=1"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
@@ -2181,7 +2182,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-beta.1</span>
+        <span class="app-version">v0.33.288-beta.1</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2244,6 +2245,7 @@
       <button class="tab-btn" data-tab="psas" onclick="switchMainTab('psas')">PSAs</button>
       <button class="tab-btn" data-tab="queue" onclick="switchMainTab('queue')">Queue</button>
       <button class="tab-btn" data-tab="messages" onclick="switchMainTab('messages')">Messages</button>
+      <button class="tab-btn" data-tab="visitors" onclick="switchMainTab('visitors')">Visitors</button>
       <button class="tab-btn" data-tab="stats" onclick="switchMainTab('stats')">Stats</button>
       <button class="tab-btn" data-tab="viewer" onclick="switchMainTab('viewer')">Viewer Page</button>
       <button class="tab-btn" data-tab="settings" onclick="switchMainTab('settings')">Settings</button>
@@ -2576,6 +2578,14 @@
            PSA list with Play now / Play next, filled by SPPsas; the automatic
            PSA settings below moved here from Interaction Safeguards (same ids).
            ============================================================ -->
+      <!-- ============================================================
+           TAB: VISITORS (v0.33.288-beta.1+, public/admin/visitors.js)
+           Recent viewer activity, blocks by visitor ID / IP, spam guard.
+           ============================================================ -->
+      <div class="tab-pane" data-pane="visitors">
+        <div id="visRoot"></div>
+      </div>
+
       <div class="tab-pane" data-pane="psas">
         <div id="psaRoot"></div>
         <div class="card">
@@ -4549,7 +4559,13 @@
             </div>
 
             <h3>IP blocking</h3>
-            <label for="cfg_blocked_ips">Blocked IPs (comma-separated, supports CIDR)</label>
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
+              To find and block a visitor who's spamming, use the
+              <a href="#" class="sp-page-link" onclick="switchMainTab('visitors'); return false;">Visitors page</a>:
+              it blocks by visitor ID or IP, for an hour, tonight or forever, and has the automatic spam guard.
+              Addresses listed here are blocked from every action, always.
+            </p>
+            <label for="cfg_blocked_ips">Blocked IPs (comma-separated; ranges like 203.0.113.0/24 work)</label>
             <textarea id="cfg_blocked_ips" rows="3" placeholder="e.g. 1.2.3.4, 10.0.0.0/24" onchange="saveSetting('blocked_ips', this.value)"></textarea>
 
             <h3 style="margin-top: 1.25rem;">View-source deterrent <span class="muted" style="font-size: 0.8rem; font-weight: normal;">(template protection)</span></h3>
@@ -5231,6 +5247,8 @@
       if (window.SPFpp) { if (name === 'fpp') window.SPFpp.open(); else window.SPFpp.close(); }
       // PSAs page polls only while it's showing (v0.33.287-master.1).
       if (window.SPPsas) { if (name === 'psas') window.SPPsas.open(); else window.SPPsas.close(); }
+      // Visitors page polls only while it's showing (v0.33.288-beta.1).
+      if (window.SPVisitors) { if (name === 'visitors') window.SPVisitors.open(); else window.SPVisitors.close(); }
       // Leaving Sequences stops an audio preview (v0.33.248-beta.3).
       if (name !== 'sequences' && typeof closeSeqPreview === 'function') closeSeqPreview();
       document.querySelectorAll('.tab-btn').forEach(btn => {

@@ -326,10 +326,15 @@
 
   async function heartbeat() {
     try {
-      await fetch('/api/heartbeat', {
+      let vt = '';
+      try { vt = localStorage.getItem('sp_vt') || ''; } catch (_) {}
+      const r = await fetch('/api/heartbeat', {
         method: 'POST',
         credentials: 'include',
+        headers: /^[0-9a-f]{32}\.[0-9a-f]{16}$/.test(vt) ? { 'X-SP-Viewer': vt } : {},
       });
+      const d = await r.json();
+      if (d && typeof d.vt === 'string' && d.vt !== vt) { try { localStorage.setItem('sp_vt', d.vt); } catch (_) {} }
     } catch {}
   }
 

@@ -367,6 +367,9 @@ router.put('/config', requireAdmin, (req, res) => {
     'cooldown_default',
     'cooldown_show_cooled',
     'blocked_ips',
+    // Spam guard (v0.33.288-beta.1+, lib/visitor-guard.js)
+    'spam_guard_enabled', 'spam_guard_actions', 'spam_guard_window_sec', 'spam_guard_block_min',
+    'spam_guard_ip_enabled', 'spam_guard_ip_ids', 'spam_guard_ip_block_min',
     // Viewer player decoration
     'player_decoration',
     'player_decoration_animated',

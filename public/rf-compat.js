@@ -1917,10 +1917,19 @@
     }
   });
 
-  // Heartbeat (for active viewer count)
-  setInterval(() => {
-    fetch('/api/heartbeat', { method: 'POST', credentials: 'include' }).catch(() => {});
-  }, 15000);
+  // Heartbeat (for active viewer count). Since v0.33.288-beta.1 it also keeps
+  // a copy of this phone's signed visitor ID (`vt`) in localStorage and sends
+  // it back as X-SP-Viewer, so clearing cookies doesn't make a new visitor.
+  function spHeartbeat() {
+    let vt = '';
+    try { vt = localStorage.getItem('sp_vt') || ''; } catch (_) {}
+    const headers = /^[0-9a-f]{32}\.[0-9a-f]{16}$/.test(vt) ? { 'X-SP-Viewer': vt } : {};
+    fetch('/api/heartbeat', { method: 'POST', credentials: 'include', headers })
+      .then(r => r.json())
+      .then(d => { if (d && typeof d.vt === 'string' && d.vt !== vt) { try { localStorage.setItem('sp_vt', d.vt); } catch (_) {} } })
+      .catch(() => {});
+  }
+  setInterval(spHeartbeat, 15000);
 
   // Poll state every 3s for live updates (Socket.io provides instant updates too)
   setInterval(refreshState, 3000);
@@ -2370,7 +2379,7 @@
   }
 
   // Initial heartbeat + immediate state refresh
-  fetch('/api/heartbeat', { method: 'POST', credentials: 'include' }).catch(() => {});
+  spHeartbeat();
   refreshState();
 
   // Try Socket.io if available for instant updates

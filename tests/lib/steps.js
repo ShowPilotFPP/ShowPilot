@@ -103,10 +103,28 @@ function phoneBody(ctx, phone, extra) {
 const state = (ctx) => http(ctx, 'GET', '/api/state', { cookie: ctx.sp.viewerCookie('state-check') }).then(r => r.body);
 // A phone's newest waiting request for a song (its queue id).
 function requestId(ctx, phone, name) {
-  const token = ctx.sp.viewerCookie(phone).split('=')[1];
+  const token = ctx.sp.viewerId(phone);
   const row = ctx.sp.db.prepare('SELECT id FROM jukebox_queue WHERE viewer_token = ? AND sequence_name = ? AND played = 0 ORDER BY id DESC LIMIT 1').get(token, name);
   assert(row, `phone ${phone} has no waiting request for "${name}"`);
   return row.id;
+}
+
+// ---- Visitors / blocking (v0.33.288-beta.1) --------------------------------
+// The visitor key the admin Visitors page uses for a test phone.
+const visitorKey = (ctx, phone) => require('crypto').createHash('sha256').update('sp-visitor:' + ctx.sp.viewerId(phone)).digest('hex').slice(0, 16);
+const DURATION = { '1 hour': '1h', 'an hour': '1h', tonight: 'tonight', forever: 'forever' };
+// A request from a phone at a given internet address. Tests reach ShowPilot
+// from this machine, which counts as the local proxy, so the address is
+// passed the way a Cloudflare tunnel passes it.
+async function fromIp(ctx, method, url, phone, ip, body) {
+  const r = await fetch(ctx.sp.base + url, {
+    method,
+    headers: { 'content-type': 'application/json', cookie: ctx.sp.viewerCookie(phone), 'cf-connecting-ip': ip },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  return { status: r.status, body: json };
 }
 
 // ---- Browser helpers -----------------------------------------------------
@@ -118,7 +136,7 @@ async function openPhone(ctx, phone, how = '') {
   if (loc) { opts.geolocation = { latitude: loc.lat, longitude: loc.lng, accuracy: loc.accuracy || 10 }; opts.permissions = ['geolocation']; }
   const browser = await ctx.browser();
   const c = await browser.newContext(opts);
-  await c.addCookies([{ name: ctx.sp.cookieName + '_viewer', value: 'phone-' + phone, url: ctx.sp.base }]);
+  await c.addCookies([{ name: ctx.sp.cookieName + '_viewer', value: ctx.sp.viewerValue(phone), url: ctx.sp.base }]);
   if (adminPhones(ctx).has(String(phone))) await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
   const page = await c.newPage();
   page.on('pageerror', e => ctx.pageErrors.push(`phone ${phone}: ${e.message}`));
@@ -165,7 +183,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -550,6 +568,74 @@ const STEPS = [
       for (let i = 0; i < Number(n); i++) await http(ctx, 'GET', '/api/now-playing-audio', { cookie: ctx.sp.viewerCookie('listener-' + i) });
     } },
 
+  // ===== Visitors page: blocks and the spam guard =====
+  { doc: 'the admin blocks phone 1 [for 1 hour | tonight | forever] [from the whole page]',
+    re: /^the admin blocks phone (\w+)(?: (?:for )?(1 hour|an hour|tonight|forever))?( from the whole page)?$/i,
+    fn: async (ctx, phone, dur, page) => {
+      ctx.last.answer = await admin(ctx, 'POST', '/visitors/block', { visitor: visitorKey(ctx, phone), duration: DURATION[(dur || 'tonight').toLowerCase()], scope: page ? 'page' : 'actions' });
+      assert(ctx.last.answer.status < 400, `block refused: ${JSON.stringify(ctx.last.answer.body)}`);
+    } },
+  { doc: 'the admin blocks the IP "203.0.113.0/24" [from the whole page]   ("it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin blocks the IP ${q}( from the whole page)?$`, 'i'),
+    fn: async (ctx, ip, page) => {
+      ctx.last.answer = await admin(ctx, 'POST', '/visitors/block', { ip, duration: '1h', scope: page ? 'page' : 'actions' });
+    } },
+  { doc: 'the admin unblocks phone 1',
+    re: /^the admin unblocks phone (\w+)$/i,
+    fn: async (ctx, phone) => {
+      const key = visitorKey(ctx, phone);
+      const rows = ctx.sp.db.prepare(`SELECT id FROM visitor_blocks WHERE kind = 'visitor' AND value = ?`).all(key);
+      assert(rows.length, `phone ${phone} isn't blocked`);
+      for (const r of rows) await adminOk(ctx, 'DELETE', '/visitors/block/' + r.id);
+    } },
+  { doc: 'phone 1 votes for "A" from the IP "203.0.113.7"',
+    re: new RegExp(`^phone (\\w+) votes for ${q} from the IP ${q}$`, 'i'),
+    fn: async (ctx, phone, name, ip) => { ctx.last.answer = await fromIp(ctx, 'POST', '/api/vote', phone, ip, { sequenceName: name }); } },
+  { doc: 'phone 1 loads the viewer page   (no browser; "it is accepted" / "it is refused" check it)',
+    re: /^phone (\w+) loads the viewer page$/i,
+    fn: async (ctx, phone) => { ctx.last.answer = await http(ctx, 'GET', '/', { cookie: ctx.sp.viewerCookie(phone) }); } },
+  { doc: 'phone 1 asks for the show audio   (no browser)',
+    re: /^phone (\w+) asks for the show audio$/i,
+    fn: async (ctx, phone) => { ctx.last.answer = await http(ctx, 'GET', '/api/now-playing-audio', { cookie: ctx.sp.viewerCookie(phone) }); } },
+  { doc: 'phone 1 votes for "A" N times   (no browser; the last vote is checked with "it is …")',
+    re: new RegExp(`^phone (\\w+) votes for ${q} (\\d+) times$`, 'i'),
+    fn: async (ctx, phone, name, n) => {
+      for (let i = 0; i < Number(n); i++) ctx.last.answer = await http(ctx, 'POST', '/api/vote', { cookie: ctx.sp.viewerCookie(phone), body: { sequenceName: name } });
+    } },
+  { doc: 'phone 1 clears its cookies and comes back   (the page sends its saved copy of the visitor ID)',
+    re: /^phone (\w+) clears its cookies and comes back$/i,
+    fn: async (ctx, phone) => {
+      const r = await fetch(ctx.sp.base + '/api/heartbeat', { method: 'POST', headers: { 'x-sp-viewer': ctx.sp.viewerValue(phone) } });
+      ctx.last.heartbeat = await r.json();
+    } },
+  { doc: 'a phone makes up the visitor ID of phone 1   (an unsigned or wrongly signed cookie)',
+    re: /^a phone makes up the visitor ID of phone (\w+)$/i,
+    fn: async (ctx, phone) => {
+      const id = ctx.sp.viewerId(phone);
+      const r = await fetch(ctx.sp.base + '/api/heartbeat', { method: 'POST', headers: { cookie: `${ctx.sp.cookieName}_viewer=${id}.0000000000000000` } });
+      ctx.last.heartbeat = await r.json();
+    } },
+  { doc: 'ShowPilot knows it is phone 1 | ShowPilot doesn\'t think it is phone 1',
+    re: /^ShowPilot (knows|doesn't think) it is phone (\w+)$/i,
+    fn: async (ctx, verb, phone) => {
+      const h = ctx.last.heartbeat;
+      assert(h && h.token, 'no heartbeat answer');
+      const same = h.token === ctx.sp.viewerId(phone);
+      assert(verb.toLowerCase() === 'knows' ? same : !same, same ? `it was taken for phone ${phone}` : `it got a new visitor ID`);
+    } },
+  { doc: 'the Visitors page shows phone 1 with N votes [and blocked | auto-blocked]',
+    re: /^the visitors page shows phone (\w+) with (\d+) votes?(?: and (blocked|auto-blocked))?$/i,
+    fn: async (ctx, phone, n, how) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      const v = d.visitors.find(x => x.key === visitorKey(ctx, phone));
+      assert(v, `phone ${phone} isn't on the Visitors page`);
+      assert((v.counts.vote || 0) === Number(n), `it shows ${v.counts.vote || 0} votes`);
+      if (how) {
+        assert(v.blocked, `phone ${phone} isn't shown as blocked`);
+        assert((v.blocked.source === 'auto') === (how.toLowerCase() === 'auto-blocked'), `blocked by ${v.blocked.source}`);
+      }
+    } },
+
   // ===== Show buttons =====
   { doc: 'the show has a button "Fog" that runs the effect | command preset | script "Fog.eseq" [with a wait of N seconds]',
     re: new RegExp(`^the show has a button ${q} that runs the (effect|command preset|script) ${q}(?: with a wait of (\\d+) seconds?)?$`, 'i'),
@@ -838,7 +924,7 @@ const STEPS = [
       });
     } },
   { doc: 'the admin opens the Dashboard | Sequences | PSAs | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|viewer page|queue|stats|settings|tools|users) page$/i,
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin logs out [in the classic layout]',
@@ -945,6 +1031,9 @@ const STEPS = [
       assert(a.status >= 400, `it was accepted (HTTP ${a.status})`);
       if (text) assert(String(a.body && a.body.error).toLowerCase().includes(text.toLowerCase()), `refused with "${a.body && a.body.error}", expected "${text}"`);
     } },
+  { doc: 'it is not turned away by a block   (the last vote or request; it may still be refused for another reason)',
+    re: /^it is not turned away by a block$/i,
+    fn: async (ctx) => { const a = ctx.last.answer; assert(a, 'no vote or request to check'); assert(!(a.body && a.body.blocked), `it was turned away: ${JSON.stringify(a.body)}`); } },
   { doc: 'it is accepted',
     re: /^it is accepted$/i,
     fn: async (ctx) => { const a = ctx.last.answer; assert(a && a.status < 400, `refused: HTTP ${a && a.status} ${JSON.stringify(a && a.body)}`); } },

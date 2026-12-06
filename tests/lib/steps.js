@@ -623,6 +623,15 @@ const STEPS = [
       const same = h.token === ctx.sp.viewerId(phone);
       assert(verb.toLowerCase() === 'knows' ? same : !same, same ? `it was taken for phone ${phone}` : `it got a new visitor ID`);
     } },
+  { doc: 'the admin removes phone 1 from the Visitors list',
+    re: /^the admin removes phone (\w+) from the visitors list$/i,
+    fn: async (ctx, phone) => { await adminOk(ctx, 'DELETE', '/visitors/activity?key=' + visitorKey(ctx, phone)); } },
+  { doc: 'the Visitors page doesn\'t show phone 1',
+    re: /^the visitors page doesn't show phone (\w+)$/i,
+    fn: async (ctx, phone) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      assert(!d.visitors.some(x => x.key === visitorKey(ctx, phone)), `phone ${phone} is still on the Visitors page`);
+    } },
   { doc: 'the Visitors page shows phone 1 with N votes [and blocked | auto-blocked]',
     re: /^the visitors page shows phone (\w+) with (\d+) votes?(?: and (blocked|auto-blocked))?$/i,
     fn: async (ctx, phone, n, how) => {

@@ -187,6 +187,9 @@ router.get('/page-stats', (req, res) => {
 router.get('/state', (req, res) => {
   // Per visitor (each queue entry's `mine`), so no cache in between may keep it.
   res.set('Cache-Control', 'no-store');
+  // A whole-page block (lib/visitor-guard.js): the page polls this every few
+  // seconds, sees `blocked` and goes dark straight away, without a reload.
+  if (visitorGuard.pageBlocked(req)) return res.status(403).json({ error: visitorGuard.BLOCKED_MSG, blocked: true });
   const cfg = getConfig();
   const nowPlaying = getNowPlaying();
   const activeViewers = getActiveViewerCount();

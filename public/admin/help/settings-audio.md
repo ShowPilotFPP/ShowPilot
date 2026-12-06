@@ -8,7 +8,7 @@ Everything about **Listen on Phone**, ShowPilot's built-in way for viewers to he
 
 The master switch for ShowPilot's phone audio. Leave it on to let viewers listen on their phones.
 
-Turn it off if you send audio another way (an FM transmitter, PulseMesh, Icecast) and don't want ShowPilot involved at all. With it off:
+Turn it off if you send audio another way (an FM transmitter, a separate phone-audio service, Icecast) and don't want ShowPilot involved at all. With it off:
 
 - the Listen button disappears from your viewer page,
 - ShowPilot stops serving audio,

@@ -762,6 +762,38 @@ const STEPS = [
       await p.click('.sp-lt-spk-form button[type="submit"]');
       await p.waitForTimeout(300);
     } },
+  { doc: 'phone 1 comes back from the ShowPilot app with "Android Auto" measured at 446 ms   (app sync handoff; the directory server is answered in the test)',
+    re: new RegExp(`^phone (\\w+) comes back from the ShowPilot app with ${q} measured at (-?\\d+) ms$`, 'i'),
+    fn: async (ctx, phone, routeName, ms) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const origin = new URL(ctx.sp.base).origin;
+      const token = 'TestHandoffToken000001';
+      await p.evaluate(([t, o]) => localStorage.setItem('sp_sync_handoff', JSON.stringify({ token: t, show: o, at: Date.now() })), [token, origin]);
+      await p.route('https://installs.showpilot.dev/api/sync/**', (route) => route.fulfill({
+        status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ show: origin, totalMs: Number(ms) + 260, extraMs: Number(ms), osLatencyMs: 260, routeName, routeType: 'android_auto', platform: 'android' }),
+      }));
+      await p.goto(ctx.sp.base + '/?spsync=' + token, { timeout: 15000 });
+      await p.waitForTimeout(2500);
+    } },
+  { doc: 'phone 1 taps Measure with the ShowPilot app and lands on the sync page for this show',
+    re: /^phone (\w+) taps measure with the showpilot app and lands on the sync page for this show$/i,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const origin = new URL(ctx.sp.base).origin;
+      await p.route('https://installs.showpilot.dev/sync**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>sync page</p>' }));
+      await Promise.all([p.waitForURL(/installs\.showpilot\.dev\/sync/, { timeout: 15000 }), p.click('.sp-lt-appgo')]);
+      const u = new URL(p.url());
+      const t = u.searchParams.get('t'), s = u.searchParams.get('s'), r = u.searchParams.get('r');
+      if (!/^[A-Za-z0-9_-]{32}$/.test(t || '')) throw new Error('bad token in ' + p.url());
+      if (s !== origin) throw new Error('s is ' + s + ', expected ' + origin);
+      const back = new URL(r);
+      if (back.origin !== origin || back.searchParams.get('spsync') !== t) throw new Error('bad return link ' + r);
+      // The token lives on the show's site, so look from there.
+      await p.goBack({ timeout: 15000 });
+      const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('sp_sync_handoff') || 'null'));
+      if (!saved || saved.token !== t || saved.show !== origin) throw new Error('token not saved on the phone');
+    } },
   { doc: 'phone 1 reloads the page',
     re: /^phone (\w+) reloads the page$/i,
     fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.reload({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(1500); } },

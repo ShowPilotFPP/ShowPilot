@@ -1158,7 +1158,7 @@ router.get('/now-playing-audio', (req, res) => {
   const cfg = getConfig();
 
   // Master audio kill-switch. When admin has disabled audio entirely
-  // (e.g. they use PulseMesh / Icecast / FM and don't want ShowPilot
+  // (e.g. they use a separate phone-audio service / Icecast / FM and don't want ShowPilot
   // hosting audio at all), respond with a stable shape that signals
   // the viewer to hide the launcher and skip polling. We bypass the
   // gate logic below — there's nothing to gate.

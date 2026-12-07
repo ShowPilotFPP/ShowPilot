@@ -216,3 +216,15 @@ in 15 minutes lock that username for a while.
   the app" can be answered. Cleared when that install's check-in works.
 - **What a phone sees here:** runs `/nearby` and `/directory` for any point
   (or a show's own pin with *Test here*).
+
+## Pinned shows (App Review)
+
+`SHOWPILOT_DIRECTORY_PIN` adds shows to the end of every "Shows near you"
+answer (`/api/shows/nearby`), wherever the phone is. Used to show the public
+demo to Apple / Google reviewers, who are usually nowhere near a listed show.
+Not on the Directory of Shows map. Format, `;` between shows:
+
+    SHOWPILOT_DIRECTORY_PIN='https://demo.showpilot.dev|ShowPilot live demo|Online demo'
+
+Live and now playing come from the show's `/api/state` (every 30 s at most).
+Unset it and `pm2 restart` to take the pin away.

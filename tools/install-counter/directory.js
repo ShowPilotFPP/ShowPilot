@@ -60,6 +60,36 @@ const DIRECTORY_DEFAULT_MI = 25;
 const DIRECTORY_MAX_MI = 100;
 const DIRECTORY_MAX_RESULTS = 200;
 const MAX_VERIFY_AT_ONCE = 5;
+
+// Pinned shows: SHOWPILOT_DIRECTORY_PIN lists shows that appear at the end of
+// every "Shows near you" (/nearby) answer wherever the phone is, for example
+// the public demo while App Review looks at the app. Format, ; between shows:
+//   https://demo.showpilot.dev|ShowPilot live demo|Online demo
+// Not on the Directory of Shows map (no location). Unset it to take them away;
+// pm2 restart picks up the change. Live and now-playing come from the show's
+// own /api/state, fetched at most every 30 s.
+const PINS = String(process.env.SHOWPILOT_DIRECTORY_PIN || '').split(';').map((e) => {
+  const [url, name, town] = e.split('|').map((x) => (x || '').trim());
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(url || '') || !name) return null;
+  return { url, name, town: town || '', host: new URL(url).host };
+}).filter(Boolean);
+const PIN_STATE_TTL_MS = 30 * 1000;
+const pinState = new Map(); // host -> { at, live, nowPlaying, pending }
+function pinStatus(pin) {
+  const now = Date.now();
+  let st = pinState.get(pin.host);
+  if (!st) { st = { at: 0, live: false, nowPlaying: '' }; pinState.set(pin.host, st); }
+  if (now - st.at > PIN_STATE_TTL_MS && !st.pending) {
+    st.pending = true;
+    fetch(pin.url + '/api/state', { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { st.live = !!(j && j.nowPlaying); st.nowPlaying = (j && (j.nowPlayingDisplayName || j.nowPlaying)) || ''; })
+      .catch(() => { st.live = false; st.nowPlaying = ''; })
+      .finally(() => { st.at = Date.now(); st.pending = false; });
+  }
+  return st;
+}
+for (const p of PINS) pinStatus(p);
 const LISTING_RADIUS_MI = 1;
 // The show rounds to the centre of a 0.015 degree grid cell (~1.04 mi
 // north-south, similar east-west), so the published point is at most about
@@ -390,7 +420,14 @@ function createDirectory(db) {
       });
     }
     shows.sort((a, b) => (b.live - a.live) || (a.distanceMi - b.distanceMi));
-    res.json({ shows: shows.slice(0, MAX_RESULTS) });
+    const out = shows.slice(0, MAX_RESULTS);
+    for (const pin of PINS) {
+      if (out.some((x) => { try { return new URL(x.viewerUrl).host === pin.host; } catch { return false; } })) continue;
+      const st = pinStatus(pin);
+      out.push({ id: 'pin-' + pin.host, name: pin.name, viewerUrl: pin.url, apiBaseUrl: pin.url, town: pin.town,
+        address: '', fuzzed: true, live: st.live, hasAudio: true, nowPlaying: st.live ? st.nowPlaying : '', pinned: true });
+    }
+    res.json({ shows: out });
   });
 
   // Directory of Shows: every listed show within the distance the user

@@ -241,6 +241,19 @@ function createSync(db) {
     if (isAndroid) { if (google) stores.push(google); if (apple) stores.push(apple); }
     else { if (apple) stores.push(apple); if (google) stores.push(google); }
 
+    // App Clip (iOS): Safari's Smart App Banner naming the Clip shows an
+    // App Clip card, so an iPhone without the app can measure without
+    // installing anything. The Clip opens with this page's address and goes
+    // straight to measuring. Needs SHOWPILOT_IOS_CLIP_IDS (also served in the
+    // association file above) and the App Store link (for the app's id).
+    let clipBanner = '';
+    const clipId = String(process.env.SHOWPILOT_IOS_CLIP_IDS || '').split(',').map(x => x.trim())
+      .find(x => /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/.test(x));
+    const appId = appStore && (/\/id(\d+)/.exec(appStore) || [])[1];
+    if (clipId && appId && !isAndroid) {
+      clipBanner = `<meta name="apple-itunes-app" content="app-id=${appId}, app-clip-bundle-id=${esc(clipId.slice(11))}, app-clip-display=card">\n`;
+    }
+
     const showName = show ? esc(show.name) : null;
     // Custom-scheme link into the app, for when the https link didn't open it
     // (app links not set up yet, or a browser that doesn't hand links off).
@@ -257,7 +270,7 @@ function createSync(db) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0f1115">
-<title>Sync your car or speaker — ShowPilot</title>
+${clipBanner}<title>Sync your car or speaker — ShowPilot</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>

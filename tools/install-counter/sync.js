@@ -169,19 +169,61 @@ function createSync(db) {
     res.json([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: prints } }]);
   });
 
+  // ---- A listed show's icon, fetched here ----
+  // ShowPilot sites send Cross-Origin-Resource-Policy: same-origin (helmet's
+  // default), so a browser won't show their /viewer-icon on this page
+  // directly. This fetches it server-side for listed shows only, keeps it an
+  // hour, and serves it from here. Raster images only (an SVG from another
+  // site isn't served from this origin); anything else → 404 and the page
+  // keeps ShowPilot's logo.
+  const ICON_TYPES = /^image\/(png|jpeg|webp|gif)$/;
+  const ICON_MAX = 512 * 1024;
+  const icons = new Map(); // origin → { at, type, buf } (buf null = none)
+  async function showIcon(origin) {
+    const hit = icons.get(origin);
+    if (hit && Date.now() - hit.at < 3600 * 1000) return hit;
+    let out = { at: Date.now(), type: null, buf: null };
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 4000);
+      const r = await fetch(origin + '/viewer-icon', { redirect: 'error', signal: ctl.signal, headers: { 'user-agent': 'ShowPilot-sync/1' } });
+      clearTimeout(timer);
+      const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (r.ok && ICON_TYPES.test(type)) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > 0 && buf.length <= ICON_MAX) out = { at: Date.now(), type, buf };
+      }
+    } catch (_) { /* down or not ShowPilot: no icon */ }
+    if (icons.size > 2000) icons.clear();
+    icons.set(origin, out);
+    return out;
+  }
+  router.get('/sync/show-icon', async (req, res) => {
+    const site = httpsUrl(req.query.s);
+    const show = findShow(site);
+    if (!show) return res.status(404).send('Not found');
+    const icon = await showIcon(site.origin);
+    if (!icon.buf) return res.status(404).send('Not found');
+    res.set('Content-Type', icon.type);
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.send(icon.buf);
+  });
+
   router.get('/sync', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex');
     res.set('Referrer-Policy', 'no-referrer');
     const site = httpsUrl(req.query.s);
     const show = findShow(site);
-    // A listed ShowPilot show's own icon (its /viewer-icon: the installable
-    // page's icon, or ShowPilot's when the owner never set one). The page
-    // starts with ShowPilot's logo and swaps once the show's icon loads, so a
-    // show that's down or not ShowPilot just keeps ShowPilot's.
-    const showIcon = show ? site.origin + '/viewer-icon' : null;
+    // A listed ShowPilot show's own icon (its /viewer-icon, the installable
+    // page's icon, fetched through /sync/show-icon). The page starts with
+    // ShowPilot's logo and swaps once the show's icon loads, so a show that's
+    // down, has no uploaded icon or isn't ShowPilot keeps ShowPilot's.
+    const showIcon = show ? '/sync/show-icon?s=' + encodeURIComponent(site.origin) : null;
     const nonce = require('crypto').randomBytes(16).toString('base64');
-    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" + (showIcon ? ' ' + site.origin : '') +
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" +
       "; script-src 'nonce-" + nonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     let back = null;
     if (show) {
@@ -236,7 +278,7 @@ p{margin:0 0 16px;color:var(--muted)}
 </style>
 </head><body><main class="card">
 <img class="logo" id="logo" src="/favicon.svg" alt="">${showIcon ? `
-<script nonce="${nonce}">(function(){var i=new Image();i.onload=function(){if(i.naturalWidth>1){var l=document.getElementById('logo');l.src=i.src;l.classList.add('show-icon');}};i.src=${JSON.stringify(showIcon).replace(/</g, '\\u003c')};})();</script>` : ''}
+<script nonce="${nonce}">(function(){var i=new Image();i.onload=function(){var l=document.getElementById('logo');l.src=i.src;l.classList.add('show-icon');};i.src=${JSON.stringify(showIcon).replace(/</g, '\\u003c')};})();</script>` : ''}
 <h1>Sync your car or speaker</h1>
 <p>Car stereos and Bluetooth speakers play a little late, so the music can trail the lights. The free <b>ShowPilot app</b> measures that delay in about 10 seconds${showName ? ` and sends it back to <span class="show">${showName}</span>` : ''}.</p>
 ${stores.length ? stores.join('\n') : '<p class="soon">The ShowPilot app is coming soon to the App Store and Google Play.</p>'}

@@ -187,6 +187,9 @@ before the move.
 
 The `/sync` page shows a listed show's own icon (its ShowPilot `/viewer-icon`,
 the installable page's icon) and keeps ShowPilot's logo if that doesn't load.
+ShowPilot sites don't let other sites show their images, so the server fetches
+it (`GET /sync/show-icon?s=`, listed shows only, PNG/JPEG/WebP/GIF up to
+512 KB, kept an hour).
 
 ## Directory admin
 

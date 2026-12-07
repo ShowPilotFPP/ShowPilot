@@ -864,7 +864,7 @@ const STEPS = [
       const origin = new URL(ctx.sp.base).origin;
       const token = 'TestHandoffToken000001';
       await p.evaluate(([t, o]) => localStorage.setItem('sp_sync_handoff', JSON.stringify({ token: t, show: o, at: Date.now() })), [token, origin]);
-      await p.route('https://installs.showpilot.dev/api/sync/**', (route) => route.fulfill({
+      await p.route('https://sync.showpilot.dev/api/sync/**', (route) => route.fulfill({
         status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
         body: JSON.stringify({ show: origin, totalMs: Number(ms) + 260, extraMs: Number(ms), osLatencyMs: 260, routeName, routeType: 'android_auto', platform: 'android' }),
       }));
@@ -876,8 +876,8 @@ const STEPS = [
     fn: async (ctx, phone) => {
       const p = pageOf(ctx, 'phone ' + phone);
       const origin = new URL(ctx.sp.base).origin;
-      await p.route('https://installs.showpilot.dev/sync**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>sync page</p>' }));
-      await Promise.all([p.waitForURL(/installs\.showpilot\.dev\/sync/, { timeout: 15000 }), p.click('.sp-lt-appgo')]);
+      await p.route('https://sync.showpilot.dev/sync**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>sync page</p>' }));
+      await Promise.all([p.waitForURL(/sync\.showpilot\.dev\/sync/, { timeout: 15000 }), p.click('.sp-lt-appgo')]);
       const u = new URL(p.url());
       const t = u.searchParams.get('t'), s = u.searchParams.get('s'), r = u.searchParams.get('r');
       if (!/^[A-Za-z0-9_-]{32}$/.test(t || '')) throw new Error('bad token in ' + p.url());

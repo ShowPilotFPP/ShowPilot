@@ -173,10 +173,16 @@ function createSync(db) {
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex');
     res.set('Referrer-Policy', 'no-referrer');
-    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-
     const site = httpsUrl(req.query.s);
     const show = findShow(site);
+    // A listed ShowPilot show's own icon (its /viewer-icon: the installable
+    // page's icon, or ShowPilot's when the owner never set one). The page
+    // starts with ShowPilot's logo and swaps once the show's icon loads, so a
+    // show that's down or not ShowPilot just keeps ShowPilot's.
+    const showIcon = show ? site.origin + '/viewer-icon' : null;
+    const nonce = require('crypto').randomBytes(16).toString('base64');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" + (showIcon ? ' ' + site.origin : '') +
+      "; script-src 'nonce-" + nonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     let back = null;
     if (show) {
       const r = httpsUrl(req.query.r);
@@ -219,6 +225,7 @@ function createSync(db) {
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px;text-align:center}
 .logo{width:56px;height:56px;margin:0 auto 12px;display:block}
+.logo.show-icon{width:72px;height:72px;border-radius:16px;object-fit:cover}
 h1{font-size:1.35rem;margin:0 0 8px}
 p{margin:0 0 16px;color:var(--muted)}
 .show{color:var(--text);font-weight:600}
@@ -228,7 +235,8 @@ p{margin:0 0 16px;color:var(--muted)}
 .fine{font-size:.8rem;margin:18px 0 0}
 </style>
 </head><body><main class="card">
-<img class="logo" src="/favicon.svg" alt="">
+<img class="logo" id="logo" src="/favicon.svg" alt="">${showIcon ? `
+<script nonce="${nonce}">(function(){var i=new Image();i.onload=function(){if(i.naturalWidth>1){var l=document.getElementById('logo');l.src=i.src;l.classList.add('show-icon');}};i.src=${JSON.stringify(showIcon).replace(/</g, '\\u003c')};})();</script>` : ''}
 <h1>Sync your car or speaker</h1>
 <p>Car stereos and Bluetooth speakers play a little late, so the music can trail the lights. The free <b>ShowPilot app</b> measures that delay in about 10 seconds${showName ? ` and sends it back to <span class="show">${showName}</span>` : ''}.</p>
 ${stores.length ? stores.join('\n') : '<p class="soon">The ShowPilot app is coming soon to the App Store and Google Play.</p>'}

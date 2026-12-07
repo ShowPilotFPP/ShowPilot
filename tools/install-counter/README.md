@@ -181,9 +181,12 @@ same service in the Cloudflare tunnel (`sync.showpilot.dev` →
 `http://localhost:3040`). On that name only the handoff answers: `/sync`,
 `/api/sync/:token`, `/api/shows/lookup` and the two `.well-known` files; `/`
 redirects to showpilot.dev and everything else is 404, so it never shows the
-installs page. Names in `SHOWPILOT_SYNC_HOSTS` (default `sync.showpilot.dev`).
+installs page (the page's logo and icons answer too). Names in `SHOWPILOT_SYNC_HOSTS` (default `sync.showpilot.dev`).
 The same routes still answer on installs.showpilot.dev for app builds from
 before the move.
+
+The `/sync` page shows a listed show's own icon (its ShowPilot `/viewer-icon`,
+the installable page's icon) and keeps ShowPilot's logo if that doesn't load.
 
 ## Directory admin
 

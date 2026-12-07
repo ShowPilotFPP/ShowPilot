@@ -150,7 +150,8 @@ app.set('trust proxy', false); // we never look at the client IP
 const SYNC_HOSTS = String(process.env.SHOWPILOT_SYNC_HOSTS || 'sync.showpilot.dev')
   .split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
 const SYNC_PATHS = [/^\/sync\/?$/, /^\/sync\//, /^\/api\/sync\/[^/]+$/, /^\/api\/shows\/lookup$/,
-  /^\/\.well-known\/apple-app-site-association$/, /^\/\.well-known\/assetlinks\.json$/];
+  /^\/\.well-known\/apple-app-site-association$/, /^\/\.well-known\/assetlinks\.json$/,
+  /^\/favicon\.(svg|ico|png)$/]; // the /sync page's logo
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').split(':')[0].toLowerCase();
   if (!SYNC_HOSTS.includes(host)) return next();

@@ -4417,7 +4417,12 @@
     // channel, and the result is wrong (field test: 61 ms measured, sync
     // badly off). Android avoids it by opening the phone's own mic; iOS
     // switches anyway. Test mode (?calibrate=1) still shows it, with a warning.
-    const ltChirpOk = (ltChirpTest || (!IS_IOS && !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.beepCalibration === true))) &&
+    // Never on iPhone/iPad (v0.33.288-beta.6), not even in ?calibrate test
+    // mode: turning the mic on in Safari moves a Bluetooth speaker or car that
+    // has a microphone into phone-call audio, so the page's own beep test
+    // measures call delay and can leave the player stuck. iPhones measure with
+    // the ShowPilot app (or its App Clip) instead.
+    const ltChirpOk = !IS_IOS && (ltChirpTest || !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.beepCalibration === true)) &&
       !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     const LT_CHIRP_COUNT = 8, LT_CHIRP_GAP = 1.1, LT_CHIRP_LEN = 0.12;
     let ltChirpLast = null, ltChirpReport = null;

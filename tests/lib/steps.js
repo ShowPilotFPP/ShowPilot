@@ -826,8 +826,8 @@ const STEPS = [
     } },
 
   // ===== Phones in a browser =====
-  { doc: 'phone 1 opens the viewer page [as an iPhone | in Facebook\'s browser | with ?calibrate=1]',
-    re: /^phone (\w+) opens the viewer page(?: (as an iphone|in facebook's browser|with \?calibrate=1))?$/i,
+  { doc: 'phone 1 opens the viewer page [as an iPhone | as an iPhone with ?calibrate=1 | in Facebook\'s browser | with ?calibrate=1]',
+    re: /^phone (\w+) opens the viewer page(?: (as an iphone(?: with \?calibrate=1)?|in facebook's browser|with \?calibrate=1))?$/i,
     browser: true,
     fn: async (ctx, phone, how) => { await openPhone(ctx, phone, how || ''); } },
   { doc: 'phone 1 opens Listen on Phone   (taps the headphones button)',

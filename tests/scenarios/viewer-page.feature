@@ -182,6 +182,18 @@ Scenario: Beep calibration isn't offered on iPhone, even with the owner's switch
   Then phone 1 does not see "Calibrate with beeps"
   And phone 1 sees "My speakers"
 
+Scenario: An iPhone in beep test mode still only gets the app, not the page's beep test
+  Given the show has songs "Halloween Lights" and "Alpha"
+  And the setting "audio_gate_enabled" is off
+  And the setting "listener_beep_calibration" is on
+  And the mode is Jukebox
+  And the show player plays "Halloween Lights"
+  When phone 1 opens the viewer page as an iPhone with ?calibrate=1
+  And phone 1 opens Listen on Phone
+  And phone 1 opens Audio timing
+  Then phone 1 does not see "Calibrate with beeps"
+  And phone 1 sees "Measure with the ShowPilot app"
+
 Scenario: iPhone listeners can measure with the ShowPilot app when the owner's switch is on
   Given the show has songs "Halloween Lights" and "Alpha"
   And the setting "audio_gate_enabled" is off

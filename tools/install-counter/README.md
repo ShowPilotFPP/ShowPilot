@@ -176,6 +176,15 @@ Measurements are kept in memory for 15 minutes (5000 at most); a restart
 only loses ones in flight. Settings go on the pm2 command line, e.g.
 `SHOWPILOT_IOS_APP_IDS=ABCDE12345.com.showpilot.showpilot pm2 restart showpilot-install-counter --update-env`.
 
+**sync.showpilot.dev.** The sync handoff has its own name, pointed at this
+same service in the Cloudflare tunnel (`sync.showpilot.dev` →
+`http://localhost:3040`). On that name only the handoff answers: `/sync`,
+`/api/sync/:token`, `/api/shows/lookup` and the two `.well-known` files; `/`
+redirects to showpilot.dev and everything else is 404, so it never shows the
+installs page. Names in `SHOWPILOT_SYNC_HOSTS` (default `sync.showpilot.dev`).
+The same routes still answer on installs.showpilot.dev for app builds from
+before the move.
+
 ## Directory admin
 
 `/admin`, signed in with a username and password (`admin-user.js`). The

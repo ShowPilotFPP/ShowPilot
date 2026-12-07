@@ -142,6 +142,23 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', false); // we never look at the client IP
 
+// sync.showpilot.dev points at this same service, but only for the app sync
+// handoff: the /sync page, the result calls, the show lookup the app does
+// and the app-link files. Everything else (the installs page, stats, admin,
+// the directory) answers only on the other names, so sync.showpilot.dev never
+// shows the installs page. SHOWPILOT_SYNC_HOSTS: comma-separated names.
+const SYNC_HOSTS = String(process.env.SHOWPILOT_SYNC_HOSTS || 'sync.showpilot.dev')
+  .split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
+const SYNC_PATHS = [/^\/sync\/?$/, /^\/sync\//, /^\/api\/sync\/[^/]+$/, /^\/api\/shows\/lookup$/,
+  /^\/\.well-known\/apple-app-site-association$/, /^\/\.well-known\/assetlinks\.json$/];
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').split(':')[0].toLowerCase();
+  if (!SYNC_HOSTS.includes(host)) return next();
+  if (SYNC_PATHS.some(re => re.test(req.path))) return next();
+  if (req.method === 'GET' && req.path === '/') return res.redirect(302, 'https://showpilot.dev/');
+  res.status(404).send('Not found');
+});
+
 // ShowPilot app nearby-shows directory (opt-in listings only).
 const directory = createDirectory(db);
 app.use(directory.router);

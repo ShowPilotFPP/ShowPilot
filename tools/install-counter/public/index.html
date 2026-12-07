@@ -33,6 +33,12 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:720px){#map{height:260px}}
 .muted{color:var(--muted);font-size:.85rem}
 .scroll{max-height:320px;overflow:auto}
+.scroll{scrollbar-width:thin;scrollbar-color:var(--line) transparent;scrollbar-gutter:stable}
+.scroll::-webkit-scrollbar{width:8px;height:8px}
+.scroll::-webkit-scrollbar-track{background:transparent}
+.scroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;border:2px solid var(--card)}
+.scroll:hover::-webkit-scrollbar-thumb{background:var(--muted)}
+.scroll::-webkit-scrollbar-corner{background:transparent}
 svg text{fill:var(--muted);font-size:11px}
 .live{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted);margin-left:8px;vertical-align:middle;font-weight:500}
 .live i{width:8px;height:8px;border-radius:50%;background:var(--muted)}

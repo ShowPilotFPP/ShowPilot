@@ -4874,7 +4874,7 @@
     // hands off to the ShowPilot app, which measures natively and sends the
     // result to the app directory server under a one-time token:
     //   1. here: make a token, keep it on this phone, close the player and
-    //      go to installs.showpilot.dev/sync?t=&s=&r= (opens the app);
+    //      go to sync.showpilot.dev/sync?t=&s=&r= (opens the app);
     //   2. the app measures, POSTs the result, reopens this page ?spsync=<token>;
     //   3. this page collects it once (GET /api/sync/<token>?s=<this site>),
     //      sets the timing and saves it under the speaker's name.
@@ -4884,7 +4884,7 @@
     // phone reports). The browser already covers what it reports itself, the
     // same way the app does, so extraMs is the listener timing. The app's
     // totalMs also counts the app's own playback buffer and isn't used.
-    const SP_SYNC_HOST = 'https://installs.showpilot.dev';
+    const SP_SYNC_HOST = 'https://sync.showpilot.dev'; // the handoff's own host (beta.4; was installs.showpilot.dev)
     const LT_HANDOFF_KEY = 'sp_sync_handoff', LT_HANDOFF_DONE = 'sp_sync_handoff_done';
     const LT_HANDOFF_MAX_AGE_MS = 20 * 60 * 1000;
     const ltInApp = !!(window.ShowPilotApp && typeof window.ShowPilotApp.send === 'function');

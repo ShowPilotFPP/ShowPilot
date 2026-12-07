@@ -602,6 +602,20 @@ const STEPS = [
     fn: async (ctx, phone, name, n) => {
       for (let i = 0; i < Number(n); i++) ctx.last.answer = await http(ctx, 'POST', '/api/vote', { cookie: ctx.sp.viewerCookie(phone), body: { sequenceName: name } });
     } },
+  { doc: 'another website "https://x.example" reads the show state   (GET /api/state with that Origin)',
+    re: new RegExp(`^another website ${q} reads the show state$`, 'i'),
+    fn: async (ctx, origin) => {
+      const r = await fetch(ctx.sp.base + '/api/state', { headers: { origin } });
+      ctx.last.cors = { origin, status: r.status, allow: r.headers.get('access-control-allow-origin'), creds: r.headers.get('access-control-allow-credentials') };
+    } },
+  { doc: 'that website may read the answer, without the visitor\'s cookies',
+    re: /^that website may read the answer, without the visitor's cookies$/i,
+    fn: async (ctx) => {
+      const c = ctx.last.cors; assert(c, 'no cross-site request made');
+      assert(c.status === 200, `status ${c.status}`);
+      assert(c.allow === c.origin, `Access-Control-Allow-Origin was ${c.allow}`);
+      assert(!c.creds, `Access-Control-Allow-Credentials was ${c.creds}`);
+    } },
   { doc: 'phone 1 clears its cookies and comes back   (the page sends its saved copy of the visitor ID)',
     re: /^phone (\w+) clears its cookies and comes back$/i,
     fn: async (ctx, phone) => {

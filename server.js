@@ -18,7 +18,8 @@ try { require('./lib/categories').seedFromSequences(); } catch (e) { console.war
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: true, credentials: true },
+  // Other sites may connect (no cookies sent cross-site); see the CORS note below.
+  cors: { origin: true, credentials: false },
   // Tune for low-latency position updates
   pingInterval: 5000,
   pingTimeout: 10000,
@@ -61,12 +62,16 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-// CORS — allow the FPP plugin UI (on its own origin) to call our API
+// CORS — other sites (the listen.showpilot.dev web player, a show owner's own
+// site) may read the public viewer API. Never with the visitor's cookies: no
+// Allow-Credentials, so a page elsewhere can't act with someone's admin or
+// viewer session. ShowPilot's own pages are same-origin and don't need CORS;
+// the FPP plugin talks to us server-side (showpilot_proxy.php).
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
     res.header('Access-Control-Allow-Origin', origin);
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Vary', 'Origin');
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     // Custom response headers we want visible to cross-origin JS (the

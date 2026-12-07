@@ -154,7 +154,16 @@ const SYNC_PATHS = [/^\/sync\/?$/, /^\/sync\//, /^\/api\/sync\/[^/]+$/, /^\/api\
   /^\/favicon\.(svg|ico|png)$/, /^\/apple-touch-icon\.png$/]; // the /sync page's logo and icons
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').split(':')[0].toLowerCase();
-  if (!SYNC_HOSTS.includes(host)) return next();
+  if (!SYNC_HOSTS.includes(host)) {
+    // The /sync page lives on sync.showpilot.dev only; old links to it on
+    // this name (web players from before the move) are sent there. The
+    // result and lookup calls still answer here for app builds from before
+    // the move.
+    if ((req.path === '/sync' || req.path.startsWith('/sync/')) && (req.method === 'GET' || req.method === 'HEAD')) {
+      return res.redirect(301, 'https://' + SYNC_HOSTS[0] + req.originalUrl);
+    }
+    return next();
+  }
   if (SYNC_PATHS.some(re => re.test(req.path))) return next();
   if (req.method === 'GET' && req.path === '/') return res.redirect(302, 'https://showpilot.dev/');
   res.status(404).send('Not found');

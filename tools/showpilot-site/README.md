@@ -11,6 +11,6 @@
 Update the app pages on the LXC:
 
     curl -fsSL https://codeload.github.com/ShowPilotFPP/ShowPilot/tar.gz/refs/heads/claude/sync-handoff \
-      | tar -xz -C /var/www/showpilot-marketing --strip-components=3 ShowPilot-claude-sync-handoff/tools/showpilot-site/app
+      | tar -xz -C /var/www/showpilot-marketing --strip-components=3 --wildcards '*/tools/showpilot-site/app/*'
 
 `index.html` and `convert.html` live only on the LXC for now.

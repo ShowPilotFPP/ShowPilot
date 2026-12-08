@@ -2,7 +2,9 @@
 // ShowPilot install counter
 // ============================================================
 // Small Node app that receives a once-a-day "I'm running" check-in from
-// each ShowPilot / ShowPilot-Lite install and shows how many are running.
+// each ShowPilot install and shows how many are running. ShowPilot-Lite
+// is retired: its check-ins are accepted and dropped, and its old records
+// are removed on start.
 // Meant to sit behind a Cloudflare Tunnel (see README.md).
 //
 // What a check-in contains:  a random install ID, the product name, the
@@ -35,7 +37,8 @@ const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const STATS_KEY = process.env.STATS_KEY || ''; // set to make the stats page private (?key=...)
 
-const PRODUCTS = ['showpilot', 'showpilot-lite'];
+const PRODUCTS = ['showpilot'];
+const RETIRED = ['showpilot-lite']; // still answered 204, never stored
 const LEVELS = new Set(['off', 'country', 'region', 'city']);
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,5}(-[0-9A-Za-z.]{1,20})?$/;
@@ -67,6 +70,32 @@ CREATE TABLE IF NOT EXISTS daily (
   PRIMARY KEY (day, product)
 );
 `);
+
+// Retired products: forget their installs and trend lines.
+db.prepare(`DELETE FROM installs WHERE product NOT IN (${PRODUCTS.map(() => '?').join(',')})`).run(...PRODUCTS);
+db.prepare(`DELETE FROM daily WHERE product NOT IN (${PRODUCTS.map(() => '?').join(',')}, 'master')`).run(...PRODUCTS);
+
+// Update channel, from the version alone (nothing extra is sent):
+// 1.2.3-master.4 = Master, 1.2.3-beta.4 = Beta, 1.2.3 = Stable.
+function channelOf(v) {
+  if (/-master\./.test(v || '')) return 'master';
+  if (/-beta/.test(v || '')) return 'beta';
+  return 'stable';
+}
+// Newer-than for versions: X.Y.Z, then the -master.N / -beta.N number
+// (a plain release is newer than its own -master/-beta builds).
+function parseVersion(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+)?)?/.exec(v || '');
+  if (!m) return null;
+  const pre = /-/.test(v) ? Number(m[4] || 0) : Infinity;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), pre];
+}
+function newer(a, b) {
+  const x = parseVersion(a), y = parseVersion(b);
+  if (!x) return false; if (!y) return true;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
 
 const upsert = db.prepare(`
   INSERT INTO installs (id_hash, product, version, country, region, city, lat, lon, first_seen, last_seen)
@@ -107,6 +136,7 @@ function snapshot() {
   const put = db.prepare('INSERT OR REPLACE INTO daily (day, product, active) VALUES (?, ?, ?)');
   db.transaction(() => {
     for (const p of PRODUCTS) { const r = rows.find(x => x.product === p); put.run(day, p, r ? r.n : 0); }
+    put.run(day, 'master', db.prepare("SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ? AND version LIKE '%-master.%'").get(now - ACTIVE_DAYS * DAY).n);
     db.prepare('DELETE FROM installs WHERE last_seen < ?').run(now - FORGET_AFTER_DAYS * DAY);
   })();
   directory.cleanup();
@@ -117,6 +147,16 @@ function getStats() {
   const since30 = now - ACTIVE_DAYS * DAY;
   const products = Object.fromEntries(PRODUCTS.map(p => [p, 0]));
   for (const r of db.prepare('SELECT product, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY product').all(since30)) products[r.product] = r.n;
+  // Channels and "up to date": the newest version seen on each channel
+  // counts as that channel's latest.
+  const channels = { stable: 0, master: 0, beta: 0 };
+  const latest = {};
+  const byVersion = db.prepare("SELECT version, COUNT(*) AS n FROM installs WHERE last_seen >= ? AND version IS NOT NULL GROUP BY version").all(since30);
+  for (const r of byVersion) {
+    const c = channelOf(r.version); channels[c] += r.n;
+    if (!latest[c] || newer(r.version, latest[c])) latest[c] = r.version;
+  }
+  const upToDate = byVersion.reduce((a, r) => a + (latest[channelOf(r.version)] === r.version ? r.n : 0), 0);
   const countries = {}; let countryHidden = 0;
   for (const r of db.prepare("SELECT COALESCE(country, '') AS country, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY country ORDER BY n DESC").all(since30)) {
     if (r.country) countries[r.country] = r.n; else countryHidden += r.n;
@@ -128,6 +168,10 @@ function getStats() {
     activeLast7Days: db.prepare('SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?').get(now - 7 * DAY).n,
     seenThisYear: db.prepare('SELECT COUNT(*) AS n FROM installs').get().n,
     products,
+    channels,
+    latest,
+    upToDate,
+    withVersion: byVersion.reduce((a, r) => a + r.n, 0),
     versions: db.prepare("SELECT product, COALESCE(version, 'unknown') AS version, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY product, version ORDER BY n DESC").all(since30),
     countries,
     countryHidden,
@@ -180,6 +224,7 @@ app.post('/ping', express.json({ limit: '1kb' }), (req, res) => {
   const b = req.body || {};
   const id = String(b.id || '').toLowerCase();
   const product = String(b.product || '');
+  if (RETIRED.includes(product)) return res.status(204).end();
   if (!ID_RE.test(id) || !PRODUCTS.includes(product)) return res.status(400).end();
   const version = VERSION_RE.test(String(b.version || '')) ? String(b.version) : null;
   const level = LEVELS.has(b.location) ? b.location : 'off';

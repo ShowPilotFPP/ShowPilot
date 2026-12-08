@@ -1,7 +1,9 @@
 # ShowPilot install counter (+ app show directory)
 
-A small Node app that counts how many ShowPilot and ShowPilot-Lite installs
-are running, by product and version, plus an opt-in map of where shows are.
+A small Node app that counts how many ShowPilot installs are running, by
+version and update channel, plus an opt-in map of where shows are.
+ShowPilot-Lite is retired: its check-ins are answered and dropped, and its
+old records are removed when the counter starts.
 It also hosts the ShowPilot phone app's **nearby-shows directory** (see
 below), which is separate and opt-in.
 It is **not** part of the ShowPilot app; installs only send a once-a-day
@@ -59,7 +61,7 @@ manage users. The page and its API stay off (404) until a user exists.
 | Path | What |
 |---|---|
 | `POST /ping` | Check-in from an install (204, no body) |
-| `GET /` | Stats page: totals, ShowPilot vs Lite, versions, map, countries, states, towns, trend |
+| `GET /` | Stats page: totals, on Master, up to date, versions, map, countries, states, towns, trend |
 | `GET /api/stats` | The same numbers as JSON |
 | `GET /api/live` | Live updates for the stats page (Server-Sent Events; pushes new numbers whenever an install checks in) |
 | `POST /api/shows/checkin` | Listed show's once-a-minute check-in (directory) |
@@ -72,7 +74,12 @@ manage users. The page and its API stay off (404) until a user exists.
 | `POST /api/admin/directory/check` `remove` `block` `unblock` `dismiss` | Admin actions, body `{ "idHash": "…" }` (`block` also takes `reason`) |
 
 "Running" means checked in within the last 30 days. Daily totals are saved
-for the trend line.
+for the trend line (all installs, and since v0.33.287-master.13 those on
+Master).
+
+The update channel comes from the version alone (`-master.N` = Master,
+`-beta.N` = Beta, otherwise Stable); nothing extra is sent. "Up to date"
+counts installs on the newest version seen on their channel.
 
 ## Map library
 

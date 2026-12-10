@@ -1848,6 +1848,8 @@
        ============================================================
        Uses the same CSS variables as the rest of the admin so the
        modal automatically picks up whatever theme is active. */
+    .sp-flash { animation: sp-flash 2.4s ease-out; border-radius: 10px; }
+    @keyframes sp-flash { 0%,40% { box-shadow: 0 0 0 3px var(--rgb-blue); } 100% { box-shadow: 0 0 0 3px transparent; } }
     .sp-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -2182,7 +2184,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.288-beta.7</span>
+        <span class="app-version">v0.33.288-beta.8</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -5243,6 +5245,7 @@
     // MAIN TAB SWITCHER
     // ============================================================
     function switchMainTab(name) {
+      if (name === 'dashboard' && _installNudge) setTimeout(maybeShowInstallCountNudge, 300);
       // FPP Monitor polls only while it's showing (v0.33.278-master.13).
       if (window.SPFpp) { if (name === 'fpp') window.SPFpp.open(); else window.SPFpp.close(); }
       // PSAs page polls only while it's showing (v0.33.287-master.1).
@@ -6916,6 +6919,9 @@
         const bodyHtml = opts.message
           ? `<div class="sp-modal-body">${escapeHtml(opts.message)}</div>`
           : '';
+        const linkHtml = opts.link && /^https:\/\//.test(opts.link.href)
+          ? `<div class="sp-modal-body" style="padding-top:0;"><a href="${escapeHtml(opts.link.href)}" target="_blank" rel="noopener" class="sp-page-link">${escapeHtml(opts.link.label || opts.link.href)} &#8599;</a></div>`
+          : '';
         const inputHtml = opts.prompt
           ? `<div class="sp-modal-body" style="padding-top:0;"><input type="text" class="sp-modal-input" id="_spModalInput" /></div>`
           : '';
@@ -6927,7 +6933,7 @@
         actionsHtml += `<button type="button" data-action="ok" class="sp-btn ${opts.danger ? 'sp-btn-danger' : 'sp-btn-primary'}">${escapeHtml(opts.okLabel || 'OK')}</button>`;
         actionsHtml += '</div>';
 
-        modal.innerHTML = titleHtml + bodyHtml + inputHtml + actionsHtml;
+        modal.innerHTML = titleHtml + bodyHtml + linkHtml + inputHtml + actionsHtml;
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
@@ -7270,7 +7276,7 @@
       setVal('cfg_show_name', c.show_name || '');
       setChk('cfg_install_count_enabled', c.install_count_enabled !== 0);
       setVal('cfg_install_count_location', c.install_count_location || 'off');
-      loadInstallCountStatus().then(st => maybeShowInstallCountNotice(c, st));
+      loadInstallCountStatus().then(async st => { await maybeShowInstallCountNotice(c, st); _installNudgeArm(c, st); });
 
       // Populate safeguard settings
       setVal('cfg_jukebox_queue_depth', c.jukebox_queue_depth);
@@ -8633,11 +8639,54 @@
         cancelLabel: 'Turn it off',
       });
       await saveSetting('install_count_notice_seen', 1);
+      await saveSetting('install_count_nudge_seen', 1);   // a fresh install answered here; the update nudge is for older installs
+      c.install_count_nudge_seen = 1;
       if (!keep) {
         await saveSetting('install_count_enabled', 0);
         setChk('cfg_install_count_enabled', false);
       }
       loadInstallCountStatus();
+    }
+
+    // "You're not being counted" popup (v0.33.288-beta.8). Once, on the
+    // dashboard, for installs that already answered the first-run notice
+    // (or predate it) and have the count switched off in the admin. Skipped
+    // when it's off in config.js / env / demo mode: that was on purpose.
+    const INSTALLS_PAGE_URL = 'https://installs.showpilot.dev/';
+    let _installNudge = null;   // { c, st } while armed
+    function _installNudgeArm(c, st) {
+      if (!st || st.lockedReason || c.install_count_enabled !== 0 || c.install_count_nudge_seen) return;
+      _installNudge = { c, st };
+      // After the page from ?section= has been opened (that happens after this).
+      setTimeout(maybeShowInstallCountNudge, 800);
+    }
+    async function maybeShowInstallCountNudge() {
+      if (!_installNudge || document.querySelector('.sp-modal-backdrop')) return;
+      const active = document.querySelector('.tab-pane.active');
+      if (!active || active.dataset.pane !== 'dashboard') return;   // stays armed until the dashboard
+      const { c } = _installNudge;
+      _installNudge = null;
+      c.install_count_nudge_seen = 1;
+      saveSetting('install_count_nudge_seen', 1);
+      const go = await _spModalShow({
+        title: 'Your show isn\u2019t being counted',
+        icon: 'info',
+        message: 'The anonymous install count is turned off on this install, so your show doesn\u2019t show up in the ShowPilot install numbers.\n\n'
+          + 'Those numbers help show which versions people run and what to fix first. It sends only a random ID, the product name and the version, once a day. No show name, URL, IP address or settings.\n\n'
+          + 'Turn it on in Settings \u2192 General \u2192 Install count.',
+        link: { href: INSTALLS_PAGE_URL, label: 'See the install numbers' },
+        okLabel: 'Take me to the setting',
+        cancelLabel: 'Dismiss',
+      });
+      if (!go) return;
+      switchMainTab('settings');
+      switchTab('general');
+      const sec = document.getElementById('installCountSection');
+      if (sec) {
+        sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        sec.classList.add('sp-flash');
+        setTimeout(() => sec.classList.remove('sp-flash'), 2400);
+      }
     }
 
     // PSA trigger mode UI helpers (v0.30.0+). Two pieces:

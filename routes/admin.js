@@ -404,6 +404,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'install_count_enabled',
     'install_count_location',
     'install_count_notice_seen',
+    'install_count_nudge_seen',
     'pwa_admin_enabled',
     'pwa_viewer_enabled',
     'pwa_viewer_name',
@@ -472,7 +473,7 @@ router.put('/config', requireAdmin, (req, res) => {
   if ('install_count_location' in updates && !['off', 'country', 'region', 'city'].includes(updates.install_count_location)) {
     return res.status(400).json({ error: 'Location must be off, country, region or city' });
   }
-  for (const k of ['install_count_enabled', 'install_count_notice_seen', 'seo_indexing']) {
+  for (const k of ['install_count_enabled', 'install_count_notice_seen', 'install_count_nudge_seen', 'seo_indexing']) {
     if (k in updates) updates[k] = updates[k] ? 1 : 0;
   }
   // Search & link previews (lib/seo.js): one line of plain text.

@@ -4985,7 +4985,13 @@
       // Tell the tab this listener came from to stand down (it was closed
       // already; this covers a player someone reopened there).
       try { localStorage.setItem(LT_HANDOFF_DONE, JSON.stringify({ token, at: Date.now() })); } catch (_) {}
-      setListenerOffsetMs(extra);
+      // Safari on iPhone/iPad plays Bluetooth about 50 ms later than the
+      // delay it reports (measured twice with the App Clip on an iPad + JBL:
+      // the page lined up at extra + 50). The app's measurement goes through
+      // the app's audio, not Safari's, so it can't see that part.
+      const IOS_SAFARI_BT_EXTRA_MS = 50;
+      const safariExtra = IS_IOS && result.platform === 'ios' && result.routeType === 'bluetooth' ? IOS_SAFARI_BT_EXTRA_MS : 0;
+      setListenerOffsetMs(extra + safariExtra);
       const ms = Math.round(listenerOffsetSec * 1000);
       // Save it under the speaker's name. The phone's own reported delay for
       // it isn't known until audio plays, so it's a tap-to-use speaker.
@@ -6361,7 +6367,14 @@
     let outDelayMs = null;        // current measured delay, for the overlay
     let outDelayLoggedMs = null;  // last value written to the console
     let outTimingCtx = null;      // the context the samples belong to
-    const outTimingForcedReported = new URLSearchParams(window.location.search).get('timing') === 'reported';
+    // iPhone/iPad (beta.7): always the reported delay. Safari's output
+    // timestamps agree only now and then (mostly "n/a"), and each time they
+    // did the player swapped the reported Bluetooth delay (~180 ms) for the
+    // measured one and jumped by the difference, back and forth mid-song
+    // (seen on an iPad + JBL: drift -174 / +77 / -93 ms as it flipped).
+    // ?timing=measured still tries the measured delay there.
+    const outTimingQuery = new URLSearchParams(window.location.search).get('timing');
+    const outTimingForcedReported = outTimingQuery === 'reported' || (IS_IOS && outTimingQuery !== 'measured');
     function sampleOutputDelay() {
       if (!audioCtx || audioCtx.state !== 'running' || typeof audioCtx.getOutputTimestamp !== 'function') return;
       if (outTimingCtx !== audioCtx) { outDelaySamples.length = 0; outTimingCtx = audioCtx; }

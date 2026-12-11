@@ -3,7 +3,7 @@
   "home": "getting-started",
   "sections": [
     { "title": "Start here", "docs": ["getting-started", "how-it-works", "signing-in"] },
-    { "title": "Show control", "docs": ["dashboard", "fpp-monitor", "sequences", "psas", "queue", "messages", "visitors", "stats"] },
+    { "title": "Show control", "docs": ["dashboard", "fpp-monitor", "sequences", "psas", "triggers", "queue", "messages", "visitors", "stats"] },
     { "title": "Viewer page", "docs": ["viewer-editor", "viewer-help-faq", "viewer-effects", "viewer-phone", "viewer-schedule", "viewer-globalcss", "viewer-translation"] },
     { "title": "Settings", "docs": ["settings-general", "settings-jukebox", "settings-voting", "settings-race", "settings-show-buttons", "settings-audio", "settings-app", "settings-showpilot-app", "settings-safeguards", "settings-public-access", "settings-backup", "settings-cockpit", "settings-updates", "settings-debug"] },
     { "title": "Player, tools & users", "docs": ["plugin", "tools-normalizer", "tools-announcer", "users"] },
@@ -18,6 +18,7 @@
     "fpp-monitor":           { "title": "FPP Monitor", "area": "Show control", "file": "fpp-monitor.md", "context": ["fpp"] },
     "sequences":             { "title": "Sequences", "area": "Show control", "file": "sequences.md", "context": ["sequences"] },
     "psas":                  { "title": "PSAs", "area": "Show control", "file": "psas.md", "context": ["psas"] },
+    "triggers":              { "title": "Triggers", "area": "Show control", "file": "triggers.md", "context": ["triggers"] },
     "queue":                 { "title": "Queue", "area": "Show control", "file": "queue.md", "context": ["queue"] },
     "messages":              { "title": "Messages", "area": "Show control", "file": "messages.md", "context": ["messages"] },
     "visitors":              { "title": "Visitors", "area": "Show control", "file": "visitors.md", "context": ["visitors"] },

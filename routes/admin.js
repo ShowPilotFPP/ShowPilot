@@ -441,6 +441,11 @@ router.put('/config', requireAdmin, (req, res) => {
     'show_buttons_viewer_gap_seconds',
     'show_buttons_heading',
     'show_buttons_layout',
+    'custom_triggers_enabled',
+    'custom_triggers_cooldown_seconds',
+    'custom_triggers_when',
+    'custom_triggers_viewer_gap_seconds',
+    'custom_triggers_redirect_seconds',
   ];
   const updates = {};
   for (const k of allowed) {
@@ -448,6 +453,7 @@ router.put('/config', requireAdmin, (req, res) => {
   }
   require('../lib/visitor-messages').sanitizeSettings(updates);
   require('../lib/show-buttons').sanitizeSettings(updates);
+  require('../lib/custom-triggers').sanitizeSettings(updates);
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)
   if ('cooldown_unit' in updates) updates.cooldown_unit = updates.cooldown_unit === 'songs' ? 'songs' : 'minutes';
@@ -1168,6 +1174,46 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
   res.json(r);
 });
 // Open viewer pages pick up added/edited/removed buttons straight away.
+// ---- Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js) ----
+// GET → { triggers, actions, baseUrl, reserved }.
+router.get('/triggers', requireAdmin, (req, res) => {
+  const ct = require('../lib/custom-triggers');
+  const sb = require('../lib/show-buttons');
+  const cfg = getConfig();
+  res.json({ triggers: ct.list(), actions: ct.actionList(), ...require('../lib/play-song').options(), baseUrl: (cfg.public_base_url || '').trim().replace(/\/+$/, ''), pluginPolling: sb.pluginWanted(cfg) });
+});
+router.post('/triggers', requireAdmin, (req, res) => {
+  const r = require('../lib/custom-triggers').save(req.body || {});
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json(r);
+});
+router.post('/triggers/delete', requireAdmin, (req, res) => {
+  res.json({ ok: true, deleted: require('../lib/custom-triggers').remove((req.body || {}).id) });
+});
+router.post('/triggers/enabled', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  res.json({ ok: true, changed: require('../lib/custom-triggers').setEnabled(b.id, !!b.enabled) });
+});
+router.post('/triggers/test', requireAdmin, (req, res) => {
+  const r = require('../lib/custom-triggers').test((req.body || {}).id, getConfig());
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json(r);
+});
+// QR code (SVG) for a trigger's address. Needs the public address
+// (Settings → General) so the code points somewhere phones can reach.
+router.get('/triggers/:id/qr', requireAdmin, async (req, res) => {
+  const t = require('../lib/custom-triggers').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'Not found' });
+  const base = (getConfig().public_base_url || '').trim().replace(/\/+$/, '');
+  if (!base) return res.status(400).json({ error: 'Set your show\'s public web address in Settings → General first.' });
+  try {
+    const svg = await QRCode.toString(base + '/' + t.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' });
+    res.set('Content-Type', 'image/svg+xml');
+    if (req.query.download) res.set('Content-Disposition', 'attachment; filename="trigger-' + t.code + '.svg"');
+    res.send(svg);
+  } catch (e) { res.status(500).json({ error: 'Could not make the QR code.' }); }
+});
+
 function pushShowButtons(req) {
   const io = req.app.get('io');
   if (!io) return;

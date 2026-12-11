@@ -183,7 +183,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -714,6 +714,70 @@ const STEPS = [
       assert(got === want, `got ${got}: ${JSON.stringify(ctx.last.presses)}`);
     } },
 
+  // ===== Custom Triggers (v0.33.288-beta.9, GitHub #117) =====
+  { doc: 'the show has a trigger "Santa" that runs the effect | command preset | script | song next | song now | random song from category next | random song from category now "X" [with a wait of N seconds]',
+    re: new RegExp(`^the show has a trigger ${q} that runs the (effect|command preset|script|song next|song now|random song from category next|random song from category now) ${q}(?: with a wait of (\\d+) seconds?)?$`, 'i'),
+    fn: async (ctx, code, kind, target, wait) => {
+      const action = { effect: 'effect', 'command preset': 'preset', script: 'script', 'song next': 'song_next', 'song now': 'song_now',
+        'random song from category next': 'random_next', 'random song from category now': 'random_now' }[kind.toLowerCase()];
+      await adminOk(ctx, 'POST', '/triggers', { code, name: code, action, target, cooldownSeconds: wait === undefined ? null : Number(wait) });
+    } },
+  { doc: 'the admin adds a trigger at "admin"   ("it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin adds a trigger at ${q}$`, 'i'),
+    fn: async (ctx, code) => { ctx.last.answer = await admin(ctx, 'POST', '/triggers', { code, name: code, action: 'effect', target: 'x.eseq' }); } },
+  { doc: 'triggers are on [any time]   (Triggers page)',
+    re: /^triggers are on( any time)?$/i,
+    fn: async (ctx, any) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 1, custom_triggers_when: any ? 'always' : 'show' }); } },
+  { doc: 'triggers are off',
+    re: /^triggers are off$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 0 }); } },
+  { doc: 'the trigger "Santa" has ended   (its expiry is in the past)',
+    re: new RegExp(`^the trigger ${q} has ended$`, 'i'),
+    fn: async (ctx, code) => { ctx.sp.db.prepare('UPDATE custom_triggers SET expires_at = ? WHERE code_key = ?').run(Date.now() - 1000, code.toLowerCase()); } },
+  { doc: 'phone 1 uses the trigger "Santa"   (no browser; "it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^phone (\\w+) uses the trigger ${q}$`, 'i'),
+    fn: async (ctx, phone, code) => {
+      ctx.last.answer = await http(ctx, 'POST', '/api/trigger', { cookie: ctx.sp.viewerCookie(phone), body: phoneBody(ctx, phone, { code }) });
+    } },
+  { doc: 'the address "/Santa" is a trigger page | is not a trigger page',
+    re: new RegExp(`^the address ${q} (is|is not) a trigger page$`, 'i'),
+    fn: async (ctx, url, is) => {
+      const r = await http(ctx, 'GET', url);
+      const isTrigger = r.status === 200 && typeof r.body === 'string' && r.body.includes("fetch('/api/trigger'");
+      assert(isTrigger === (is.toLowerCase() === 'is'), `GET ${url} → HTTP ${r.status}`);
+    } },
+  { doc: 'phone 1 scans the trigger "Santa"   (opens /Santa in a browser)',
+    re: new RegExp(`^phone (\\w+) scans the trigger ${q}$`, 'i'),
+    fn: async (ctx, phone, code) => {
+      const page = await openPhone(ctx, phone, '');
+      await page.goto(ctx.sp.base + '/' + code, { timeout: 15000 }).catch(() => {});
+    } },
+  { doc: 'on phone 1, the trigger page says "text"',
+    re: new RegExp(`^on phone (\\w+), the trigger page says ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => (document.getElementById('st') || {}).textContent || '');
+      assert(t.toLowerCase().includes(text.toLowerCase()), `the page says "${t}"`);
+    }) },
+  { doc: 'the trigger "Santa" has been used N times',
+    re: new RegExp(`^the trigger ${q} has been used (\\d+) times?$`, 'i'),
+    fn: async (ctx, code, n) => {
+      const r = ctx.sp.db.prepare('SELECT fire_count FROM custom_triggers WHERE code_key = ?').get(code.toLowerCase());
+      assert(r && r.fire_count === Number(n), `used ${r && r.fire_count} times`);
+    } },
+  { doc: 'the show player is told to play one of "A" and "B" now | next   (from its last position report)',
+    re: new RegExp(`^the show player is told to play one of ${LIST} (now|next)$`, 'i'),
+    fn: async (ctx, list, when) => {
+      const p = ctx.last.positionAnswer && ctx.last.positionAnswer.psaNow;
+      assert(p && names(list).includes(p.sequence) && p.when === when.toLowerCase(), `it was told ${JSON.stringify(p)}`);
+    } },
+  { doc: 'the show player asks to play "A" next | now by command   ("it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the show player asks to play (?:${q}|a random song from ${q}) (next|now) by command$`, 'i'),
+    fn: async (ctx, song, cat, when) => {
+      const body = song !== undefined ? { song, when: when.toLowerCase() } : { category: cat, when: when.toLowerCase() };
+      const r = await ctx.player.callRaw('POST', '/play-song', body);
+      ctx.last.answer = r;
+    } },
+
   // ===== PSAs page / Cockpit: Play now / Play next =====
   { doc: 'we wait N seconds',
     re: /^we wait (\d+) seconds?$/i,
@@ -946,8 +1010,8 @@ const STEPS = [
         assert(st === want, `the button is ${st}`);
       });
     } },
-  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
+  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Viewer Page | Queue | Stats | Users page',
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin logs out [in the classic layout]',

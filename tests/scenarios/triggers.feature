@@ -1,0 +1,112 @@
+Feature: Custom Triggers (QR code addresses)
+
+Scenario: A trigger address runs an effect, and everyone waits before it works again
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Santa" that runs the effect "HoHoHo.eseq" with a wait of 60 seconds
+  And triggers are on
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  When phone 1 uses the trigger "santa"
+  Then it is accepted
+  When the show player checks for button presses
+  Then the show player runs "Effect Start" with "HoHoHo.eseq"
+  When phone 2 uses the trigger "Santa"
+  Then it is refused with "just set this one off"
+  And the trigger "Santa" has been used 1 time
+
+Scenario: Triggers are off until the owner turns them on, and the plugin is told to listen
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Fog" that runs the command preset "Fog On"
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  Then the heartbeat tells the show player not to check for button presses
+  When phone 1 uses the trigger "Fog"
+  Then it is refused with "active right now"
+  When triggers are on
+  Then the heartbeat tells the show player to check for button presses
+  When phone 1 uses the trigger "Fog"
+  Then it is accepted
+
+Scenario: By default a trigger only works while the show runs; "any time" works off hours
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Love" that runs the effect "Pink.eseq"
+  And triggers are on
+  And the mode is Off
+  When phone 1 uses the trigger "Love"
+  Then it is refused with "while the show is running"
+  When triggers are on any time
+  And phone 1 uses the trigger "Love"
+  Then it is accepted
+
+Scenario: An ended trigger says so, and an unknown address isn't a trigger
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Tonight" that runs the effect "Snow.eseq"
+  And triggers are on any time
+  And the trigger "Tonight" has ended
+  When phone 1 uses the trigger "Tonight"
+  Then it is refused with "has ended"
+  And the address "/Tonight" is a trigger page
+  And the address "/NotATrigger" is not a trigger page
+
+Scenario: A trigger can't take an address ShowPilot already uses
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin adds a trigger at "admin"
+  Then it is refused with "already used"
+  When the admin adds a trigger at "has space"
+  Then it is refused with "only letters"
+  When the admin adds a trigger at "RockAndRoll"
+  Then it is accepted
+
+Scenario: A trigger plays a random song from a category next, after which the votes still win
+  Given the show has songs "Alpha", "Bravo", "Charlie", "Rock One" and "Rock Two"
+  And the category "Rock" has "Rock One" and "Rock Two"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "RockAndRoll" that runs the random song from category next "Rock"
+  And triggers are on
+  And the setting "block_vote_next_up" is off
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show player reports "Alpha" at 30 seconds
+  When 2 phones vote for "Charlie"
+  And phone 3 uses the trigger "RockAndRoll"
+  Then it is accepted
+  When the show player reports "Alpha" at 31 seconds
+  Then the show player is told to play one of "Rock One" and "Rock Two" next
+  And the show player is not given a song
+
+Scenario: The plugin's Play Song command plays a song next
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  And the show player reports "Alpha" at 10 seconds
+  When the show player asks to play "Charlie" next by command
+  Then it is accepted
+  When the show player reports "Alpha" at 11 seconds
+  Then the show player is told to play "Charlie" next
+  When the show player asks to play a random song from "Nope" next by command
+  Then it is refused with "No songs in the category"
+
+Scenario: Scanning a trigger's QR code shows its page and sets it off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Santa" that runs the effect "HoHoHo.eseq"
+  And triggers are on
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  When phone 1 scans the trigger "Santa"
+  Then on phone 1, the trigger page says "Sent"
+  When the show player checks for button presses
+  Then the show player runs "Effect Start" with "HoHoHo.eseq"
+
+Scenario: The Triggers page lists triggers and the admin can add one
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show has a trigger "Santa" that runs the effect "HoHoHo.eseq"
+  When the admin opens the Triggers page
+  Then the admin sees "Custom Triggers"
+  And the admin sees "/Santa"
+  And the admin sees "FPP effect (.eseq)"

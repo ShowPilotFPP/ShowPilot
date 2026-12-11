@@ -421,6 +421,32 @@ router.post('/show-button', (req, res) => {
   res.json({ ok: true });
 });
 
+// POST /api/trigger (v0.33.288-beta.9+, lib/custom-triggers.js)
+// Sent by a trigger's landing page (/<code>) from the browser. Body: { code,
+// viewerLat?, viewerLng? }. Same IP block list and GPS check as voting (when
+// on; the page asks for location if needed). The access code isn't asked:
+// scanning a QR code on the display already shows the visitor is there.
+router.post('/trigger', (req, res) => {
+  const ct = require('../lib/custom-triggers');
+  const cfg = getConfig();
+  if (cfg.custom_triggers_enabled !== 1) return res.status(400).json({ error: 'This one isn’t active right now.', closed: true });
+  if (gpsCheckApplies(req, cfg)) {
+    const presence = viewerPresenceCheck(req, Object.assign({}, cfg, { location_code_enabled: 0 }));
+    if (!presence.ok) {
+      const lat = parseFloat(req.body?.viewerLat);
+      return res.status(403).json({ error: presence.error, needLocation: !Number.isFinite(lat) });
+    }
+  }
+  if (!visitorGuard.check(req, res, 'trigger')) return;
+  const token = ensureViewerToken(req, res);
+  const r = ct.fire((req.body || {}).code, cfg, getNowPlaying(), { viewer: ct.viewerHash(token) });
+  if (!r.ok) {
+    if (r.waitMs) res.set('Retry-After', String(Math.ceil(r.waitMs / 1000)));
+    return res.status(r.status || 400).json({ error: r.error, waitMs: r.waitMs || 0, closed: !!r.closed });
+  }
+  res.json({ ok: true, message: r.message });
+});
+
 router.post('/heartbeat', (req, res) => {
   const token = ensureViewerToken(req, res);
   const ip = getClientIp(req);

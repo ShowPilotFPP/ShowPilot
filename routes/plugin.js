@@ -636,7 +636,8 @@ router.post('/playing', (req, res) => {
   // or count as a song passing over a waiting request.
   const resumedAfterPsa = isSequenceChange && !!previouslyPlaying && !!previouslyPlaying.sequence_name &&
     typeof seconds_played === 'number' && seconds_played > 2 &&
-    !!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(previouslyPlaying.sequence_name) || {}).is_psa;
+    (!!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(previouslyPlaying.sequence_name) || {}).is_psa
+      || require('../lib/psa-now').interruptedBy(previouslyPlaying.sequence_name));
 
   // When the main playlist resumes at the expected return point, clear the
   // baseline so subsequent "Up Next" display switches back to FPP's live report.
@@ -688,7 +689,7 @@ router.post('/playing', (req, res) => {
       markQueueEntryPlayed(name);
       const io = req.app.get('io');
       if (io) io.emit('queueUpdated');
-    } else if (isSequenceChange && source !== 'psa' && !resumedAfterPsa) {
+    } else if (isSequenceChange && source !== 'psa' && source !== 'trigger' && !resumedAfterPsa) {
       // Another song started while a request was handed over and waiting
       // (one at a time, so it should have been next). Allow one such pass
       // (the request can land one song late), then drop it so a song the
@@ -749,7 +750,8 @@ router.post('/playing', (req, res) => {
     // carry over and the winner plays after the PSA. Before, the PSA counted
     // as the round's song, so the votes were cleared and the winner never
     // played.
-    const psaStarting = source === 'psa' ||
+    // A song sent by a Custom Trigger (source 'trigger') counts the same way.
+    const psaStarting = source === 'psa' || source === 'trigger' ||
       !!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(name) || {}).is_psa;
     if (isVoting && isSequenceChange && psaStarting) {
       console.log(`[playing] PSA "${name}" started; voting round ${cfgForRound.current_voting_round} stays open`);
@@ -1001,7 +1003,7 @@ router.post('/position', (req, res) => {
   psaNow.attach(req.app.get('io'));
   const psa = psaNow.forPosition(name);
   if (psa) {
-    rememberHandoff(psa.sequence, 'psa');
+    rememberHandoff(psa.sequence, psa.kind === 'trigger' ? 'trigger' : 'psa');
     return res.json({ ok: true, psaNow: psa });
   }
   res.json({ ok: true });
@@ -1535,6 +1537,25 @@ router.post('/category', (req, res) => {
   const io = req.app.get('io');
   if (io) io.emit('sequencesReordered');
   res.json({ ok: true, name: canonical, enabled });
+});
+
+// ============================================================
+// Play a song next / now by command (v0.33.288-beta.9+, lib/play-song.js)
+// POST /api/plugin/play-song { song } | { category }, when: 'next'|'now'
+// → { ok, name, title } or { error }. Used by the plugin's "ShowPilot -
+// Play Song Next/Now" and "Play Random From Category Next/Now" commands
+// (0.14.39+). GET /api/plugin/play-song/options → { songs, categories } for
+// their dropdowns.
+// ============================================================
+router.post('/play-song', (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/play-song').play({ song: b.song, category: b.category, when: b.when });
+  if (!r.ok) return res.status(r.code || 400).json({ error: r.error });
+  console.log(`[play-song] "${r.name}" (${r.when}) asked for by a show player command`);
+  res.json(r);
+});
+router.get('/play-song/options', (req, res) => {
+  res.json(require('../lib/play-song').options());
 });
 
 router.get('/categories', (req, res) => {

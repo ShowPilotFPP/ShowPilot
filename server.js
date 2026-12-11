@@ -829,6 +829,21 @@ app.get('/admin/*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public/admin/index.html'));
 });
 
+// Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js): /<code>
+// shows a small page that fires the trigger from the browser. Registered
+// after every real page and static file, so a trigger never hides one;
+// unknown codes fall through to the normal 404.
+app.get('/:code', (req, res, next) => {
+  const ct = require('./lib/custom-triggers');
+  if (!ct.CODE_RE.test(req.params.code)) return next();
+  const r = ct.byCode(req.params.code);
+  if (!r) return next();
+  if (require('./lib/visitor-guard').pageBlocked(req)) return next();
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.type('html').send(ct.landingHtml(r, require('./lib/db').getConfig()));
+});
+
 // Health check
 app.get('/health', (req, res) => {
   // Pull current version from package.json so we don't have to edit two

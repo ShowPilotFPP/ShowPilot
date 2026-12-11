@@ -65,7 +65,7 @@
     const sameDay = d.toDateString() === new Date().toDateString();
     return 'until ' + (sameDay ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' ') + clock(b.until);
   }
-  const WORD = { vote: ['vote', 'votes'], tiebreak: ['tie-break vote', 'tie-break votes'], race: ['race tap', 'race taps'], request: ['request', 'requests'], cancel: ['removal', 'removals'], message: ['message', 'messages'], button: ['button press', 'button presses'] };
+  const WORD = { vote: ['vote', 'votes'], tiebreak: ['tie-break vote', 'tie-break votes'], race: ['race tap', 'race taps'], request: ['request', 'requests'], cancel: ['removal', 'removals'], message: ['message', 'messages'], button: ['button press', 'button presses'], trigger: ['trigger', 'triggers'] };
   function counts(c) {
     const parts = Object.keys(WORD).filter(k => c[k]).map(k => c[k] + ' ' + WORD[k][c[k] === 1 ? 0 : 1]);
     return parts.length ? parts.join(' · ') : 'viewing only';

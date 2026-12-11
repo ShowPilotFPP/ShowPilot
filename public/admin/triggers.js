@@ -75,8 +75,12 @@
   function css() {
     if ($('trgStyle')) return;
     document.head.appendChild(h('style', { id: 'trgStyle' }, `
-#trgRoot .trg-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem 1.25rem; align-items: end; }
+#trgRoot .trg-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem 1.25rem; align-items: start; }
 #trgRoot .trg-settings label { margin: 0 0 0.25rem; display: block; }
+/* Every field's label takes the same height (two lines, text at the bottom),
+   so the boxes line up across the row whether a label wraps or not. */
+#trgRoot .trg-settings .trg-field > label, #trgRoot .trg-editor .trg-field > label { min-height: 2.6em; display: flex; align-items: flex-end; }
+#trgRoot input[type="datetime-local"] { width: 100%; padding: 0.55rem 0.75rem; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: 9px; min-height: 40px; font-size: 0.9rem; font-family: inherit; box-sizing: border-box; color-scheme: dark light; }
 #trgRoot .trg-note { padding: 0.6rem 0.8rem; border-radius: 8px; margin: 0 0 0.75rem; }
 #trgRoot .trg-note[data-bad="1"] { background: var(--status-danger-soft); color: var(--status-danger); }
 #trgRoot .trg-note[data-bad="0"] { background: var(--status-success-soft); color: var(--status-success); }
@@ -114,22 +118,22 @@
         'A trigger is a short web address for your show, like ', h('code', {}, '/Santa'), ', that runs something when a phone opens it. ',
         'Put its QR code on a sign or a prop. A trigger can start an FPP effect, a command preset (anything FPP can do, playlists included) or a script, or play a song next or right away. ',
         'Set the effect, preset or playlist up in FPP; here you pick the address, what it calls, and how often it can be used.'),
+      h('div', { style: 'margin:0 0 0.75rem;' }, h('label', { class: 'toggle-label', style: 'display:flex;gap:0.5rem;align-items:center;font-weight:600;' },
+        h('input', { type: 'checkbox', id: 'trgEnabled', onchange: (e) => saveCfg('custom_triggers_enabled', e.target.checked ? 1 : 0) }),
+        'Triggers are on')),
       h('div', { class: 'trg-settings' },
-        h('div', { style: 'grid-column:1 / -1;' }, h('label', { class: 'toggle-label', style: 'display:flex;gap:0.5rem;align-items:center;font-weight:600;' },
-          h('input', { type: 'checkbox', id: 'trgEnabled', onchange: (e) => saveCfg('custom_triggers_enabled', e.target.checked ? 1 : 0) }),
-          'Triggers are on')),
-        h('div', {}, h('label', { for: 'trgCooldown' }, 'Default wait after a trigger (seconds)'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgCooldown' }, 'Default wait after a trigger (seconds)'),
           h('input', { type: 'number', id: 'trgCooldown', min: '0', max: '86400', onchange: (e) => saveCfg('custom_triggers_cooldown_seconds', e.target.value) }),
           h('div', { class: 'trg-help' }, 'Everyone waits this long before the same trigger works again. A trigger can set its own.')),
-        h('div', {}, h('label', { for: 'trgGap' }, 'Each visitor waits (seconds)'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgGap' }, 'Each visitor waits (seconds)'),
           h('input', { type: 'number', id: 'trgGap', min: '0', max: '600', onchange: (e) => saveCfg('custom_triggers_viewer_gap_seconds', e.target.value) }),
           h('div', { class: 'trg-help' }, 'Between any two triggers from the same phone.')),
-        h('div', {}, h('label', { for: 'trgWhen' }, 'Triggers work'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgWhen' }, 'Triggers work'),
           h('select', { id: 'trgWhen', onchange: (e) => saveCfg('custom_triggers_when', e.target.value) },
             h('option', { value: 'show' }, 'Only while the show runs'),
             h('option', { value: 'always' }, 'Any time, even off hours')),
           h('div', { class: 'trg-help' }, '“While the show runs” = viewer control is on and a song is playing. A trigger can set its own.')),
-        h('div', {}, h('label', { for: 'trgRedirect' }, 'Then open the show page after (seconds)'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgRedirect' }, 'Then open the show page after (seconds)'),
           h('input', { type: 'number', id: 'trgRedirect', min: '0', max: '60', onchange: (e) => saveCfg('custom_triggers_redirect_seconds', e.target.value) }),
           h('div', { class: 'trg-help' }, '0 = stay on the trigger’s page.'))),
       h('div', { class: 'trg-help', id: 'trgBaseHelp', style: 'margin-top:0.75rem;' })));
@@ -216,13 +220,13 @@
         opts.map(n => h('option', { value: n }, n)));
       if (t.target && !opts.includes(t.target)) sel.appendChild(h('option', { value: t.target }, t.target + ' (not found)'));
       sel.value = t.target || '';
-      return h('div', {}, h('label', { for: 'trgTarget' }, kind === 'song' ? 'Song' : 'Category'), sel,
+      return h('div', { class: 'trg-field' }, h('label', { for: 'trgTarget' }, kind === 'song' ? 'Song' : 'Category'), sel,
         h('div', { class: 'trg-help' }, kind === 'song'
           ? 'Plays through ShowPilot, like a PSA sent from the PSAs page: votes and requests wait and play after it. It must be in your Remote Playlist.'
           : 'A random song from this category (not the one playing, and not the last two played when there’s enough to choose from). Votes and requests wait and play after it.'));
     }
     const word = t.action === 'effect' ? 'Effect name (.eseq)' : t.action === 'preset' ? 'Command preset name' : 'Script name';
-    return h('div', {}, h('label', { for: 'trgTarget' }, word),
+    return h('div', { class: 'trg-field' }, h('label', { for: 'trgTarget' }, word),
       h('input', { type: 'text', id: 'trgTarget', maxlength: '200', value: t.target || '', placeholder: t.action === 'effect' ? 'HoHoHo.eseq' : t.action === 'preset' ? 'Rock Playlist' : 'fog.sh' }),
       h('div', { class: 'trg-help' }, t.action === 'preset'
         ? 'Make the preset in FPP (Content Setup → Command Presets). For a playlist, use Insert Playlist Immediate (cuts in) or Insert Playlist After Current.'
@@ -239,27 +243,27 @@
     box.appendChild(h('div', { class: 'card', style: 'background:var(--surface-elevated, var(--bg-tertiary));margin:0 0 1rem;' },
       h('h3', { style: 'margin-top:0;' }, t.id ? 'Edit trigger' : 'New trigger'),
       h('div', { class: 'trg-editor' },
-        h('div', {}, h('label', { for: 'trgCode' }, 'Address'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgCode' }, 'Address'),
           h('div', { class: 'trg-prefix' }, h('span', {}, base), h('input', { type: 'text', id: 'trgCode', maxlength: '40', value: t.code || '', placeholder: 'Santa', autocapitalize: 'off', spellcheck: 'false' })),
           h('div', { class: 'trg-help' }, 'Letters, numbers, - and _. Capitals don’t matter when someone opens it.')),
-        h('div', {}, h('label', { for: 'trgName' }, 'Name'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgName' }, 'Name'),
           h('input', { type: 'text', id: 'trgName', maxlength: '60', value: t.name || '', placeholder: 'Ho Ho Ho' }),
           h('div', { class: 'trg-help' }, 'Shown on the page phones see.')),
-        h('div', {}, h('label', { for: 'trgIcon' }, 'Icon (optional)'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgIcon' }, 'Icon (optional)'),
           h('input', { type: 'text', id: 'trgIcon', maxlength: '8', value: t.icon || '', placeholder: '🎅' })),
-        h('div', {}, h('label', { for: 'trgAction' }, 'What it does'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgAction' }, 'What it does'),
           h('select', { id: 'trgAction', onchange: (e) => { editing = readEditor(); editing.action = e.target.value; editing.target = ''; renderEditor(); } },
             data.actions.map(a => h('option', { value: a.value }, a.label)))),
         targetField(t),
-        h('div', {}, h('label', { for: 'trgWait' }, 'Wait after it’s used (seconds)'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgWait' }, 'Wait after it’s used (seconds)'),
           h('input', { type: 'number', id: 'trgWait', min: '0', max: '86400', value: t.cooldownSeconds == null ? '' : String(t.cooldownSeconds), placeholder: 'Default (' + (cfg.custom_triggers_cooldown_seconds ?? 60) + ')' }),
           h('div', { class: 'trg-help' }, 'Leave empty to use the default.')),
-        h('div', {}, h('label', { for: 'trgWhen2' }, 'Works'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgWhen2' }, 'Works'),
           h('select', { id: 'trgWhen2' },
             h('option', { value: 'default' }, 'Default'),
             h('option', { value: 'show' }, 'Only while the show runs'),
             h('option', { value: 'always' }, 'Any time, even off hours'))),
-        h('div', {}, h('label', { for: 'trgExpires' }, 'Expires (optional)'),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgExpires' }, 'Expires (optional)'),
           h('input', { type: 'datetime-local', id: 'trgExpires', value: localInput(t.expiresAt) }),
           h('div', { class: 'trg-help' }, 'After this it stops working (the page says it has ended). Empty = never.')),
         h('div', { class: 'trg-wide' }, h('label', { for: 'trgMessage' }, 'Message after it fires (optional)'),

@@ -739,12 +739,13 @@ const STEPS = [
     fn: async (ctx, phone, code) => {
       ctx.last.answer = await http(ctx, 'POST', '/api/trigger', { cookie: ctx.sp.viewerCookie(phone), body: phoneBody(ctx, phone, { code }) });
     } },
-  { doc: 'the address "/Santa" is a trigger page | is not a trigger page',
-    re: new RegExp(`^the address ${q} (is|is not) a trigger page$`, 'i'),
-    fn: async (ctx, url, is) => {
-      const r = await http(ctx, 'GET', url);
-      const isTrigger = r.status === 200 && typeof r.body === 'string' && r.body.includes("fetch('/api/trigger'");
-      assert(isTrigger === (is.toLowerCase() === 'is'), `GET ${url} → HTTP ${r.status}`);
+  { doc: 'the address "/Santa" opens the show page with the trigger | is not a trigger',
+    re: new RegExp(`^the address ${q} (opens the show page with the trigger|is not a trigger)$`, 'i'),
+    fn: async (ctx, url, what) => {
+      const r = await fetch(ctx.sp.base + url, { redirect: 'manual' });
+      const loc = r.headers.get('location') || '';
+      if (/^opens/i.test(what)) assert(r.status === 302 && /^\/\?trigger=/.test(loc), `GET ${url} → HTTP ${r.status} ${loc}`);
+      else assert(r.status !== 302, `GET ${url} → HTTP ${r.status} ${loc}`);
     } },
   { doc: 'phone 1 scans the trigger "Santa"   (opens /Santa in a browser)',
     re: new RegExp(`^phone (\\w+) scans the trigger ${q}$`, 'i'),
@@ -752,12 +753,37 @@ const STEPS = [
       const page = await openPhone(ctx, phone, '');
       await page.goto(ctx.sp.base + '/' + code, { timeout: 15000 }).catch(() => {});
     } },
-  { doc: 'on phone 1, the trigger page says "text"',
-    re: new RegExp(`^on phone (\\w+), the trigger page says ${q}$`, 'i'),
+  { doc: 'on phone 1, the trigger pop-up says "text"',
+    re: new RegExp(`^on phone (\\w+), the trigger pop-up says ${q}$`, 'i'),
     fn: async (ctx, phone, text) => eventually(async () => {
-      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => (document.getElementById('st') || {}).textContent || '');
-      assert(t.toLowerCase().includes(text.toLowerCase()), `the page says "${t}"`);
+      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const e = document.querySelector('.sp-trigger-toast'); return e ? e.textContent : ''; });
+      assert(t.toLowerCase().includes(text.toLowerCase()), `the pop-up says "${t}"`);
     }) },
+  { doc: 'on phone 1, the page turns off the trigger pop-up and calls ShowPilotTrigger("Santa")   (as a template script would)',
+    re: new RegExp(`^on phone (\\w+), the page turns off the trigger pop-up and calls ShowPilotTrigger\\(${q}\\)$`, 'i'),
+    fn: async (ctx, phone, code) => {
+      ctx.last.triggerCall = await pageOf(ctx, 'phone ' + phone).evaluate(async (c) => {
+        document.body.setAttribute('data-showpilot-trigger-toast', 'off');
+        const events = [];
+        window.addEventListener('showpilot:trigger', (e) => events.push(e.detail.state));
+        const result = await window.ShowPilotTrigger(c);
+        return { result, events, toast: !!document.querySelector('.sp-trigger-toast') };
+      }, code);
+    } },
+  { doc: 'the page got the trigger events "pending" and "ok", and no pop-up showed',
+    re: new RegExp(`^the page got the trigger events ${LIST}, and no pop-up showed$`, 'i'),
+    fn: async (ctx, list) => {
+      const t = ctx.last.triggerCall || {};
+      assert(JSON.stringify(t.events) === JSON.stringify(names(list)), `events ${JSON.stringify(t.events)}`);
+      assert(!t.toast, 'a pop-up showed');
+      assert(t.result && t.result.state === names(list).at(-1), `result ${JSON.stringify(t.result)}`);
+    } },
+  { doc: 'on phone 1, the address bar has no trigger',
+    re: /^on phone (\w+), the address bar has no trigger$/i,
+    fn: async (ctx, phone) => {
+      const u = await pageOf(ctx, 'phone ' + phone).evaluate(() => location.href);
+      assert(!/[?&]trigger=/.test(u), `the address is ${u}`);
+    } },
   { doc: 'the trigger "Santa" has been used N times',
     re: new RegExp(`^the trigger ${q} has been used (\\d+) times?$`, 'i'),
     fn: async (ctx, code, n) => {

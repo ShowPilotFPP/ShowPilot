@@ -117,7 +117,8 @@
       h('p', { class: 'muted', style: 'font-size:0.85rem;margin:0 0 1rem;' },
         'A trigger is a short web address for your show, like ', h('code', {}, '/Santa'), ', that runs something when a phone opens it. ',
         'Put its QR code on a sign or a prop. A trigger can start an FPP effect, a command preset (anything FPP can do, playlists included) or a script, or play a song next or right away. ',
-        'Set the effect, preset or playlist up in FPP; here you pick the address, what it calls, and how often it can be used.'),
+        'Set the effect, preset or playlist up in FPP; here you pick the address, what it calls, and how often it can be used. ',
+        'Opening a trigger’s address loads your normal show page and shows a small pop-up saying whether it worked.'),
       h('div', { style: 'margin:0 0 0.75rem;' }, h('label', { class: 'toggle-label', style: 'display:flex;gap:0.5rem;align-items:center;font-weight:600;' },
         h('input', { type: 'checkbox', id: 'trgEnabled', onchange: (e) => saveCfg('custom_triggers_enabled', e.target.checked ? 1 : 0) }),
         'Triggers are on')),
@@ -132,10 +133,8 @@
           h('select', { id: 'trgWhen', onchange: (e) => saveCfg('custom_triggers_when', e.target.value) },
             h('option', { value: 'show' }, 'Only while the show runs'),
             h('option', { value: 'always' }, 'Any time, even off hours')),
-          h('div', { class: 'trg-help' }, '“While the show runs” = viewer control is on and a song is playing. A trigger can set its own.')),
-        h('div', { class: 'trg-field' }, h('label', { for: 'trgRedirect' }, 'Then open the show page after (seconds)'),
-          h('input', { type: 'number', id: 'trgRedirect', min: '0', max: '60', onchange: (e) => saveCfg('custom_triggers_redirect_seconds', e.target.value) }),
-          h('div', { class: 'trg-help' }, '0 = stay on the trigger’s page.'))),
+          h('div', { class: 'trg-help' }, '“While the show runs” = viewer control is on and a song is playing. A trigger can set its own.'))),
+
       h('div', { class: 'trg-help', id: 'trgBaseHelp', style: 'margin-top:0.75rem;' })));
 
     root.appendChild(h('div', { class: 'card' },
@@ -161,7 +160,6 @@
     set('trgCooldown', cfg.custom_triggers_cooldown_seconds ?? 60);
     set('trgGap', cfg.custom_triggers_viewer_gap_seconds ?? 10);
     set('trgWhen', cfg.custom_triggers_when === 'always' ? 'always' : 'show');
-    set('trgRedirect', cfg.custom_triggers_redirect_seconds ?? 4);
     const help = $('trgBaseHelp');
     if (help) {
       help.textContent = data.baseUrl
@@ -248,7 +246,7 @@
           h('div', { class: 'trg-help' }, 'Letters, numbers, - and _. Capitals don’t matter when someone opens it.')),
         h('div', { class: 'trg-field' }, h('label', { for: 'trgName' }, 'Name'),
           h('input', { type: 'text', id: 'trgName', maxlength: '60', value: t.name || '', placeholder: 'Ho Ho Ho' }),
-          h('div', { class: 'trg-help' }, 'Shown on the page phones see.')),
+          h('div', { class: 'trg-help' }, 'Shown in the pop-up on the show page.')),
         h('div', { class: 'trg-field' }, h('label', { for: 'trgIcon' }, 'Icon (optional)'),
           h('input', { type: 'text', id: 'trgIcon', maxlength: '8', value: t.icon || '', placeholder: '🎅' })),
         h('div', { class: 'trg-field' }, h('label', { for: 'trgAction' }, 'What it does'),

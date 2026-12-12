@@ -101,6 +101,7 @@
   <a href="#progress">Progress bar</a>
   <a href="#visitor">Visitor messages</a>
   <a href="#showbuttons">Show buttons</a>
+  <a href="#triggers">Trigger pop-up</a>
   <a href="#help">Help &amp; FAQ</a>
   <a href="#listen">Listen on Phone</a>
   <a href="#extras">Dates, countdowns, stats</a>
@@ -317,6 +318,16 @@
 .panel:has(section[data-showpilot-show-buttons][hidden]) .buttons-closed { display: block; }</code></pre>
   </section>
 
+  <section id="triggers" data-s>
+    <h2>Trigger pop-up</h2>
+    <p>When someone opens one of your <a href="/admin/?section=triggers">Custom Triggers</a> (a QR code address such as <code>/Santa</code>), your normal viewer page loads as <code>/?trigger=Santa</code>. ShowPilot removes <code>?trigger=…</code> from the address bar right away, sends the press from the phone and shows a pop-up at the top of the page. No placeholder is needed; it works on every template.</p>
+    <p>The pop-up is <code>div.sp-trigger-toast</code> with <code>data-trigger</code> (the code) and one of <code>.sp-trigger-toast--pending</code> (sending), <code>--ok</code> or <code>--error</code>; while it fades out it also has <code>.sp-trigger-toast--leaving</code>. Inside: <code>.sp-trigger-toast__icon</code> (the trigger's icon, if it has one), <code>.sp-trigger-toast__body</code> with <code>.sp-trigger-toast__title</code> (the trigger's name) and <code>.sp-trigger-toast__message</code>, and <code>button.sp-trigger-toast__close</code>. It hides itself after 6 seconds (10 for an error).</p>
+    <p>ShowPilot's own styles for it come first on the page, so any rule you write for these classes wins. Colors and position: <code>--sp-trigger-toast-bg</code>, <code>-color</code>, <code>-ok</code>, <code>-error</code>, <code>-radius</code>, <code>-font</code> and <code>-top</code> (distance from the top).</p>
+<pre><code>.sp-trigger-toast { top: auto; bottom: 90px; }        /* at the bottom instead */
+.sp-trigger-toast--ok { --sp-trigger-toast-bg: #14532d; }</code></pre>
+    <p>To show your own pop-up instead, turn ShowPilot's off with <code>&lt;body data-showpilot-trigger-toast="off"&gt;</code> and listen for the <code>showpilot:trigger</code> event (see <a href="#js">JavaScript</a>).</p>
+  </section>
+
   <section id="help" data-s>
     <h2>Help &amp; FAQ</h2>
     <p>The questions come from Viewer Page → Help &amp; FAQ and are the same on every template. <code>{help}</code> and <code>{help-button}</code> work too.</p>
@@ -366,6 +377,7 @@
         <tr><td><code>--sp-message-accent</code>, <code>--sp-message-accent-text</code>, <code>--sp-message-bg</code>, <code>--sp-message-border</code>, <code>--sp-message-field-bg</code>, <code>--sp-message-text</code></td><td>The message box and wall. An accent color picked in the admin still wins over <code>--sp-message-accent</code>.</td></tr>
         <tr><td><code>--sp-progress-color</code></td><td>The progress bar fill.</td></tr>
         <tr><td><code>--sp-launcher-bg</code>, <code>--sp-launcher-fg</code></td><td>The Listen on Phone button.</td></tr>
+        <tr><td><code>--sp-trigger-toast-bg</code>, <code>-color</code>, <code>-ok</code>, <code>-error</code>, <code>-radius</code>, <code>-font</code>, <code>-top</code></td><td>The <a href="#triggers">trigger pop-up</a>.</td></tr>
       </tbody>
     </table></div>
   </section>
@@ -381,6 +393,18 @@
       </tbody>
     </table></div>
     <p>Both handle the access code, location check and pop-up messages for you.</p>
+    <h3>Custom Triggers</h3>
+    <div class="card"><table>
+      <thead><tr><th>Call or event</th><th>Does</th></tr></thead>
+      <tbody>
+        <tr><td><code>ShowPilotTrigger('Santa')</code></td><td>Sets off a trigger by its code, the same as opening <code>/Santa</code>: location check, waits and the <a href="#triggers">pop-up</a> included. Returns a promise of <code>{ state, name, icon, message, waitMs }</code>. <code>ShowPilotTrigger('Santa', { toast: false })</code> skips the pop-up. Handy for a button in your own design, such as a hidden elf.</td></tr>
+        <tr><td><code>window.addEventListener('showpilot:trigger', e =&gt; …)</code></td><td>Fires when a trigger is sent and again with the result. <code>e.detail</code> = <code>{ code, state: 'pending' | 'ok' | 'error', name, icon, message, waitMs }</code>. Fires even when ShowPilot's pop-up is turned off.</td></tr>
+      </tbody>
+    </table></div>
+<pre><code>window.addEventListener('showpilot:trigger', (e) =&gt; {
+  if (e.detail.state === 'ok' &amp;&amp; e.detail.code.toLowerCase() === 'santa') showMySantaAnimation();
+});</code></pre>
+    <p>The only names ShowPilot adds for triggers are <code>ShowPilotTrigger</code>, the <code>showpilot:trigger</code> event, the <code>sp-trigger-toast</code> classes and the <code>?trigger=</code> address part, so your page's own scripts keep working.</p>
   </section>
 
   <section id="tips" data-s>

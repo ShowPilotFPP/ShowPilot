@@ -61,6 +61,10 @@ There are ones for Voting, Jukebox, Race, the access code, visitor messages, sho
 
 Add hidden elements with special IDs, such as `requestSuccessful` and `requestFailed`, and ShowPilot shows them for a few seconds when a request or vote succeeds or fails.
 
+### Trigger pop-up
+
+When someone opens one of your [Triggers](help:triggers) (a QR code address such as `/Santa`), your normal viewer page loads and a small pop-up at the top says whether it worked. It works on every template with nothing to add. You can restyle it with CSS, show your own pop-up instead, or set off a trigger from your own button with `ShowPilotTrigger('Santa')`. The class names, colors and script calls are in the [Template reference](/admin/template-reference.html#triggers).
+
 ### The full list
 
 Every placeholder, show/hide section, pop-up message ID, song-list class, CSS variable and script call is on the [Template reference](/admin/template-reference.html) page. It also opens from the **📖 Template reference** link in the Template Editor, and has a search box.

@@ -49,8 +49,8 @@ Scenario: An ended trigger says so, and an unknown address isn't a trigger
   And the trigger "Tonight" has ended
   When phone 1 uses the trigger "Tonight"
   Then it is refused with "has ended"
-  And the address "/Tonight" is a trigger page
-  And the address "/NotATrigger" is not a trigger page
+  And the address "/Tonight" opens the show page with the trigger
+  And the address "/NotATrigger" is not a trigger
 
 Scenario: A trigger can't take an address ShowPilot already uses
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -91,7 +91,7 @@ Scenario: The plugin's Play Song command plays a song next
   When the show player asks to play a random song from "Nope" next by command
   Then it is refused with "No songs in the category"
 
-Scenario: Scanning a trigger's QR code shows its page and sets it off
+Scenario: Scanning a trigger's QR code opens the show page, sets it off and shows a pop-up
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the show player is the FPP plugin version "0.14.39"
   And the show has a trigger "Santa" that runs the effect "HoHoHo.eseq"
@@ -99,7 +99,8 @@ Scenario: Scanning a trigger's QR code shows its page and sets it off
   And the mode is Jukebox
   And the show player plays "Alpha"
   When phone 1 scans the trigger "Santa"
-  Then on phone 1, the trigger page says "Sent"
+  Then on phone 1, the trigger pop-up says "Sent"
+  And on phone 1, the address bar has no trigger
   When the show player checks for button presses
   Then the show player runs "Effect Start" with "HoHoHo.eseq"
 
@@ -110,3 +111,29 @@ Scenario: The Triggers page lists triggers and the admin can add one
   Then the admin sees "Custom Triggers"
   And the admin sees "/Santa"
   And the admin sees "FPP effect (.eseq)"
+
+Scenario: A trigger that's still waiting says so in the pop-up
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Love" that runs the effect "Pink.eseq" with a wait of 300 seconds
+  And triggers are on
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  When phone 2 uses the trigger "Love"
+  Then it is accepted
+  When phone 1 scans the trigger "Love"
+  Then on phone 1, the trigger pop-up says "just set this one off"
+  And on phone 1, the trigger pop-up says "Ready again in"
+
+Scenario: A template can set off a trigger itself and show its own pop-up
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Elf" that runs the effect "Elf.eseq"
+  And triggers are on
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  And phone 1 opens the viewer page
+  When on phone 1, the page turns off the trigger pop-up and calls ShowPilotTrigger("Elf")
+  Then the page got the trigger events "pending" and "ok", and no pop-up showed
+  When the show player checks for button presses
+  Then the show player runs "Effect Start" with "Elf.eseq"

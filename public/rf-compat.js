@@ -941,6 +941,113 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  // ======= Custom Triggers (v0.33.288-beta.11+, GitHub #117) =======
+  // /<code> redirects to this page as /?trigger=<code>. We take the code off
+  // the address bar right away (a refresh or a shared link doesn't fire it
+  // again), send the press from the browser (link previews never run this)
+  // and show a toast. Templates can:
+  //   - restyle the toast: .sp-trigger-toast (+ --pending / --ok / --error),
+  //     __icon, __body, __title, __message, __close, and CSS variables
+  //     --sp-trigger-toast-bg / -color / -ok / -error / -radius / -font /
+  //     -top. Our <style> goes first in <head>, so a template rule for the
+  //     same class wins, while broad resets (div {...}) don't reach it.
+  //   - react in their own script: window 'showpilot:trigger' event,
+  //     detail { code, state: 'pending'|'ok'|'error', name, icon, message, waitMs }.
+  //   - hide our toast and show their own: <body data-showpilot-trigger-toast="off">.
+  //   - fire one from a button: ShowPilotTrigger('Santa') (returns the result).
+  const TRIGGER_TOAST_CSS = `
+.sp-trigger-toast{position:fixed;left:50%;top:calc(var(--sp-trigger-toast-top,16px) + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:12px;box-sizing:border-box;width:max-content;max-width:min(92vw,440px);padding:12px 14px 12px 16px;border-radius:var(--sp-trigger-toast-radius,14px);background:var(--sp-trigger-toast-bg,rgba(17,24,39,.97));color:var(--sp-trigger-toast-color,#f9fafb);font-family:var(--sp-trigger-toast-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);font-size:15px;line-height:1.35;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.35);border-left:4px solid var(--sp-trigger-toast-accent,#9ca3af);animation:sp-trigger-toast-in .25s ease-out}
+.sp-trigger-toast--ok{--sp-trigger-toast-accent:var(--sp-trigger-toast-ok,#22c55e)}
+.sp-trigger-toast--error{--sp-trigger-toast-accent:var(--sp-trigger-toast-error,#ef4444)}
+.sp-trigger-toast__icon{font-size:28px;line-height:1;flex:none}
+.sp-trigger-toast__body{flex:1;min-width:0}
+.sp-trigger-toast__title{font-weight:700}
+.sp-trigger-toast__message{opacity:.92}
+.sp-trigger-toast__close{flex:none;background:none;border:0;color:inherit;opacity:.7;font-size:22px;line-height:1;padding:4px 6px;cursor:pointer;min-height:0;min-width:0}
+.sp-trigger-toast.sp-trigger-toast--leaving{opacity:0;transition:opacity .3s}
+@keyframes sp-trigger-toast-in{from{transform:translate(-50%,-14px)}to{transform:translate(-50%,0)}}`;
+  let triggerToastEl = null;
+  let triggerToastTimer = null;
+  function triggerToast(d) {
+    try { window.dispatchEvent(new CustomEvent('showpilot:trigger', { detail: d })); } catch (_) { /* old browser */ }
+    if (!document.body || document.body.getAttribute('data-showpilot-trigger-toast') === 'off') return;
+    if (!document.getElementById('sp-trigger-toast-style')) {
+      const st = document.createElement('style');
+      st.id = 'sp-trigger-toast-style';
+      st.textContent = TRIGGER_TOAST_CSS;
+      const head = document.head || document.documentElement;
+      head.insertBefore(st, head.firstChild);
+    }
+    if (!triggerToastEl || !triggerToastEl.isConnected) {
+      triggerToastEl = document.createElement('div');
+      triggerToastEl.setAttribute('role', 'status');
+      triggerToastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(triggerToastEl);
+    }
+    const el = triggerToastEl;
+    el.className = 'sp-trigger-toast sp-trigger-toast--' + d.state;
+    el.setAttribute('data-trigger', d.code || '');
+    el.textContent = '';
+    const mk = (cls, txt, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; if (txt) e.textContent = txt; return e; };
+    if (d.icon) el.appendChild(mk('sp-trigger-toast__icon', d.icon, 'span'));
+    const body = mk('sp-trigger-toast__body');
+    if (d.name) body.appendChild(mk('sp-trigger-toast__title', d.name));
+    body.appendChild(mk('sp-trigger-toast__message', d.message));
+    el.appendChild(body);
+    const close = mk('sp-trigger-toast__close', '×', 'button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close');
+    close.addEventListener('click', () => { el.remove(); });
+    el.appendChild(close);
+    clearTimeout(triggerToastTimer);
+    if (d.state !== 'pending') {
+      triggerToastTimer = setTimeout(() => {
+        el.classList.add('sp-trigger-toast--leaving');
+        setTimeout(() => { if (el.classList.contains('sp-trigger-toast--leaving')) el.remove(); }, 350);
+      }, d.state === 'ok' ? 6000 : 10000);
+    }
+  }
+  async function sendTrigger(code, toast) {
+    code = String(code || '').trim().replace(/^\/+/, '');
+    const show = (d) => { d.code = code; if (toast !== false) triggerToast(d); return d; };
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(code)) return show({ state: 'error', message: 'That trigger address isn’t valid.' });
+    show({ state: 'pending', message: 'Sending to the show…' });
+    const body = { code };
+    if (boot.requiresLocation) {
+      try {
+        const loc = await getLocation();
+        body.viewerLat = loc.lat;
+        body.viewerLng = loc.lng;
+      } catch (e) {
+        return show({ state: 'error', message: 'This needs your location to check you’re at the show. ' + ((e && e.help) || '') });
+      }
+    }
+    let r;
+    try { r = await postJson('/api/trigger', body); }
+    catch (_) { return show({ state: 'error', message: 'Couldn’t reach the show. Check your connection and try again.' }); }
+    const d = r.data || {};
+    if (r.ok) return show({ state: 'ok', name: d.name || '', icon: d.icon || '', message: d.message || 'Sent! Watch the lights.' });
+    let msg = d.error || 'That didn’t work. Try again.';
+    if (d.waitMs > 0) msg += ' Ready again in ' + Math.ceil(d.waitMs / 1000) + 's.';
+    return show({ state: 'error', name: d.name || '', icon: d.icon || '', message: msg, waitMs: d.waitMs || 0 });
+  }
+  window.ShowPilotTrigger = function (code, opts) { return sendTrigger(code, !(opts && opts.toast === false)); };
+  function runTriggerFromUrl() {
+    let code = null;
+    try {
+      const u = new URL(location.href);
+      code = u.searchParams.get('trigger');
+      if (code === null) return;
+      u.searchParams.delete('trigger');
+      history.replaceState(history.state, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash);
+    } catch (_) { return; }
+    // The page's admin preview frame never fires triggers.
+    if (window.top !== window.self && /\/admin\//.test(document.referrer || '')) return;
+    sendTrigger(code);
+  }
+  if (document.body) runTriggerFromUrl();
+  else document.addEventListener('DOMContentLoaded', runTriggerFromUrl);
+
   // Globals exposed to template onclick handlers
   window.ShowPilotVote = async function (sequenceName) {
     if (listenOnlyBlocked()) return;

@@ -2,6 +2,8 @@
 
 A trigger is a short web address for your show, such as `/Santa` or `/RockAndRoll`, that runs something on the show when a phone opens it. Print its QR code on a sign or a prop and visitors set it off by scanning it.
 
+Opening a trigger's address loads your normal show page, sets the trigger off, and shows a small pop-up at the top of the page saying whether it worked. Link previews in messaging apps only ever see your show page, so pasting a link somewhere never sets a trigger off.
+
 A trigger can:
 
 - start an **FPP effect** (an .eseq file) over the show,
@@ -27,8 +29,6 @@ You set the effect, preset or playlist up in FPP. On this page you choose the ad
 
 Each trigger can choose differently.
 
-**Then open the show page after (seconds)** sends the phone to your viewer page this many seconds after the trigger fires (4 by default). Set it to 0 to stay on the trigger's page.
-
 > **Important:** Set your show's public web address in **Settings › General**. Trigger addresses and QR codes use it. Until it's set, the page shows addresses using the browser you're on, and QR codes can't be made.
 
 ## The trigger list
@@ -44,7 +44,7 @@ Each row shows the address, the name, what it runs, its wait, when it works, whe
 
 **Address** is the part after your show's web address. Use letters, numbers, `-` and `_`. Capitals don't matter when someone opens it, so `/santa` works for `/Santa`. Addresses ShowPilot already uses (such as `admin`) can't be taken.
 
-**Name** and **Icon** show on the page phones see when they scan the code.
+**Name** and **Icon** show in the pop-up on your show page.
 
 **What it does** and the field under it:
 
@@ -58,7 +58,7 @@ Each row shows the address, the name, what it runs, its wait, when it works, whe
 
 **Expires** stops the trigger after a date and time, for example a QR code for one night. After that, the page tells visitors it has ended. Leave it empty to keep it forever.
 
-**Message after it fires** is what the phone shows once it worked, like "Ho ho ho! Look at the roof!".
+**Message after it fires** is what the pop-up says once it worked, like "Ho ho ho! Look at the roof!". Without one it says "Sent! Watch the lights." (or which song is coming up, for song triggers).
 
 ## How songs from a trigger play
 
@@ -77,7 +77,7 @@ ShowPilot doesn't decide whether an FPP trigger interrupts the song that's playi
 
 ## Why a trigger didn't work
 
-The page the visitor sees says why:
+The pop-up tells the visitor why:
 
 - **Isn't active right now**: triggers are off, or that trigger is switched off.
 - **Has ended**: its expiry date has passed.
@@ -85,6 +85,10 @@ The page the visitor sees says why:
 - **The show isn't connected**: your show player hasn't checked in during the last minute.
 - **Someone just set this one off**: it's still in its wait.
 
-If the show uses the GPS location check, the page asks for the phone's location first. The access code isn't asked for, because scanning a QR code at your display already shows the visitor is there.
+If the show uses the GPS location check, the phone is asked for its location first. The access code isn't asked for, because scanning a QR code at your display already shows the visitor is there.
 
 The plugin on FPP also has commands that play songs the same way: **ShowPilot - Play Song Next / Now** and **ShowPilot - Play Random From Category Next / Now**. They need plugin **0.14.39** or newer.
+
+## Changing the pop-up
+
+The pop-up works on every template. To restyle it, show your own instead, set off a trigger from a button in your design with `ShowPilotTrigger('Santa')`, or run your own animation when one fires, see **Trigger pop-up** in the [Template reference](/admin/template-reference.html#triggers).

@@ -830,9 +830,11 @@ app.get('/admin/*', (req, res) => {
 });
 
 // Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js): /<code>
-// shows a small page that fires the trigger from the browser. Registered
-// after every real page and static file, so a trigger never hides one;
-// unknown codes fall through to the normal 404.
+// opens the normal viewer page as /?trigger=<code> (beta.11+); the player
+// script (rf-compat.js) then sends the press from the browser and shows a
+// toast, so link previews only ever see the viewer page. Registered after
+// every real page and static file, so a trigger never hides one; unknown
+// codes fall through to the normal 404.
 app.get('/:code', (req, res, next) => {
   const ct = require('./lib/custom-triggers');
   if (!ct.CODE_RE.test(req.params.code)) return next();
@@ -840,8 +842,7 @@ app.get('/:code', (req, res, next) => {
   if (!r) return next();
   if (require('./lib/visitor-guard').pageBlocked(req)) return next();
   res.set('Cache-Control', 'no-store');
-  res.set('X-Robots-Tag', 'noindex');
-  res.type('html').send(ct.landingHtml(r, require('./lib/db').getConfig()));
+  res.redirect(302, '/?trigger=' + encodeURIComponent(r.code));
 });
 
 // Health check

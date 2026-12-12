@@ -422,7 +422,8 @@ router.post('/show-button', (req, res) => {
 });
 
 // POST /api/trigger (v0.33.288-beta.9+, lib/custom-triggers.js)
-// Sent by a trigger's landing page (/<code>) from the browser. Body: { code,
+// Sent by the viewer page's player script (rf-compat.js) after /<code>
+// redirected to /?trigger=<code>, or by a template calling ShowPilotTrigger(). Body: { code,
 // viewerLat?, viewerLng? }. Same IP block list and GPS check as voting (when
 // on; the page asks for location if needed). The access code isn't asked:
 // scanning a QR code on the display already shows the visitor is there.
@@ -442,9 +443,9 @@ router.post('/trigger', (req, res) => {
   const r = ct.fire((req.body || {}).code, cfg, getNowPlaying(), { viewer: ct.viewerHash(token) });
   if (!r.ok) {
     if (r.waitMs) res.set('Retry-After', String(Math.ceil(r.waitMs / 1000)));
-    return res.status(r.status || 400).json({ error: r.error, waitMs: r.waitMs || 0, closed: !!r.closed });
+    return res.status(r.status || 400).json({ error: r.error, waitMs: r.waitMs || 0, closed: !!r.closed, name: r.name || '', icon: r.icon || '' });
   }
-  res.json({ ok: true, message: r.message });
+  res.json({ ok: true, message: r.message, name: r.name, icon: r.icon });
 });
 
 router.post('/heartbeat', (req, res) => {

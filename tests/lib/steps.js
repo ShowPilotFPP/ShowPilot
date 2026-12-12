@@ -20,6 +20,34 @@ const fs = require('fs');
 const q = '"([^"]*)"';                       // one quoted value
 const LIST = '((?:"[^"]*"(?:\\s*,\\s*|\\s+and\\s+)?)+)';  // "A", "B" and "C"
 const names = (s) => [...s.matchAll(/"([^"]*)"/g)].map(m => m[1]);
+
+// Stats nights (4 AM to 4 AM in the show's time zone, like the Stats page).
+const showTz = (ctx) => {
+  const tz = String((ctx.sp.db.prepare('SELECT show_timezone AS tz FROM config').get() || {}).tz || '').trim();
+  return tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+};
+const tzOffsetMs = (ms, tz) => {
+  const p = {};
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms))) p[x.type] = x.value;
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - Math.floor(ms / 60000) * 60000;
+};
+// The date (YYYY-MM-DD) of the night N nights before tonight.
+const nightDate = (ctx, n) => {
+  const tz = showTz(ctx);
+  const local = new Date(Date.now() + tzOffsetMs(Date.now(), tz) - 4 * 3600e3);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - Number(n))).toISOString().slice(0, 10);
+};
+// "19:05" on that night (times before 4 AM are the next morning) as a UTC database time.
+const nightTimeSql = (ctx, date, hm) => {
+  const tz = showTz(ctx);
+  const [h, m] = hm.split(':').map(Number);
+  const [y, mo, d] = date.split('-').map(Number);
+  const guess = Date.UTC(y, mo - 1, d + (h < 4 ? 1 : 0), h, m);
+  const ms = guess - tzOffsetMs(guess - tzOffsetMs(guess, tz), tz);
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+};
+const audience = async (ctx, query) => adminOk(ctx, 'GET', '/stats/audience?' + new URLSearchParams(query));
+const groupParam = (min) => (Number(min) === 60 ? '1h' : min + 'm');
 const MODES = { voting: 'VOTING', jukebox: 'JUKEBOX', race: 'RACE', 'listen only': 'LISTEN', off: 'OFF', on: 'ON' };
 const mode = (s) => { const m = MODES[s.toLowerCase()]; if (!m) throw new Error(`unknown mode "${s}"`); return m; };
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -196,6 +224,34 @@ const STEPS = [
   { doc: 'the show player syncs its playlist again   (the same songs, no lead-in)',
     re: /^the show player syncs its playlist again$/i,
     fn: async (ctx) => { await ctx.player.sync(ctx.player.playlist); } },
+  // ===== Song list order (GitHub #112) =====
+  { doc: 'the songs are sorted A-Z on the Sequences page   (the Sort A–Z button)',
+    re: /^the songs are sorted a[-–]z on the sequences page$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/sequences/sort-alphabetically'); } },
+  { doc: 'the songs are dragged into the order "C", "A" and "B"   (the drag handles on the Sequences page)',
+    re: new RegExp(`^the songs are dragged into the order ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      await adminOk(ctx, 'POST', '/sequences/reorder', { ids: names(list).map((n) => seqId(ctx, n)) });
+    } },
+  { doc: 'the show player adds "D" to its playlist | the show player adds "D" and "E" to its playlist   (new songs at the end of the FPP playlist)',
+    re: new RegExp(`^the show player adds ${LIST} to its playlist$`, 'i'),
+    fn: async (ctx, list) => {
+      const songs = names(list);
+      await ctx.player.sync(ctx.player.playlist.concat(songs));
+      ctx.sp.db.prepare(`UPDATE sequences SET visible = 1, votable = 1, jukeboxable = 1, cooldown_minutes = 0 WHERE name IN (${songs.map(() => '?').join(',')})`).run(...songs);
+    } },
+  { doc: 'the title of "A" is changed to "Zed"   (the Display Name box or a title lookup on the Sequences page)',
+    re: new RegExp(`^the title of ${q} is changed to ${q}$`, 'i'),
+    fn: async (ctx, name, title) => {
+      await adminOk(ctx, 'PATCH', `/sequences/${seqId(ctx, name)}`, { display_name: title });
+    } },
+  { doc: 'the song list is "A", "B" and "C"   (the Sequences page and viewer order, top to bottom)',
+    re: new RegExp(`^the song list is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const want = names(list);
+      const got = ctx.sp.db.prepare(`SELECT name FROM sequences WHERE audio_only = 0 ORDER BY display_order, display_name`).all().map((r) => r.name);
+      assert(JSON.stringify(got) === JSON.stringify(want), `expected the list ${JSON.stringify(want)}, it is ${JSON.stringify(got)}`);
+    } },
   { doc: '"A" is offered to viewers | "A" is not offered to viewers   (the viewer page\'s song list)',
     re: new RegExp(`^${q} is (not )?offered to viewers$`, 'i'),
     fn: async (ctx, name, not) => eventually(async () => {
@@ -300,6 +356,14 @@ const STEPS = [
   { doc: 'phones must be within N miles to vote or request',
     re: /^phones must be within ([\d.]+) miles? to vote or request$/i,
     fn: async (ctx, mi) => { await adminOk(ctx, 'PUT', '/config', { check_viewer_present: 1, viewer_present_mode: 'GPS', show_latitude: SHOW.lat, show_longitude: SHOW.lng, check_radius_miles: Number(mi) }); } },
+  { doc: '"A" was requested N night(s) ago at "19:05" and "00:20"   (already played; times before 4 AM are that night\'s early morning)',
+    re: new RegExp(`^${q} was requested (\\d+) nights? ago at ${LIST}$`, 'i'),
+    fn: async (ctx, name, n, list) => {
+      const id = seqId(ctx, name);
+      const date = nightDate(ctx, n);
+      const ins = ctx.sp.db.prepare("INSERT INTO jukebox_queue (sequence_id, sequence_name, viewer_token, requested_at, played, played_at) VALUES (?, ?, 'stats-scenario', ?, 1, ?)");
+      for (const hm of names(list)) { const t = nightTimeSql(ctx, date, hm); ins.run(id, name, t, t); }
+    } },
   { doc: 'the setting "name" is on / off (any admin setting by its database name)',
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
@@ -867,6 +931,31 @@ const STEPS = [
       const s = await adminOk(ctx, 'GET', '/stats');
       const got = (hidden ? s.topSequencesNoPsa : s.topSequences).map(x => x.sequence_name);
       assert(JSON.stringify(got) === JSON.stringify(names(list)), `Top Sequences is [${got.join(', ')}]`);
+    } },
+
+  { doc: 'the visitor chart for N night(s) ago grouped by 15 minutes [with show hours "18:00" to "00:30"] shows N request(s) at "19:00"',
+    re: new RegExp(`^the visitor chart for (\\d+) nights? ago grouped by (5|15|30|60) minutes(?: with show hours ${q} to ${q})? shows (\\d+) requests? at ${q}$`, 'i'),
+    fn: async (ctx, n, min, a, b, want, at) => {
+      const date = nightDate(ctx, n);
+      const d = await audience(ctx, { from: date, to: date, bucket: groupParam(min), ...(a ? { showFrom: a, showTo: b } : {}) });
+      const hits = d.series.filter(p => p.bucket.endsWith(' ' + at));
+      assert(hits.length === 1, `${hits.length} chart points at ${at}: ${d.series.map(p => p.bucket).join(', ').slice(0, 300)}`);
+      assert(hits[0].requests === Number(want), `${hits[0].requests} requests at ${hits[0].bucket}`);
+    } },
+  { doc: 'the visitor chart for N night(s) ago with show hours "18:00" to "00:30" counts N request(s)   (the Range box)',
+    re: new RegExp(`^the visitor chart for (\\d+) nights? ago with show hours ${q} to ${q} counts (\\d+) requests?$`, 'i'),
+    fn: async (ctx, n, a, b, want) => {
+      const date = nightDate(ctx, n);
+      const d = await audience(ctx, { from: date, to: date, showFrom: a, showTo: b });
+      assert(d.summary.range.requests === Number(want), `the Range box counts ${d.summary.range.requests} requests`);
+    } },
+  { doc: 'the typical night over the last N nights grouped by 30 minutes [with show hours "18:00" to "00:30"] shows N request(s) at "19:00"',
+    re: new RegExp(`^the typical night over the last (\\d+) nights grouped by (5|15|30|60) minutes(?: with show hours ${q} to ${q})? shows (\\d+) requests? at ${q}$`, 'i'),
+    fn: async (ctx, n, min, a, b, want, at) => {
+      const d = await audience(ctx, { from: nightDate(ctx, n), to: nightDate(ctx, 1), view: 'typical', bucket: groupParam(min), ...(a ? { showFrom: a, showTo: b } : {}) });
+      const hit = d.series.find(p => p.bucket === at);
+      assert(hit, `no ${at} on the typical night: ${d.series.map(p => p.bucket).join(', ')}`);
+      assert(hit.requests === Number(want), `${hit.requests} requests at ${at} on the typical night`);
     } },
 
   // ===== Checks: what a phone sees =====

@@ -5351,7 +5351,28 @@
       const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
       return has && !ios;
     }
-    // 10 s of 16-bit mono silence as a WAV, made once.
+    // Firefox on Android (v0.33.287-master.9, default since master.10): with the screen off
+    // the sound stopped after about 2 minutes (seen on a Galaxy S24 Ultra).
+    // Firefox only keeps a page alive in the background (media notification,
+    // Android foreground service) while an <audio> element plays AUDIBLE
+    // sound; the player's music comes from Web Audio, and the anchor below
+    // is pure zeros, which Firefox treats as silent, so Android freezes the
+    // browser soon after the screen goes off. On Firefox for Android only,
+    // the anchor carries a constant -50 dBFS level instead of
+    // zeros: a flat DC offset, no tone, nothing a speaker can play, but not
+    // silence. On by default for Firefox on Android since master.10, after
+    // testing showed the sound kept going with the screen off (without it,
+    // Firefox stopped it within seconds). ?ffkeep=0 turns it off.
+    function spFirefoxKeepOn() {
+      let q = null;
+      try { q = new URLSearchParams(window.location.search).get('ffkeep'); } catch (_) {}
+      if (q === '0') return false;
+      const ua = navigator.userAgent || '';
+      return /Android/i.test(ua) && /Firefox\//.test(ua);
+    }
+    const SP_FFKEEP_LEVEL = 100;   // of 32767: about -50 dBFS
+    // 10 s of 16-bit mono WAV, made once: silence, or the constant level
+    // above when the Firefox keep-playing test is on.
     function spSilentWavUrl() {
       if (spAnchorUrl) return spAnchorUrl;
       const sr = 8000, n = sr * 10;
@@ -5362,6 +5383,10 @@
       str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
       v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
       str(36, 'data'); v.setUint32(40, n * 2, true);
+      if (spFirefoxKeepOn()) {
+        for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, SP_FFKEEP_LEVEL, true);
+        try { if (spVerbose) console.log('[ShowPilot] Firefox keep-playing test: on (anchor at -50 dBFS)'); } catch (_) {}
+      }
       spAnchorUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
       return spAnchorUrl;
     }
@@ -5883,7 +5908,7 @@
           measuredDelayMs: outDelayMs,
           rawTsGapMs: ts && ts.contextTime > 0 ? +((ctx.currentTime - ts.contextTime) * 1000).toFixed(1) : null,
           rawPerfAgeMs: ts && ts.performanceTime > 0 ? +(performance.now() - ts.performanceTime).toFixed(1) : null,
-          sampleRate: ctx.sampleRate, latencyHint: hint || (spAudioAlt === 'b' ? '12ms' : spAudioAlt === 'a' ? 'interactive' : 'default'), freshStream: spAudioAlt ? 'on (' + spAudioAlt + ')' : 'off', keepAlive: spFreshStreamOn(), keepAwake: spKeepAwakeOn(), state: ctx.state,
+          sampleRate: ctx.sampleRate, latencyHint: hint || (spAudioAlt === 'b' ? '12ms' : spAudioAlt === 'a' ? 'interactive' : 'default'), freshStream: spAudioAlt ? 'on (' + spAudioAlt + ')' : 'off', keepAlive: spFreshStreamOn(), keepAwake: spKeepAwakeOn(), firefoxKeep: spFirefoxKeepOn(), state: ctx.state,
         });
       };
       tick();

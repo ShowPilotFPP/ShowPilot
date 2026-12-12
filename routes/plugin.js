@@ -674,6 +674,7 @@ router.post('/playing', (req, res) => {
       `SELECT 1 FROM jukebox_queue WHERE sequence_name = ? AND played = 0 AND handed_off_at IS NOT NULL LIMIT 1`
     ).get(name) ? 'request' : null);
     const source = handoffSource || 'schedule';
+    require('../lib/psa-now').notePlayingSource(name, source);
 
     db.prepare(`
       INSERT INTO play_history (sequence_name, played_at, source)
@@ -1207,7 +1208,8 @@ router.post('/sync-sequences', (req, res) => {
   };
   let gains = 0;
 
-  // For inserts: display_order defaults to sort_order so new sequences sort naturally.
+  // For inserts: display_order starts as sort_order, then lib/sequence-order
+  // places new songs (A–Z spot or end of the list, GitHub #112).
   // For updates: only touch sort_order (FPP index) + display_name. display_order is admin-owned.
   const upsert = db.prepare(`
     INSERT INTO sequences (name, display_name, artist, image_url, media_name, duration_seconds, visible, votable, jukeboxable, sort_order, display_order, audio_gain_db)
@@ -1321,7 +1323,15 @@ router.post('/sync-sequences', (req, res) => {
         THEN excluded.display_name ELSE sequences.display_name END
   `);
   const audioOnlyNames = new Set();
+  // Where new songs go in the list (GitHub #112): see lib/sequence-order.js.
+  const seqOrder = require('../lib/sequence-order');
+  const orderSnap = seqOrder.snapshot(db);
   tx(sequences);
+  // A row adopted under its corrected name (mojibake fix) isn't new.
+  for (const r of renamed) if (r && r.to) orderSnap.names.add(r.to);
+  const placedNew = seqOrder.placeNew(db, orderSnap, [...firstAt.keys()]);
+  if (placedNew) console.log(placedNew === 'resorted' ? '[sync] a song title changed; the A-Z list was sorted again'
+    : `[sync] new sequence(s) placed ${placedNew === 'alphabetical' ? 'in A-Z order (the list is sorted A-Z)' : 'at the end of the list (custom order kept)'}`);
   // Songs back in the main playlist, or no longer listed at all, stop being
   // audio-only (main songs are re-activated by the upsert above).
   const notAudioOnly = db.prepare(`UPDATE sequences SET audio_only = 0 WHERE id = ?`);
@@ -1486,6 +1496,22 @@ router.post('/queue/clear', (req, res) => {
   const io = req.app.get('io');
   if (io) io.emit('queueUpdated');
   res.json({ ok: true, cleared: r.changes });
+});
+
+// ============================================================
+// POST /api/plugin/cooldowns/clear   (v0.33.287-master.6+, GitHub #105)
+// Clears every song's cooldown, like Clear all under Cooling down on the
+// admin's Queue page; each song cools down again the next time it plays.
+// Used by the "ShowPilot - Clear Cooldowns" FPP command, e.g. at the start
+// of a show night so last night's last songs can be requested right away.
+// Auth: same Bearer token as other plugin endpoints.
+// ============================================================
+router.post('/cooldowns/clear', (req, res) => {
+  const n = require('../lib/cooldown').clearAll(getConfig());
+  console.log(`[cooldown] all cleared by FPP command (${n} song${n === 1 ? '' : 's'} were cooling down)`);
+  const io = req.app.get('io');
+  if (io) { io.emit('sequencesReordered'); io.emit('queueUpdated'); }
+  res.json({ ok: true, cleared: n });
 });
 
 // ============================================================

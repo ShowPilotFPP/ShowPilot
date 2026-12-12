@@ -391,6 +391,15 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
   let sup = null;
   const supOpen = new Map(); // ref -> 'loading' | report with bundle
   const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('the browser blocked copying');
+  }
   async function loadSupport() {
     try { sup = await api('/support'); } catch (e) { if (e.message !== 'auth') $('support').innerHTML = '<div class="empty">Couldn\'t load reports: ' + esc(e.message) + '</div>'; return; }
     renderSupport();
@@ -409,6 +418,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
         + '<div class="tags"><span class="tag">' + esc(r.productName + (r.version ? ' ' + r.version : '')) + '</span>'
         + (r.email ? '<span class="tag"><a href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('ShowPilot support ' + r.ref) + '">' + esc(r.email) + '</a></span>' : '<span class="tag">No email</span>') + '</div></div>'
         + '<div class="acts"><button type="button" data-sup="view">' + (o ? 'Hide' : 'View') + '</button>'
+        + '<button type="button" data-sup="copy">Copy</button>'
         + '<button type="button" data-sup="download">Download</button><span class="sep"></span>'
         + '<button type="button" class="ghost danger" data-sup="delete">Delete</button></div></div>'
         + '<div class="facts">' + fact('Received', dateTime(r.receivedAt)) + fact('Size', kb(r.bytes)) + '</div>'
@@ -425,6 +435,19 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
       try { supOpen.set(ref, await api('/support/' + encodeURIComponent(ref))); const r = sup.reports.find(x => x.ref === ref); if (r && !r.readAt) r.readAt = 1; }
       catch (err) { supOpen.delete(ref); if (err.message !== 'auth') toast('Couldn\'t open ' + ref + ': ' + err.message); }
       renderSupport();
+    } else if (b.dataset.sup === 'copy') {
+      // The whole report (message and details first, as in Download).
+      try {
+        let o = supOpen.get(ref);
+        if (!o || o === 'loading') o = await api('/support/' + encodeURIComponent(ref));
+        const text = ['Support report ' + o.ref, 'From: ' + o.productName + (o.version ? ' ' + o.version : ''),
+          'Received: ' + new Date(o.receivedAt * 1000).toISOString(), 'Reply to: ' + (o.email || '(no email given)'),
+          '', 'Message:', o.message, '', '-'.repeat(60), '', o.bundle].join('\n');
+        await copyText(text);
+        toast('Copied ' + ref);
+        const r = sup.reports.find(x => x.ref === ref);
+        if (r && !r.readAt) { r.readAt = 1; renderSupport(); }
+      } catch (err) { if (err.message !== 'auth') toast('Couldn\'t copy: ' + err.message); }
     } else if (b.dataset.sup === 'download') {
       window.location.href = '/api/admin/support/' + encodeURIComponent(ref) + '/download';
     } else if (b.dataset.sup === 'delete') {

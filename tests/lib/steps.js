@@ -375,6 +375,12 @@ const STEPS = [
       ctx.sp.db.prepare('UPDATE config SET show_name = ?, show_latitude = ?, show_longitude = ?, plugin_fpp_host = ? WHERE id = 1')
         .run(name, Number(lat), Number(lng), host);
     } },
+  { doc: 'the show town is "Town", its listing spot is 36.09, -93.74 and its location code is "4821"',
+    re: new RegExp(`^the show town is ${q}, its listing spot is (-?[0-9.]+), (-?[0-9.]+) and its location code is ${q}$`, 'i'),
+    fn: async (ctx, town, lat, lng, code) => {
+      ctx.sp.db.prepare('UPDATE config SET app_listing_town = ?, show_country_coords = ?, location_code = ? WHERE id = 1')
+        .run(town, `${lat},${lng}`, code);
+    } },
   { doc: 'the support report is made   (Settings → Debug → See what will be sent)',
     re: /^the support report is made$/i,
     fn: async (ctx) => {

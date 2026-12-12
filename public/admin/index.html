@@ -2181,7 +2181,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-master.14</span>
+        <span class="app-version">v0.33.287-master.15</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -7226,8 +7226,9 @@
     async function loadAll() {
       // Populate version from server so we never have to edit two files per release
       fetch('/health').then(r => r.json()).then(d => {
-        const el = document.querySelector('.app-version');
-        if (el && d.version) el.textContent = 'v' + d.version;
+        // Also the new sidebar's label (.spn-brand-version), which ui-new.js
+        // copies from the page's built-in label before this answer arrives.
+        if (d.version) document.querySelectorAll('.app-version, .spn-brand-version').forEach((el) => { el.textContent = 'v' + d.version; });
       }).catch(() => {});
 
       await Promise.all([

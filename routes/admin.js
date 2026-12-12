@@ -446,6 +446,10 @@ router.put('/config', requireAdmin, (req, res) => {
     'custom_triggers_when',
     'custom_triggers_viewer_gap_seconds',
     'custom_triggers_redirect_seconds',
+    'custom_hunt_enabled',
+    'custom_hunt_title',
+    'custom_hunt_intro',
+    'custom_hunt_reward',
   ];
   const updates = {};
   for (const k of allowed) {
@@ -1180,12 +1184,18 @@ router.get('/triggers', requireAdmin, (req, res) => {
   const ct = require('../lib/custom-triggers');
   const sb = require('../lib/show-buttons');
   const cfg = getConfig();
-  res.json({ triggers: ct.list(), actions: ct.actionList(), ...require('../lib/play-song').options(), baseUrl: (cfg.public_base_url || '').trim().replace(/\/+$/, ''), pluginPolling: sb.pluginWanted(cfg) });
+  res.json({ triggers: ct.list(), actions: ct.actionList(), hunt: ct.huntStats(), ...require('../lib/play-song').options(), baseUrl: (cfg.public_base_url || '').trim().replace(/\/+$/, ''), pluginPolling: sb.pluginWanted(cfg) });
 });
 router.post('/triggers', requireAdmin, (req, res) => {
   const r = require('../lib/custom-triggers').save(req.body || {});
   if (r.error) return res.status(400).json({ error: r.error });
   res.json(r);
+});
+// Scavenger hunt: forget every phone's finds (a new season or a new hunt).
+router.post('/triggers/hunt-reset', requireAdmin, (req, res) => {
+  const ct = require('../lib/custom-triggers');
+  ct.huntReset();
+  res.json({ ok: true, hunt: ct.huntStats() });
 });
 router.post('/triggers/delete', requireAdmin, (req, res) => {
   res.json({ ok: true, deleted: require('../lib/custom-triggers').remove((req.body || {}).id) });

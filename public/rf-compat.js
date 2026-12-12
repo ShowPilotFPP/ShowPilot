@@ -952,7 +952,8 @@
   //     -top. Our <style> goes first in <head>, so a template rule for the
   //     same class wins, while broad resets (div {...}) don't reach it.
   //   - react in their own script: window 'showpilot:trigger' event,
-  //     detail { code, state: 'pending'|'ok'|'error', name, icon, message, waitMs }.
+  //     detail { code, state: 'pending'|'ok'|'error', name, icon, message, waitMs,
+  //     hunt } (hunt = { total, count, complete, isNew, found } for a hunt code).
   //   - hide our toast and show their own: <body data-showpilot-trigger-toast="off">.
   //   - fire one from a button: ShowPilotTrigger('Santa') (returns the result).
   const TRIGGER_TOAST_CSS = `
@@ -1026,11 +1027,60 @@
     try { r = await postJson('/api/trigger', body); }
     catch (_) { return show({ state: 'error', message: 'Couldn’t reach the show. Check your connection and try again.' }); }
     const d = r.data || {};
-    if (r.ok) return show({ state: 'ok', name: d.name || '', icon: d.icon || '', message: d.message || 'Sent! Watch the lights.' });
+    if (d.hunt) renderHunt(null);
+    if (r.ok) return show({ state: 'ok', name: d.name || '', icon: d.icon || '', message: d.message || 'Sent! Watch the lights.', hunt: d.hunt || null });
     let msg = d.error || 'That didn’t work. Try again.';
     if (d.waitMs > 0) msg += ' Ready again in ' + Math.ceil(d.waitMs / 1000) + 's.';
     return show({ state: 'error', name: d.name || '', icon: d.icon || '', message: msg, waitMs: d.waitMs || 0 });
   }
+  // ---- Scavenger hunt block {SCAVENGER_HUNT} (beta.12+) ----
+  // section.sp-hunt[data-showpilot-hunt]: .sp-hunt-title, .sp-hunt-intro,
+  // .sp-hunt-count, .sp-hunt-bar > .sp-hunt-bar-fill, ul.sp-hunt-list with
+  // li.sp-hunt-item (found: --found with __icon/__name; still hidden:
+  // --hidden showing "?"), .sp-hunt-reward. data-complete="true" when all
+  // are found. Progress is per phone (GET /api/hunt).
+  async function renderHunt(state) {
+    const boxes = document.querySelectorAll('[data-showpilot-hunt]');
+    if (!boxes.length) return;
+    let h = state;
+    if (!h) {
+      try { const r = await fetch('/api/hunt', { credentials: 'include', cache: 'no-store' }); h = await r.json(); }
+      catch (_) { return; }
+    }
+    boxes.forEach((box) => {
+      if (!h || !h.enabled) { box.hidden = true; return; }
+      const set = (sel, txt) => { const e = box.querySelector(sel); if (e) e.textContent = txt || ''; };
+      set('.sp-hunt-title', h.title);
+      set('.sp-hunt-intro', h.intro);
+      set('.sp-hunt-count', h.count + ' of ' + h.total + ' found');
+      const fill = box.querySelector('.sp-hunt-bar-fill');
+      if (fill) fill.style.width = (h.total ? Math.round(100 * h.count / h.total) : 0) + '%';
+      const list = box.querySelector('.sp-hunt-list');
+      if (list) {
+        list.textContent = '';
+        (h.found || []).forEach((f) => {
+          const li = document.createElement('li');
+          li.className = 'sp-hunt-item sp-hunt-item--found';
+          if (f.icon) { const i = document.createElement('span'); i.className = 'sp-hunt-item__icon'; i.textContent = f.icon; li.appendChild(i); }
+          const n = document.createElement('span'); n.className = 'sp-hunt-item__name'; n.textContent = f.name; li.appendChild(n);
+          list.appendChild(li);
+        });
+        for (let k = (h.found || []).length; k < h.total; k++) {
+          const li = document.createElement('li');
+          li.className = 'sp-hunt-item sp-hunt-item--hidden';
+          li.textContent = '?';
+          list.appendChild(li);
+        }
+      }
+      const rw = box.querySelector('.sp-hunt-reward');
+      if (rw) { rw.textContent = h.reward || ''; rw.hidden = !h.complete; }
+      box.setAttribute('data-complete', h.complete ? 'true' : 'false');
+      box.hidden = false;
+    });
+  }
+  if (document.body) renderHunt(null);
+  else document.addEventListener('DOMContentLoaded', () => renderHunt(null));
+
   window.ShowPilotTrigger = function (code, opts) { return sendTrigger(code, !(opts && opts.toast === false)); };
   function runTriggerFromUrl() {
     let code = null;

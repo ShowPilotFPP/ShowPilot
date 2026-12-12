@@ -18,7 +18,7 @@ Some things apply to every template, so you set them once instead of in each pag
 ## Three ways to build one
 
 - **Settings**: fill in a short form (show name, hours, colors, social links) and ShowPilot builds the whole page. The quickest start.
-- **Blocks**: stack ready-made blocks such as Hero, Now Playing, Song List, Queue, Countdown and FAQ, then reorder them and change each one's settings. No code needed.
+- **Blocks**: stack ready-made blocks such as Hero, Now Playing, Song List, Queue, Countdown, FAQ and Scavenger Hunt, then reorder them and change each one's settings. No code needed.
 - **Code**: write or paste the page's HTML yourself, with placeholders where the live show info goes. This is how you use a template someone else made, including Remote Falcon templates, which work as they are.
 
 A page you've edited in Code is "hand-built". For those, the **Sections** tab lets you move, hide and reword the parts of the page, and add ready-made blocks, without touching the code.
@@ -40,6 +40,7 @@ Some of the most used:
 | `{JUKEBOX_QUEUE}` | The songs waiting to play. |
 | `{LISTEN_BUTTON}` | A small Listen-on-Phone button inside your text. |
 | `{SHOW_BUTTONS}` | Buttons visitors press to run an effect on your show. See [Show Buttons](help:settings-show-buttons). |
+| `{SCAVENGER_HUNT}` | Each visitor's scavenger hunt progress and reward. See [Triggers](help:triggers). |
 | `{HELP}` | Your questions and answers, each opening to show its answer. See [Help & FAQ](help:viewer-help-faq). |
 | `{HELP_BUTTON}` | A **Help & FAQ** button that opens the same questions in a pop-up. |
 

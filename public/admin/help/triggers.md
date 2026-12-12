@@ -89,6 +89,23 @@ If the show uses the GPS location check, the phone is asked for its location fir
 
 The plugin on FPP also has commands that play songs the same way: **ShowPilot - Play Song Next / Now** and **ShowPilot - Play Random From Category Next / Now**. They need plugin **0.14.39** or newer.
 
+## Scavenger hunt
+
+Hide QR codes around your display and let visitors hunt for them. Every trigger with **Part of the scavenger hunt** ticked is one thing to find.
+
+1. Turn on **The hunt is on** in the **Scavenger Hunt** card and set its **Title**, **Instructions** and the **Reward** message visitors get when they've found everything.
+2. Add a trigger for each hidden code and tick **Part of the scavenger hunt**. For **What it does**, pick **Nothing on the show (scavenger hunt only)**, or let it run an effect too, like an elf that waves when it's found.
+3. Add the **Scavenger Hunt** block to your viewer page (or `{SCAVENGER_HUNT}` in a template) so visitors can see their progress.
+4. Print each trigger's QR code and hide it.
+
+Visitors scan with their phone's normal camera. The pop-up says "You found Elf 3! 3 of 5 found.", and the last one shows your reward. Each phone keeps its own progress. The block lists what that phone has found and shows "?" for the rest, so names aren't given away.
+
+> **Note:** Finds count whenever triggers and the hunt are on, even outside show hours, and a trigger's wait never stops a find. If the hunt code also runs something on the show, that part still follows the trigger's own rules.
+
+> **Note:** Progress is kept by the phone's browser. A visitor who opens codes in a different browser (for example, inside the Facebook app instead of Safari or Chrome), or in a private window, starts that browser's progress from zero.
+
+The card shows how many codes there are, how many phones are playing and how many found them all. **Start over** clears every phone's progress, for a new night or a new hunt.
+
 ## Changing the pop-up
 
 The pop-up works on every template. To restyle it, show your own instead, set off a trigger from a button in your design with `ShowPilotTrigger('Santa')`, or run your own animation when one fires, see **Trigger pop-up** in the [Template reference](/admin/template-reference.html#triggers).

@@ -102,6 +102,7 @@
   <a href="#visitor">Visitor messages</a>
   <a href="#showbuttons">Show buttons</a>
   <a href="#triggers">Trigger pop-up</a>
+  <a href="#hunt">Scavenger hunt</a>
   <a href="#help">Help &amp; FAQ</a>
   <a href="#listen">Listen on Phone</a>
   <a href="#extras">Dates, countdowns, stats</a>
@@ -146,6 +147,7 @@
         <tr><td><code>{MESSAGE_BOX}</code> <span class="tag sp">SP</span></td><td><code>form.sp-message-box</code></td><td>The "send us a message" form. See <a href="#visitor">Visitor messages</a>.</td></tr>
         <tr><td><code>{MESSAGE_WALL}</code> <span class="tag sp">SP</span></td><td><code>section.sp-message-wall</code></td><td>Messages visitors chose to share, once approved.</td></tr>
         <tr><td><code>{SHOW_BUTTONS}</code> <span class="tag sp">SP</span></td><td><code>section.sp-show-buttons</code></td><td>Buttons visitors press to run an effect on the show. See <a href="#showbuttons">Show buttons</a>.</td></tr>
+        <tr><td><code>{SCAVENGER_HUNT}</code> <span class="tag sp">SP</span></td><td><code>section.sp-hunt</code></td><td>This phone's scavenger hunt progress and reward. See <a href="#hunt">Scavenger hunt</a>.</td></tr>
         <tr><td><code>{HELP}</code> <span class="tag sp">SP</span></td><td><code>section.sp-help</code></td><td>Your Help &amp; FAQ questions, each opening to show its answer. See <a href="#help">Help &amp; FAQ</a>.</td></tr>
         <tr><td><code>{HELP_BUTTON}</code> <span class="tag sp">SP</span></td><td><code>button.sp-help-button</code></td><td>A Help &amp; FAQ button that opens the questions in a pop-up. See <a href="#help">Help &amp; FAQ</a>.</td></tr>
         <tr><td><code>{VOTES}</code> <span class="tag rf">RF</span></td><td>nothing</td><td>Accepted so Remote Falcon templates don't show stray text; vote counts are in each song row.</td></tr>
@@ -328,6 +330,16 @@
     <p>To show your own pop-up instead, turn ShowPilot's off with <code>&lt;body data-showpilot-trigger-toast="off"&gt;</code> and listen for the <code>showpilot:trigger</code> event (see <a href="#js">JavaScript</a>).</p>
   </section>
 
+  <section id="hunt" data-s>
+    <h2>Scavenger hunt</h2>
+    <p>Triggers marked <em>Part of the scavenger hunt</em> on the Triggers page are things to find. Each phone keeps its own progress (it follows the browser's viewer cookie), and visitors find codes with their phone's normal camera.</p>
+    <p><code>{SCAVENGER_HUNT}</code> (or the <strong>Scavenger Hunt</strong> block) gives <code>section.sp-hunt[data-showpilot-hunt]</code>, hidden while the hunt is off, and <code>data-complete="true"</code> once this phone has found everything. Inside: <code>.sp-hunt-title</code>, <code>.sp-hunt-intro</code> (your instructions; empty hides it), <code>.sp-hunt-count</code> ("3 of 5 found"), <code>.sp-hunt-bar</code> with <code>.sp-hunt-bar-fill</code> (its width is the progress), <code>ul.sp-hunt-list</code> and <code>.sp-hunt-reward</code> (shown once all are found). Each list item is <code>li.sp-hunt-item</code>: a found one is <code>--found</code> with <code>.sp-hunt-item__icon</code> and <code>.sp-hunt-item__name</code>; one still to find is <code>--hidden</code> and shows "?". The names of codes not yet found are never sent to the phone.</p>
+    <p>Colors: <code>--sp-hunt-bg</code>, <code>--sp-hunt-fg</code>, <code>--sp-hunt-accent</code> (progress bar and reward) and <code>--sp-hunt-radius</code>. ShowPilot's styles come first, so your own rules for these classes win.</p>
+<pre><code>.sp-hunt[data-complete="true"] { border: 2px solid gold; }
+.sp-hunt-item--hidden { filter: blur(1px); }</code></pre>
+    <p>The block updates by itself after a find. Finds also come through the <code>showpilot:trigger</code> event with <code>detail.hunt</code> = <code>{ total, count, complete, isNew, found }</code>, so your own page can react, for example with a celebration when <code>complete</code> turns true.</p>
+  </section>
+
   <section id="help" data-s>
     <h2>Help &amp; FAQ</h2>
     <p>The questions come from Viewer Page → Help &amp; FAQ and are the same on every template. <code>{help}</code> and <code>{help-button}</code> work too.</p>
@@ -377,6 +389,7 @@
         <tr><td><code>--sp-message-accent</code>, <code>--sp-message-accent-text</code>, <code>--sp-message-bg</code>, <code>--sp-message-border</code>, <code>--sp-message-field-bg</code>, <code>--sp-message-text</code></td><td>The message box and wall. An accent color picked in the admin still wins over <code>--sp-message-accent</code>.</td></tr>
         <tr><td><code>--sp-progress-color</code></td><td>The progress bar fill.</td></tr>
         <tr><td><code>--sp-launcher-bg</code>, <code>--sp-launcher-fg</code></td><td>The Listen on Phone button.</td></tr>
+        <tr><td><code>--sp-hunt-bg</code>, <code>--sp-hunt-fg</code>, <code>--sp-hunt-accent</code>, <code>--sp-hunt-radius</code></td><td>The <a href="#hunt">scavenger hunt</a> block.</td></tr>
         <tr><td><code>--sp-trigger-toast-bg</code>, <code>-color</code>, <code>-ok</code>, <code>-error</code>, <code>-radius</code>, <code>-font</code>, <code>-top</code></td><td>The <a href="#triggers">trigger pop-up</a>.</td></tr>
       </tbody>
     </table></div>
@@ -398,13 +411,13 @@
       <thead><tr><th>Call or event</th><th>Does</th></tr></thead>
       <tbody>
         <tr><td><code>ShowPilotTrigger('Santa')</code></td><td>Sets off a trigger by its code, the same as opening <code>/Santa</code>: location check, waits and the <a href="#triggers">pop-up</a> included. Returns a promise of <code>{ state, name, icon, message, waitMs }</code>. <code>ShowPilotTrigger('Santa', { toast: false })</code> skips the pop-up. Handy for a button in your own design, such as a hidden elf.</td></tr>
-        <tr><td><code>window.addEventListener('showpilot:trigger', e =&gt; …)</code></td><td>Fires when a trigger is sent and again with the result. <code>e.detail</code> = <code>{ code, state: 'pending' | 'ok' | 'error', name, icon, message, waitMs }</code>. Fires even when ShowPilot's pop-up is turned off.</td></tr>
+        <tr><td><code>window.addEventListener('showpilot:trigger', e =&gt; …)</code></td><td>Fires when a trigger is sent and again with the result. <code>e.detail</code> = <code>{ code, state: 'pending' | 'ok' | 'error', name, icon, message, waitMs, hunt }</code>; <code>hunt</code> is set for a <a href="#hunt">scavenger hunt</a> code. Fires even when ShowPilot's pop-up is turned off.</td></tr>
       </tbody>
     </table></div>
 <pre><code>window.addEventListener('showpilot:trigger', (e) =&gt; {
   if (e.detail.state === 'ok' &amp;&amp; e.detail.code.toLowerCase() === 'santa') showMySantaAnimation();
 });</code></pre>
-    <p>The only names ShowPilot adds for triggers are <code>ShowPilotTrigger</code>, the <code>showpilot:trigger</code> event, the <code>sp-trigger-toast</code> classes and the <code>?trigger=</code> address part, so your page's own scripts keep working.</p>
+    <p>The only names ShowPilot adds for triggers are <code>ShowPilotTrigger</code>, the <code>showpilot:trigger</code> event, the <code>sp-trigger-toast</code> and <code>sp-hunt</code> classes and the <code>?trigger=</code> address part, so your page's own scripts keep working.</p>
   </section>
 
   <section id="tips" data-s>

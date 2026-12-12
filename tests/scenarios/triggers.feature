@@ -137,3 +137,44 @@ Scenario: A template can set off a trigger itself and show its own pop-up
   Then the page got the trigger events "pending" and "ok", and no pop-up showed
   When the show player checks for button presses
   Then the show player runs "Effect Start" with "Elf.eseq"
+
+Scenario: Scavenger hunt finds count per phone, even while a trigger is waiting
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.39"
+  And the show has a trigger "Elf1" that runs the effect "Unused.eseq"
+  And the show has a trigger "Elf2" that runs the effect "Elf.eseq" with a wait of 300 seconds
+  And the trigger "Elf1" is part of the scavenger hunt and runs nothing
+  And the trigger "Elf2" is part of the scavenger hunt
+  And triggers are on
+  And the scavenger hunt is on with the reward "Come get a candy cane!"
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  When phone 1 uses the trigger "Elf1"
+  Then it is accepted
+  And the answer says "1 of 2 found"
+  When phone 2 uses the trigger "Elf2"
+  Then it is accepted
+  When phone 1 uses the trigger "Elf2"
+  Then it is accepted
+  And the answer says "Come get a candy cane!"
+  And phone 1's scavenger hunt shows 2 of 2 found and is complete
+  And phone 2's scavenger hunt shows 1 of 2 found
+  When phone 2 uses the trigger "Elf2"
+  Then the answer says "already found"
+  When the scavenger hunt starts over
+  Then phone 1's scavenger hunt shows 0 of 2 found
+
+Scenario: A hunt code works off hours, and the hunt block shows a phone's progress
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the live viewer page is the file "hunt.html"
+  And the show has a trigger "Elf1" that runs the effect "Unused.eseq"
+  And the show has a trigger "Elf2" that runs the effect "Unused.eseq"
+  And the trigger "Elf1" is part of the scavenger hunt and runs nothing
+  And the trigger "Elf2" is part of the scavenger hunt and runs nothing
+  And triggers are on
+  And the scavenger hunt is on
+  And the mode is Off
+  When phone 1 scans the trigger "Elf1"
+  Then on phone 1, the trigger pop-up says "1 of 2 found"
+  And on phone 1, the hunt block says "Elf Hunt"
+  And on phone 1, the hunt block says "1 of 2 found"

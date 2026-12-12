@@ -778,6 +778,39 @@ const STEPS = [
       assert(!t.toast, 'a pop-up showed');
       assert(t.result && t.result.state === names(list).at(-1), `result ${JSON.stringify(t.result)}`);
     } },
+  { doc: 'the scavenger hunt is on [with the reward "text"]',
+    re: new RegExp(`^the scavenger hunt is on(?: with the reward ${q})?$`, 'i'),
+    fn: async (ctx, reward) => { await adminOk(ctx, 'PUT', '/config', Object.assign({ custom_hunt_enabled: 1, custom_hunt_title: 'Elf Hunt' }, reward ? { custom_hunt_reward: reward } : {})); } },
+  { doc: 'the trigger "Elf1" is part of the scavenger hunt [and runs nothing]',
+    re: new RegExp(`^the trigger ${q} is part of the scavenger hunt( and runs nothing)?$`, 'i'),
+    fn: async (ctx, code, none) => {
+      const t = (await adminOk(ctx, 'GET', '/triggers')).triggers.find(x => x.code.toLowerCase() === code.toLowerCase());
+      assert(t, 'no trigger ' + code);
+      await adminOk(ctx, 'POST', '/triggers', Object.assign({}, t, { hunt: true }, none ? { action: 'none', target: '' } : {}));
+    } },
+  { doc: 'the answer says "text"   (the message of the last answer)',
+    re: new RegExp(`^the answer says ${q}$`, 'i'),
+    fn: async (ctx, text) => {
+      const b = ctx.last.answer && ctx.last.answer.body || {};
+      const m = String(b.message || b.error || '');
+      assert(m.toLowerCase().includes(text.toLowerCase()), `the answer says "${m}"`);
+    } },
+  { doc: 'phone 1\'s scavenger hunt shows N of M found [and is complete]   (GET /api/hunt)',
+    re: /^phone (\w+)'s scavenger hunt shows (\d+) of (\d+) found( and is complete)?$/i,
+    fn: async (ctx, phone, n, m, done) => {
+      const r = await http(ctx, 'GET', '/api/hunt', { cookie: ctx.sp.viewerCookie(phone) });
+      const h = r.body || {};
+      assert(h.enabled && h.count === Number(n) && h.total === Number(m) && !!h.complete === !!done, `hunt ${JSON.stringify(h)}`);
+    } },
+  { doc: 'the scavenger hunt starts over',
+    re: /^the scavenger hunt starts over$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/triggers/hunt-reset', {}); } },
+  { doc: 'on phone 1, the hunt block says "text"',
+    re: new RegExp(`^on phone (\\w+), the hunt block says ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const e = document.querySelector('[data-showpilot-hunt]'); return e && !e.hidden ? e.textContent : ''; });
+      assert(t.toLowerCase().includes(text.toLowerCase()), `the hunt block says "${t}"`);
+    }) },
   { doc: 'on phone 1, the address bar has no trigger',
     re: /^on phone (\w+), the address bar has no trigger$/i,
     fn: async (ctx, phone) => {

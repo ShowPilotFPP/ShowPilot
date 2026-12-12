@@ -18,7 +18,7 @@
   'use strict';
 
   let built = false;
-  let data = { triggers: [], actions: [], songs: [], categories: [], baseUrl: '' };
+  let data = { triggers: [], actions: [], songs: [], categories: [], baseUrl: '', hunt: { total: 0, phones: 0, completed: 0 } };
   let cfg = {};
   let editing = null;   // trigger being edited ({} = new)
   let note = null;      // { text, bad }
@@ -138,6 +138,25 @@
       h('div', { class: 'trg-help', id: 'trgBaseHelp', style: 'margin-top:0.75rem;' })));
 
     root.appendChild(h('div', { class: 'card' },
+      h('h2', { style: 'margin-top:0;' }, 'Scavenger Hunt'),
+      h('p', { class: 'muted', style: 'font-size:0.85rem;margin:0 0 1rem;' },
+        'Hide QR codes around your display. Each trigger marked “Part of the scavenger hunt” is one thing to find. Visitors scan them with their phone’s camera; each phone keeps its own progress and gets your reward message when it has found them all. ',
+        'Show progress on your page with the Scavenger Hunt block, or ', h('code', {}, '{SCAVENGER_HUNT}'), ' in a template. A hunt code can also run something on the show, or nothing at all.'),
+      h('div', { style: 'margin:0 0 0.75rem;' }, h('label', { class: 'toggle-label', style: 'display:flex;gap:0.5rem;align-items:center;font-weight:600;' },
+        h('input', { type: 'checkbox', id: 'trgHuntOn', onchange: (e) => saveCfg('custom_hunt_enabled', e.target.checked ? 1 : 0) }),
+        'The hunt is on')),
+      h('div', { class: 'trg-settings' },
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgHuntTitle' }, 'Title'),
+          h('input', { type: 'text', id: 'trgHuntTitle', maxlength: '60', placeholder: 'Scavenger Hunt', onchange: (e) => saveCfg('custom_hunt_title', e.target.value) })),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgHuntIntro' }, 'Instructions (optional)'),
+          h('input', { type: 'text', id: 'trgHuntIntro', maxlength: '300', placeholder: 'Find the 5 elves hiding in the yard!', onchange: (e) => saveCfg('custom_hunt_intro', e.target.value) })),
+        h('div', { class: 'trg-field' }, h('label', { for: 'trgHuntReward' }, 'Reward when all are found'),
+          h('input', { type: 'text', id: 'trgHuntReward', maxlength: '300', placeholder: 'You found them all!', onchange: (e) => saveCfg('custom_hunt_reward', e.target.value) }))),
+      h('div', { style: 'display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1rem;' },
+        h('div', { id: 'trgHuntStats', class: 'trg-help', style: 'margin:0;' }),
+        h('button', { type: 'button', class: 'secondary', onclick: huntReset }, 'Start over'))));
+
+    root.appendChild(h('div', { class: 'card' },
       h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;' },
         h('h2', { style: 'margin:0;' }, 'Triggers'),
         h('button', { type: 'button', id: 'trgAdd', onclick: () => { editing = { enabled: true, action: 'effect', when: 'default' }; qrFor = null; render(); } }, '+ Add trigger')),
@@ -160,6 +179,17 @@
     set('trgCooldown', cfg.custom_triggers_cooldown_seconds ?? 60);
     set('trgGap', cfg.custom_triggers_viewer_gap_seconds ?? 10);
     set('trgWhen', cfg.custom_triggers_when === 'always' ? 'always' : 'show');
+    set('trgHuntOn', cfg.custom_hunt_enabled === 1);
+    set('trgHuntTitle', cfg.custom_hunt_title || '');
+    set('trgHuntIntro', cfg.custom_hunt_intro || '');
+    set('trgHuntReward', cfg.custom_hunt_reward || '');
+    const hs = $('trgHuntStats');
+    if (hs) {
+      const st = data.hunt || {};
+      hs.textContent = st.total
+        ? st.total + ' code' + (st.total === 1 ? '' : 's') + ' to find · ' + st.phones + ' phone' + (st.phones === 1 ? '' : 's') + ' playing · ' + st.completed + ' found them all'
+        : 'No triggers are in the hunt yet. Tick “Part of the scavenger hunt” on a trigger.';
+    }
     const help = $('trgBaseHelp');
     if (help) {
       help.textContent = data.baseUrl
@@ -188,8 +218,8 @@
       const expired = t.expiresAt && now >= t.expiresAt;
       return h('tr', { class: t.enabled && !expired ? '' : 'trg-off' },
         h('td', {}, h('span', { class: 'trg-code' }, '/' + t.code), expired ? h('span', { class: 'trg-tag' }, 'Ended') : null),
-        h('td', {}, (t.icon ? t.icon + ' ' : '') + t.name),
-        h('td', {}, actionLabel(t.action), h('div', { class: 'trg-help', style: 'margin:0;' }, t.target)),
+        h('td', {}, (t.icon ? t.icon + ' ' : '') + t.name, t.hunt ? h('span', { class: 'trg-tag', style: 'background:var(--status-success-soft);color:var(--status-success);' }, 'Hunt') : null),
+        h('td', {}, t.action === 'none' ? 'Nothing (hunt only)' : actionLabel(t.action), t.target ? h('div', { class: 'trg-help', style: 'margin:0;' }, t.target) : null),
         h('td', {}, t.cooldownSeconds == null ? 'Default (' + waitText(defWait) + ')' : waitText(t.cooldownSeconds)),
         h('td', {}, whenText(t)),
         h('td', {}, t.expiresAt ? new Date(t.expiresAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never'),
@@ -211,6 +241,7 @@
 
   function targetField(t) {
     const kind = actionKind(t.action);
+    if (kind === 'none') return h('div', { class: 'trg-field' }, h('label', {}, ' '), h('div', { class: 'trg-help' }, 'Nothing runs on the show; scanning it only counts toward the scavenger hunt.'));
     if (kind === 'song' || kind === 'category') {
       const opts = kind === 'song' ? data.songs : data.categories;
       const sel = h('select', { id: 'trgTarget' },
@@ -267,6 +298,9 @@
         h('div', { class: 'trg-wide' }, h('label', { for: 'trgMessage' }, 'Message after it fires (optional)'),
           h('input', { type: 'text', id: 'trgMessage', maxlength: '140', value: t.message || '', placeholder: 'Ho ho ho! Look at the roof!' })),
         h('div', { class: 'trg-wide' }, h('label', { style: 'display:flex;gap:0.5rem;align-items:center;' },
+          h('input', { type: 'checkbox', id: 'trgHunt', checked: !!t.hunt }), 'Part of the scavenger hunt'),
+          h('div', { class: 'trg-help' }, 'Each phone that scans it counts it as found, even while the show isn’t running or the trigger is waiting. Visitors don’t see its name until they find it.')),
+        h('div', { class: 'trg-wide' }, h('label', { style: 'display:flex;gap:0.5rem;align-items:center;' },
           h('input', { type: 'checkbox', id: 'trgOn', checked: t.enabled !== false }), 'On'))),
       h('div', { style: 'display:flex;gap:0.5rem;margin-top:1rem;flex-wrap:wrap;' },
         h('button', { type: 'button', onclick: saveEditor }, 'Save'),
@@ -284,6 +318,7 @@
       action: v('trgAction'), target: v('trgTarget'), cooldownSeconds: wait === '' ? null : Number(wait),
       when: v('trgWhen2'), expiresAt: exp ? new Date(exp).getTime() : null, message: v('trgMessage'),
       enabled: !!($('trgOn') && $('trgOn').checked),
+      hunt: !!($('trgHunt') && $('trgHunt').checked),
     };
   }
 
@@ -347,8 +382,19 @@
     const r = await call('/triggers/test', { method: 'POST', body: { id: t.id } });
     if (!r.ok) return say((r.data && r.data.error) || 'That didn’t work.', true);
     if (r.data.song) return say('Sent “' + r.data.song + '” to the show.');
+    if (t.action === 'none') return say('This one runs nothing on the show; it only counts in the scavenger hunt.');
     if (r.data.pluginConnected === false) return say('Queued, but your show player isn’t connected, so nothing will happen.', true);
     say('Sent to your show player.');
+  }
+  async function huntReset() {
+    const ok = typeof window.showConfirm === 'function'
+      ? await window.showConfirm('Forget what every phone has found? Everyone starts the hunt from zero.', { title: 'Start the hunt over', okLabel: 'Start over', danger: true })
+      : true;
+    if (!ok) return;
+    const r = await call('/triggers/hunt-reset', { method: 'POST', body: {} });
+    if (!r.ok) return say('That didn’t work. Try again.', true);
+    say('The hunt starts over: every phone is back to zero.');
+    await load();
   }
   async function del(t) {
     const ok = typeof window.showConfirm === 'function'

@@ -2181,7 +2181,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-master.14</span>
+        <span class="app-version">v0.33.287-master.15</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -4779,7 +4779,22 @@
 
           <!-- DEBUG — diagnostics toggles for audio sync troubleshooting (v0.33.194+) -->
           <div class="sub-tab-pane" data-subtab="debug">
-            <h3 style="margin: 0 0 0.25rem;">Server log</h3>
+            <h3 style="margin: 0 0 0.25rem;">Send to support</h3>
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.75rem;">
+              Sends a report to ShowPilot support: your message, ShowPilot's version and settings, and the server log.
+              It's cleaned on this server first: tokens, passwords, IP addresses, web addresses, your show's name and location are taken out.
+              Press <b>See what will be sent</b> to read it all before you send. Nothing is sent until you press <b>Send</b>.
+            </p>
+            <textarea id="supportMessage" rows="4" maxlength="4000" placeholder="What's going wrong? What did you expect, and when did it start?" style="width: 100%; box-sizing: border-box; margin-bottom: 0.5rem;"></textarea>
+            <div class="row" style="gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.5rem;">
+              <input type="email" id="supportEmail" maxlength="254" placeholder="Your email, if you'd like a reply (optional)" style="flex: 1; min-width: 220px;" />
+              <button type="button" class="secondary" onclick="previewSupportReport()">See what will be sent</button>
+              <button type="button" id="supportSendBtn" onclick="sendSupportReport()">Send</button>
+            </div>
+            <div id="supportStatus" style="font-size: 0.85rem; margin-bottom: 0.5rem;"></div>
+            <pre id="supportPreview" hidden style="max-height: 420px; overflow: auto; font-size: 12px; line-height: 1.45; padding: 0.75rem; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 0 0 1.5rem;"></pre>
+
+            <h3 style="margin: 1rem 0 0.25rem;">Server log</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.75rem;">
               What ShowPilot has been doing: what the show player was told to play, what it reported playing, requests, votes, errors.
               When something goes wrong, <b>Download log</b> and send the file with your report. Times are UTC.
@@ -11567,6 +11582,42 @@
       if (!r.ok) { view.textContent = 'Could not load the log.'; return; }
       view.textContent = r.data.lines.length ? r.data.lines.join('\n') : (filter ? 'No lines contain "' + filter + '".' : 'Nothing logged yet.');
       view.scrollTop = view.scrollHeight;
+    }
+
+    // ---- Send to support (v0.33.287-master.15) ----
+    async function previewSupportReport() {
+      const pre = document.getElementById('supportPreview');
+      pre.hidden = false;
+      pre.textContent = 'Building the report…';
+      try {
+        const r = await fetch('/api/admin/support/preview', { credentials: 'include' });
+        pre.textContent = r.ok ? await r.text() : 'Could not build the report (HTTP ' + r.status + ').';
+      } catch (e) { pre.textContent = 'Could not build the report: ' + e.message; }
+    }
+    async function sendSupportReport() {
+      const status = document.getElementById('supportStatus');
+      const message = document.getElementById('supportMessage').value.trim();
+      const email = document.getElementById('supportEmail').value.trim();
+      if (!message) { status.className = 'err'; status.textContent = 'Please describe the problem first.'; return; }
+      const btn = document.getElementById('supportSendBtn');
+      btn.disabled = true;
+      status.className = ''; status.textContent = 'Sending…';
+      try {
+        const r = await fetch('/api/admin/support/send', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, email }),
+        });
+        let j = null; try { j = await r.json(); } catch (e) {}
+        if (r.ok && j && j.ok) {
+          status.className = 'ok';
+          status.textContent = 'Sent. Your reference is ' + j.ref + '. Mention it if you also open a GitHub issue.';
+          document.getElementById('supportMessage').value = '';
+        } else {
+          status.className = 'err';
+          status.textContent = (j && j.error) || ('Could not send the report (HTTP ' + r.status + ').');
+        }
+      } catch (e) { status.className = 'err'; status.textContent = 'Could not send the report: ' + e.message; }
+      btn.disabled = false;
     }
 
     // ---- Global CSS (v0.33.249+, GitHub #36) ----

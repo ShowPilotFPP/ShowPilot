@@ -368,6 +368,29 @@ const STEPS = [
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
 
+  // ===== Send to support (master.15) =====
+  { doc: 'the show is called "Name" at 36.1, -94.1 with its show player at "10.1.2.3"   (private details the support report must leave out)',
+    re: new RegExp(`^the show is called ${q} at (-?[0-9.]+), (-?[0-9.]+) with its show player at ${q}$`, 'i'),
+    fn: async (ctx, name, lat, lng, host) => {
+      ctx.sp.db.prepare('UPDATE config SET show_name = ?, show_latitude = ?, show_longitude = ?, plugin_fpp_host = ? WHERE id = 1')
+        .run(name, Number(lat), Number(lng), host);
+    } },
+  { doc: 'the support report is made   (Settings → Debug → See what will be sent)',
+    re: /^the support report is made$/i,
+    fn: async (ctx) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/support/preview', { headers: { cookie: ctx.sp.adminCookie } });
+      assert(r.status === 200, `support preview → HTTP ${r.status}`);
+      ctx.supportReport = await r.text();
+    } },
+  { doc: 'the support report has "text" | the support report has no "text" | the support report has no show token',
+    re: new RegExp(`^the support report has (no )?(?:${q}|(show token))$`, 'i'),
+    fn: async (ctx, no, text, token) => {
+      const want = token ? ctx.sp.showToken : text;
+      assert(ctx.supportReport, 'make the support report first');
+      const has = ctx.supportReport.includes(want);
+      assert(no ? !has : has, no ? `the support report contains "${token ? 'the show token' : want}"` : `the support report doesn't contain "${want}"`);
+    } },
+
   // ===== Show player (FPP or another show player) =====
   { doc: 'the mode is Voting | Jukebox | Race | Listen only | Off   (set by the show player, like an FPP command)',
     re: /^the mode is (voting|jukebox|race|listen only|off)$/i,

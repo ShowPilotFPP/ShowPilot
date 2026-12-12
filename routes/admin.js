@@ -2046,6 +2046,33 @@ router.get('/server-log/download', requireAdmin, (req, res) => {
   res.send(header + sl.redact(sl.fullText()));
 });
 
+// ---- Send to support (v0.33.287-master.15) ----
+// GET  /support/preview -> the exact report text that Send would post
+// POST /support/send { message, email? } -> { ok, ref }
+// Built and cleaned here (lib/support-bundle.js); sent only on Send.
+function supportHosts(req) {
+  const out = [req.hostname];
+  for (const h of String(req.get('x-forwarded-host') || '').split(',')) out.push(h.trim().replace(/:\d+$/, ''));
+  return out.filter((h) => h && h !== 'localhost' && h !== '127.0.0.1');
+}
+router.get('/support/preview', requireAdmin, (req, res) => {
+  try {
+    const text = require('../lib/support-bundle').build({ hosts: supportHosts(req) });
+    res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(text);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+router.post('/support/send', requireAdmin, async (req, res) => {
+  const { message, email } = req.body || {};
+  if (!String(message || '').trim()) return res.status(400).json({ error: 'Please describe the problem.' });
+  try {
+    const r = await require('../lib/support-bundle').send({ message, email, hosts: supportHosts(req) });
+    res.json({ ok: true, ref: r.ref });
+  } catch (e) {
+    console.warn('[support] sending the report failed:', e.message);
+    res.status(502).json({ error: `Couldn't send the report: ${e.message}` });
+  }
+});
+
 // ---- Global CSS (v0.33.249+, GitHub #36) ----
 // PUT takes { css?, enabled? }. Saving new css keeps the old one as the
 // "previous" version; restore swaps the two, so a restore can be undone.

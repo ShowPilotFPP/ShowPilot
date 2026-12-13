@@ -15,3 +15,8 @@ Scenario: A phone's audio problem and a refused vote show up for the owner
   When the support report is made
   Then the support report has "== Viewers (last 24 hours) =="
   And the support report has "Android Firefox 133"
+
+Scenario: A problem from the ShowPilot app is labelled as the app
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When phone 1 on the iOS app reports "out-of-sync" during "Bravo"
+  Then the viewer problems include "stayed out of sync — ShowPilot app 1.4.0 (iOS 18.1)"

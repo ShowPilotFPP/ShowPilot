@@ -370,9 +370,10 @@ const STEPS = [
 
   // ===== Viewer problems (master.19) =====
   { doc: 'phone 1 on Android Firefox reports "audio-stopped" during "A"   (what rf-compat.js sends when the phone stops the audio)',
-    re: new RegExp(`^phone (\\w+) on (Android Firefox|iPhone Safari) reports ${q} during ${q}$`, 'i'),
+    re: new RegExp(`^phone (\\w+) on (Android Firefox|iPhone Safari|the iOS app) reports ${q} during ${q}$`, 'i'),
     fn: async (ctx, phone, dev, kind, song) => {
-      const ua = /android/i.test(dev)
+      const ua = /app/i.test(dev) ? 'ShowPilotApp/1.4.0 (iOS 18.1)'
+        : /android/i.test(dev)
         ? 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0'
         : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
       const r = await fetch(ctx.sp.base + '/api/viewer-problem', {

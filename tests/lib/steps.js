@@ -368,6 +368,29 @@ const STEPS = [
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
 
+  // ===== Viewer problems (master.19) =====
+  { doc: 'phone 1 on Android Firefox reports "audio-stopped" during "A"   (what rf-compat.js sends when the phone stops the audio)',
+    re: new RegExp(`^phone (\\w+) on (Android Firefox|iPhone Safari) reports ${q} during ${q}$`, 'i'),
+    fn: async (ctx, phone, dev, kind, song) => {
+      const ua = /android/i.test(dev)
+        ? 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0'
+        : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+      const r = await fetch(ctx.sp.base + '/api/viewer-problem', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': ua, cookie: phoneCookie(ctx, phone) },
+        body: JSON.stringify({ kind, song, detail: 'screen off', hidden: 1 }),
+      });
+      assert(r.status === 204, `viewer problem → HTTP ${r.status}`);
+    } },
+  { doc: 'the viewer problems include "text"   (Settings → Debug → Viewer problems)',
+    re: new RegExp(`^the viewer problems include ${q}$`, 'i'),
+    fn: async (ctx, text) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/viewer-problems', { headers: { cookie: ctx.sp.adminCookie } });
+      const body = await r.text();
+      assert(r.status === 200, `viewer problems → HTTP ${r.status}`);
+      assert(body.includes(text), `the viewer problems don't include "${text}":\n${body.slice(0, 600)}`);
+    } },
+
   // ===== Send to support (master.15) =====
   { doc: 'the show is called "Name" at 36.1, -94.1 with its show player at "10.1.2.3"   (private details the support report must leave out)',
     re: new RegExp(`^the show is called ${q} at (-?[0-9.]+), (-?[0-9.]+) with its show player at ${q}$`, 'i'),

@@ -2061,6 +2061,14 @@ router.get('/support/preview', requireAdmin, (req, res) => {
     res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(text);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Viewer problems and refused requests/votes (lib/viewer-problems.js), as
+// plain text for Settings → Debug. ?hours= 1..168 (default 24).
+router.get('/viewer-problems', requireAdmin, (req, res) => {
+  const h = Math.min(168, Math.max(1, parseInt(req.query.hours, 10) || 24));
+  try {
+    res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(require('../lib/viewer-problems').summaryText(h));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 router.post('/support/send', requireAdmin, async (req, res) => {
   const { message, email } = req.body || {};
   if (!String(message || '').trim()) return res.status(400).json({ error: 'Please describe the problem.' });

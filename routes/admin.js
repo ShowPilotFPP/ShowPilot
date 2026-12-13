@@ -432,6 +432,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'visitor_messages_wall_approve',
     'visitor_messages_wall_style',
     'visitor_messages_wall_count',
+    'visitor_messages_wall_order',
     'show_buttons_enabled',
     'show_buttons_when',
     'show_buttons_viewer_gap_seconds',
@@ -2044,6 +2045,41 @@ router.get('/server-log/download', requireAdmin, (req, res) => {
   res.set('Content-Disposition', `attachment; filename="showpilot-log-${stamp}.txt"`);
   res.set('Cache-Control', 'no-store');
   res.send(header + sl.redact(sl.fullText()));
+});
+
+// ---- Send to support (v0.33.287-master.15) ----
+// GET  /support/preview -> the exact report text that Send would post
+// POST /support/send { message, email? } -> { ok, ref }
+// Built and cleaned here (lib/support-bundle.js); sent only on Send.
+function supportHosts(req) {
+  const out = [req.hostname];
+  for (const h of String(req.get('x-forwarded-host') || '').split(',')) out.push(h.trim().replace(/:\d+$/, ''));
+  return out.filter((h) => h && h !== 'localhost' && h !== '127.0.0.1');
+}
+router.get('/support/preview', requireAdmin, (req, res) => {
+  try {
+    const text = require('../lib/support-bundle').build({ hosts: supportHosts(req) });
+    res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(text);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Viewer problems and refused requests/votes (lib/viewer-problems.js), as
+// plain text for Settings → Debug. ?hours= 1..168 (default 24).
+router.get('/viewer-problems', requireAdmin, (req, res) => {
+  const h = Math.min(168, Math.max(1, parseInt(req.query.hours, 10) || 24));
+  try {
+    res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(require('../lib/viewer-problems').summaryText(h));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+router.post('/support/send', requireAdmin, async (req, res) => {
+  const { message, email } = req.body || {};
+  if (!String(message || '').trim()) return res.status(400).json({ error: 'Please describe the problem.' });
+  try {
+    const r = await require('../lib/support-bundle').send({ message, email, hosts: supportHosts(req) });
+    res.json({ ok: true, ref: r.ref });
+  } catch (e) {
+    console.warn('[support] sending the report failed:', e.message);
+    res.status(502).json({ error: `Couldn't send the report: ${e.message}` });
+  }
 });
 
 // ---- Global CSS (v0.33.249+, GitHub #36) ----

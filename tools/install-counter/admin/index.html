@@ -130,6 +130,8 @@ input[type=text],input[type=password],input[type=search],input[type=number]{font
 .fact .v small{color:var(--muted);font-size:.8rem}
 .fact.wide{grid-column:span 2}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.84rem}
+.sup-msg{white-space:pre-wrap;word-break:break-word;margin:.35rem 0 0;color:var(--text)}
+.sup-bundle{max-height:480px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.78rem;line-height:1.45;margin:.75rem 0 0;padding:.75rem;border:1px solid var(--border, #333);border-radius:8px}
 
 /* Diagnosis */
 .diag{border-top:1px solid var(--line2);padding:14px 18px 16px 22px}
@@ -244,6 +246,11 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
     <section class="sec" id="secBlocked">
       <div class="sec-head"><div class="grow"><h2>Blocked<span class="count" id="blkCount"></span></h2><p>Hidden from the app. Their owners see "Not listed" with a removal message. Unblocking puts them straight back.</p></div></div>
       <div class="list" id="blocked"></div>
+    </section>
+
+    <section class="sec" id="secSupport">
+      <div class="sec-head"><div class="grow"><h2>Support reports<span class="count" id="supCount"></span></h2><p>Sent with "Send to support" from ShowPilot or the FPP plugin (cleaned on the sender's server first). Kept until you delete them.</p></div></div>
+      <div class="list" id="support"></div>
     </section>
 
     <section class="sec" id="secWhere">
@@ -380,7 +387,78 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
   document.addEventListener('click', (e) => { if (!e.target.closest('#menu')) $('menu').open = false; });
 
   // ---------- Data ----------
+  // ---------- Support reports ----------
+  let sup = null;
+  const supOpen = new Map(); // ref -> 'loading' | report with bundle
+  const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('the browser blocked copying');
+  }
+  async function loadSupport() {
+    try { sup = await api('/support'); } catch (e) { if (e.message !== 'auth') $('support').innerHTML = '<div class="empty">Couldn\'t load reports: ' + esc(e.message) + '</div>'; return; }
+    renderSupport();
+  }
+  function renderSupport() {
+    const unread = sup.reports.filter(r => !r.readAt).length;
+    $('supCount').textContent = sup.reports.length + (unread ? ' · ' + unread + ' new' : '');
+    if (!sup.reports.length) { $('support').innerHTML = '<div class="empty">No support reports.</div>'; return; }
+    $('support').innerHTML = sup.reports.map(r => {
+      const o = supOpen.get(r.ref);
+      const body = o === 'loading' ? '<div class="sup-bundle"><span class="spin"></span> Loading…</div>'
+        : o ? '<div class="sup-msg">' + esc(o.message) + '</div><pre class="sup-bundle">' + esc(o.bundle) + '</pre>' : '';
+      return '<article class="item" data-ref="' + esc(r.ref) + '"><div class="item-head"><div class="item-title">'
+        + '<h3>' + esc(r.ref) + (r.readAt ? '' : '<span class="pill live">New</span>') + '</h3>'
+        + '<div class="lines"><div style="color:var(--text)"><span>' + esc(o && o !== 'loading' ? '' : r.message) + '</span></div></div>'
+        + '<div class="tags"><span class="tag">' + esc(r.productName + (r.version ? ' ' + r.version : '')) + '</span>'
+        + (r.email ? '<span class="tag"><a href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('ShowPilot support ' + r.ref) + '">' + esc(r.email) + '</a></span>' : '<span class="tag">No email</span>') + '</div></div>'
+        + '<div class="acts"><button type="button" data-sup="view">' + (o ? 'Hide' : 'View') + '</button>'
+        + '<button type="button" data-sup="copy">Copy</button>'
+        + '<button type="button" data-sup="download">Download</button><span class="sep"></span>'
+        + '<button type="button" class="ghost danger" data-sup="delete">Delete</button></div></div>'
+        + '<div class="facts">' + fact('Received', dateTime(r.receivedAt)) + fact('Size', kb(r.bytes)) + '</div>'
+        + body + '</article>';
+    }).join('');
+  }
+  $('support').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sup]');
+    if (!b) return;
+    const ref = b.closest('[data-ref]').dataset.ref;
+    if (b.dataset.sup === 'view') {
+      if (supOpen.has(ref)) { supOpen.delete(ref); renderSupport(); return; }
+      supOpen.set(ref, 'loading'); renderSupport();
+      try { supOpen.set(ref, await api('/support/' + encodeURIComponent(ref))); const r = sup.reports.find(x => x.ref === ref); if (r && !r.readAt) r.readAt = 1; }
+      catch (err) { supOpen.delete(ref); if (err.message !== 'auth') toast('Couldn\'t open ' + ref + ': ' + err.message); }
+      renderSupport();
+    } else if (b.dataset.sup === 'copy') {
+      // The whole report (message and details first, as in Download).
+      try {
+        let o = supOpen.get(ref);
+        if (!o || o === 'loading') o = await api('/support/' + encodeURIComponent(ref));
+        const text = ['Support report ' + o.ref, 'From: ' + o.productName + (o.version ? ' ' + o.version : ''),
+          'Received: ' + new Date(o.receivedAt * 1000).toISOString(), 'Reply to: ' + (o.email || '(no email given)'),
+          '', 'Message:', o.message, '', '-'.repeat(60), '', o.bundle].join('\n');
+        await copyText(text);
+        toast('Copied ' + ref);
+        const r = sup.reports.find(x => x.ref === ref);
+        if (r && !r.readAt) { r.readAt = 1; renderSupport(); }
+      } catch (err) { if (err.message !== 'auth') toast('Couldn\'t copy: ' + err.message); }
+    } else if (b.dataset.sup === 'download') {
+      window.location.href = '/api/admin/support/' + encodeURIComponent(ref) + '/download';
+    } else if (b.dataset.sup === 'delete') {
+      if (!confirm('Delete support report ' + ref + '? This can\'t be undone.')) return;
+      try { await api('/support/delete', { ref }); supOpen.delete(ref); sup.reports = sup.reports.filter(x => x.ref !== ref); renderSupport(); toast('Deleted ' + ref); }
+      catch (err) { if (err.message !== 'auth') toast('Couldn\'t delete: ' + err.message); }
+    }
+  });
+
   async function load() {
+    if (!supOpen.size) loadSupport();
     try { data = await api('/directory'); }
     catch (e) { if (e.message !== 'auth') toast('Couldn\'t load: ' + e.message); return; }
     render();

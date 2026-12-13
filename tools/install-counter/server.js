@@ -31,6 +31,7 @@ const Database = require('better-sqlite3');
 const { createDirectory } = require('./directory');
 const { createSync } = require('./sync');
 const { createAdminAuth } = require('./admin-auth');
+const { createSupport } = require('./support');
 
 const PORT = Number(process.env.PORT || 3040);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -213,6 +214,16 @@ app.use((req, res, next) => {
   res.status(404).send('Not found');
 });
 
+// Support reports' own hostname answers only POST /api/support.
+const SUPPORT_HOST = (process.env.SUPPORT_HOST || 'logs.showpilot.dev').toLowerCase();
+app.use((req, res, next) => {
+  if (String(req.hostname || '').toLowerCase() !== SUPPORT_HOST) return next();
+  if (req.path === '/api/support') return next();
+  res.status(404).type('text').send('Not found');
+});
+const support = createSupport(db);
+app.use(support.router);
+
 // ShowPilot app nearby-shows directory (opt-in listings only).
 const directory = createDirectory(db);
 app.use(directory.router);
@@ -284,6 +295,7 @@ app.get('/api/live', requireKey, (req, res) => {
 const adminAuth = createAdminAuth(db);
 app.use('/api/admin', adminAuth.router);
 app.use('/api/admin', adminAuth.requireSession, directory.adminRouter);
+app.use('/api/admin', adminAuth.requireSession, support.adminRouter);
 app.get('/admin', (req, res) => {
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
   if (!adminAuth.hasUsers()) return res.status(404).type('text').send('The admin page is off until an admin user exists. On the server, in this app\'s folder, run:  node admin-user.js add <username>');

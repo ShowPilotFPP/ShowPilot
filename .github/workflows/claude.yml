@@ -7,7 +7,6 @@
 # such a PR ships it (shippilot-release.yml). It never pushes to main or beta.
 #
 # Secrets: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`)
-#          LITE_DISPATCH_TOKEN (fine-grained token: ShowPilot-Lite, Actions read/write)
 # Variable: CLAUDE_TRUSTED_USERS (e.g. bjhiltbrand)
 
 name: Claude
@@ -111,19 +110,6 @@ jobs:
               print(f"  - {d.get('tool_name')}: {inp.get('command') or inp.get('file_path') or json.dumps(inp)[:200]}")
           EOS
 
-      - name: Hand the Lite mirror to ShowPilot-Lite
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.LITE_DISPATCH_TOKEN }}
-        run: |
-          f=.claude-handoff/lite-mirror.json
-          if [ ! -f "$f" ]; then echo "No Lite mirror requested."; exit 0; fi
-          read -r BRANCH PR SOURCE < <(python3 -c "import json;d=json.load(open('$f'));print(d['branch'],int(d['pr']),int(d['source']))")
-          case "$BRANCH" in claude/*) ;; *) echo "::error::Refusing to hand off branch '$BRANCH'"; exit 1 ;; esac
-          if [ -z "${GH_TOKEN}" ]; then echo "::warning::LITE_DISPATCH_TOKEN is not set; mirror to Lite by hand."; exit 0; fi
-          gh workflow run claude.yml -R ShowPilotFPP/ShowPilot-Lite -f source_branch="$BRANCH" -f source_pr="$SOURCE" -f release_pr="$PR"
-          echo "Lite mirror started for $BRANCH (ShowPilot PR #$PR, source #$SOURCE)."
-
   mention:
     if: >-
       (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
@@ -203,16 +189,3 @@ jobs:
               inp = d.get('tool_input') or {}
               print(f"  - {d.get('tool_name')}: {inp.get('command') or inp.get('file_path') or json.dumps(inp)[:200]}")
           EOS
-
-      - name: Hand the Lite mirror to ShowPilot-Lite
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.LITE_DISPATCH_TOKEN }}
-        run: |
-          f=.claude-handoff/lite-mirror.json
-          if [ ! -f "$f" ]; then echo "No Lite mirror requested."; exit 0; fi
-          read -r BRANCH PR SOURCE < <(python3 -c "import json;d=json.load(open('$f'));print(d['branch'],int(d['pr']),int(d['source']))")
-          case "$BRANCH" in claude/*) ;; *) echo "::error::Refusing to hand off branch '$BRANCH'"; exit 1 ;; esac
-          if [ -z "${GH_TOKEN}" ]; then echo "::warning::LITE_DISPATCH_TOKEN is not set; mirror to Lite by hand."; exit 0; fi
-          gh workflow run claude.yml -R ShowPilotFPP/ShowPilot-Lite -f source_branch="$BRANCH" -f source_pr="$SOURCE" -f release_pr="$PR"
-          echo "Lite mirror started for $BRANCH (ShowPilot PR #$PR, source #$SOURCE)."

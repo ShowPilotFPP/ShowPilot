@@ -368,6 +368,59 @@ const STEPS = [
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
 
+  // ===== Viewer problems (master.19) =====
+  { doc: 'phone 1 on Android Firefox reports "audio-stopped" during "A"   (what rf-compat.js sends when the phone stops the audio)',
+    re: new RegExp(`^phone (\\w+) on (Android Firefox|iPhone Safari|the iOS app) reports ${q} during ${q}$`, 'i'),
+    fn: async (ctx, phone, dev, kind, song) => {
+      const ua = /app/i.test(dev) ? 'ShowPilotApp/1.4.0 (iOS 18.1)'
+        : /android/i.test(dev)
+        ? 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0'
+        : 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+      const r = await fetch(ctx.sp.base + '/api/viewer-problem', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'user-agent': ua, cookie: phoneCookie(ctx, phone) },
+        body: JSON.stringify({ kind, song, detail: 'screen off', hidden: 1 }),
+      });
+      assert(r.status === 204, `viewer problem → HTTP ${r.status}`);
+    } },
+  { doc: 'the viewer problems include "text"   (Settings → Debug → Viewer problems)',
+    re: new RegExp(`^the viewer problems include ${q}$`, 'i'),
+    fn: async (ctx, text) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/viewer-problems', { headers: { cookie: ctx.sp.adminCookie } });
+      const body = await r.text();
+      assert(r.status === 200, `viewer problems → HTTP ${r.status}`);
+      assert(body.includes(text), `the viewer problems don't include "${text}":\n${body.slice(0, 600)}`);
+    } },
+
+  // ===== Send to support (master.15) =====
+  { doc: 'the show is called "Name" at 36.1, -94.1 with its show player at "10.1.2.3"   (private details the support report must leave out)',
+    re: new RegExp(`^the show is called ${q} at (-?[0-9.]+), (-?[0-9.]+) with its show player at ${q}$`, 'i'),
+    fn: async (ctx, name, lat, lng, host) => {
+      ctx.sp.db.prepare('UPDATE config SET show_name = ?, show_latitude = ?, show_longitude = ?, plugin_fpp_host = ? WHERE id = 1')
+        .run(name, Number(lat), Number(lng), host);
+    } },
+  { doc: 'the show town is "Town", its listing spot is 36.09, -93.74 and its location code is "4821"',
+    re: new RegExp(`^the show town is ${q}, its listing spot is (-?[0-9.]+), (-?[0-9.]+) and its location code is ${q}$`, 'i'),
+    fn: async (ctx, town, lat, lng, code) => {
+      ctx.sp.db.prepare('UPDATE config SET app_listing_town = ?, show_country_coords = ?, location_code = ? WHERE id = 1')
+        .run(town, `${lat},${lng}`, code);
+    } },
+  { doc: 'the support report is made   (Settings → Debug → See what will be sent)',
+    re: /^the support report is made$/i,
+    fn: async (ctx) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/support/preview', { headers: { cookie: ctx.sp.adminCookie } });
+      assert(r.status === 200, `support preview → HTTP ${r.status}`);
+      ctx.supportReport = await r.text();
+    } },
+  { doc: 'the support report has "text" | the support report has no "text" | the support report has no show token',
+    re: new RegExp(`^the support report has (no )?(?:${q}|(show token))$`, 'i'),
+    fn: async (ctx, no, text, token) => {
+      const want = token ? ctx.sp.showToken : text;
+      assert(ctx.supportReport, 'make the support report first');
+      const has = ctx.supportReport.includes(want);
+      assert(no ? !has : has, no ? `the support report contains "${token ? 'the show token' : want}"` : `the support report doesn't contain "${want}"`);
+    } },
+
   // ===== Show player (FPP or another show player) =====
   { doc: 'the mode is Voting | Jukebox | Race | Listen only | Off   (set by the show player, like an FPP command)',
     re: /^the mode is (voting|jukebox|race|listen only|off)$/i,

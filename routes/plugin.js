@@ -1011,12 +1011,18 @@ router.post('/position', (req, res) => {
 // POST /api/plugin/next
 // ============================================================
 router.post('/next', (req, res) => {
-  const { sequence, exact, startsInMs, rttMs } = req.body || {};
+  const { sequence, exact, startsInMs, rttMs, returnPoint } = req.body || {};
   const name = (sequence || '').trim();
 
   // exact: the plugin/Player read this from the live play order (shuffle
   // included), so an empty value is the truth, not "unknown".
   setNextScheduled(name || null, exact === true);
+  // returnPoint (plugin v0.14.33+): the show continues with this song once
+  // the requests are done. At a graceful schedule changeover the requests
+  // play in front of the next playlist, so the song saved when the first
+  // request interrupted the old playlist no longer comes back. Empty: the
+  // next playlist is random, so nothing knowable is next.
+  if (returnPoint === true) setBaselineNext(name || null);
   // When it starts (plugin v0.14.30+), so phones can start it on time.
   require('../lib/next-start').setNextStart(name, startsInMs, rttMs);
 
@@ -1071,6 +1077,8 @@ router.post('/next', (req, res) => {
 // ============================================================
 // POST /api/plugin/heartbeat
 // ============================================================
+// The last public address a heartbeat came from (warned about once).
+let lastRejectedFppHost = null;
 router.post('/heartbeat', (req, res) => {
   pluginStatus.lastSeen = new Date().toISOString();
   pluginStatus.version = req.body?.pluginVersion || null;
@@ -1087,7 +1095,14 @@ router.post('/heartbeat', (req, res) => {
   // every audio-stream request to any internet host (SSRF). FPP only ever
   // runs on a LAN, so a private-IP-only check is correct.
   if (fppHost && !isPrivateLanIp(fppHost)) {
-    console.warn(`[plugin] Rejecting non-private fppHost: ${fppHost} (heartbeat ignored for IP storage)`);
+    // Usually the show player reaches ShowPilot through its public web
+    // address (a tunnel or proxy), so every heartbeat comes from a public
+    // IP. Say so once per address, not every heartbeat (master.17).
+    if (fppHost !== lastRejectedFppHost) {
+      lastRejectedFppHost = fppHost;
+      console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${fppHost}), so it probably reaches ShowPilot through its public web address.`
+        + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
+    }
     fppHost = null;
   }
 

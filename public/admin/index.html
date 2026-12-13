@@ -2790,7 +2790,14 @@
             <div>
               <label for="cfg_visitor_messages_wall_count">How many to show</label>
               <input type="number" id="cfg_visitor_messages_wall_count" min="1" max="30" onchange="saveSetting('visitor_messages_wall_count', this.value)" />
-              <p class="muted" style="font-size: 0.78rem; margin: 0.3rem 0 0;">Newest first.</p>
+            </div>
+            <div>
+              <label for="cfg_visitor_messages_wall_order">Which messages</label>
+              <select id="cfg_visitor_messages_wall_order" onchange="saveSetting('visitor_messages_wall_order', this.value)">
+                <option value="newest">The newest, newest first</option>
+                <option value="random">A random mix</option>
+              </select>
+              <p class="muted" style="font-size: 0.78rem; margin: 0.3rem 0 0;">A random mix picks from every message on the wall and changes every 5 minutes, so a new one may take a while to come up.</p>
             </div>
           </div>
           <p class="muted" style="font-size: 0.78rem; margin: 0;">The preview above shows the wall in the layout you pick, with sample messages.</p>
@@ -7421,6 +7428,7 @@
       msgPreviewWallStyle = ['cards', 'bubbles', 'ticker'].includes(c.visitor_messages_wall_style) ? c.visitor_messages_wall_style : 'cards';
       setVal('cfg_visitor_messages_wall_style', msgPreviewWallStyle);
       setVal('cfg_visitor_messages_wall_count', c.visitor_messages_wall_count || 8);
+      setVal('cfg_visitor_messages_wall_order', c.visitor_messages_wall_order === 'random' ? 'random' : 'newest');
       setChk('cfg_visitor_messages_filter_enabled', c.visitor_messages_filter_enabled !== 0);
       msgPreviewAccent = /^#[0-9a-f]{6}$/i.test(c.visitor_messages_accent || '') ? c.visitor_messages_accent : '';
       setVal('cfg_visitor_messages_accent', msgPreviewAccent || '#e11d48');

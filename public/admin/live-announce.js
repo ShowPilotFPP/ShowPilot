@@ -185,6 +185,15 @@
         phrases.forEach((p) => row.appendChild(h('button', { class: 'secondary', title: p.text, text: p.label, disabled: !ok || s.busy, onclick: () => speak(p.text) })));
         if (!phrases.length) row.appendChild(muted('None yet.'));
         card.appendChild(row);
+        // Saved phrases are made ahead of time and kept, so they start at once.
+        const ps = st.phrases || [];
+        const waiting = ps.filter((p) => p.ready === false).length;
+        const live = ps.filter((p) => p.ready === null).length;
+        if (phrases.length && ok) {
+          card.appendChild(muted(waiting
+            ? 'Getting ' + waiting + ' saved phrase' + (waiting === 1 ? '' : 's') + ' ready\u2026 (the first time takes a few seconds each)'
+            : 'Saved phrases are ready and start right away.' + (live ? ' Phrases with {song} or {next} are made when tapped.' : '')));
+        }
         if (!compact) {
           card.appendChild(h('button', { class: 'secondary', style: 'margin-top:0.5rem;', text: s.editing ? 'Close' : 'Edit phrases',
             onclick: () => { s.editing = !s.editing; s.draft = s.editing ? phrases.map((p) => Object.assign({}, p)) : null; render(); } }));
@@ -257,7 +266,7 @@
         h('button', { class: 'secondary', text: 'Add phrase', disabled: s.draft.length >= 24, onclick: () => { s.draft.push({ label: '', text: '' }); render(); } }),
         h('button', { text: 'Save phrases', onclick: async () => {
           await save({ phrases: s.draft.filter((p) => String(p.text || '').trim()) });
-          if (!s.err) { s.editing = false; s.draft = null; s.note = 'Saved. Phrases without {song}/{next}/{show} are made ahead of time so they play at once.'; render(); }
+          if (!s.err) { s.editing = false; s.draft = null; s.note = 'Saved. Saved phrases are made ahead of time and kept, so they play at once.'; render(); }
         } }),
       ]));
       box.appendChild(muted('Tip: phrases can use {song}, {next} and {show}; those are filled in when you tap them.'));

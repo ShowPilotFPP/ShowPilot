@@ -16,7 +16,7 @@ It needs a show player that supports live announcements. If yours doesn't, the c
 - The voice is the one you last made a voice with in **1. The voice** below (engine, voice and speed). The card shows which one.
 - Type in the box and press **Speak now** (or Ctrl+Enter). **{song}**, **{next}** and **{show}** are replaced with the song playing, the next song and your show name; the line under the box shows what they are right now.
 - **Stop** stops the announcement that's playing and drops any that are waiting.
-- **Saved phrases** are buttons that say a phrase with one tap. **Edit phrases** adds, removes and reorders them (up to 24); press **Save phrases**. Phrases without {song}, {next} or {show} are made ahead of time, so they play at once. The free voices take a few seconds to make a new sentence; the same sentence again plays straight away.
+- **Saved phrases** are buttons that say a phrase with one tap. **Edit phrases** adds, removes and reorders them (up to 24); press **Save phrases**. Saved phrases are made ahead of time and kept on the server (also after a restart or update), so they play at once; the line under them says when they're ready. If you change the voice or the voice level, they're made again by themselves. Phrases with {song} or {next} change every song, so those are made when you tap them. The free voices take a few seconds to make a new sentence; anything said before plays straight away for a day.
 - **Recent** lists the last announcements and what happened to each: **Making the voice…**, **Sending to the show…**, **Speaking now**, **Done**, **Stopped** (with why), **Failed** or **Not picked up** (the show player didn't take it within a minute). **Again** says one again.
 
 **How it sounds:**

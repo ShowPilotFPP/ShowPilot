@@ -46,6 +46,10 @@ Every change a tile makes is the same change you'd make in the full admin, and i
 | **Purge queue** | Empties the request queue. |
 | **Reset race** | Resets the current race. |
 
+### Speak
+
+Type something and press **Speak now**, or tap one of your saved phrases, and the show speakers say it over whatever is playing. **Stop** stops it. The last few announcements and what happened to them are listed under the buttons. Live announcements are turned on, and phrases are edited, under [Announcements](help:tools-announcer).
+
 ### PSAs
 
 One tile per PSA, plus **Any PSA** (whichever PSA has gone the longest without playing). Each has **Play now**, which cuts in and lets the interrupted song carry on afterwards, and **Play next**, which plays it when the current song ends. Both ask you to tap again to confirm. The line under the buttons says when the PSA was sent and when it started, or why it didn't play. They work in every viewer mode while a song is playing. See [PSAs](help:psas).

@@ -112,6 +112,15 @@
     .psa-btns .action { flex: 1 1 120px; padding: 0 12px; }
     .action:disabled { opacity: .45; cursor: not-allowed; }
     .psa-line { color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+    /* Speak tile (public/admin/live-announce.js, compact) */
+    .sp-live { display: flex; flex-direction: column; gap: 8px; }
+    .sp-live textarea { width: 100%; box-sizing: border-box; min-height: 64px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-input); color: inherit; font: inherit; resize: vertical; }
+    .sp-live .sp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .sp-live button { min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border-hover); background: transparent; font-weight: 700; }
+    .sp-live button.sp-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .sp-live button:disabled { opacity: .45; cursor: not-allowed; }
+    .sp-live .muted { font-size: 13px; }
+    .sp-live .err { color: var(--status-danger); font-size: 14px; }
 
     /* FPP tiles (v0.33.278-master.15): the FPP Monitor's cards */
     .fpp-head { display: flex; align-items: center; gap: 12px; }
@@ -209,7 +218,8 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/admin/shared.js"></script>
-<script src="/admin/cockpit-tiles.js?v=4"></script>
+<script src="/admin/cockpit-tiles.js?v=5"></script>
+<script src="/admin/live-announce.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -299,6 +309,7 @@
       case 'fpp': return fppHtml(d);
       case 'messages': return messagesHtml();
       case 'psa': return psaHtml(d);
+      case 'speak': return '<div data-speak-host></div>';
     }
     return '';
   }
@@ -517,6 +528,7 @@
       : '<div class="empty">No sequences yet. Sync them from your show player in the full admin.</div>';
   }
 
+  let speakNode = null, speakInst = null;
   function render() {
     const defs = defsById();
     const grid = $('grid');
@@ -549,8 +561,19 @@
     // list where the user scrolled it (it jumped back to the top before).
     const msgList = grid.querySelector('.msg-list');
     const msgScroll = msgList ? msgList.scrollTop : 0;
+    // The Speak tile is one live panel kept across redraws (it has a text
+    // box and polls on its own); put it back and give back the cursor.
+    const act = document.activeElement;
+    const typing = speakNode && act && speakNode.contains(act) ? { el: act, a: act.selectionStart, b: act.selectionEnd } : null;
+    const speakWasShown = !!(speakNode && document.body.contains(speakNode));
     grid.innerHTML = html;
     if (msgScroll) { const l = grid.querySelector('.msg-list'); if (l) l.scrollTop = msgScroll; }
+    const speakHost = grid.querySelector('[data-speak-host]');
+    if (speakHost && window.SPLive) {
+      if (!speakNode) { speakNode = document.createElement('div'); speakInst = SPLive.mount(speakNode, { compact: true }); speakHost.appendChild(speakNode); }
+      else { speakHost.appendChild(speakNode); if (!speakWasShown) speakInst.refresh(); }
+      if (typing) { typing.el.focus(); try { typing.el.setSelectionRange(typing.a, typing.b); } catch (_) {} }
+    }
     paintLive();
     renderCatalog(defs);
   }
@@ -559,7 +582,7 @@
     if (!editing) return;
     const used = new Set(layout.map(t => t.id));
     const all = SPTiles.catalog(ctx);
-    const kindLabel = { spacer: 'Empty space · any size', switch: 'On/off switch', seg: 'Choice', select: 'Choice (list)', step: 'Number', action: 'Button · asks to confirm', status: 'Status', now: 'Now playing panel', board: 'Live panel', fpp: 'FPP panel', messages: 'Message list', psa: 'Play now / Play next' };
+    const kindLabel = { spacer: 'Empty space · any size', switch: 'On/off switch', seg: 'Choice', select: 'Choice (list)', step: 'Number', action: 'Button · asks to confirm', status: 'Status', now: 'Now playing panel', board: 'Live panel', fpp: 'FPP panel', messages: 'Message list', psa: 'Play now / Play next', speak: 'Type and speak' };
     $('catalogList').innerHTML = SPTiles.GROUPS.map(g => {
       const items = all.filter(d => d.group === g);
       if (!items.length) return '';

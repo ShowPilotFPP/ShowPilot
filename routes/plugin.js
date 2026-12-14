@@ -1117,7 +1117,36 @@ router.post('/heartbeat', (req, res) => {
   // FPP monitor (v0.33.278-master.13+): ask for status snapshots
   // (POST /fpp-status). Older plugins ignore it.
   const fppMonitor = true;
-  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor });
+  // Live announcements: a show player that can mix a voice over the show
+  // says so with features: ['announce']; while they're on it asks
+  // GET /announcements every tick. Players that don't send it never get it.
+  const live = require('../lib/live-announce');
+  live.noteHeartbeat(req.body || {});
+  const announce = live.pluginWanted();
+  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, announce, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor, announce });
+});
+
+// ============================================================
+// Live announcements (lib/live-announce.js)
+// GET  /api/plugin/announcements           → { announcements: [{ id, durationMs,
+//        interrupt, duck, fadeDownMs, fadeUpMs, audio }], stopSeq, announce }
+//      Each is handed over once. stopSeq changes when the operator presses
+//      Stop (or an interrupting one is ready): stop what's playing.
+// GET  /api/plugin/announcements/:id/audio → the WAV (44.1 kHz stereo 16-bit)
+// POST /api/plugin/announcements/:id/status { status: playing|done|failed|skipped, error? }
+// ============================================================
+router.get('/announcements', (req, res) => {
+  res.json(require('../lib/live-announce').take());
+});
+router.get('/announcements/:id/audio', (req, res) => {
+  const file = require('../lib/live-announce').audioFile(req.params.id);
+  if (!file) return res.status(404).json({ error: 'not found' });
+  res.type('audio/wav');
+  res.sendFile(file);
+});
+router.post('/announcements/:id/status', (req, res) => {
+  const ok = require('../lib/live-announce').report(req.params.id, req.body || {});
+  res.status(ok ? 200 : 404).json({ ok });
 });
 
 // ============================================================

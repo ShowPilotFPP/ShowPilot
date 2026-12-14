@@ -505,6 +505,8 @@
   async function open() {
     root = document.getElementById('spAnnouncerRoot');
     if (!root) return;
+    // Speak live (public/admin/live-announce.js) sits above this tool.
+    if (window.SPLive) window.SPLive.open();
     if (!st) render();
     try {
       st = await call('/status');

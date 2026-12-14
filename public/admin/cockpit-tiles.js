@@ -56,6 +56,9 @@
     // PSA is generated in catalog() ('psa:<sequence name>'); this one plays
     // whichever PSA has gone longest without playing.
     { id: 'psaAny', group: 'PSAs', label: 'Any PSA', kind: 'psa', psa: '', size: 2, hint: 'The PSA that has gone longest without playing' },
+    // Live announcements: type or tap a saved phrase and the show speakers
+    // say it over the show (public/admin/live-announce.js, compact mode).
+    { id: 'speak', group: 'Show control', label: 'Speak', kind: 'speak', size: 2, hint: 'Type or tap a saved phrase; the show speakers say it' },
 
     // ---- Safeguards ----
     cfgSwitch('gate', 'Safeguards', 'Location check', 'check_viewer_present', 'Only nearby visitors can interact'),

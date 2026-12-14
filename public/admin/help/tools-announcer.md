@@ -6,6 +6,30 @@ Songs keep their exact length, so their sequences stay in sync. This tool is mar
 
 > **Tip:** This tool needs ffmpeg, the same as the [Audio Normalizer](help:tools-normalizer). If the page says ffmpeg is needed, follow the install hint on the Audio Normalizer page.
 
+## Speak live
+
+The **Speak live** card at the top of the page has the show speakers say something within a few seconds, over whatever is playing. The song dips while the voice talks, then comes back to exactly the level it was; no volume setting on your show player changes, so an FM transmitter's level stays where you set it.
+
+It needs a show player that supports live announcements. If yours doesn't, the card says so and stays off.
+
+- **Live announcements on** turns it on. Off, nothing is sent and the show player doesn't ask for announcements.
+- The voice is the one you last made a voice with in **1. The voice** below (engine, voice and speed). The card shows which one.
+- Type in the box and press **Speak now** (or Ctrl+Enter). **{song}**, **{next}** and **{show}** are replaced with the song playing, the next song and your show name; the line under the box shows what they are right now.
+- **Stop** stops the announcement that's playing and drops any that are waiting.
+- **Saved phrases** are buttons that say a phrase with one tap. **Edit phrases** adds, removes and reorders them (up to 24); press **Save phrases**. Phrases without {song}, {next} or {show} are made ahead of time, so they play at once. The free voices take a few seconds to make a new sentence; the same sentence again plays straight away.
+- **Recent** lists the last announcements and what happened to each: **Making the voice…**, **Sending to the show…**, **Speaking now**, **Done**, **Stopped** (with why), **Failed** or **Not picked up** (the show player didn't take it within a minute). **Again** says one again.
+
+**How it sounds:**
+
+- **Song level while talking (%)**: how loud the song is while the voice talks. 25% is a clear dip; 100% means no dip.
+- **Dip time (ms)** and **Come-back time (ms)**: how long the song takes to dip before the voice starts, and to come back after it ends.
+- **Voice level (dB over the songs)**: how much louder than your songs the voice is made. It applies to voices made after you change it.
+- **When one is already playing**: **Wait for it to finish** plays announcements one after another; **Newest cuts it off** stops the one playing and plays the new one.
+
+If a song would end in the middle of an announcement, the show player waits and says it over the start of the next song, so it's never cut off or repeated. With nothing playing, it's said on its own.
+
+> **Tip:** Add the **Speak** tile to the [Cockpit](help:cockpit) to type or tap saved phrases from a tablet during the show.
+
 ## 1. The voice
 
 Pick where the voice comes from.

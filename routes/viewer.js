@@ -1235,8 +1235,13 @@ router.get('/now-playing-audio', (req, res) => {
     }
   }
 
+  // Live announcement for players that poll (the phone apps); see
+  // lib/live-announce.js phoneState(). Absent when there's none.
+  let liveAnnounce;
+  try { liveAnnounce = require('../lib/live-announce').phoneState() || undefined; } catch (_) {}
   // Visual settings that always apply regardless of playback state
   const visualConfig = {
+    liveAnnounce,
     pageSnowEnabled: cfg.page_snow_enabled === 1 || cfg.page_effect === 'snow',
     pageEffect: cfg.page_effect || (cfg.page_snow_enabled === 1 ? 'snow' : 'none'),
     pageEffectColor: cfg.page_effect_color || '',

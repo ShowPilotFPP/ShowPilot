@@ -215,7 +215,7 @@ router.put('/me/cockpit-layout', requireAdmin, (req, res) => {
   for (const t of layout) {
     const id = t && typeof t.id === 'string' ? t.id : '';
     const size = t && Number(t.size);
-    if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(id) && !/^(cat|psa):[^\u0000-\u001f]{1,200}$/.test(id)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(id) && !/^(cat|psa|phrase):[^\u0000-\u001f]{1,200}$/.test(id)) {
       return res.status(400).json({ error: 'Invalid tile id' });
     }
     if (![1, 2, 4].includes(size)) return res.status(400).json({ error: 'Invalid tile size' });

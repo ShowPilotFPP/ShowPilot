@@ -25,7 +25,7 @@ It needs a show player that supports live announcements. If yours doesn't, the c
 - **Dip time (ms)** and **Come-back time (ms)**: how long the song takes to dip before the voice starts, and to come back after it ends.
 - **Voice level (dB over the songs)**: how much louder than your songs the voice is made. It applies to voices made after you change it.
 - **When one is already playing**: **Wait for it to finish** plays announcements one after another; **Newest cuts it off** stops the one playing and plays the new one.
-- **Phones listening hear it too** (on by default): people using Listen on Phone hear the same voice, at the same point in the song as the speakers, and their song dips the same way. A phone that isn't listening right then doesn't hear it.
+- **Phones listening hear it too** (on by default): people using Listen on Phone hear the same voice, at the same point in the song as the speakers, and their song dips the same way. A phone that isn't listening right then doesn't hear it. The ShowPilot app (1.0.5 and later) plays it too; in the app the first word can occasionally start a moment late.
 
 If a song would end in the middle of an announcement, the show player waits and says it over the start of the next song, so it's never cut off or repeated. With nothing playing, it's said on its own.
 

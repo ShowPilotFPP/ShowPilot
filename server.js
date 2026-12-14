@@ -36,6 +36,7 @@ const io = new Server(server, {
 // added this setting yet — they default to the secure choice.
 app.set('trust proxy', config.trustProxy ?? false);
 app.set('io', io);
+require('./lib/live-announce').setIo(io);
 // Phone listener count (v0.33.249+): tell admin pages when it changes.
 require('./lib/listeners').start((count) => io.emit('listenersChanged', { count }));
 
@@ -208,6 +209,15 @@ if (!config.hosted && updater.isUpdaterAvailable()) {
 }
 
 // Public viewer API
+// Live announcements: the voice for phones listening (lib/live-announce.js).
+// Public like the song stream; ids are random and expire with the announcement.
+app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
+  const f = require('./lib/live-announce').phoneFile(req.params.id);
+  if (!f) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=600');
+  res.type('audio/mpeg');
+  res.sendFile(f);
+});
 app.use('/api', require('./routes/viewer'));
 
 // ============================================================

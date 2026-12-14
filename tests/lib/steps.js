@@ -1464,6 +1464,14 @@ const STEPS = [
       const layout = names(list).map(id => /^spacer\d+$/.test(id) ? { id, size: 4, rows: 2 } : { id, size: 1 });
       await adminOk(ctx, 'PUT', '/me/cockpit-layout', { layout });
     } },
+  { doc: 'the admin\'s cockpit still has the tiles "nowPlaying" and "phrase:Headlights"   (the saved layout, read back)',
+    re: new RegExp(`^the admin's cockpit still has the tiles ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const me = await adminOk(ctx, 'GET', '/me');
+      const got = ((me && me.cockpitLayout) || []).map(t => t.id);
+      const want = names(list);
+      assert(JSON.stringify(got) === JSON.stringify(want), `saved layout is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+    } },
   { doc: 'the admin opens the Cockpit [in edit mode]',
     re: /^the admin opens the cockpit( in edit mode)?$/i,
     browser: true,

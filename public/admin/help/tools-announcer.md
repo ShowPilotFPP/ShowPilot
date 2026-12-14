@@ -13,7 +13,7 @@ The **Speak live** card at the top of the page has the show speakers say somethi
 It needs a show player that supports live announcements. If yours doesn't, the card says so and stays off.
 
 - **Live announcements on** turns it on. Off, nothing is sent and the show player doesn't ask for announcements.
-- The voice is the one you last made a voice with in **1. The voice** below (engine, voice and speed). The card shows which one.
+- The voice is the one picked in **1. The voice** below (engine, voice and speed); picking an engine there sets it straight away. The card shows which one. If the free voices aren't installed but you've saved an ElevenLabs or OpenAI key, that voice is used instead.
 - Type in the box and press **Speak now** (or Ctrl+Enter). **{song}**, **{next}** and **{show}** are replaced with the song playing, the next song and your show name; the line under the box shows what they are right now.
 - **Stop** stops the announcement that's playing and drops any that are waiting.
 - **Saved phrases** are buttons that say a phrase with one tap. **Edit phrases** adds, removes and reorders them (up to 24); press **Save phrases**. Saved phrases are made ahead of time and kept on the server (also after a restart or update), so they play at once; the line under them says when they're ready. If you change the voice or the voice level, they're made again by themselves. Phrases with {song} or {next} change every song, so those are made when you tap them. The free voices take a few seconds to make a new sentence; anything said before plays straight away for a day.
@@ -51,7 +51,7 @@ If this option isn't shown, the server's host doesn't allow it. Use one of the o
 Paid voice services. Each needs your own **API key**: paste it and press **Save key**. The key is stored only on this server, is never shown again and isn't included in backups. **Remove** deletes it.
 
 - **OpenAI**: choose a **Model** and **Voice**, and a **Speed**. With the model that follows style instructions, **How it should sound** lets you describe the delivery, for example "Excited holiday radio DJ, warm and upbeat". A whole season of announcements typically costs a few cents.
-- **ElevenLabs**: choose a **Model**, then press **Load my voices** and pick a **Voice**. Voices you add in your ElevenLabs Voice Library show up after you reload them. The free plan covers a handful of announcements.
+- **ElevenLabs**: choose a **Model**, then press **Load my voices** and pick a **Voice**. Voices you add in your ElevenLabs Voice Library show up after you reload them. The free plan covers a handful of announcements. Paste the key itself (it starts with `sk_`), not the key's ID; ElevenLabs only shows it once, when you create or rotate the key. The key needs **Text to Speech** access and **Voices** read. If ElevenLabs refuses a key, its reason is shown.
 
 ### My own recording
 

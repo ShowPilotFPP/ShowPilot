@@ -2597,6 +2597,10 @@
 
       // ---- Race mode socket events (v0.33.155+) ----
       socket.on('showButtonsUpdate', (data) => applyShowButtonsState(data));
+      // Live announcements (the Listen on Phone player handles them).
+      socket.on('liveAnnounceReady', (d) => { if (window.__spLiveAnnounce) window.__spLiveAnnounce.ready(d); });
+      socket.on('liveAnnounce', (d) => { if (window.__spLiveAnnounce) window.__spLiveAnnounce.play(d); });
+      socket.on('liveAnnounceStop', (d) => { if (window.__spLiveAnnounce) window.__spLiveAnnounce.stop(d); });
       socket.on('raceStarted', (data) => {
         initRaceUI(data);
         refreshState();
@@ -5636,6 +5640,9 @@
     // audio entirely. Consumed and cleared by startup().
     let _pendingGestureAudioCtx = null;
     let gainNode = null;
+    // Live announcements: the song dips here while the voice talks. After
+    // gainNode (mute), so the dip never fights the mute switch.
+    let spDuck = null;
     let isMuted = false;
 
     // ---- Keep the page awake with the screen off (Android) ----
@@ -6664,6 +6671,102 @@
         + Math.max(0, ctxTime - trackScheduledAtAudioCtx) * currentRate;
     }
 
+    // ---- Live announcements (Speak live) ----
+    // The show speakers say something over the show; phones that are
+    // listening hear the same voice, lined up with THEIR copy of the song:
+    // the server says where in the song the voice starts (voiceAtMs), and
+    // we start it when our own playback reaches that point, so whatever
+    // delay this phone uses for its speaker or car, the voice keeps the same
+    // place in the song. With no song playing it comes with a server time
+    // instead. The song dips on spDuck like on the speakers.
+    // socket: liveAnnounceReady (fetch early), liveAnnounce (play),
+    // liveAnnounceStop.
+    const spAnnBuffers = new Map();   // id -> Promise<AudioBuffer|null>
+    const spAnnPlaying = new Map();   // id -> { src, g }
+    function spAnnFetch(ev) {
+      if (!ev || !/^[a-f0-9]{16}$/.test(ev.id || '') || !/^\/api\/announce\/[a-f0-9]{16}\.mp3$/.test(ev.audio || '')) return null;
+      if (!audioCtx) return null;
+      if (!spAnnBuffers.has(ev.id)) {
+        const ctx = audioCtx;
+        spAnnBuffers.set(ev.id, fetch(ev.audio, { credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.arrayBuffer() : null))
+          .then((ab) => (ab && audioCtx === ctx ? new Promise((res) => ctx.decodeAudioData(ab, res, () => res(null))) : null))
+          .catch(() => null));
+        while (spAnnBuffers.size > 6) spAnnBuffers.delete(spAnnBuffers.keys().next().value);
+      }
+      return spAnnBuffers.get(ev.id);
+    }
+    function spAnnReady(ev) {
+      if (!audioCtx || panelMode === 'closed') return;
+      spAnnFetch(ev);
+    }
+    async function spAnnPlay(ev) {
+      if (!audioCtx || !spDuck || panelMode === 'closed' || audioCtx.state !== 'running') return;
+      if (spAnnPlaying.has(ev.id)) return;
+      const p = spAnnFetch(ev);
+      if (!p) return;
+      const buf = await p;
+      if (!buf || !audioCtx || audioCtx.state !== 'running' || !spDuck) return;
+      const now = audioCtx.currentTime;
+      let when;
+      if (typeof ev.voiceAtMs === 'number' && ev.song) {
+        // Only over the same song (and only while it's actually playing here).
+        if (!currentSource || !currentSequence || String(currentSequence).toLowerCase() !== String(ev.song).toLowerCase()) return;
+        when = now + (ev.voiceAtMs / 1000 - renderedPosAt(now)) / (currentRate || 1);
+      } else if (typeof ev.atServerMs === 'number') {
+        when = now + (ev.atServerMs - (spNow() + clockOffset)) / 1000;
+      } else return;
+      let offset = 0;
+      if (when < now + 0.02) { offset = now + 0.02 - when; when = now + 0.02; }
+      if (offset >= buf.duration - 0.2) return;   // missed it
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const g = audioCtx.createGain();
+      g.gain.value = isMuted ? 0 : 1;
+      src.connect(g);
+      g.connect(audioCtx.destination);
+      const fd = Math.max(0.01, (Number(ev.fadeDownMs) || 0) / 1000);
+      const fu = Math.max(0.01, (Number(ev.fadeUpMs) || 0) / 1000);
+      const low = Math.max(0, Math.min(1, (Number(ev.duck) >= 0 ? Number(ev.duck) : 25) / 100));
+      const end = when + (buf.duration - offset);
+      try {
+        const d = spDuck.gain;
+        d.cancelScheduledValues(now);
+        d.setValueAtTime(d.value, now);
+        d.setValueAtTime(d.value, Math.max(now, when - fd));
+        d.linearRampToValueAtTime(low, Math.max(now + 0.01, when));
+        d.setValueAtTime(low, end);
+        d.linearRampToValueAtTime(1, end + fu);
+      } catch (_) {}
+      src.start(when, offset);
+      spAnnPlaying.set(ev.id, { src, g });
+      src.onended = () => { spAnnPlaying.delete(ev.id); try { g.disconnect(); } catch (_) {} };
+      console.info('[ShowPilot] announcement at', when.toFixed(3), 'ctx sec' +
+        (typeof ev.voiceAtMs === 'number' ? ', song ' + (ev.voiceAtMs / 1000).toFixed(2) + ' s (now ' + renderedPosAt(now).toFixed(2) + ' s)' : '') +
+        (offset ? ' (joined ' + offset.toFixed(2) + ' s in)' : ''));
+    }
+    function spAnnounceStop(id) {
+      for (const [k, v] of spAnnPlaying) {
+        if (id && k !== id) continue;
+        try { v.src.stop(); } catch (_) {}
+        spAnnPlaying.delete(k);
+      }
+      if (audioCtx && spDuck && (!id || !spAnnPlaying.size)) {
+        try {
+          const now = audioCtx.currentTime;
+          spDuck.gain.cancelScheduledValues(now);
+          spDuck.gain.setValueAtTime(spDuck.gain.value, now);
+          spDuck.gain.linearRampToValueAtTime(1, now + 0.3);
+        } catch (_) {}
+      }
+    }
+    function spAnnounceStopAll() { spAnnounceStop(null); spAnnBuffers.clear(); }
+    window.__spLiveAnnounce = {
+      ready: (ev) => { try { spAnnReady(ev || {}); } catch (_) {} },
+      play: (ev) => { spAnnPlay(ev || {}).catch(() => {}); },
+      stop: (ev) => { try { spAnnounceStop(ev && ev.id ? ev.id : null); } catch (_) {} },
+    };
+
     function setSourceRate(rate) {
       if (!audioCtx || !currentSource) return;
       const now = audioCtx.currentTime;
@@ -7069,7 +7172,10 @@
         }
         gainNode = audioCtx.createGain();
         gainNode.gain.value = isMuted ? 0 : 1;
-        gainNode.connect(audioCtx.destination);
+        spDuck = audioCtx.createGain();
+        spDuck.gain.value = 1;
+        gainNode.connect(spDuck);
+        spDuck.connect(audioCtx.destination);
         // Android Chrome stops the speaker stream after a few seconds of
         // silence (the gap between songs) and restarts it when sound comes
         // back. A restarted stream plays late by an amount Chrome doesn't
@@ -7461,7 +7567,8 @@
       if (keepAwakeStopTimer) { clearTimeout(keepAwakeStopTimer); keepAwakeStopTimer = null; }
       keepAliveSrc = null;
       try { spAnchorStop(); } catch (_) {}
-      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; }
+      try { spAnnounceStopAll(); } catch (_) {}
+      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; }
       rateTrim = 0; rateTrimLastCtx = 0;
       currentBuffer = null;
       // Buffers were decoded for the context just closed; free the memory.

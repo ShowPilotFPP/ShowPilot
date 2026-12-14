@@ -230,6 +230,11 @@
           ]),
         ]));
         d.appendChild(grid);
+        d.appendChild(h('label', { style: 'display:flex;gap:0.5rem;align-items:center;margin-top:0.75rem;' }, [
+          h('input', { type: 'checkbox', style: 'width:auto;margin:0;', checked: set.phones !== false, onchange: (e) => save({ phones: e.target.checked }) }),
+          'Phones listening hear it too',
+        ]));
+        d.appendChild(muted('Listen on Phone listeners hear the same voice at the same point in their song, and their song dips the same way.'));
         d.appendChild(muted('If a song would end in the middle of an announcement, the show player waits and says it over the start of the next song.'));
         card.appendChild(d);
       }

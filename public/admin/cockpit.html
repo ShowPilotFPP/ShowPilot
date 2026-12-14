@@ -218,7 +218,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/admin/shared.js"></script>
-<script src="/admin/cockpit-tiles.js?v=5"></script>
+<script src="/admin/cockpit-tiles.js?v=6"></script>
 <script src="/admin/live-announce.js?v=3"></script>
 <script>
 (function () {
@@ -248,6 +248,7 @@
     if (SPTiles.usesFpp(layout) && !ctx.fpp) loadFpp().then(() => { if (!dragging) render(); });
     if (SPTiles.usesMessages(layout) && !ctx.msgs) loadMessages().then(() => { if (!dragging) render(); });
     if (SPTiles.usesPsa(layout) && !ctx.psa) loadPsa().then(() => { if (!dragging) render(); });
+    if (SPTiles.usesPhrases(layout) && !ctx.live) loadLive().then(() => { if (!dragging) render(); });
   }
   function defsById() {
     const m = {};
@@ -310,6 +311,7 @@
       case 'messages': return messagesHtml();
       case 'psa': return psaHtml(d);
       case 'speak': return '<div data-speak-host></div>';
+      case 'phrase': return phraseHtml(d);
     }
     return '';
   }
@@ -478,6 +480,33 @@
     return '<div class="psa-btns">' + b('now', 'Play now') + b('next', 'Play next') + '</div>' +
       (line ? '<div class="psa-line">' + esc(line) + '</div>' : '');
   }
+  // ---------- Saved-phrase tiles (Speak live) ----------
+  // One tap says the phrase on the show speakers (and phones listening).
+  const PHRASE_STATUS = { preparing: 'Making the voice\u2026', ready: 'Sending to the show\u2026', sent: 'On its way\u2026', playing: 'Speaking now',
+    done: 'Done', failed: 'Didn\u2019t play', expired: 'Not picked up', skipped: 'Stopped' };
+  function phraseHtml(d) {
+    const L = ctx.live;
+    if (!L) return '<div class="empty">Loading\u2026</div>';
+    const ph = (L.phrases || []).find(p => p.label === d.phrase);
+    let line = '';
+    let off = false;
+    if (!L.settings.enabled) { line = 'Live announcements are off'; off = true; }
+    else if (!L.player || !L.player.supports) { line = 'Your show player can\u2019t do this yet'; off = true; }
+    const last = phraseLast[d.phrase] && (L.items || []).find(x => x.id === phraseLast[d.phrase]);
+    if (!off && last && (['preparing', 'ready', 'sent', 'playing'].includes(last.status) || Date.now() - last.updatedAt < 60000)) {
+      line = PHRASE_STATUS[last.status] || last.status;
+      if (last.error && ['failed', 'skipped', 'expired'].includes(last.status)) line += ': ' + last.error;
+    } else if (!off && ph && ph.ready === false) line = 'Getting it ready\u2026';
+    return '<button type="button" class="action" data-act="phrase"' + (off ? ' disabled' : '') + '>Say it</button>' +
+      (line ? '<div class="psa-line">' + esc(line) + '</div>' : '');
+  }
+  const phraseLast = {};
+  async function loadLive() {
+    if (!SPTiles.usesPhrases(layout) && !editing) { ctx.live = null; return; }
+    const r = await SP.api('/tools/announcer/live');
+    if (r.ok && r.data) ctx.live = r.data;
+  }
+
   async function loadPsa() {
     if (!SPTiles.usesPsa(layout)) { ctx.psa = null; return; }
     const r = await SP.api('/psas');
@@ -582,7 +611,7 @@
     if (!editing) return;
     const used = new Set(layout.map(t => t.id));
     const all = SPTiles.catalog(ctx);
-    const kindLabel = { spacer: 'Empty space · any size', switch: 'On/off switch', seg: 'Choice', select: 'Choice (list)', step: 'Number', action: 'Button · asks to confirm', status: 'Status', now: 'Now playing panel', board: 'Live panel', fpp: 'FPP panel', messages: 'Message list', psa: 'Play now / Play next', speak: 'Type and speak' };
+    const kindLabel = { spacer: 'Empty space · any size', switch: 'On/off switch', seg: 'Choice', select: 'Choice (list)', step: 'Number', action: 'Button · asks to confirm', status: 'Status', now: 'Now playing panel', board: 'Live panel', fpp: 'FPP panel', messages: 'Message list', psa: 'Play now / Play next', speak: 'Type and speak', phrase: 'Say a saved phrase' };
     $('catalogList').innerHTML = SPTiles.GROUPS.map(g => {
       const items = all.filter(d => d.group === g);
       if (!items.length) return '';
@@ -666,6 +695,20 @@
         SP.toast(r && r.ok ? 'Sent to your show player' : ((r && r.data && r.data.error) || 'That did not work — try again'), !(r && r.ok));
         setTimeout(() => loadFpp().then(() => { if (!dragging) render(); }), 2500);
         render();
+      });
+    }
+    if (act === 'phrase') {
+      const ph = ctx.live && (ctx.live.settings.phrases || []).find(p => p.label === d.phrase);
+      if (!ph) return;
+      el.disabled = true;
+      return SP.post('/tools/announcer/live/speak', { text: ph.text }).then(async (r) => {
+        if (r && r.ok && r.data && r.data.item) { phraseLast[d.phrase] = r.data.item.id; SP.toast('Saying \u201c' + d.phrase + '\u201d'); }
+        else SP.toast((r && r.data && r.data.error) || 'That did not work \u2014 try again', true);
+        await loadLive();
+        render();
+        // Follow it for a few seconds so the tile shows Speaking now / Done.
+        let n = 0;
+        const t = setInterval(async () => { n++; await loadLive(); if (!dragging) render(); if (n >= 12) clearInterval(t); }, 1000);
       });
     }
     if (act === 'psaarm') {
@@ -760,6 +803,8 @@
     $('editBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('editBtn').textContent = on ? 'Done editing' : 'Edit layout';
     render();
+    // Saved phrases appear in the Add tiles list (Speak live group).
+    if (on && !ctx.live) loadLive().then(() => { if (editing && !dragging) render(); });
   }
   $('editBtn').addEventListener('click', () => setEditing(!editing));
   $('doneBtn').addEventListener('click', () => setEditing(false));
@@ -786,7 +831,7 @@
     if (busy) return;
     busy = true;
     try {
-      const [c, s, v, q] = await Promise.all([SP.api('/config'), SP.api('/stats'), SP.viewerState(), SP.api('/queue'), loadFpp(), loadMessages(), loadPsa()]);
+      const [c, s, v, q] = await Promise.all([SP.api('/config'), SP.api('/stats'), SP.viewerState(), SP.api('/queue'), loadFpp(), loadMessages(), loadPsa(), loadLive()]);
       if (c.ok && c.data) ctx.cfg = c.data;
       if (s.ok && s.data) ctx.stats = s.data;
       if (v) ctx.vstate = v;

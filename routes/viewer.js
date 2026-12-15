@@ -25,6 +25,34 @@ function ensureViewerToken(req, res) {
   return viewerToken.ensure(req, res);
 }
 
+// ---- Viewer problems (lib/viewer-problems.js; from master.19, beta.17) ----
+// Requests and votes turned down are counted by reason (the message the
+// viewer was shown), for Settings → Debug and Send to support.
+router.use(['/vote', '/jukebox/add'], (req, res, next) => {
+  if (req.method !== 'POST') return next();
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      if (res.statusCode >= 400 && body && body.error) {
+        require('../lib/viewer-problems').recordRefusal(req.path === '/vote' ? 'vote' : 'request', body.error, req.get('user-agent'));
+      }
+    } catch (_) { /* never block the answer */ }
+    return json(body);
+  };
+  next();
+});
+// Problems a listener ran into: the ShowPilot app (1.0.4+) reports them here.
+router.post('/viewer-problem', (req, res) => {
+  res.status(204).end();
+  try {
+    const b = req.body || {};
+    require('../lib/viewer-problems').recordProblem(
+      { kind: b.kind, song: b.song, detail: b.detail, hidden: b.hidden },
+      { userAgent: req.get('user-agent'), viewerKey: viewerToken.peek(req) || null },
+    );
+  } catch (e) { /* ignore */ }
+});
+
 function hashIp(ip) {
   return crypto.createHash('sha256').update(ip || '').digest('hex').substring(0, 16);
 }

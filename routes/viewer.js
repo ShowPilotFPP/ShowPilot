@@ -494,17 +494,7 @@ router.post('/trigger', (req, res) => {
     if (r.waitMs) res.set('Retry-After', String(Math.ceil(r.waitMs / 1000)));
     return res.status(r.status || 400).json({ error: r.error, waitMs: r.waitMs || 0, closed: !!r.closed, name: r.name || '', icon: r.icon || '' });
   }
-  res.json({ ok: true, message: r.message, name: r.name, icon: r.icon, hunt: r.hunt || null });
-});
-
-// GET /api/hunt (beta.12+): this phone's scavenger hunt progress for the
-// {SCAVENGER_HUNT} block. { enabled:false } while the hunt is off. Never
-// lists the codes or names still to find.
-router.get('/hunt', (req, res) => {
-  const ct = require('../lib/custom-triggers');
-  const token = ensureViewerToken(req, res);
-  res.set('Cache-Control', 'no-store');
-  res.json(ct.huntState(ct.viewerHash(token), getConfig()));
+  res.json({ ok: true, message: r.message, name: r.name, icon: r.icon });
 });
 
 router.post('/heartbeat', (req, res) => {

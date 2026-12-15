@@ -6761,6 +6761,33 @@
       }
     }
     function spAnnounceStopAll() { spAnnounceStop(null); spAnnBuffers.clear(); }
+
+    // ---- Listeners' sync report (beta.18, lib/listen-reports.js) ----
+    // Every 10 s while playing: this player's timing, for the owner's
+    // Settings → Debug → Listeners' sync. Random id per page load; no
+    // device id. Stops for good if the server doesn't know the route.
+    const spListen = { session: Math.random().toString(36).slice(2, 10), last: 0, song: null, dead: false };
+    function spListenReport(r) {
+      if (spListen.dead || !r) return;
+      const now = performance.now();
+      if (r.song === spListen.song && now - spListen.last < 10000) return;
+      spListen.last = now; spListen.song = r.song;
+      const n = (v, d) => (typeof v === 'number' && isFinite(v) ? +v.toFixed(d || 0) : null);
+      try {
+        fetch('/api/listen-report', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+          body: JSON.stringify({
+            player: 'web', session: spListen.session, state: 'playing',
+            song: String(r.song || '').slice(0, 120), positionSec: n(r.heardSec, 2),
+            driftMs: n(r.driftMs), speedPercent: n(r.speedPct, 3),
+            osLatencyMs: n(r.latencyMs), hardwareTimestamps: r.timing === 'measured',
+            outputPath: 'web-audio' + (r.timing ? ' (' + r.timing + ')' : ''),
+            listenerOffsetMs: n(r.listenerOffsetMs), showOffsetMs: n(r.showOffsetMs),
+            routeType: null, clockRttMs: n(r.clockRttMs), muted: !!r.muted,
+          }),
+        }).then((res) => { if (res.status === 404) spListen.dead = true; }).catch(() => {});
+      } catch (_) {}
+    }
     window.__spLiveAnnounce = {
       ready: (ev) => { try { spAnnReady(ev || {}); } catch (_) {} },
       play: (ev) => { spAnnPlay(ev || {}).catch(() => {}); },
@@ -8671,6 +8698,16 @@
         // correction after estimates return.
         if (loopEst) smoothedDriftMs = smoothedDriftMs * 0.4 + driftMs * 0.6;
         const correctionDriftMs = Math.round(smoothedDriftMs);
+        if (loopEst) {
+          try {
+            spListenReport({
+              song: currentSequence, heardSec: htmlAudio.currentTime - loopLatencySec, driftMs: correctionDriftMs,
+              speedPct: (currentRate - 1) * 100, latencyMs: loopLatencySec * 1000, timing: outputTimingSource(),
+              listenerOffsetMs: (listenerOffsetSec || 0) * 1000, showOffsetMs: audioSyncOffsetMs,
+              clockRttMs: clockBestRttMs, muted: typeof isMuted !== 'undefined' && !!isMuted,
+            });
+          } catch (_) {}
+        }
         if (spVerbose && performance.now() - vLastDriftLogAt >= 5000) {
           vLastDriftLogAt = performance.now();
           vlog('drift check', {

@@ -2129,6 +2129,13 @@ router.get('/viewer-problems', requireAdmin, (req, res) => {
     res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(require('../lib/viewer-problems').summaryText(h));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// Listeners' sync reports (lib/listen-reports.js), as plain text for
+// Settings → Debug.
+router.get('/listen-reports', requireAdmin, (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(require('../lib/listen-reports').summaryText());
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 router.post('/support/send', requireAdmin, async (req, res) => {
   const { message, email } = req.body || {};
   if (!String(message || '').trim()) return res.status(400).json({ error: 'Please describe the problem.' });

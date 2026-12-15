@@ -110,7 +110,11 @@ Scenario: The Triggers page lists triggers and the admin can add one
   When the admin opens the Triggers page
   Then the admin sees "Custom Triggers"
   And the admin sees "/Santa"
-  And the admin sees "FPP effect (.eseq)"
+  And the admin sees "FPP effect (.eseq or .fseq)"
+  And the admin sees "Default cooldown for each trigger"
+  When the admin clicks "+ Add trigger"
+  Then the admin sees "New trigger"
+  And the "+ Add trigger" button is disabled
 
 Scenario: A trigger that's still waiting says so in the pop-up
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -137,3 +141,25 @@ Scenario: A template can set off a trigger itself and show its own pop-up
   Then the page got the trigger events "pending" and "ok", and no pop-up showed
   When the show player checks for button presses
   Then the show player runs "Effect Start" with "Elf.eseq"
+
+Scenario: An effect named .fseq runs as a sequence effect
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.40"
+  And the show has a trigger "Snow" that runs the effect "Snowfall.fseq"
+  And triggers are on
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  When phone 1 uses the trigger "Snow"
+  Then it is accepted
+  When the show player checks for button presses
+  Then the show player runs "FSEQ Effect Start" with "Snowfall.fseq"
+
+Scenario: A song trigger says the show has to be running when no song is playing
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player is the FPP plugin version "0.14.40"
+  And the show has a trigger "Hidden" that runs the song next "Charlie"
+  And triggers are on any time
+  And the mode is Jukebox
+  When phone 1 uses the trigger "Hidden"
+  Then it is refused with "while the show is running"
+  And the trigger "Hidden" has been used 0 times

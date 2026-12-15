@@ -38,13 +38,13 @@ Choose **+ Add a button**, then fill in:
 | **Label** | The text on the button, up to 40 characters. |
 | **Emoji (optional)** | Shown before the label, such as 💨 or 💡. |
 | **Color** | The button's color. Tick **Page default** to use red, or a color your template sets. |
-| **What it does** | **FPP effect (.eseq)**, **FPP command preset** or **FPP script**. See below. |
+| **What it does** | **FPP effect (.eseq or .fseq)**, **FPP command preset** or **FPP script**. See below. |
 | **Wait after a press (seconds)** | After anyone presses it, the button is greyed out for everyone for this long, with a countdown. 0 to 3600; the default is **30**. |
 | **On (shown on the page)** | Untick to hide this one button without deleting it. |
 
 ### What a button can run
 
-- **FPP effect (.eseq)**: enter the effect's file name as FPP shows it in **Content Setup › File Manager › Effects**, for example `Flood.eseq`. The effect plays once on its own channels, on top of whatever sequence is playing, then those channels go back to the sequence. Export effects from xLights as an FPP effect (`.eseq`).
+- **FPP effect (.eseq)**: enter the effect's file name as FPP shows it in **Content Setup › File Manager › Effects**, for example `Flood.eseq`. The effect plays once on its own channels, on top of whatever sequence is playing, then those channels go back to the sequence. Export effects from xLights as an FPP effect (`.eseq`). A sequence (`.fseq`, from **File Manager › Sequences**) also works: FPP plays it as an effect with FSEQ Effect Start, which needs the ShowPilot plugin **0.14.46** or newer.
 - **FPP command preset**: enter the name of a preset from FPP's **Content Setup › Command Presets**. A preset can hold any FPP command, so this is the most flexible choice: an overlay model effect, turning a GPIO output on, or a script with arguments.
 - **FPP script**: enter a script's name from FPP's **File Manager › Scripts**, for example `fog_on.sh`.
 

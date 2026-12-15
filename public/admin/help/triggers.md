@@ -6,7 +6,7 @@ Opening a trigger's address loads your normal show page, sets the trigger off, a
 
 A trigger can:
 
-- start an **FPP effect** (an .eseq file) over the show,
+- start an **FPP effect** over the show: an .eseq effect, or a sequence (.fseq) played as an effect,
 - run an **FPP command preset**, which covers anything FPP can do, playlists included,
 - run an **FPP script**,
 - **play a song** next or right away, or
@@ -16,11 +16,11 @@ You set the effect, preset or playlist up in FPP. On this page you choose the ad
 
 ## Settings
 
-**Triggers are on** turns every trigger on or off. Triggers are off until you turn this on.
+**Triggers enabled** turns every trigger on or off. Triggers are off until you tick this.
 
-**Default wait after a trigger (seconds)** is how long everyone waits before the same trigger works again (60 by default). Each trigger can set its own wait instead.
+**Default cooldown for each trigger (seconds)**: after a trigger is used, it doesn't work again for anyone until this runs out (60 by default). Each trigger can set its own cooldown instead.
 
-**Each visitor waits (seconds)** is the gap between any two triggers from the same phone (10 by default).
+**Individual viewer cooldown (seconds)** is how long one phone waits between any two triggers (10 by default).
 
 **Triggers work** decides when triggers can be used:
 
@@ -33,26 +33,25 @@ Each trigger can choose differently.
 
 ## The trigger list
 
-Each row shows the address, the name, what it runs, its wait, when it works, when it expires and how many times it has been used. The switch turns one trigger on or off.
+Each row shows the address (click it to open it), the name, what it runs, its cooldown, when it works, when it expires and how many times it has been used. The **Enabled** switch turns one trigger on or off.
 
 - **QR** shows the trigger's QR code, with **Download (SVG)** for printing. SVG stays sharp at any size.
-- **Copy link** copies the full address.
-- **Test** runs it straight away, ignoring waits and show hours, so you can check it from the house.
-- **Edit** and **Delete** change or remove it. QR codes that point to a deleted trigger stop working.
+- **Test** runs it straight away, ignoring cooldowns and show hours, so you can check it from the house.
+- **Edit** and **Delete** change or remove it. While you're adding or editing a trigger, **+ Add trigger**, **Edit** and **Delete** wait until you Save or Cancel, so nothing you've typed is lost. QR codes that point to a deleted trigger stop working.
 
 ## Adding or editing a trigger
 
 **Address** is the part after your show's web address. Use letters, numbers, `-` and `_`. Capitals don't matter when someone opens it, so `/santa` works for `/Santa`. Addresses ShowPilot already uses (such as `admin`) can't be taken.
 
-**Name** and **Icon** show in the pop-up on your show page.
+**Name** and **Icon** show in the pop-up on your show page. The icon is one emoji; its list offers the ones your other triggers already use.
 
 **What it does** and the field under it:
 
-- **FPP effect (.eseq)**, **FPP command preset**, **FPP script**: type the name exactly as it is in FPP.
+- **FPP effect (.eseq or .fseq)**, **FPP command preset**, **FPP script**: pick the name from the list, which ShowPilot reads from your show player (press **↻** to read it again), or type it exactly as it is in FPP. An .fseq plays as an effect with FPP's FSEQ Effect Start, which needs the ShowPilot plugin **0.14.46** or newer.
 - **Play a song next / now**: pick the song.
 - **Play a random song from a category next / now**: pick a category from the Sequences page. The trigger picks a song from it, but not the one playing and, when there are enough to choose from, not the last two played.
 
-**Wait after it's used (seconds)** overrides the default wait. Leave it empty to use the default.
+**Cooldown (seconds)** overrides the default cooldown. Leave it empty to use the default.
 
 **Works** overrides the default for when it can be used.
 
@@ -64,7 +63,7 @@ Each row shows the address, the name, what it runs, its wait, when it works, whe
 
 Song triggers work the same way as **Play now** and **Play next** on the PSAs page. They work in every viewer mode. While the song is on its way, votes and requests wait and play after it: a voting round stays open and the next request plays after the song. **Now** cuts in, and the interrupted song carries on afterwards. If a visitor's request is playing, the song plays right after it instead.
 
-> **Important:** The song has to be in your **Remote Playlist**, and a song is playing at the time, the same as for PSAs. Song triggers need the ShowPilot plugin on FPP **0.14.37** or newer.
+> **Important:** Song triggers only work while a song is playing, even when the trigger is set to work any time: the song goes in next to or after the one that's playing, so it can't start a show that's stopped. The song has to be in your **Remote Playlist**, the same as for PSAs. Song triggers need the ShowPilot plugin on FPP **0.14.37** or newer.
 
 ## Playlists, and whether a trigger interrupts the show
 
@@ -83,7 +82,8 @@ The pop-up tells the visitor why:
 - **Has ended**: its expiry date has passed.
 - **Works while the show is running**: it's set to work only while the show runs, and the show isn't running.
 - **The show isn't connected**: your show player hasn't checked in during the last minute.
-- **Someone just set this one off**: it's still in its wait.
+- **Someone just set this one off**: it's still in its cooldown.
+- **Come back while the show is running**: it plays a song, and no song is playing.
 
 If the show uses the GPS location check, the phone is asked for its location first. The access code isn't asked for, because scanning a QR code at your display already shows the visitor is there.
 

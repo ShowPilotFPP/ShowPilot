@@ -1182,6 +1182,12 @@ router.get('/triggers', requireAdmin, (req, res) => {
   const cfg = getConfig();
   res.json({ triggers: ct.list(), actions: ct.actionList(), ...require('../lib/play-song').options(), baseUrl: (cfg.public_base_url || '').trim().replace(/\/+$/, ''), pluginPolling: sb.pluginWanted(cfg) });
 });
+// Effect / sequence, command preset and script names from the show player
+// (lib/fpp-names.js), for the Triggers page's pickers. ?fresh=1 skips the
+// 30-second cache.
+router.get('/fpp-names', requireAdmin, async (req, res) => {
+  res.json(await require('../lib/fpp-names').names({ fresh: req.query.fresh === '1' }));
+});
 router.post('/triggers', requireAdmin, (req, res) => {
   const r = require('../lib/custom-triggers').save(req.body || {});
   if (r.error) return res.status(400).json({ error: r.error });

@@ -1395,6 +1395,12 @@ const STEPS = [
       assert(ok, `no visible "${label}" button`);
       await p.waitForTimeout(800);
     } },
+  { doc: 'the "Button text" button is disabled   (admin page)',
+    re: new RegExp(`^the ${q} button is disabled$`, 'i'),
+    fn: async (ctx, label) => {
+      const d = await pageOf(ctx, 'admin').evaluate((label) => { const b = [...document.querySelectorAll('button')].filter(x => x.offsetParent && x.textContent.trim() === label); return b.length ? b[b.length - 1].disabled : null; }, label);
+      assert(d === true, `"${label}" disabled = ${d}`);
+    } },
   { doc: 'the admin loads the file "name.html" into the template   (Load from file…, from tests/templates)',
     re: new RegExp(`^the admin loads the file ${q} into the template$`, 'i'),
     fn: async (ctx, file) => {

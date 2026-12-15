@@ -615,7 +615,7 @@ setInterval(() => {
 // POST /api/plugin/playing
 // ============================================================
 router.post('/playing', (req, res) => {
-  const { sequence, seconds_played } = req.body || {};
+  const { sequence, seconds_played, at, rttMs } = req.body || {};
   const name = (sequence || '').trim();
 
   // Detect if this is a fresh sequence change (different from what was playing)
@@ -663,7 +663,9 @@ router.post('/playing', (req, res) => {
   const playedSec = (typeof seconds_played === 'number' && isFinite(seconds_played) && seconds_played > 0)
     ? seconds_played
     : 0;
-  setNowPlaying(name || null, playedSec);
+  // Plugin 0.14.45+ sends the precise position with its read time (`at`).
+  const playingReadAt = at === undefined ? undefined : require('../lib/plugin-clock').readTime(at, rttMs).readAt;
+  setNowPlaying(name || null, playedSec, playingReadAt);
 
   if (name) {
     // Determine source: was this sequence just handed out to the plugin (viewer-driven),
@@ -933,6 +935,11 @@ router.post('/playing', (req, res) => {
 //
 // Body: { sequence: string, position: number }
 // ============================================================
+// started_at follows the live position (beta.19): recent implied starts.
+let anchorSeq = null;
+let anchorImplied = [];
+const ANCHOR_SLACK_MS = 120;
+const ANCHOR_SLACK_ARRIVAL_MS = 400;
 router.post('/position', (req, res) => {
   const { sequence, position, at, rttMs } = req.body || {};
   const name = (sequence || '').trim();
@@ -948,7 +955,7 @@ router.post('/position', (req, res) => {
   // Plugins 0.14.43+ send their own read time (`at`) and last round trip, so
   // a slow trip over the internet doesn't make the position stale
   // (lib/plugin-clock.js, beta.17); older ones get the arrival time as before.
-  const readAt = require('../lib/plugin-clock').readTime(at, rttMs).readAt;
+  const { readAt, method: readMethod } = require('../lib/plugin-clock').readTime(at, rttMs);
   livePosition = {
     sequence: name,
     position: pos,
@@ -973,20 +980,38 @@ router.post('/position', (req, res) => {
     WHERE id = 1 AND sequence_name = ?
   `).run(name);
 
-  // The same sequence started over (a sequence on repeat, or FPP restarted
-  // it): the plugin only reports /playing when the NAME changes, so
-  // started_at still points at the first run and the progress bar sat full
-  // (GitHub #37). A jump back of more than 3 s re-anchors it; normal jitter
-  // is far smaller, so the stable anchor rule in setNowPlaying still holds.
+  // Keep started_at on the live position (beta.19). It's set once from the
+  // song-change report, which from an FPP plugin carries FPP's whole-second
+  // clock and, over the internet, a late arrival: it came out about half a
+  // second late, and players that use started_at (the web player whenever
+  // the live position wasn't labelled for it) followed that. Each position
+  // implies a start time (read time − position); when the median of the
+  // last 5 differs from started_at by more than ANCHOR_SLACK_MS, started_at
+  // moves to it. Read-time-stamped positions (plugin 0.14.43+) are steady
+  // to a few tens of ms; arrival-stamped ones get a wider slack so their
+  // jitter doesn't move the anchor (the stable anchor rule in setNowPlaying).
+  // A restart of the same song (GitHub #37: a jump back of more than 3 s) is
+  // still followed at once, and announced so the progress bar resets.
   const np = db.prepare(`SELECT started_at FROM now_playing WHERE id = 1 AND sequence_name = ?`).get(name);
   if (np && np.started_at) {
     const startedMs = new Date(np.started_at.replace(' ', 'T') + 'Z').getTime();
-    const elapsed = (readAt - startedMs) / 1000;
-    if (isFinite(elapsed) && pos + 3 < elapsed) {
-      const startedAt = new Date(readAt - Math.round(pos * 1000)).toISOString().replace('T', ' ').replace('Z', '');
+    const implied = readAt - pos * 1000;
+    if (anchorSeq !== name) { anchorSeq = name; anchorImplied = []; }
+    anchorImplied.push(implied);
+    if (anchorImplied.length > 5) anchorImplied.shift();
+    const restarted = isFinite(startedMs) && pos + 3 < (readAt - startedMs) / 1000;
+    const sorted = [...anchorImplied].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const slack = readMethod === 'player-clock' ? ANCHOR_SLACK_MS : ANCHOR_SLACK_ARRIVAL_MS;
+    if (restarted) anchorImplied = [implied];
+    const target = restarted ? implied : median;
+    if (isFinite(startedMs) && (restarted || (anchorImplied.length >= 3 && Math.abs(target - startedMs) > slack))) {
+      const startedAt = new Date(Math.round(target)).toISOString().replace('T', ' ').replace('Z', '');
       db.prepare(`UPDATE now_playing SET started_at = ? WHERE id = 1 AND sequence_name = ?`).run(startedAt, name);
-      const io0 = req.app.get('io');
-      if (io0) io0.emit('nowPlaying', { sequenceName: name });
+      if (restarted) {
+        const io0 = req.app.get('io');
+        if (io0) io0.emit('nowPlaying', { sequenceName: name });
+      }
     }
   }
 

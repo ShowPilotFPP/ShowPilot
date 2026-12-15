@@ -25,6 +25,8 @@ Type or paste your CSS in the big box, then click **Save**. Open viewer pages pi
 
 **📄 Load from file…** puts a .css file from your computer into the box (up to 512 KB). It isn't live until you click **Save**.
 
+**💾 Save to file…** downloads what's in the box as a .css file named with the date and time, like `Global CSS - 20261213-1348.css`.
+
 ## ↶ Restore previous
 
 Goes back to what was saved before your last **Save**, after you confirm. Clicking it again swaps back, so a restore can be undone. It's greyed out when there's no earlier version to go back to.

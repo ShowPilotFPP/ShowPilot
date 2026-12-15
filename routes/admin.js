@@ -1998,7 +1998,27 @@ router.get('/templates', requireAdmin, (req, res) => {
     FROM viewer_page_templates
     ORDER BY is_builtin DESC, name ASC
   `).all();
-  res.json(rows);
+  // admin_preview: the template signed-in admins see at the show's address
+  // (beta.20+, GitHub #127).
+  const pv = Number(getConfig().admin_preview_template_id) || 0;
+  res.json(rows.map(r => ({ ...r, admin_preview: !r.is_active && r.id === pv ? 1 : 0 })));
+});
+
+// Admin preview (v0.33.288-beta.20+, GitHub #127): { on: true } makes this
+// template what signed-in admins see at the show's normal address (with an
+// "Admin preview" bar), so a page can be tried during the show without
+// visitors seeing it. { on: false } turns it off. One template at a time;
+// never the live one.
+router.post('/templates/:id/admin-preview', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare(`SELECT id, is_active FROM viewer_page_templates WHERE id = ?`).get(id);
+  if (!row) return res.status(404).json({ error: 'Template not found' });
+  const on = !!(req.body && req.body.on);
+  if (on && row.is_active) return res.status(400).json({ error: 'This page is already live, so everyone sees it.' });
+  const cur = Number(getConfig().admin_preview_template_id) || 0;
+  if (on) updateConfig({ admin_preview_template_id: id });
+  else if (cur === id) updateConfig({ admin_preview_template_id: 0 });
+  res.json({ ok: true, adminPreviewId: on ? id : (cur === id ? 0 : cur) });
 });
 
 router.get('/templates/:id', requireAdmin, (req, res) => {
@@ -2055,6 +2075,7 @@ router.delete('/templates/:id', requireAdmin, (req, res) => {
   if (row.is_active) return res.status(400).json({ error: "Can't delete the active template. Activate another first." });
   if (row.locked) return res.status(423).json({ error: "Can't delete a locked template. Unlock it first." });
   db.prepare(`DELETE FROM viewer_page_templates WHERE id = ?`).run(id);
+  if ((Number(getConfig().admin_preview_template_id) || 0) === id) updateConfig({ admin_preview_template_id: 0 });
   res.json({ ok: true });
 });
 
@@ -2192,6 +2213,8 @@ router.post('/templates/:id/activate', requireAdmin, (req, res) => {
     db.prepare(`UPDATE viewer_page_templates SET is_active = 1 WHERE id = ?`).run(id);
   });
   tx();
+  // The page that just went live no longer needs an admin preview.
+  if ((Number(getConfig().admin_preview_template_id) || 0) === id) updateConfig({ admin_preview_template_id: 0 });
   // Open viewer pages switch to the new template live (v0.33.231+).
   const io = req.app.get('io');
   if (io) io.emit('viewerTemplateChanged', { templateId: id });

@@ -341,6 +341,20 @@ const STEPS = [
       const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'rf-test.html'), 'utf8').replace(/<body[^>]*>/i, (b) => `${b}<h1 class="page-name">${name}</h1>`);
       ctx.sp.db.prepare('INSERT INTO viewer_page_templates (name, html, is_active) VALUES (?, ?, 0)').run(name, html);
     } },
+  { doc: 'the viewer page "Name" is the admin preview | is not the admin preview   (Viewer Page → Admin preview)',
+    re: new RegExp(`^the viewer page ${q} (is|is not) the admin preview$`, 'i'),
+    fn: async (ctx, name, is) => {
+      const t = (await adminOk(ctx, 'GET', '/templates')).find(x => x.name === name);
+      assert(t, 'no viewer page ' + name);
+      await adminOk(ctx, 'POST', `/templates/${t.id}/admin-preview`, { on: is.toLowerCase() === 'is' });
+    } },
+  { doc: 'the viewer page "Name" goes live   (Set Active)',
+    re: new RegExp(`^the viewer page ${q} goes live$`, 'i'),
+    fn: async (ctx, name) => {
+      const t = (await adminOk(ctx, 'GET', '/templates')).find(x => x.name === name);
+      assert(t, 'no viewer page ' + name);
+      await adminOk(ctx, 'POST', `/templates/${t.id}/activate`, {});
+    } },
   { doc: 'the template\'s draft is the file "name.html"   (from tests/templates)',
     re: new RegExp(`^the template's draft is the file ${q}$`, 'i'),
     fn: async (ctx, file) => {

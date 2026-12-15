@@ -18,7 +18,7 @@
   <script src="/admin/live-announce.js?v=3"></script>
   <script src="/admin/fpp-monitor.js?v=3"></script>
   <script src="/admin/psas.js?v=1"></script>
-  <script src="/admin/triggers.js?v=4"></script>
+  <script src="/admin/triggers.js?v=5"></script>
   <script src="/admin/visitors.js?v=3"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
@@ -1730,6 +1730,7 @@
                  background: var(--status-success-soft); color: var(--status-success); font-weight: 700; }
     .tpl-badge.builtin { background: var(--status-neutral-soft); color: var(--text-muted); }
     .tpl-badge.locked { background: rgba(234, 179, 8, 0.15); color: #eab308; }
+    .tpl-badge.preview { background: rgba(124, 58, 237, 0.18); color: #a78bfa; }
     .of-tpl-locked-banner {
       background: rgba(234, 179, 8, 0.12);
       border: 1px solid rgba(234, 179, 8, 0.4);
@@ -2186,7 +2187,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.288-beta.19</span>
+        <span class="app-version">v0.33.288-beta.20</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -3019,6 +3020,7 @@
             <div class="row" style="gap: 0.5rem; margin: 0;">
               <button class="secondary" onclick="newTemplate()">+ New</button>
               <button class="secondary" onclick="duplicateTemplate()" id="tplDupBtn" disabled>Duplicate</button>
+              <button class="secondary" onclick="toggleAdminPreview()" id="tplAdminPrevBtn" disabled title="Only you (signed in as admin) see this page at your show's address, with an Admin preview bar. Visitors keep seeing the live page.">👁 Admin preview</button>
               <button onclick="activateTemplate()" id="tplActivateBtn" disabled>Set Active</button>
               <button class="danger" onclick="deleteTemplate()" id="tplDeleteBtn" disabled>Delete</button>
             </div>
@@ -3080,6 +3082,7 @@
                 <button class="designer-tab of-tpl-bypass-lock" data-designer-tab="sections" id="designerTabSections" onclick="switchDesignerTab('sections')" style="display:none;" title="Move, hide and edit the parts of a hand-built page without touching its code">🧩 Sections <span class="sec-beta">BETA</span></button>
                 <button class="secondary" onclick="document.getElementById('tplUploadFile').click()" id="tplUploadBtn" title="Replace this page's code with an .html file from your computer (you still Save Changes to make it live)">📄 Load from file…</button>
                 <input type="file" id="tplUploadFile" accept=".html,.htm,.txt,text/html,text/plain" style="display:none;" onchange="loadTemplateFromFile(this)" />
+                <button class="secondary of-tpl-bypass-lock" onclick="saveTemplateToFile()" id="tplSaveFileBtn" title="Download this page's code as an .html file (named with the date and time), for a backup or to edit elsewhere">💾 Save to file…</button>
                 <span style="flex: 1;"></span>
                 <a class="of-tpl-bypass-lock tpl-ref-link" href="/admin/template-reference.html" target="_blank" rel="noopener" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
                 <button class="secondary" onclick="discardDraft()" id="tplDiscardBtn" style="display:none;">Discard Changes</button>
@@ -3229,6 +3232,7 @@
             <button onclick="saveGlobalCss()">Save</button>
             <button class="secondary" onclick="document.getElementById('gcssFile').click()">📄 Load from file…</button>
             <input type="file" id="gcssFile" accept=".css,.txt,text/css,text/plain" style="display:none;" onchange="loadGlobalCssFile(this)" />
+            <button class="secondary" onclick="saveGlobalCssToFile()" title="Download the CSS in the box as a .css file (named with the date and time)">💾 Save to file…</button>
             <button class="secondary" id="gcssRestoreBtn" onclick="restoreGlobalCss()" title="Go back to what was saved before the last Save">↶ Restore previous</button>
             <span id="gcssStatus" class="muted" style="font-size: 0.85rem;"></span>
           </div>
@@ -11775,6 +11779,40 @@
       await loadGlobalCss();
       document.getElementById('gcssStatus').textContent = '✓ Restored the previous version.';
     }
+    // "Save to file…" (v0.33.288-beta.20+, GitHub #127): downloads what's in
+    // the editor, named "<name> - YYYYMMDD-HHMM.<ext>" so exports don't
+    // overwrite each other.
+    function spStampedName(base, ext) {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      const stamp = '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+      const clean = String(base || 'ShowPilot').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'ShowPilot';
+      return clean + ' - ' + stamp + '.' + ext;
+    }
+    function spDownloadText(name, text, type) {
+      const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    async function saveTemplateToFile() {
+      if (selectedTplId === null) return;
+      // The code as it is now: the Code editor's text, or (Settings / Blocks)
+      // the page those make, which is saved as the template's draft.
+      let code = null;
+      if (currentMode === 'code' && monacoEditor) code = monacoEditor.getValue();
+      if (code === null) {
+        const r = await api('/templates/' + selectedTplId);
+        if (!r.ok) { showAlert('Could not read the template.'); return; }
+        code = r.data.draft_html || r.data.html || '';
+      }
+      const t = templates.find(x => x.id === selectedTplId);
+      spDownloadText(spStampedName(t ? t.name : 'Viewer page', 'html'), code, 'text/html');
+    }
+    function saveGlobalCssToFile() {
+      spDownloadText(spStampedName('Global CSS', 'css'), document.getElementById('gcssText').value || '', 'text/css');
+    }
     async function loadGlobalCssFile(input) {
       const file = input.files && input.files[0];
       input.value = '';
@@ -11882,6 +11920,7 @@
       if (!r.ok) return;
       templates = r.data;
       renderTemplateList();
+      updateAdminPreviewBtn();
       // If nothing selected yet, load the active one
       if (selectedTplId === null) {
         const active = templates.find(t => t.is_active) || templates[0];
@@ -11898,7 +11937,8 @@
         const activeBadge = t.is_active ? '<span class="tpl-badge">ACTIVE</span>' : '';
         const builtinBadge = t.is_builtin ? '<span class="tpl-badge builtin">BUILT-IN</span>' : '';
         const lockedBadge = t.locked ? '<span class="tpl-badge locked">🔒</span>' : '';
-        div.innerHTML = `<span style="flex:1;">${escapeHtml(t.name)}</span>${activeBadge}${builtinBadge}${lockedBadge}`;
+        const previewBadge = t.admin_preview ? '<span class="tpl-badge preview" title="Admin preview: you see this page at your show\'s address; visitors don\'t">PREVIEW</span>' : '';
+        div.innerHTML = `<span style="flex:1;">${escapeHtml(t.name)}</span>${activeBadge}${previewBadge}${builtinBadge}${lockedBadge}`;
         div.onclick = () => selectTemplate(t.id);
         list.appendChild(div);
       });
@@ -11966,6 +12006,7 @@
 
       // Button states
       document.getElementById('tplActivateBtn').disabled = !!tpl.is_active;
+      updateAdminPreviewBtn();
       document.getElementById('tplDupBtn').disabled = false;
       document.getElementById('tplDeleteBtn').disabled = tpl.is_active || tpl.is_builtin || !!tpl.locked;
       applyLockUI(!!tpl.locked);
@@ -12130,6 +12171,30 @@
       const t = templates.find(x => x.id === selectedTplId);
       if (t) t.locked = newLocked ? 1 : 0;
       renderTemplateList();
+    }
+
+    // Admin preview (v0.33.288-beta.20+, GitHub #127): the selected page is
+    // what you see at your show's address while signed in; visitors still
+    // get the live page.
+    function updateAdminPreviewBtn() {
+      const b = document.getElementById('tplAdminPrevBtn');
+      if (!b) return;
+      const t = templates.find(x => x.id === selectedTplId);
+      b.disabled = !t || !!t.is_active;
+      b.textContent = t && t.admin_preview ? '✕ Stop admin preview' : '👁 Admin preview';
+    }
+    async function toggleAdminPreview() {
+      const t = templates.find(x => x.id === selectedTplId);
+      if (!t || t.is_active) return;
+      const on = !t.admin_preview;
+      const r = await api('/templates/' + t.id + '/admin-preview', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }),
+      });
+      if (!r.ok) { showAlert(r.data?.error || 'Could not change the admin preview.'); return; }
+      templates.forEach(x => { x.admin_preview = on && x.id === t.id ? 1 : 0; });
+      renderTemplateList();
+      updateAdminPreviewBtn();
+      if (on) window.open('/', '_blank', 'noopener');
     }
 
     async function activateTemplate() {

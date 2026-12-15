@@ -16,6 +16,7 @@ The buttons above the list work on the selected template:
 
 - **+ New** asks for a name and creates a simple starter page with the song list, queue and the basic pop-up messages.
 - **Duplicate** makes a copy called "(copy)". The copy keeps the same editing mode, settings and blocks. Duplicate a template before big changes so you can always go back.
+- **👁 Admin preview** lets you try a page during the show without visitors seeing it. While it's on, you (signed in to the admin) see the selected template at your show's normal address, with a purple **Admin preview** bar at the bottom; every visitor keeps seeing the live page. It shows the template's latest edits, saved or not, like the Live Preview. One template at a time; it has a **PREVIEW** tag in the list. **✕ Stop admin preview** turns it off, and it also ends when that template goes live.
 - **Set Active** makes the selected template the live viewer page. Open viewer pages switch to it straight away, without a refresh.
 - **Delete** removes the template after you confirm. You can't delete the active template, a built-in one or a locked one.
 
@@ -55,6 +56,8 @@ The full HTML of the page, in a code editor. Use it to paste in a template you g
 
 **📄 Load from file…** replaces this template's code with an .html file from your computer (up to 2 MB). It becomes an unsaved change: check the preview, then save or discard it.
 
+**💾 Save to file…** downloads the template's code as it is now, unsaved changes included, as an .html file named with the template and the date and time, like `Candy Canes - 20261213-1348.html`, so copies never overwrite each other.
+
 > **Important:** Once you edit a page in **Code**, it counts as hand-built. The **Settings** and **Blocks** tabs are hidden for it, because using them would replace your page. The **Sections** tab appears instead. To build with Settings or Blocks again, click **+ New**.
 
 ### 🧩 Sections (beta)
@@ -81,4 +84,4 @@ The ↻ button reloads the preview. **Open viewer page →** opens the live page
 
 ## Keeping a copy of a template
 
-There's no separate export button. To keep a copy, open **Code**, select all and paste it into a file on your computer. To bring it back, use **📄 Load from file…** on a new or duplicated template. Templates are also included in your [backups](help:settings-backup).
+Use **💾 Save to file…** to download the page as an .html file. To bring it back, use **📄 Load from file…** on a new or duplicated template. Templates are also included in your [backups](help:settings-backup).

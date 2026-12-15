@@ -515,6 +515,20 @@ app.get('/', async (req, res) => {
       }
     }
     if (!tpl) tpl = getActiveTemplate();
+    // Admin preview (v0.33.288-beta.20+, GitHub #127): a signed-in admin sees
+    // the template marked for admin preview (its latest edits, like the
+    // editor's preview) with a bar saying so; everyone else gets the live one.
+    let adminPreview = null;
+    if (!req.query.preview) {
+      const pvId = Number(getConfig().admin_preview_template_id) || 0;
+      if (pvId && require('./lib/admin-session').isAdminRequest(req)) {
+        const row = db.prepare(`SELECT * FROM viewer_page_templates WHERE id = ?`).get(pvId);
+        if (row && !row.is_active) {
+          adminPreview = { name: row.name, liveName: tpl ? tpl.name : '' };
+          tpl = { ...row, html: row.draft_html || row.html };
+        }
+      }
+    }
     if (!tpl) {
       return res.status(500).send('<h1>No active viewer template</h1><p>Set one in admin.</p>');
     }
@@ -620,6 +634,15 @@ app.get('/', async (req, res) => {
       } catch (e) {
         console.error('[viewer] translation error (serving original):', e.message);
       }
+    }
+
+    if (adminPreview) {
+      const { escapeHtml } = require('./lib/viewer-renderer');
+      const bar = `<div id="sp-admin-preview" role="status" style="position:fixed;left:12px;bottom:12px;z-index:2147483001;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 96px);box-sizing:border-box;padding:8px 10px 8px 14px;border-radius:10px;background:#6d28d9;color:#fff;font:600 13px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)">`
+        + `<span>Admin preview: “${escapeHtml(adminPreview.name)}”. Visitors see “${escapeHtml(adminPreview.liveName)}”.</span>`
+        + `<a href="/admin/?section=viewer" style="color:#fff;text-decoration:underline;white-space:nowrap">Change</a>`
+        + `<button type="button" aria-label="Hide" onclick="this.parentNode.remove()" style="background:none;border:0;color:#fff;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;min-height:0">×</button></div>`;
+      finalHtml = finalHtml.includes('</body>') ? finalHtml.replace('</body>', bar + '</body>') : finalHtml + bar;
     }
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');

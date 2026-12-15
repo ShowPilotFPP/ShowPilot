@@ -41,6 +41,27 @@ router.use(['/vote', '/jukebox/add'], (req, res, next) => {
   };
   next();
 });
+// Listeners' sync reports (lib/listen-reports.js, beta.18): the web player
+// and the ShowPilot apps (1.0.6+) send their timing every ~10 s while playing.
+router.post('/listen-report', (req, res) => {
+  res.status(204).end();
+  try {
+    require('../lib/listen-reports').record(req.body, {
+      userAgent: req.get('user-agent'),
+      expected: (song) => {
+        const np = getNowPlaying();
+        if (!np || !np.sequence_name) return null;
+        const seq = getSequenceByName(np.sequence_name);
+        const names = [np.sequence_name, seq && seq.display_name].filter(Boolean).map((n) => String(n).toLowerCase());
+        if (song && !names.includes(String(song).toLowerCase())) return null;
+        const lp = require('./plugin').getLivePosition();
+        if (lp && lp.sequence === np.sequence_name) return lp.position + (Date.now() - lp.updatedAt) / 1000;
+        if (!np.started_at) return null;
+        return (Date.now() - new Date(np.started_at.replace(' ', 'T') + 'Z').getTime()) / 1000;
+      },
+    });
+  } catch (e) { /* ignore */ }
+});
 // Problems a listener ran into: the ShowPilot app (1.0.4+) reports them here.
 router.post('/viewer-problem', (req, res) => {
   res.status(204).end();

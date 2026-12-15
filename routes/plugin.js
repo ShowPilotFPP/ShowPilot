@@ -934,7 +934,7 @@ router.post('/playing', (req, res) => {
 // Body: { sequence: string, position: number }
 // ============================================================
 router.post('/position', (req, res) => {
-  const { sequence, position } = req.body || {};
+  const { sequence, position, at, rttMs } = req.body || {};
   const name = (sequence || '').trim();
   const pos = (typeof position === 'number' && isFinite(position) && position >= 0)
     ? position : null;
@@ -943,12 +943,16 @@ router.post('/position', (req, res) => {
     return res.status(400).json({ error: 'invalid payload' });
   }
 
-  // Stamp arrival time using server clock. Viewers will use this to
-  // extrapolate forward: actualPosition = position + (now - updatedAt) / 1000
+  // Stamp the time the position was READ, in server clock. Viewers
+  // extrapolate forward: actualPosition = position + (now - updatedAt) / 1000.
+  // Plugins 0.14.43+ send their own read time (`at`) and last round trip, so
+  // a slow trip over the internet doesn't make the position stale
+  // (lib/plugin-clock.js, beta.17); older ones get the arrival time as before.
+  const readAt = require('../lib/plugin-clock').readTime(at, rttMs).readAt;
   livePosition = {
     sequence: name,
     position: pos,
-    updatedAt: Date.now(),
+    updatedAt: readAt,
   };
 
   // Bump now_playing.last_updated so the viewer's showNotPlaying gate
@@ -977,9 +981,9 @@ router.post('/position', (req, res) => {
   const np = db.prepare(`SELECT started_at FROM now_playing WHERE id = 1 AND sequence_name = ?`).get(name);
   if (np && np.started_at) {
     const startedMs = new Date(np.started_at.replace(' ', 'T') + 'Z').getTime();
-    const elapsed = (Date.now() - startedMs) / 1000;
+    const elapsed = (readAt - startedMs) / 1000;
     if (isFinite(elapsed) && pos + 3 < elapsed) {
-      const startedAt = new Date(Date.now() - Math.round(pos * 1000)).toISOString().replace('T', ' ').replace('Z', '');
+      const startedAt = new Date(readAt - Math.round(pos * 1000)).toISOString().replace('T', ' ').replace('Z', '');
       db.prepare(`UPDATE now_playing SET started_at = ? WHERE id = 1 AND sequence_name = ?`).run(startedAt, name);
       const io0 = req.app.get('io');
       if (io0) io0.emit('nowPlaying', { sequenceName: name });

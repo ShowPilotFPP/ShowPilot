@@ -2,6 +2,20 @@
 
 Tools for finding out what went wrong: ShowPilot's own log, and switches that help you measure and fix Listen on Phone timing. You won't need this page day to day.
 
+## Viewer problems
+
+Problems listeners' phones reported from the ShowPilot app (audio that wouldn't load, stopped by itself or stayed out of sync), counted by problem and phone type, plus requests and votes that were turned down, by the reason the viewer was shown. Pick **Last 3 hours**, **Last 24 hours** or **Last 7 days**. No IP addresses or viewer details are kept, and entries are deleted after 7 days.
+
+## Send to support
+
+Sends one report to ShowPilot support: your message, ShowPilot's version and settings, the viewer problems above and the server log. It's cleaned on your server before anything leaves: tokens, passwords, IP addresses, web addresses, email addresses, your show's name and its location are taken out.
+
+1. Describe what's going wrong and when it started. Add your email if you'd like a reply.
+2. Press **See what will be sent** to read the whole report first.
+3. Press **Send**. You get a reference to mention if you also open a GitHub issue.
+
+Nothing is sent until you press **Send**.
+
 ## Server log
 
 A running record of what ShowPilot has been doing: what the show player was told to play, what it reported playing, requests, votes and errors. The latest lines load when you open this page.

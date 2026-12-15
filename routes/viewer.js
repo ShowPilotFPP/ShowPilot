@@ -1423,7 +1423,12 @@ router.get('/now-playing-audio', (req, res) => {
         const { getLivePosition } = require('./plugin');
         const lp = getLivePosition && getLivePosition();
         if (lp && lp.sequence === npSequenceName) {
+          // sequence (beta.19): the web player only uses the live position
+          // when it's labelled with the song it's playing; without it, it
+          // fell back to started_at, which with an FPP plugin over the
+          // internet was about half a second late.
           return {
+            sequence: lp.sequence,
             position: lp.position,
             updatedAt: lp.updatedAt,
           };

@@ -2187,7 +2187,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.288-beta.20</span>
+        <span class="app-version">v0.33.288-beta.21</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -3020,7 +3020,7 @@
             <div class="row" style="gap: 0.5rem; margin: 0;">
               <button class="secondary" onclick="newTemplate()">+ New</button>
               <button class="secondary" onclick="duplicateTemplate()" id="tplDupBtn" disabled>Duplicate</button>
-              <button class="secondary" onclick="toggleAdminPreview()" id="tplAdminPrevBtn" disabled title="Only you (signed in as admin) see this page at your show's address, with an Admin preview bar. Visitors keep seeing the live page.">👁 Admin preview</button>
+              <button class="secondary" onclick="toggleAdminPreview()" id="tplAdminPrevBtn" disabled title="Try this page at its own admin-only address (/admin-preview) without changing the live page">👁 Admin preview</button>
               <button onclick="activateTemplate()" id="tplActivateBtn" disabled>Set Active</button>
               <button class="danger" onclick="deleteTemplate()" id="tplDeleteBtn" disabled>Delete</button>
             </div>
@@ -3028,6 +3028,7 @@
           <p class="muted" style="margin-bottom: 0.75rem;">
             Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code>, <code>{NOW_PLAYING_PROGRESS}</code>, and <code>{HELP}</code> / <code>{HELP_BUTTON}</code> for your Help &amp; FAQ.
             <a href="/" target="_blank" style="color: var(--accent);">Open viewer page →</a>
+            · <a href="/admin-preview" target="_blank" id="tplAdminPrevLink" style="color: var(--accent);" title="The page set for Admin preview, at an address only signed-in admins can open. Visitors keep seeing the live page.">Open admin preview →</a>
             · <a href="/admin/template-reference.html" target="_blank" rel="noopener" style="color: var(--accent);" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
           </p>
 
@@ -12173,9 +12174,9 @@
       renderTemplateList();
     }
 
-    // Admin preview (v0.33.288-beta.20+, GitHub #127): the selected page is
-    // what you see at your show's address while signed in; visitors still
-    // get the live page.
+    // Admin preview (v0.33.288-beta.20+, GitHub #127; own address since
+    // beta.21): the selected page shows at /admin-preview, which only
+    // signed-in admins can open. The show's normal address stays the live page.
     function updateAdminPreviewBtn() {
       const b = document.getElementById('tplAdminPrevBtn');
       if (!b) return;
@@ -12194,7 +12195,7 @@
       templates.forEach(x => { x.admin_preview = on && x.id === t.id ? 1 : 0; });
       renderTemplateList();
       updateAdminPreviewBtn();
-      if (on) window.open('/', '_blank', 'noopener');
+      if (on) window.open('/admin-preview', '_blank', 'noopener');
     }
 
     async function activateTemplate() {

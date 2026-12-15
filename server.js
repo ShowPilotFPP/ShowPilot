@@ -484,7 +484,8 @@ app.get('/viewer-manifest.json', (req, res) => {
 });
 
 // Viewer page at root — renders the active template through the RF-compatible renderer.
-app.get('/', async (req, res) => {
+// Also serves /admin-preview (below) with req.spAdminPreview set.
+async function serveViewerPage(req, res) {
   try {
     const { renderTemplate, getActiveTemplate } = require('./lib/viewer-renderer');
     const { db, getConfig, getNowPlaying, getNextUp } = require('./lib/db');
@@ -502,7 +503,7 @@ app.get('/', async (req, res) => {
 
     // Log this visit for analytics (skips bots and preview-mode requests).
     // Sets of_vid cookie on first visit.
-    logVisit(req, res, db, '/');
+    if (!req.spAdminPreview) logVisit(req, res, db, '/');
 
     // Preview mode: render against a specific template's draft_html (or html
     // if no draft). Used by the visual designer's live preview iframe.
@@ -515,18 +516,19 @@ app.get('/', async (req, res) => {
       }
     }
     if (!tpl) tpl = getActiveTemplate();
-    // Admin preview (v0.33.288-beta.20+, GitHub #127): a signed-in admin sees
-    // the template marked for admin preview (its latest edits, like the
-    // editor's preview) with a bar saying so; everyone else gets the live one.
+    // Admin preview (beta.21+, GitHub #127): only at /admin-preview (signed-in
+    // admins, checked by that route). Shows the template marked for admin
+    // preview (its latest edits, like the editor's preview) with a bar saying
+    // so; with none marked, the live page with a bar saying that.
     let adminPreview = null;
-    if (!req.query.preview) {
+    if (req.spAdminPreview) {
       const pvId = Number(getConfig().admin_preview_template_id) || 0;
-      if (pvId && require('./lib/admin-session').isAdminRequest(req)) {
-        const row = db.prepare(`SELECT * FROM viewer_page_templates WHERE id = ?`).get(pvId);
-        if (row && !row.is_active) {
-          adminPreview = { name: row.name, liveName: tpl ? tpl.name : '' };
-          tpl = { ...row, html: row.draft_html || row.html };
-        }
+      const row = pvId ? db.prepare(`SELECT * FROM viewer_page_templates WHERE id = ?`).get(pvId) : null;
+      if (row && !row.is_active) {
+        adminPreview = { name: row.name, liveName: tpl ? tpl.name : '' };
+        tpl = { ...row, html: row.draft_html || row.html };
+      } else {
+        adminPreview = { none: true, liveName: tpl ? tpl.name : '' };
       }
     }
     if (!tpl) {
@@ -639,7 +641,9 @@ app.get('/', async (req, res) => {
     if (adminPreview) {
       const { escapeHtml } = require('./lib/viewer-renderer');
       const bar = `<div id="sp-admin-preview" role="status" style="position:fixed;left:12px;bottom:12px;z-index:2147483001;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 96px);box-sizing:border-box;padding:8px 10px 8px 14px;border-radius:10px;background:#6d28d9;color:#fff;font:600 13px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)">`
-        + `<span>Admin preview: “${escapeHtml(adminPreview.name)}”. Visitors see “${escapeHtml(adminPreview.liveName)}”.</span>`
+        + (adminPreview.none
+          ? `<span>No page is set for admin preview, so this is the live page “${escapeHtml(adminPreview.liveName)}”.</span>`
+          : `<span>Admin preview: “${escapeHtml(adminPreview.name)}”. Only signed-in admins can open this address; visitors see “${escapeHtml(adminPreview.liveName)}”.</span>`)
         + `<a href="/admin/?section=viewer" style="color:#fff;text-decoration:underline;white-space:nowrap">Change</a>`
         + `<button type="button" aria-label="Hide" onclick="this.parentNode.remove()" style="background:none;border:0;color:#fff;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;min-height:0">×</button></div>`;
       finalHtml = finalHtml.includes('</body>') ? finalHtml.replace('</body>', bar + '</body>') : finalHtml + bar;
@@ -709,6 +713,16 @@ app.get('/', async (req, res) => {
       '</body></html>'
     );
   }
+}
+app.get('/', serveViewerPage);
+// Admin preview (v0.33.288-beta.21+, GitHub #127): its own address, only for
+// signed-in admins; anyone else goes to the normal page. The show's normal
+// address always shows the live template, admins included.
+app.get('/admin-preview', (req, res) => {
+  if (!require('./lib/admin-session').isAdminRequest(req)) return res.redirect(302, '/');
+  req.spAdminPreview = true;
+  res.set('X-Robots-Tag', 'noindex');
+  return serveViewerPage(req, res);
 });
 
 // Stub HTML used when viewer_source_obfuscate is enabled. The encoded

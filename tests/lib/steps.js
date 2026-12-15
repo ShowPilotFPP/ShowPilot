@@ -348,6 +348,13 @@ const STEPS = [
       assert(t, 'no viewer page ' + name);
       await adminOk(ctx, 'POST', `/templates/${t.id}/admin-preview`, { on: is.toLowerCase() === 'is' });
     } },
+  { doc: 'phone 1 opens the address "/admin-preview"   (in a browser)',
+    re: new RegExp(`^phone (\\w+) opens the address ${q}$`, 'i'),
+    fn: async (ctx, phone, url) => {
+      const page = await openPhone(ctx, phone, '');
+      await page.goto(ctx.sp.base + url, { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    } },
   { doc: 'the viewer page "Name" goes live   (Set Active)',
     re: new RegExp(`^the viewer page ${q} goes live$`, 'i'),
     fn: async (ctx, name) => {

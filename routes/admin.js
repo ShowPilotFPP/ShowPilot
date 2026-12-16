@@ -2206,7 +2206,7 @@ router.post('/global-css/restore', requireAdmin, (req, res) => {
 
 router.post('/templates/:id/activate', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
-  const row = db.prepare(`SELECT id FROM viewer_page_templates WHERE id = ?`).get(id);
+  const row = db.prepare(`SELECT id, name FROM viewer_page_templates WHERE id = ?`).get(id);
   if (!row) return res.status(404).json({ error: 'Template not found' });
   const tx = db.transaction(() => {
     db.prepare(`UPDATE viewer_page_templates SET is_active = 0`).run();
@@ -2218,6 +2218,7 @@ router.post('/templates/:id/activate', requireAdmin, (req, res) => {
   // Open viewer pages switch to the new template live (v0.33.231+).
   const io = req.app.get('io');
   if (io) io.emit('viewerTemplateChanged', { templateId: id });
+  console.log(`[viewer-page] switched to "${row.name}" by ${req.user.username}`);
   res.json({ ok: true });
 });
 

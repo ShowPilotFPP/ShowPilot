@@ -79,6 +79,14 @@ async function http(ctx, method, url, { cookie, body } = {}) {
   return { status: r.status, body: json };
 }
 const admin = (ctx, method, url, body) => http(ctx, method, '/api/admin' + url, { cookie: ctx.sp.adminCookie, body });
+// Home Assistant's calls, with the key from "Home Assistant is connected".
+async function ha(ctx, method, url, body) {
+  const r = await fetch(ctx.sp.base + '/api/integration' + url, {
+    method, headers: { authorization: 'Bearer ' + ctx.haKey.key, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: r.status, body: await r.json() };
+}
 async function adminOk(ctx, method, url, body) {
   const r = await admin(ctx, method, url, body);
   assert(r.status < 400, `admin ${method} ${url} → HTTP ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
@@ -471,6 +479,108 @@ const STEPS = [
     fn: async (ctx, name) => {
       try { ctx.last.result = { ok: true, body: await ctx.player.setViewerPage(name) }; }
       catch (e) { ctx.last.result = { ok: false, error: e.message }; }
+    } },
+  // ---- Home Assistant (v0.33.288-beta.22, lib/integrations.js) ----
+  { doc: 'Home Assistant is connected   (a key made in Settings → Home Assistant)',
+    re: /^home assistant is connected$/i,
+    fn: async (ctx) => {
+      ctx.haKey = await adminOk(ctx, 'POST', '/integrations/keys', { name: 'Test HA' });
+      assert(/^sph_/.test(ctx.haKey.key), 'no key came back');
+      assert(!JSON.stringify(ctx.sp.db.prepare('SELECT * FROM integration_keys').all()).includes(ctx.haKey.key), 'the key itself is stored');
+    } },
+  { doc: 'Home Assistant sees "Alpha" playing and "Bravo" up next',
+    re: new RegExp(`^home assistant sees ${q} playing and ${q} up next$`, 'i'),
+    fn: async (ctx, now, next) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(s.playing && s.nowPlaying.title === now, `it sees ${JSON.stringify(s.nowPlaying)}`);
+      assert(s.upNext && s.upNext.title === next, `up next is ${JSON.stringify(s.upNext)}`);
+    }) },
+  { doc: 'Home Assistant sees nothing playing',
+    re: /^home assistant sees nothing playing$/i,
+    fn: async (ctx) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(!s.playing && !s.nowPlaying && !s.upNext, JSON.stringify(s).slice(0, 200));
+    }) },
+  { doc: 'Home Assistant sees the request for "Charlie"',
+    re: new RegExp(`^home assistant sees the request for ${q}$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(s.queueLength === 1 && s.recentRequests.some(r => r.name === name), JSON.stringify(s.recentRequests));
+      assert(!/viewer_?token|\bip\b/i.test(JSON.stringify(s)), 'viewer details went out');
+    }) },
+  { doc: 'Home Assistant waits for a change, and hears within 3 seconds that "Bravo" started',
+    re: new RegExp(`^home assistant waits for a change, and hears within (\\d+) seconds that ${q} started$`, 'i'),
+    fn: async (ctx, secs, name) => {
+      // Nothing changing: the call is held open, then answers with the same status.
+      let s = (await ha(ctx, 'GET', '/state')).body;
+      const t0 = Date.now();
+      const same = (await ha(ctx, 'GET', `/state?rev=${s.rev}&wait=2`)).body;
+      assert(Date.now() - t0 > 1500 && same.rev === s.rev, `answered after ${Date.now() - t0} ms, rev ${s.rev} → ${same.rev}`);
+      const waiting = ha(ctx, 'GET', `/state?rev=${same.rev}&wait=20`);
+      await new Promise(r => setTimeout(r, 300));
+      const t1 = Date.now();
+      await ctx.player.play(name);
+      s = (await waiting).body;
+      assert(s.nowPlaying && s.nowPlaying.title === name, JSON.stringify(s.nowPlaying));
+      assert(Date.now() - t1 < Number(secs) * 1000, `took ${Date.now() - t1} ms`);
+    } },
+  { doc: 'Home Assistant sets the viewer page to "Name"',
+    re: new RegExp(`^home assistant sets the viewer page to ${q}$`, 'i'),
+    fn: async (ctx, name) => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      const pg = s.viewerPages.find(p => p.name === name);
+      const r = await ha(ctx, 'POST', '/viewer-page', pg ? { id: pg.id } : { name });
+      ctx.last.result = r.status < 400 ? { ok: true, body: r.body } : { ok: false, error: `HTTP ${r.status}: ${r.body.error}` };
+    } },
+  { doc: 'Home Assistant\'s key is deleted | is refused | can\'t be used for anything else',
+    re: /^home assistant's key (is deleted|is refused|can't be used for anything else)$/i,
+    fn: async (ctx, what) => {
+      if (/deleted/i.test(what)) return void await adminOk(ctx, 'DELETE', '/integrations/keys/' + ctx.haKey.id);
+      if (/refused/i.test(what)) {
+        for (const [m, u] of [['GET', '/state'], ['POST', '/viewer-page']]) assert((await ha(ctx, m, u, m === 'POST' ? {} : undefined)).status === 401, `${u} still works`);
+        return;
+      }
+      const auth = { authorization: 'Bearer ' + ctx.haKey.key };
+      for (const u of ['/api/admin/config', '/api/admin/integrations', '/api/plugin/state', '/api/plugin/health']) {
+        const r = await fetch(ctx.sp.base + u, { headers: auth });
+        assert(r.status === 401, `${u} answered ${r.status}`);
+      }
+      const st = await fetch(ctx.sp.base + '/api/integration/state', { headers: { authorization: 'Bearer ' + ctx.sp.showToken } });
+      assert(st.status === 401, 'the show token opened the Home Assistant address');
+    } },
+  { doc: 'the health check says ShowPilot is up and the show player is connected | is not connected',
+    re: /^the health check says showpilot is up and the show player is (not )?connected$/i,
+    fn: async (ctx, not) => {
+      const up = await http(ctx, 'GET', '/health');
+      assert(up.status === 200 && up.body.ok === true && Object.keys(up.body).length === 2, JSON.stringify(up));
+      const pl = await http(ctx, 'GET', '/health?player=1');
+      assert(pl.status === (not ? 503 : 200) && pl.body.showPlayerConnected === !not, JSON.stringify(pl));
+    } },
+  { doc: 'the admin makes a Home Assistant key called "Porch" on the settings page',
+    re: new RegExp(`^the admin makes a home assistant key called ${q} on the settings page$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      await openAdmin(ctx, 'settings');
+      const p = pageOf(ctx, 'admin');
+      await p.evaluate(() => window.switchTab('home-assistant'));
+      await p.waitForSelector('#haNoKeys', { timeout: 8000 });
+      await p.fill('#haKeyName', name);
+      await p.click('#haMake');
+      await p.waitForSelector('#haNewKey', { timeout: 8000 });
+      const key = (await p.textContent('#haNewKey')).trim();
+      assert((await p.textContent('#haKeys')).includes(name), 'the new key is not in the list');
+      assert(!/\bnull\b|undefined/.test(await p.innerText('#haRoot')), 'stray text on the page');
+      ctx.haKey = { id: ctx.sp.db.prepare('SELECT id FROM integration_keys WHERE name = ?').get(name).id, key };
+      assert((await ha(ctx, 'GET', '/state')).status === 200, 'the key shown on the page does not work');
+    } },
+  { doc: 'the admin deletes the Home Assistant key "Porch" on the settings page',
+    re: new RegExp(`^the admin deletes the home assistant key ${q} on the settings page$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin');
+      await p.click(`#haKeys tr:has-text("${name}") button`);
+      await p.click('.sp-modal-backdrop [data-action="ok"]');
+      await p.waitForSelector('#haNoKeys', { timeout: 8000 });
     } },
   { doc: 'the show player is the FPP plugin version "0.14.18"   (its heartbeat)',
     re: new RegExp(`^the show player is the FPP plugin version ${q}$`, 'i'),

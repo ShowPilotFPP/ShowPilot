@@ -144,7 +144,7 @@ app.use((req, res, next) => {
     const ms = Date.now() - start;
     if (config.logLevel === 'debug' || res.statusCode >= 400) {
       console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
-    } else if (ms > 2000) {
+    } else if (ms > 2000 && !req.longPoll) {
       // Log slow requests regardless of log level — helps diagnose
       // intermittent viewer page load delays (> 2s is never normal)
       console.warn(`[slow-request] ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
@@ -166,6 +166,11 @@ app.use('/api/public', require('./routes/public'));
 
 // FPP plugin endpoints — mounted at /api/plugin for the ShowPilot plugin
 app.use('/api/plugin', require('./routes/plugin'));
+
+// Home Assistant (v0.33.288-beta.22+, lib/integrations.js): status and the
+// live viewer page, with keys of its own (Settings → Home Assistant).
+app.use('/api/integration', require('./lib/integrations').router());
+app.use('/api/admin/integrations', adminRouter.requireAdmin, require('./lib/integrations').adminRouter());
 
 // Admin API (mount BEFORE /api/viewer to avoid prefix collisions).
 // The backup router was already mounted above the global json parser —
@@ -892,12 +897,16 @@ app.get('/:code', (req, res, next) => {
   res.redirect(302, '/?trigger=' + encodeURIComponent(r.code));
 });
 
-// Health check
+// Health check, for Docker, uptime monitors and the like. /health answers while
+// ShowPilot runs; /health?player=1 also needs the show player to be connected,
+// and answers 503 when it isn't (v0.33.288-beta.22+).
 app.get('/health', (req, res) => {
   // Pull current version from package.json so we don't have to edit two
   // places on every release.
   const pkg = require('./package.json');
-  res.json({ ok: true, version: pkg.version });
+  if (req.query.player === undefined) return res.json({ ok: true, version: pkg.version });
+  const connected = require('./lib/integrations').playerConnected(require('./lib/db').getConfig());
+  res.status(connected ? 200 : 503).json({ ok: connected, version: pkg.version, showPlayerConnected: connected });
 });
 
 // ============================================================

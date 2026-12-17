@@ -501,6 +501,30 @@ const STEPS = [
       const s = (await ha(ctx, 'GET', '/state')).body;
       assert(!s.playing && !s.nowPlaying && !s.upNext, JSON.stringify(s).slice(0, 200));
     }) },
+  { doc: 'Home Assistant and the Dashboard both see 2 viewers',
+    re: /^home assistant and the dashboard both see (\d+) viewers?$/i,
+    fn: async (ctx, n) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      const d = await adminOk(ctx, 'GET', '/stats');
+      assert(s.viewers === Number(n) && d.activeViewers === Number(n), `Home Assistant ${s.viewers}, Dashboard ${d.activeViewers}`);
+    }) },
+  { doc: 'a viewer who left 10 minutes ago is cleaned up, and the others stay',
+    re: /^a viewer who left 10 minutes ago is cleaned up, and the others stay$/i,
+    timeoutMs: 80000,
+    fn: async (ctx) => {
+      // The server cleans up once a minute.
+      const db = ctx.sp.db;
+      const count = () => db.prepare('SELECT COUNT(*) AS n FROM active_viewers').get().n;
+      const here = count();
+      assert(here > 0, 'nobody is on the page');
+      db.prepare("INSERT INTO active_viewers (viewer_token, last_seen) VALUES ('gone', datetime('now', '-10 minutes'))").run();
+      const until = Date.now() + 70000;
+      while (db.prepare("SELECT 1 FROM active_viewers WHERE viewer_token = 'gone'").get()) {
+        assert(Date.now() < until, 'never cleaned up');
+        await new Promise(r => setTimeout(r, 50));
+      }
+      assert(count() === here, `${here} viewers before the cleanup, ${count()} right after`);
+    } },
   { doc: 'Home Assistant sees the request for "Charlie"',
     re: new RegExp(`^home assistant sees the request for ${q}$`, 'i'),
     fn: async (ctx, name) => eventually(async () => {

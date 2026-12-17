@@ -41,3 +41,13 @@ Scenario: Keys are made and deleted on the settings page
   When the admin makes a Home Assistant key called "Porch" on the settings page
   And the admin deletes the Home Assistant key "Porch" on the settings page
   Then Home Assistant's key is refused
+
+Scenario: People on the viewer page are counted, and stay counted
+  Given the show has songs "Alpha" and "Bravo"
+  And the viewer page uses the test template
+  And Home Assistant is connected
+  When phone 1 opens the viewer page
+  And phone 2 opens the viewer page
+  Then Home Assistant and the Dashboard both see 2 viewers
+  And a viewer who left 10 minutes ago is cleaned up, and the others stay
+  And Home Assistant and the Dashboard both see 2 viewers

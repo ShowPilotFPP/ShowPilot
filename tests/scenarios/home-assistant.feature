@@ -51,3 +51,14 @@ Scenario: People on the viewer page are counted, and stay counted
   Then Home Assistant and the Dashboard both see 2 viewers
   And a viewer who left 10 minutes ago is cleaned up, and the others stay
   And Home Assistant and the Dashboard both see 2 viewers
+
+Scenario: A vote left over from Voting mode isn't reported in Jukebox mode
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the viewer page uses the test template
+  And the mode is Voting
+  And Home Assistant is connected
+  When phone 1 votes for "Bravo"
+  Then Home Assistant sees 1 vote and 0 requests waiting
+  When the mode is Jukebox
+  And phone 2 requests "Charlie"
+  Then Home Assistant sees 0 votes and 1 request waiting

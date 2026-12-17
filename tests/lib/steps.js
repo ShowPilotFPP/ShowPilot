@@ -525,6 +525,12 @@ const STEPS = [
       }
       assert(count() === here, `${here} viewers before the cleanup, ${count()} right after`);
     } },
+  { doc: 'Home Assistant sees 1 vote and 0 requests waiting',
+    re: /^home assistant sees (\d+) votes? and (\d+) requests? waiting$/i,
+    fn: async (ctx, votes, waiting) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(s.votes === Number(votes) && s.queueLength === Number(waiting), `${s.votes} votes, ${s.queueLength} requests`);
+    }) },
   { doc: 'Home Assistant sees the request for "Charlie"',
     re: new RegExp(`^home assistant sees the request for ${q}$`, 'i'),
     fn: async (ctx, name) => eventually(async () => {

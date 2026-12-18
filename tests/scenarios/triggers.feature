@@ -10,7 +10,7 @@ Scenario: A trigger address runs an effect, and everyone waits before it works a
   When phone 1 uses the trigger "santa"
   Then it is accepted
   When the show player checks for button presses
-  Then the show player runs "Effect Start" with "HoHoHo.eseq"
+  Then the show player runs "Effect Start" with "HoHoHo"
   When phone 2 uses the trigger "Santa"
   Then it is refused with "just set this one off"
   And the trigger "Santa" has been used 1 time
@@ -102,7 +102,7 @@ Scenario: Scanning a trigger's QR code opens the show page, sets it off and show
   Then on phone 1, the trigger pop-up says "Sent"
   And on phone 1, the address bar has no trigger
   When the show player checks for button presses
-  Then the show player runs "Effect Start" with "HoHoHo.eseq"
+  Then the show player runs "Effect Start" with "HoHoHo"
 
 Scenario: The Triggers page lists triggers and the admin can add one
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -140,7 +140,7 @@ Scenario: A template can set off a trigger itself and show its own pop-up
   When on phone 1, the page turns off the trigger pop-up and calls ShowPilotTrigger("Elf")
   Then the page got the trigger events "pending" and "ok", and no pop-up showed
   When the show player checks for button presses
-  Then the show player runs "Effect Start" with "Elf.eseq"
+  Then the show player runs "Effect Start" with "Elf"
 
 Scenario: An effect named .fseq runs as a sequence effect
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -152,7 +152,7 @@ Scenario: An effect named .fseq runs as a sequence effect
   When phone 1 uses the trigger "Snow"
   Then it is accepted
   When the show player checks for button presses
-  Then the show player runs "FSEQ Effect Start" with "Snowfall.fseq"
+  Then the show player runs "FSEQ Effect Start" with "Snowfall"
 
 Scenario: A song trigger says the show has to be running when no song is playing
   Given the show has songs "Alpha", "Bravo" and "Charlie"

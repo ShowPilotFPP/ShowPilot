@@ -10,7 +10,7 @@ Scenario: A button press reaches the show player and starts a wait for everyone
   When phone 1 presses the "Fog" button
   Then it is accepted
   When the show player checks for button presses
-  Then the show player runs "Effect Start" with "Fog.eseq"
+  Then the show player runs "Effect Start" with "Fog"
   When phone 2 presses the "Fog" button
   Then it is refused with "just pressed"
   When the show player checks for button presses
@@ -90,6 +90,6 @@ Scenario: Phones see the buttons, and the wait after someone presses one
   Then on phone 2, the "Fog" button is greyed out
   And on phone 1, the "Fog" button is greyed out
   When the show player checks for button presses
-  Then the show player runs "Effect Start" with "Fog.eseq"
+  Then the show player runs "Effect Start" with "Fog"
   When show buttons are off
   Then on phone 2, the "Fog" button is not shown

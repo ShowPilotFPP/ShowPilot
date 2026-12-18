@@ -79,6 +79,14 @@ async function http(ctx, method, url, { cookie, body } = {}) {
   return { status: r.status, body: json };
 }
 const admin = (ctx, method, url, body) => http(ctx, method, '/api/admin' + url, { cookie: ctx.sp.adminCookie, body });
+// Home Assistant's calls, with the key from "Home Assistant is connected".
+async function ha(ctx, method, url, body) {
+  const r = await fetch(ctx.sp.base + '/api/integration' + url, {
+    method, headers: { authorization: 'Bearer ' + ctx.haKey.key, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: r.status, body: await r.json() };
+}
 async function adminOk(ctx, method, url, body) {
   const r = await admin(ctx, method, url, body);
   assert(r.status < 400, `admin ${method} ${url} → HTTP ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
@@ -103,10 +111,28 @@ function phoneBody(ctx, phone, extra) {
 const state = (ctx) => http(ctx, 'GET', '/api/state', { cookie: ctx.sp.viewerCookie('state-check') }).then(r => r.body);
 // A phone's newest waiting request for a song (its queue id).
 function requestId(ctx, phone, name) {
-  const token = ctx.sp.viewerCookie(phone).split('=')[1];
+  const token = ctx.sp.viewerId(phone);
   const row = ctx.sp.db.prepare('SELECT id FROM jukebox_queue WHERE viewer_token = ? AND sequence_name = ? AND played = 0 ORDER BY id DESC LIMIT 1').get(token, name);
   assert(row, `phone ${phone} has no waiting request for "${name}"`);
   return row.id;
+}
+
+// ---- Visitors / blocking (v0.33.288-beta.1) --------------------------------
+// The visitor key the admin Visitors page uses for a test phone.
+const visitorKey = (ctx, phone) => require('crypto').createHash('sha256').update('sp-visitor:' + ctx.sp.viewerId(phone)).digest('hex').slice(0, 16);
+const DURATION = { '1 hour': '1h', 'an hour': '1h', tonight: 'tonight', forever: 'forever' };
+// A request from a phone at a given internet address. Tests reach ShowPilot
+// from this machine, which counts as the local proxy, so the address is
+// passed the way a Cloudflare tunnel passes it.
+async function fromIp(ctx, method, url, phone, ip, body) {
+  const r = await fetch(ctx.sp.base + url, {
+    method,
+    headers: { 'content-type': 'application/json', cookie: ctx.sp.viewerCookie(phone), 'cf-connecting-ip': ip },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  let json; try { json = JSON.parse(text); } catch { json = text; }
+  return { status: r.status, body: json };
 }
 
 // ---- Browser helpers -----------------------------------------------------
@@ -118,7 +144,7 @@ async function openPhone(ctx, phone, how = '') {
   if (loc) { opts.geolocation = { latitude: loc.lat, longitude: loc.lng, accuracy: loc.accuracy || 10 }; opts.permissions = ['geolocation']; }
   const browser = await ctx.browser();
   const c = await browser.newContext(opts);
-  await c.addCookies([{ name: ctx.sp.cookieName + '_viewer', value: 'phone-' + phone, url: ctx.sp.base }]);
+  await c.addCookies([{ name: ctx.sp.cookieName + '_viewer', value: ctx.sp.viewerValue(phone), url: ctx.sp.base }]);
   if (adminPhones(ctx).has(String(phone))) await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
   const page = await c.newPage();
   page.on('pageerror', e => ctx.pageErrors.push(`phone ${phone}: ${e.message}`));
@@ -165,7 +191,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -322,6 +348,27 @@ const STEPS = [
     fn: async (ctx, name) => {
       const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'rf-test.html'), 'utf8').replace(/<body[^>]*>/i, (b) => `${b}<h1 class="page-name">${name}</h1>`);
       ctx.sp.db.prepare('INSERT INTO viewer_page_templates (name, html, is_active) VALUES (?, ?, 0)').run(name, html);
+    } },
+  { doc: 'the viewer page "Name" is the admin preview | is not the admin preview   (Viewer Page → Admin preview)',
+    re: new RegExp(`^the viewer page ${q} (is|is not) the admin preview$`, 'i'),
+    fn: async (ctx, name, is) => {
+      const t = (await adminOk(ctx, 'GET', '/templates')).find(x => x.name === name);
+      assert(t, 'no viewer page ' + name);
+      await adminOk(ctx, 'POST', `/templates/${t.id}/admin-preview`, { on: is.toLowerCase() === 'is' });
+    } },
+  { doc: 'phone 1 opens the address "/admin-preview"   (in a browser)',
+    re: new RegExp(`^phone (\\w+) opens the address ${q}$`, 'i'),
+    fn: async (ctx, phone, url) => {
+      const page = await openPhone(ctx, phone, '');
+      await page.goto(ctx.sp.base + url, { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    } },
+  { doc: 'the viewer page "Name" goes live   (Set Active)',
+    re: new RegExp(`^the viewer page ${q} goes live$`, 'i'),
+    fn: async (ctx, name) => {
+      const t = (await adminOk(ctx, 'GET', '/templates')).find(x => x.name === name);
+      assert(t, 'no viewer page ' + name);
+      await adminOk(ctx, 'POST', `/templates/${t.id}/activate`, {});
     } },
   { doc: 'the template\'s draft is the file "name.html"   (from tests/templates)',
     re: new RegExp(`^the template's draft is the file ${q}$`, 'i'),
@@ -486,6 +533,138 @@ const STEPS = [
       try { ctx.last.result = { ok: true, body: await ctx.player.setViewerPage(name) }; }
       catch (e) { ctx.last.result = { ok: false, error: e.message }; }
     } },
+  // ---- Home Assistant (v0.33.288-beta.22, lib/integrations.js) ----
+  { doc: 'Home Assistant is connected   (a key made in Settings → Home Assistant)',
+    re: /^home assistant is connected$/i,
+    fn: async (ctx) => {
+      ctx.haKey = await adminOk(ctx, 'POST', '/integrations/keys', { name: 'Test HA' });
+      assert(/^sph_/.test(ctx.haKey.key), 'no key came back');
+      assert(!JSON.stringify(ctx.sp.db.prepare('SELECT * FROM integration_keys').all()).includes(ctx.haKey.key), 'the key itself is stored');
+    } },
+  { doc: 'Home Assistant sees "Alpha" playing and "Bravo" up next',
+    re: new RegExp(`^home assistant sees ${q} playing and ${q} up next$`, 'i'),
+    fn: async (ctx, now, next) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(s.playing && s.nowPlaying.title === now, `it sees ${JSON.stringify(s.nowPlaying)}`);
+      assert(s.upNext && s.upNext.title === next, `up next is ${JSON.stringify(s.upNext)}`);
+    }) },
+  { doc: 'Home Assistant sees nothing playing',
+    re: /^home assistant sees nothing playing$/i,
+    fn: async (ctx) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(!s.playing && !s.nowPlaying && !s.upNext, JSON.stringify(s).slice(0, 200));
+    }) },
+  { doc: 'Home Assistant and the Dashboard both see 2 viewers',
+    re: /^home assistant and the dashboard both see (\d+) viewers?$/i,
+    fn: async (ctx, n) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      const d = await adminOk(ctx, 'GET', '/stats');
+      assert(s.viewers === Number(n) && d.activeViewers === Number(n), `Home Assistant ${s.viewers}, Dashboard ${d.activeViewers}`);
+    }) },
+  { doc: 'a viewer who left 10 minutes ago is cleaned up, and the others stay',
+    re: /^a viewer who left 10 minutes ago is cleaned up, and the others stay$/i,
+    timeoutMs: 80000,
+    fn: async (ctx) => {
+      // The server cleans up once a minute.
+      const db = ctx.sp.db;
+      const count = () => db.prepare('SELECT COUNT(*) AS n FROM active_viewers').get().n;
+      const here = count();
+      assert(here > 0, 'nobody is on the page');
+      db.prepare("INSERT INTO active_viewers (viewer_token, last_seen) VALUES ('gone', datetime('now', '-10 minutes'))").run();
+      const until = Date.now() + 70000;
+      while (db.prepare("SELECT 1 FROM active_viewers WHERE viewer_token = 'gone'").get()) {
+        assert(Date.now() < until, 'never cleaned up');
+        await new Promise(r => setTimeout(r, 50));
+      }
+      assert(count() === here, `${here} viewers before the cleanup, ${count()} right after`);
+    } },
+  { doc: 'Home Assistant sees 1 vote and 0 requests waiting',
+    re: /^home assistant sees (\d+) votes? and (\d+) requests? waiting$/i,
+    fn: async (ctx, votes, waiting) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(s.votes === Number(votes) && s.queueLength === Number(waiting), `${s.votes} votes, ${s.queueLength} requests`);
+    }) },
+  { doc: 'Home Assistant sees the request for "Charlie"',
+    re: new RegExp(`^home assistant sees the request for ${q}$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      assert(s.queueLength === 1 && s.recentRequests.some(r => r.name === name), JSON.stringify(s.recentRequests));
+      assert(!/viewer_?token|\bip\b/i.test(JSON.stringify(s)), 'viewer details went out');
+    }) },
+  { doc: 'Home Assistant waits for a change, and hears within 3 seconds that "Bravo" started',
+    re: new RegExp(`^home assistant waits for a change, and hears within (\\d+) seconds that ${q} started$`, 'i'),
+    fn: async (ctx, secs, name) => {
+      // Nothing changing: the call is held open, then answers with the same status.
+      let s = (await ha(ctx, 'GET', '/state')).body;
+      const t0 = Date.now();
+      const same = (await ha(ctx, 'GET', `/state?rev=${s.rev}&wait=2`)).body;
+      assert(Date.now() - t0 > 1500 && same.rev === s.rev, `answered after ${Date.now() - t0} ms, rev ${s.rev} → ${same.rev}`);
+      const waiting = ha(ctx, 'GET', `/state?rev=${same.rev}&wait=20`);
+      await new Promise(r => setTimeout(r, 300));
+      const t1 = Date.now();
+      await ctx.player.play(name);
+      s = (await waiting).body;
+      assert(s.nowPlaying && s.nowPlaying.title === name, JSON.stringify(s.nowPlaying));
+      assert(Date.now() - t1 < Number(secs) * 1000, `took ${Date.now() - t1} ms`);
+    } },
+  { doc: 'Home Assistant sets the viewer page to "Name"',
+    re: new RegExp(`^home assistant sets the viewer page to ${q}$`, 'i'),
+    fn: async (ctx, name) => {
+      const s = (await ha(ctx, 'GET', '/state')).body;
+      const pg = s.viewerPages.find(p => p.name === name);
+      const r = await ha(ctx, 'POST', '/viewer-page', pg ? { id: pg.id } : { name });
+      ctx.last.result = r.status < 400 ? { ok: true, body: r.body } : { ok: false, error: `HTTP ${r.status}: ${r.body.error}` };
+    } },
+  { doc: 'Home Assistant\'s key is deleted | is refused | can\'t be used for anything else',
+    re: /^home assistant's key (is deleted|is refused|can't be used for anything else)$/i,
+    fn: async (ctx, what) => {
+      if (/deleted/i.test(what)) return void await adminOk(ctx, 'DELETE', '/integrations/keys/' + ctx.haKey.id);
+      if (/refused/i.test(what)) {
+        for (const [m, u] of [['GET', '/state'], ['POST', '/viewer-page']]) assert((await ha(ctx, m, u, m === 'POST' ? {} : undefined)).status === 401, `${u} still works`);
+        return;
+      }
+      const auth = { authorization: 'Bearer ' + ctx.haKey.key };
+      for (const u of ['/api/admin/config', '/api/admin/integrations', '/api/plugin/state', '/api/plugin/health']) {
+        const r = await fetch(ctx.sp.base + u, { headers: auth });
+        assert(r.status === 401, `${u} answered ${r.status}`);
+      }
+      const st = await fetch(ctx.sp.base + '/api/integration/state', { headers: { authorization: 'Bearer ' + ctx.sp.showToken } });
+      assert(st.status === 401, 'the show token opened the Home Assistant address');
+    } },
+  { doc: 'the health check says ShowPilot is up and the show player is connected | is not connected',
+    re: /^the health check says showpilot is up and the show player is (not )?connected$/i,
+    fn: async (ctx, not) => {
+      const up = await http(ctx, 'GET', '/health');
+      assert(up.status === 200 && up.body.ok === true && Object.keys(up.body).length === 2, JSON.stringify(up));
+      const pl = await http(ctx, 'GET', '/health?player=1');
+      assert(pl.status === (not ? 503 : 200) && pl.body.showPlayerConnected === !not, JSON.stringify(pl));
+    } },
+  { doc: 'the admin makes a Home Assistant key called "Porch" on the settings page',
+    re: new RegExp(`^the admin makes a home assistant key called ${q} on the settings page$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      await openAdmin(ctx, 'settings');
+      const p = pageOf(ctx, 'admin');
+      await p.evaluate(() => window.switchTab('home-assistant'));
+      await p.waitForSelector('#haNoKeys', { timeout: 8000 });
+      await p.fill('#haKeyName', name);
+      await p.click('#haMake');
+      await p.waitForSelector('#haNewKey', { timeout: 8000 });
+      const key = (await p.textContent('#haNewKey')).trim();
+      assert((await p.textContent('#haKeys')).includes(name), 'the new key is not in the list');
+      assert(!/\bnull\b|undefined/.test(await p.innerText('#haRoot')), 'stray text on the page');
+      ctx.haKey = { id: ctx.sp.db.prepare('SELECT id FROM integration_keys WHERE name = ?').get(name).id, key };
+      assert((await ha(ctx, 'GET', '/state')).status === 200, 'the key shown on the page does not work');
+    } },
+  { doc: 'the admin deletes the Home Assistant key "Porch" on the settings page',
+    re: new RegExp(`^the admin deletes the home assistant key ${q} on the settings page$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin');
+      await p.click(`#haKeys tr:has-text("${name}") button`);
+      await p.click('.sp-modal-backdrop [data-action="ok"]');
+      await p.waitForSelector('#haNoKeys', { timeout: 8000 });
+    } },
   { doc: 'the show player is the FPP plugin version "0.14.18"   (its heartbeat)',
     re: new RegExp(`^the show player is the FPP plugin version ${q}$`, 'i'),
     fn: async (ctx, v) => { ctx.last.heartbeat = await ctx.player.heartbeat({ pluginVersion: v }); } },
@@ -603,6 +782,97 @@ const STEPS = [
       for (let i = 0; i < Number(n); i++) await http(ctx, 'GET', '/api/now-playing-audio', { cookie: ctx.sp.viewerCookie('listener-' + i) });
     } },
 
+  // ===== Visitors page: blocks and the spam guard =====
+  { doc: 'the admin blocks phone 1 [for 1 hour | tonight | forever] [from the whole page]',
+    re: /^the admin blocks phone (\w+)(?: (?:for )?(1 hour|an hour|tonight|forever))?( from the whole page)?$/i,
+    fn: async (ctx, phone, dur, page) => {
+      ctx.last.answer = await admin(ctx, 'POST', '/visitors/block', { visitor: visitorKey(ctx, phone), duration: DURATION[(dur || 'tonight').toLowerCase()], scope: page ? 'page' : 'actions' });
+      assert(ctx.last.answer.status < 400, `block refused: ${JSON.stringify(ctx.last.answer.body)}`);
+    } },
+  { doc: 'the admin blocks the IP "203.0.113.0/24" [from the whole page]   ("it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin blocks the IP ${q}( from the whole page)?$`, 'i'),
+    fn: async (ctx, ip, page) => {
+      ctx.last.answer = await admin(ctx, 'POST', '/visitors/block', { ip, duration: '1h', scope: page ? 'page' : 'actions' });
+    } },
+  { doc: 'the admin unblocks phone 1',
+    re: /^the admin unblocks phone (\w+)$/i,
+    fn: async (ctx, phone) => {
+      const key = visitorKey(ctx, phone);
+      const rows = ctx.sp.db.prepare(`SELECT id FROM visitor_blocks WHERE kind = 'visitor' AND value = ?`).all(key);
+      assert(rows.length, `phone ${phone} isn't blocked`);
+      for (const r of rows) await adminOk(ctx, 'DELETE', '/visitors/block/' + r.id);
+    } },
+  { doc: 'phone 1 votes for "A" from the IP "203.0.113.7"',
+    re: new RegExp(`^phone (\\w+) votes for ${q} from the IP ${q}$`, 'i'),
+    fn: async (ctx, phone, name, ip) => { ctx.last.answer = await fromIp(ctx, 'POST', '/api/vote', phone, ip, { sequenceName: name }); } },
+  { doc: 'phone 1 loads the viewer page   (no browser; "it is accepted" / "it is refused" check it)',
+    re: /^phone (\w+) loads the viewer page$/i,
+    fn: async (ctx, phone) => { ctx.last.answer = await http(ctx, 'GET', '/', { cookie: ctx.sp.viewerCookie(phone) }); } },
+  { doc: 'phone 1 asks for the show audio   (no browser)',
+    re: /^phone (\w+) asks for the show audio$/i,
+    fn: async (ctx, phone) => { ctx.last.answer = await http(ctx, 'GET', '/api/now-playing-audio', { cookie: ctx.sp.viewerCookie(phone) }); } },
+  { doc: 'phone 1 votes for "A" N times   (no browser; the last vote is checked with "it is …")',
+    re: new RegExp(`^phone (\\w+) votes for ${q} (\\d+) times$`, 'i'),
+    fn: async (ctx, phone, name, n) => {
+      for (let i = 0; i < Number(n); i++) ctx.last.answer = await http(ctx, 'POST', '/api/vote', { cookie: ctx.sp.viewerCookie(phone), body: { sequenceName: name } });
+    } },
+  { doc: 'another website "https://x.example" reads the show state   (GET /api/state with that Origin)',
+    re: new RegExp(`^another website ${q} reads the show state$`, 'i'),
+    fn: async (ctx, origin) => {
+      const r = await fetch(ctx.sp.base + '/api/state', { headers: { origin } });
+      ctx.last.cors = { origin, status: r.status, allow: r.headers.get('access-control-allow-origin'), creds: r.headers.get('access-control-allow-credentials') };
+    } },
+  { doc: 'that website may read the answer, without the visitor\'s cookies',
+    re: /^that website may read the answer, without the visitor's cookies$/i,
+    fn: async (ctx) => {
+      const c = ctx.last.cors; assert(c, 'no cross-site request made');
+      assert(c.status === 200, `status ${c.status}`);
+      assert(c.allow === c.origin, `Access-Control-Allow-Origin was ${c.allow}`);
+      assert(!c.creds, `Access-Control-Allow-Credentials was ${c.creds}`);
+    } },
+  { doc: 'phone 1 clears its cookies and comes back   (the page sends its saved copy of the visitor ID)',
+    re: /^phone (\w+) clears its cookies and comes back$/i,
+    fn: async (ctx, phone) => {
+      const r = await fetch(ctx.sp.base + '/api/heartbeat', { method: 'POST', headers: { 'x-sp-viewer': ctx.sp.viewerValue(phone) } });
+      ctx.last.heartbeat = await r.json();
+    } },
+  { doc: 'a phone makes up the visitor ID of phone 1   (an unsigned or wrongly signed cookie)',
+    re: /^a phone makes up the visitor ID of phone (\w+)$/i,
+    fn: async (ctx, phone) => {
+      const id = ctx.sp.viewerId(phone);
+      const r = await fetch(ctx.sp.base + '/api/heartbeat', { method: 'POST', headers: { cookie: `${ctx.sp.cookieName}_viewer=${id}.0000000000000000` } });
+      ctx.last.heartbeat = await r.json();
+    } },
+  { doc: 'ShowPilot knows it is phone 1 | ShowPilot doesn\'t think it is phone 1',
+    re: /^ShowPilot (knows|doesn't think) it is phone (\w+)$/i,
+    fn: async (ctx, verb, phone) => {
+      const h = ctx.last.heartbeat;
+      assert(h && h.token, 'no heartbeat answer');
+      const same = h.token === ctx.sp.viewerId(phone);
+      assert(verb.toLowerCase() === 'knows' ? same : !same, same ? `it was taken for phone ${phone}` : `it got a new visitor ID`);
+    } },
+  { doc: 'the admin removes phone 1 from the Visitors list',
+    re: /^the admin removes phone (\w+) from the visitors list$/i,
+    fn: async (ctx, phone) => { await adminOk(ctx, 'DELETE', '/visitors/activity?key=' + visitorKey(ctx, phone)); } },
+  { doc: 'the Visitors page doesn\'t show phone 1',
+    re: /^the visitors page doesn't show phone (\w+)$/i,
+    fn: async (ctx, phone) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      assert(!d.visitors.some(x => x.key === visitorKey(ctx, phone)), `phone ${phone} is still on the Visitors page`);
+    } },
+  { doc: 'the Visitors page shows phone 1 with N votes [and blocked | auto-blocked]',
+    re: /^the visitors page shows phone (\w+) with (\d+) votes?(?: and (blocked|auto-blocked))?$/i,
+    fn: async (ctx, phone, n, how) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      const v = d.visitors.find(x => x.key === visitorKey(ctx, phone));
+      assert(v, `phone ${phone} isn't on the Visitors page`);
+      assert((v.counts.vote || 0) === Number(n), `it shows ${v.counts.vote || 0} votes`);
+      if (how) {
+        assert(v.blocked, `phone ${phone} isn't shown as blocked`);
+        assert((v.blocked.source === 'auto') === (how.toLowerCase() === 'auto-blocked'), `blocked by ${v.blocked.source}`);
+      }
+    } },
+
   // ===== Show buttons =====
   { doc: 'the show has a button "Fog" that runs the effect | command preset | script "Fog.eseq" [with a wait of N seconds]',
     re: new RegExp(`^the show has a button ${q} that runs the (effect|command preset|script) ${q}(?: with a wait of (\\d+) seconds?)?$`, 'i'),
@@ -656,6 +926,96 @@ const STEPS = [
       const want = n.toLowerCase() === 'no' ? 0 : Number(n);
       const got = (ctx.last.presses || []).length;
       assert(got === want, `got ${got}: ${JSON.stringify(ctx.last.presses)}`);
+    } },
+
+  // ===== Custom Triggers (v0.33.288-beta.9, GitHub #117) =====
+  { doc: 'the show has a trigger "Santa" that runs the effect | command preset | script | song next | song now | random song from category next | random song from category now "X" [with a wait of N seconds]',
+    re: new RegExp(`^the show has a trigger ${q} that runs the (effect|command preset|script|song next|song now|random song from category next|random song from category now) ${q}(?: with a wait of (\\d+) seconds?)?$`, 'i'),
+    fn: async (ctx, code, kind, target, wait) => {
+      const action = { effect: 'effect', 'command preset': 'preset', script: 'script', 'song next': 'song_next', 'song now': 'song_now',
+        'random song from category next': 'random_next', 'random song from category now': 'random_now' }[kind.toLowerCase()];
+      await adminOk(ctx, 'POST', '/triggers', { code, name: code, action, target, cooldownSeconds: wait === undefined ? null : Number(wait) });
+    } },
+  { doc: 'the admin adds a trigger at "admin"   ("it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin adds a trigger at ${q}$`, 'i'),
+    fn: async (ctx, code) => { ctx.last.answer = await admin(ctx, 'POST', '/triggers', { code, name: code, action: 'effect', target: 'x.eseq' }); } },
+  { doc: 'triggers are on [any time]   (Triggers page)',
+    re: /^triggers are on( any time)?$/i,
+    fn: async (ctx, any) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 1, custom_triggers_when: any ? 'always' : 'show' }); } },
+  { doc: 'triggers are off',
+    re: /^triggers are off$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 0 }); } },
+  { doc: 'the trigger "Santa" has ended   (its expiry is in the past)',
+    re: new RegExp(`^the trigger ${q} has ended$`, 'i'),
+    fn: async (ctx, code) => { ctx.sp.db.prepare('UPDATE custom_triggers SET expires_at = ? WHERE code_key = ?').run(Date.now() - 1000, code.toLowerCase()); } },
+  { doc: 'phone 1 uses the trigger "Santa"   (no browser; "it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^phone (\\w+) uses the trigger ${q}$`, 'i'),
+    fn: async (ctx, phone, code) => {
+      ctx.last.answer = await http(ctx, 'POST', '/api/trigger', { cookie: ctx.sp.viewerCookie(phone), body: phoneBody(ctx, phone, { code }) });
+    } },
+  { doc: 'the address "/Santa" opens the show page with the trigger | is not a trigger',
+    re: new RegExp(`^the address ${q} (opens the show page with the trigger|is not a trigger)$`, 'i'),
+    fn: async (ctx, url, what) => {
+      const r = await fetch(ctx.sp.base + url, { redirect: 'manual' });
+      const loc = r.headers.get('location') || '';
+      if (/^opens/i.test(what)) assert(r.status === 302 && /^\/\?trigger=/.test(loc), `GET ${url} → HTTP ${r.status} ${loc}`);
+      else assert(r.status !== 302, `GET ${url} → HTTP ${r.status} ${loc}`);
+    } },
+  { doc: 'phone 1 scans the trigger "Santa"   (opens /Santa in a browser)',
+    re: new RegExp(`^phone (\\w+) scans the trigger ${q}$`, 'i'),
+    fn: async (ctx, phone, code) => {
+      const page = await openPhone(ctx, phone, '');
+      await page.goto(ctx.sp.base + '/' + code, { timeout: 15000 }).catch(() => {});
+    } },
+  { doc: 'on phone 1, the trigger pop-up says "text"',
+    re: new RegExp(`^on phone (\\w+), the trigger pop-up says ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const e = document.querySelector('.sp-trigger-toast'); return e ? e.textContent : ''; });
+      assert(t.toLowerCase().includes(text.toLowerCase()), `the pop-up says "${t}"`);
+    }) },
+  { doc: 'on phone 1, the page turns off the trigger pop-up and calls ShowPilotTrigger("Santa")   (as a template script would)',
+    re: new RegExp(`^on phone (\\w+), the page turns off the trigger pop-up and calls ShowPilotTrigger\\(${q}\\)$`, 'i'),
+    fn: async (ctx, phone, code) => {
+      ctx.last.triggerCall = await pageOf(ctx, 'phone ' + phone).evaluate(async (c) => {
+        document.body.setAttribute('data-showpilot-trigger-toast', 'off');
+        const events = [];
+        window.addEventListener('showpilot:trigger', (e) => events.push(e.detail.state));
+        const result = await window.ShowPilotTrigger(c);
+        return { result, events, toast: !!document.querySelector('.sp-trigger-toast') };
+      }, code);
+    } },
+  { doc: 'the page got the trigger events "pending" and "ok", and no pop-up showed',
+    re: new RegExp(`^the page got the trigger events ${LIST}, and no pop-up showed$`, 'i'),
+    fn: async (ctx, list) => {
+      const t = ctx.last.triggerCall || {};
+      assert(JSON.stringify(t.events) === JSON.stringify(names(list)), `events ${JSON.stringify(t.events)}`);
+      assert(!t.toast, 'a pop-up showed');
+      assert(t.result && t.result.state === names(list).at(-1), `result ${JSON.stringify(t.result)}`);
+    } },
+  { doc: 'on phone 1, the address bar has no trigger',
+    re: /^on phone (\w+), the address bar has no trigger$/i,
+    fn: async (ctx, phone) => {
+      const u = await pageOf(ctx, 'phone ' + phone).evaluate(() => location.href);
+      assert(!/[?&]trigger=/.test(u), `the address is ${u}`);
+    } },
+  { doc: 'the trigger "Santa" has been used N times',
+    re: new RegExp(`^the trigger ${q} has been used (\\d+) times?$`, 'i'),
+    fn: async (ctx, code, n) => {
+      const r = ctx.sp.db.prepare('SELECT fire_count FROM custom_triggers WHERE code_key = ?').get(code.toLowerCase());
+      assert(r && r.fire_count === Number(n), `used ${r && r.fire_count} times`);
+    } },
+  { doc: 'the show player is told to play one of "A" and "B" now | next   (from its last position report)',
+    re: new RegExp(`^the show player is told to play one of ${LIST} (now|next)$`, 'i'),
+    fn: async (ctx, list, when) => {
+      const p = ctx.last.positionAnswer && ctx.last.positionAnswer.psaNow;
+      assert(p && names(list).includes(p.sequence) && p.when === when.toLowerCase(), `it was told ${JSON.stringify(p)}`);
+    } },
+  { doc: 'the show player asks to play "A" next | now by command   ("it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the show player asks to play (?:${q}|a random song from ${q}) (next|now) by command$`, 'i'),
+    fn: async (ctx, song, cat, when) => {
+      const body = song !== undefined ? { song, when: when.toLowerCase() } : { category: cat, when: when.toLowerCase() };
+      const r = await ctx.player.callRaw('POST', '/play-song', body);
+      ctx.last.answer = r;
     } },
 
   // ===== PSAs page / Cockpit: Play now / Play next =====
@@ -770,8 +1130,8 @@ const STEPS = [
     } },
 
   // ===== Phones in a browser =====
-  { doc: 'phone 1 opens the viewer page [as an iPhone | in Facebook\'s browser | with ?calibrate=1]',
-    re: /^phone (\w+) opens the viewer page(?: (as an iphone|in facebook's browser|with \?calibrate=1))?$/i,
+  { doc: 'phone 1 opens the viewer page [as an iPhone | as an iPhone with ?calibrate=1 | in Facebook\'s browser | with ?calibrate=1]',
+    re: /^phone (\w+) opens the viewer page(?: (as an iphone(?: with \?calibrate=1)?|in facebook's browser|with \?calibrate=1))?$/i,
     browser: true,
     fn: async (ctx, phone, how) => { await openPhone(ctx, phone, how || ''); } },
   { doc: 'phone 1 opens Listen on Phone   (taps the headphones button)',
@@ -814,6 +1174,38 @@ const STEPS = [
       await p.fill('.sp-lt-spk-form input', name);
       await p.click('.sp-lt-spk-form button[type="submit"]');
       await p.waitForTimeout(300);
+    } },
+  { doc: 'phone 1 comes back from the ShowPilot app with "Android Auto" measured at 446 ms   (app sync handoff; the directory server is answered in the test)',
+    re: new RegExp(`^phone (\\w+) comes back from the ShowPilot app with ${q} measured at (-?\\d+) ms$`, 'i'),
+    fn: async (ctx, phone, routeName, ms) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const origin = new URL(ctx.sp.base).origin;
+      const token = 'TestHandoffToken000001';
+      await p.evaluate(([t, o]) => localStorage.setItem('sp_sync_handoff', JSON.stringify({ token: t, show: o, at: Date.now() })), [token, origin]);
+      await p.route('https://sync.showpilot.dev/api/sync/**', (route) => route.fulfill({
+        status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ show: origin, totalMs: Number(ms) + 260, extraMs: Number(ms), osLatencyMs: 260, routeName, routeType: 'android_auto', platform: 'android' }),
+      }));
+      await p.goto(ctx.sp.base + '/?spsync=' + token, { timeout: 15000 });
+      await p.waitForTimeout(2500);
+    } },
+  { doc: 'phone 1 taps Measure with the ShowPilot app and lands on the sync page for this show',
+    re: /^phone (\w+) taps measure with the showpilot app and lands on the sync page for this show$/i,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const origin = new URL(ctx.sp.base).origin;
+      await p.route('https://sync.showpilot.dev/sync**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>sync page</p>' }));
+      await Promise.all([p.waitForURL(/sync\.showpilot\.dev\/sync/, { timeout: 15000 }), p.click('.sp-lt-appgo')]);
+      const u = new URL(p.url());
+      const t = u.searchParams.get('t'), s = u.searchParams.get('s'), r = u.searchParams.get('r');
+      if (!/^[A-Za-z0-9_-]{32}$/.test(t || '')) throw new Error('bad token in ' + p.url());
+      if (s !== origin) throw new Error('s is ' + s + ', expected ' + origin);
+      const back = new URL(r);
+      if (back.origin !== origin || back.searchParams.get('spsync') !== t) throw new Error('bad return link ' + r);
+      // The token lives on the show's site, so look from there.
+      await p.goBack({ timeout: 15000 });
+      const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('sp_sync_handoff') || 'null'));
+      if (!saved || saved.token !== t || saved.show !== origin) throw new Error('token not saved on the phone');
     } },
   { doc: 'phone 1 reloads the page',
     re: /^phone (\w+) reloads the page$/i,
@@ -858,8 +1250,8 @@ const STEPS = [
         assert(st === want, `the button is ${st}`);
       });
     } },
-  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|viewer page|queue|stats|settings|tools|users) page$/i,
+  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Viewer Page | Queue | Stats | Users page',
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin logs out [in the classic layout]',
@@ -966,6 +1358,9 @@ const STEPS = [
       assert(a.status >= 400, `it was accepted (HTTP ${a.status})`);
       if (text) assert(String(a.body && a.body.error).toLowerCase().includes(text.toLowerCase()), `refused with "${a.body && a.body.error}", expected "${text}"`);
     } },
+  { doc: 'it is not turned away by a block   (the last vote or request; it may still be refused for another reason)',
+    re: /^it is not turned away by a block$/i,
+    fn: async (ctx) => { const a = ctx.last.answer; assert(a, 'no vote or request to check'); assert(!(a.body && a.body.blocked), `it was turned away: ${JSON.stringify(a.body)}`); } },
   { doc: 'it is accepted',
     re: /^it is accepted$/i,
     fn: async (ctx) => { const a = ctx.last.answer; assert(a && a.status < 400, `refused: HTTP ${a && a.status} ${JSON.stringify(a && a.body)}`); } },
@@ -1214,6 +1609,12 @@ const STEPS = [
       assert(ok, `no visible "${label}" button`);
       await p.waitForTimeout(800);
     } },
+  { doc: 'the "Button text" button is disabled   (admin page)',
+    re: new RegExp(`^the ${q} button is disabled$`, 'i'),
+    fn: async (ctx, label) => {
+      const d = await pageOf(ctx, 'admin').evaluate((label) => { const b = [...document.querySelectorAll('button')].filter(x => x.offsetParent && x.textContent.trim() === label); return b.length ? b[b.length - 1].disabled : null; }, label);
+      assert(d === true, `"${label}" disabled = ${d}`);
+    } },
   { doc: 'the admin loads the file "name.html" into the template   (Load from file…, from tests/templates)',
     re: new RegExp(`^the admin loads the file ${q} into the template$`, 'i'),
     fn: async (ctx, file) => {
@@ -1249,6 +1650,14 @@ const STEPS = [
     fn: async (ctx, list) => {
       const layout = names(list).map(id => /^spacer\d+$/.test(id) ? { id, size: 4, rows: 2 } : { id, size: 1 });
       await adminOk(ctx, 'PUT', '/me/cockpit-layout', { layout });
+    } },
+  { doc: 'the admin\'s cockpit still has the tiles "nowPlaying" and "phrase:Headlights"   (the saved layout, read back)',
+    re: new RegExp(`^the admin's cockpit still has the tiles ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const me = await adminOk(ctx, 'GET', '/me');
+      const got = ((me && me.cockpitLayout) || []).map(t => t.id);
+      const want = names(list);
+      assert(JSON.stringify(got) === JSON.stringify(want), `saved layout is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
     } },
   { doc: 'the admin opens the Cockpit [in edit mode]',
     re: /^the admin opens the cockpit( in edit mode)?$/i,

@@ -57,7 +57,7 @@ See [Viewer page templates](help:templates) for how placeholders work.
 
 **Blocked IPs** stops specific internet addresses from voting, requesting, tapping in races or sending messages. Blocked viewers can still open your page. Separate addresses with commas.
 
-ShowPilot compares each viewer's address with the list exactly, so enter every address you want to block in full.
+Enter full addresses (`203.0.113.7`) or ranges (`203.0.113.0/24`). These stay blocked until you remove them. To find a spammer and block them for a set time, or by their phone instead of their address, use the [Visitors](help:visitors) page.
 
 > **Careful:** Many phones on the same mobile network, or everyone on a shared Wi-Fi, can share one address. Blocking it can block innocent viewers too.
 

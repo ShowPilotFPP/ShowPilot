@@ -176,3 +176,10 @@ Scenario: Stats show a night in 15-minute groups, show hours and a typical night
   And the visitor chart for 1 night ago grouped by 15 minutes with show hours "18:00" to "00:30" shows 1 request at "00:15"
   And the visitor chart for 1 night ago with show hours "18:00" to "00:30" counts 3 requests
   And the typical night over the last 2 nights grouped by 30 minutes with show hours "18:00" to "00:30" shows 3 requests at "19:00"
+
+Scenario: A Cockpit layout with every kind of tile saves (Speak live phrase tiles too)
+  Given the show has songs "Alpha" and "PSA Thanks"
+  And "PSA Thanks" is a PSA
+  And the admin's cockpit has the tiles "nowPlaying", "speak", "phrase:Headlights", "psa:PSA Thanks", "cat:Kids" and "spacer1"
+  When the admin opens the Cockpit
+  Then the admin's cockpit still has the tiles "nowPlaying", "speak", "phrase:Headlights", "psa:PSA Thanks", "cat:Kids" and "spacer1"

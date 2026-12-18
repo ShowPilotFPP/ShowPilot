@@ -12,11 +12,15 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=264"></script>
+  <script src="/admin/ui-new.js?v=266"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
-  <script src="/admin/announcer.js?v=3"></script>
+  <script src="/admin/announcer.js?v=5"></script>
+  <script src="/admin/live-announce.js?v=3"></script>
   <script src="/admin/fpp-monitor.js?v=3"></script>
   <script src="/admin/psas.js?v=1"></script>
+  <script src="/admin/triggers.js?v=5"></script>
+  <script src="/admin/home-assistant.js?v=1"></script>
+  <script src="/admin/visitors.js?v=3"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
@@ -1727,6 +1731,7 @@
                  background: var(--status-success-soft); color: var(--status-success); font-weight: 700; }
     .tpl-badge.builtin { background: var(--status-neutral-soft); color: var(--text-muted); }
     .tpl-badge.locked { background: rgba(234, 179, 8, 0.15); color: #eab308; }
+    .tpl-badge.preview { background: rgba(124, 58, 237, 0.18); color: #a78bfa; }
     .of-tpl-locked-banner {
       background: rgba(234, 179, 8, 0.12);
       border: 1px solid rgba(234, 179, 8, 0.4);
@@ -1847,6 +1852,8 @@
        ============================================================
        Uses the same CSS variables as the rest of the admin so the
        modal automatically picks up whatever theme is active. */
+    .sp-flash { animation: sp-flash 2.4s ease-out; border-radius: 10px; }
+    @keyframes sp-flash { 0%,40% { box-shadow: 0 0 0 3px var(--rgb-blue); } 100% { box-shadow: 0 0 0 3px transparent; } }
     .sp-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -2181,7 +2188,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.287-master.21</span>
+        <span class="app-version">v0.33.288</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2242,8 +2249,10 @@
       <button class="tab-btn" data-tab="fpp" onclick="switchMainTab('fpp')">FPP Monitor</button>
       <button class="tab-btn" data-tab="sequences" onclick="switchMainTab('sequences')">Sequences</button>
       <button class="tab-btn" data-tab="psas" onclick="switchMainTab('psas')">PSAs</button>
+      <button class="tab-btn" data-tab="triggers" onclick="switchMainTab('triggers')">Triggers</button>
       <button class="tab-btn" data-tab="queue" onclick="switchMainTab('queue')">Queue</button>
       <button class="tab-btn" data-tab="messages" onclick="switchMainTab('messages')">Messages</button>
+      <button class="tab-btn" data-tab="visitors" onclick="switchMainTab('visitors')">Visitors</button>
       <button class="tab-btn" data-tab="stats" onclick="switchMainTab('stats')">Stats</button>
       <button class="tab-btn" data-tab="viewer" onclick="switchMainTab('viewer')">Viewer Page</button>
       <button class="tab-btn" data-tab="settings" onclick="switchMainTab('settings')">Settings</button>
@@ -2576,6 +2585,22 @@
            PSA list with Play now / Play next, filled by SPPsas; the automatic
            PSA settings below moved here from Interaction Safeguards (same ids).
            ============================================================ -->
+      <!-- ============================================================
+           TAB: VISITORS (v0.33.288-beta.1+, public/admin/visitors.js)
+           Recent viewer activity, blocks by visitor ID / IP, spam guard.
+           ============================================================ -->
+      <div class="tab-pane" data-pane="visitors">
+        <div id="visRoot"></div>
+      </div>
+
+      <!-- ============================================================
+           TAB: TRIGGERS (v0.33.288-beta.9+, public/admin/triggers.js)
+           Custom Triggers: /<code> addresses for QR codes; filled by SPTriggers.
+           ============================================================ -->
+      <div class="tab-pane" data-pane="triggers">
+        <div id="trgRoot"></div>
+      </div>
+
       <div class="tab-pane" data-pane="psas">
         <div id="psaRoot"></div>
         <div class="card">
@@ -3003,6 +3028,7 @@
             <div class="row" style="gap: 0.5rem; margin: 0;">
               <button class="secondary" onclick="newTemplate()">+ New</button>
               <button class="secondary" onclick="duplicateTemplate()" id="tplDupBtn" disabled>Duplicate</button>
+              <button class="secondary" onclick="toggleAdminPreview()" id="tplAdminPrevBtn" disabled title="Try this page at its own admin-only address (/admin-preview) without changing the live page">👁 Admin preview</button>
               <button onclick="activateTemplate()" id="tplActivateBtn" disabled>Set Active</button>
               <button class="danger" onclick="deleteTemplate()" id="tplDeleteBtn" disabled>Delete</button>
             </div>
@@ -3010,6 +3036,7 @@
           <p class="muted" style="margin-bottom: 0.75rem;">
             Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code>, <code>{NOW_PLAYING_PROGRESS}</code>, and <code>{HELP}</code> / <code>{HELP_BUTTON}</code> for your Help &amp; FAQ.
             <a href="/" target="_blank" style="color: var(--accent);">Open viewer page →</a>
+            · <a href="/admin-preview" target="_blank" id="tplAdminPrevLink" style="color: var(--accent);" title="The page set for Admin preview, at an address only signed-in admins can open. Visitors keep seeing the live page.">Open admin preview →</a>
             · <a href="/admin/template-reference.html" target="_blank" rel="noopener" style="color: var(--accent);" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
           </p>
 
@@ -3064,6 +3091,7 @@
                 <button class="designer-tab of-tpl-bypass-lock" data-designer-tab="sections" id="designerTabSections" onclick="switchDesignerTab('sections')" style="display:none;" title="Move, hide and edit the parts of a hand-built page without touching its code">🧩 Sections <span class="sec-beta">BETA</span></button>
                 <button class="secondary" onclick="document.getElementById('tplUploadFile').click()" id="tplUploadBtn" title="Replace this page's code with an .html file from your computer (you still Save Changes to make it live)">📄 Load from file…</button>
                 <input type="file" id="tplUploadFile" accept=".html,.htm,.txt,text/html,text/plain" style="display:none;" onchange="loadTemplateFromFile(this)" />
+                <button class="secondary of-tpl-bypass-lock" onclick="saveTemplateToFile()" id="tplSaveFileBtn" title="Download this page's code as an .html file (named with the date and time), for a backup or to edit elsewhere">💾 Save to file…</button>
                 <span style="flex: 1;"></span>
                 <a class="of-tpl-bypass-lock tpl-ref-link" href="/admin/template-reference.html" target="_blank" rel="noopener" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
                 <button class="secondary" onclick="discardDraft()" id="tplDiscardBtn" style="display:none;">Discard Changes</button>
@@ -3213,6 +3241,7 @@
             <button onclick="saveGlobalCss()">Save</button>
             <button class="secondary" onclick="document.getElementById('gcssFile').click()">📄 Load from file…</button>
             <input type="file" id="gcssFile" accept=".css,.txt,text/css,text/plain" style="display:none;" onchange="loadGlobalCssFile(this)" />
+            <button class="secondary" onclick="saveGlobalCssToFile()" title="Download the CSS in the box as a .css file (named with the date and time)">💾 Save to file…</button>
             <button class="secondary" id="gcssRestoreBtn" onclick="restoreGlobalCss()" title="Go back to what was saved before the last Save">↶ Restore previous</button>
             <span id="gcssStatus" class="muted" style="font-size: 0.85rem;"></span>
           </div>
@@ -3799,6 +3828,7 @@
             <div class="sub-tab" data-hosted-hide data-subtab="public-access" onclick="switchTab('public-access')">Public Access</div>
             <div class="sub-tab" data-subtab="backup" onclick="switchTab('backup')">Backup &amp; Restore</div>
             <div class="sub-tab" data-subtab="cockpit" onclick="switchTab('cockpit')">Cockpit</div>
+            <div class="sub-tab" data-subtab="home-assistant" onclick="switchTab('home-assistant')">Home Assistant</div>
             <div class="sub-tab" data-hosted-hide data-subtab="updates" onclick="switchTab('updates')">Updates</div>
             <div class="sub-tab" data-subtab="debug" onclick="switchTab('debug')">Debug</div>
           </div>
@@ -4228,7 +4258,7 @@
             <h3>Audio enabled</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
               Master switch for ShowPilot's built-in audio. Turn off if you
-              deliver audio externally (PulseMesh, FM transmitter, Icecast)
+              deliver audio externally (FM transmitter, a separate phone-audio service, Icecast)
               and don't want ShowPilot to host audio at all. When disabled:
               the listen-on-phone button is hidden from viewers, audio
               streaming endpoints are turned off, and your show player skips
@@ -4284,9 +4314,10 @@
               Adds a "Calibrate with beeps" button to the timing sheet. The player pauses the song, plays a few short beeps
               and listens through the phone's own microphone to measure how late the car, Bluetooth speaker or headphones play,
               then sets the timing. Listeners can save the result under a name (like "My car") and switch between saved speakers.
-              Needs the microphone and the https:// page. Android only: on iPhone the button doesn't appear, because iPhones switch to
-              phone-call audio when a web page uses the microphone, which measures the wrong path in a car or on Bluetooth.
-              iPhone listeners still get the timing buttons and saved speakers.
+              Needs the microphone and the https:// page. On Android the page measures by itself. On iPhone the page can't
+              (iPhones switch to phone-call audio when a web page uses the microphone), so iPhone listeners get
+              "Measure with the ShowPilot app" instead: the free ShowPilot app measures for about 10 seconds and sends them
+              back to your page with the timing set. Your show needs to be listed in the ShowPilot app for the way back.
             </p>
 
             <div id="cfg_audio_subsection" style="margin-top: 1.5rem;">
@@ -4555,7 +4586,13 @@
             </div>
 
             <h3>IP blocking</h3>
-            <label for="cfg_blocked_ips">Blocked IPs (comma-separated, supports CIDR)</label>
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
+              To find and block a visitor who's spamming, use the
+              <a href="#" class="sp-page-link" onclick="switchMainTab('visitors'); return false;">Visitors page</a>:
+              it blocks by visitor ID or IP, for an hour, tonight or forever, and has the automatic spam guard.
+              Addresses listed here are blocked from every action, always.
+            </p>
+            <label for="cfg_blocked_ips">Blocked IPs (comma-separated; ranges like 203.0.113.0/24 work)</label>
             <textarea id="cfg_blocked_ips" rows="3" placeholder="e.g. 1.2.3.4, 10.0.0.0/24" onchange="saveSetting('blocked_ips', this.value)"></textarea>
 
             <h3 style="margin-top: 1.25rem;">View-source deterrent <span class="muted" style="font-size: 0.8rem; font-weight: normal;">(template protection)</span></h3>
@@ -4784,8 +4821,21 @@
             </details>
           </div>
 
+          <!-- Home Assistant: built by public/admin/home-assistant.js -->
+          <div class="sub-tab-pane" data-subtab="home-assistant"><div id="haRoot"></div></div>
+
           <!-- DEBUG — diagnostics toggles for audio sync troubleshooting (v0.33.194+) -->
           <div class="sub-tab-pane" data-subtab="debug">
+            <h3 style="margin: 0 0 0.25rem;">Listeners' sync</h3>
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.75rem;">
+              Every phone playing the show (the web player and the ShowPilot app) reports its timing every 10 seconds: how far it is from where ShowPilot says the show is,
+              its drift and speed, the output delay the phone reports, and its own timing setting. Use it to see which phone is off, and why. Kept for 30 minutes, in memory only; no IP addresses or phone IDs. Also included in Send to support.
+            </p>
+            <div class="row" style="gap: 0.5rem; align-items: center; margin-bottom: 0.5rem;">
+              <button type="button" class="secondary" onclick="loadListenReports()">Refresh</button>
+            </div>
+            <pre id="listenReports" style="max-height: 420px; overflow: auto; font-size: 12px; line-height: 1.45; padding: 0.75rem; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 0 0 1.5rem;">Loading…</pre>
+
             <h3 style="margin: 0 0 0.25rem;">Viewer problems</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.75rem;">
               Problems viewers' phones ran into (audio that didn't start, wouldn't load, stopped or stayed out of sync, page errors), by phone type,
@@ -5000,6 +5050,7 @@
           <div id="spNormalizerRoot"></div>
         </div>
         <div class="sub-tab-pane" data-subtab="tools-announcer">
+          <div id="spLiveRoot"></div>
           <div id="spAnnouncerRoot"></div>
         </div>
       </div>
@@ -5263,10 +5314,15 @@
     // MAIN TAB SWITCHER
     // ============================================================
     function switchMainTab(name) {
+      if (name === 'dashboard' && _installNudge) setTimeout(maybeShowInstallCountNudge, 300);
       // FPP Monitor polls only while it's showing (v0.33.278-master.13).
       if (window.SPFpp) { if (name === 'fpp') window.SPFpp.open(); else window.SPFpp.close(); }
       // PSAs page polls only while it's showing (v0.33.287-master.1).
       if (window.SPPsas) { if (name === 'psas') window.SPPsas.open(); else window.SPPsas.close(); }
+      // Triggers page (v0.33.288-beta.9).
+      if (window.SPTriggers) { if (name === 'triggers') window.SPTriggers.open(); else window.SPTriggers.close(); }
+      // Visitors page polls only while it's showing (v0.33.288-beta.1).
+      if (window.SPVisitors) { if (name === 'visitors') window.SPVisitors.open(); else window.SPVisitors.close(); }
       // Leaving Sequences stops an audio preview (v0.33.248-beta.3).
       if (name !== 'sequences' && typeof closeSeqPreview === 'function') closeSeqPreview();
       document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -6934,6 +6990,9 @@
         const bodyHtml = opts.message
           ? `<div class="sp-modal-body">${escapeHtml(opts.message)}</div>`
           : '';
+        const linkHtml = opts.link && /^https:\/\//.test(opts.link.href)
+          ? `<div class="sp-modal-body" style="padding-top:0;"><a href="${escapeHtml(opts.link.href)}" target="_blank" rel="noopener" class="sp-page-link">${escapeHtml(opts.link.label || opts.link.href)} &#8599;</a></div>`
+          : '';
         const inputHtml = opts.prompt
           ? `<div class="sp-modal-body" style="padding-top:0;"><input type="text" class="sp-modal-input" id="_spModalInput" /></div>`
           : '';
@@ -6945,7 +7004,7 @@
         actionsHtml += `<button type="button" data-action="ok" class="sp-btn ${opts.danger ? 'sp-btn-danger' : 'sp-btn-primary'}">${escapeHtml(opts.okLabel || 'OK')}</button>`;
         actionsHtml += '</div>';
 
-        modal.innerHTML = titleHtml + bodyHtml + inputHtml + actionsHtml;
+        modal.innerHTML = titleHtml + bodyHtml + linkHtml + inputHtml + actionsHtml;
         backdrop.appendChild(modal);
         document.body.appendChild(backdrop);
 
@@ -7289,7 +7348,7 @@
       setVal('cfg_show_name', c.show_name || '');
       setChk('cfg_install_count_enabled', c.install_count_enabled !== 0);
       setVal('cfg_install_count_location', c.install_count_location || 'off');
-      loadInstallCountStatus().then(st => maybeShowInstallCountNotice(c, st));
+      loadInstallCountStatus().then(async st => { await maybeShowInstallCountNotice(c, st); _installNudgeArm(c, st); });
 
       // Populate safeguard settings
       setVal('cfg_jukebox_queue_depth', c.jukebox_queue_depth);
@@ -8107,8 +8166,9 @@
       if (name === 'viewer-translation') loadTranslationSettings();
       if (name === 'viewer-schedule') loadSchedules();
       if (name === 'viewer-globalcss') loadGlobalCss();
-      if (name === 'debug') { loadServerLog(); loadViewerProblems(); }
+      if (name === 'debug') { loadServerLog(); loadViewerProblems(); loadListenReports(); }
       if (name === 'show-buttons') loadShowButtons();
+      if (name === 'home-assistant' && window.SPHomeAssistant) window.SPHomeAssistant.open();
       if (name === 'help-faq') loadHelpFaq();
       if (name === 'tools-normalizer' && window.SPNormalizer) window.SPNormalizer.open();
       if (name === 'tools-announcer' && window.SPAnnouncer) window.SPAnnouncer.open();
@@ -8653,11 +8713,54 @@
         cancelLabel: 'Turn it off',
       });
       await saveSetting('install_count_notice_seen', 1);
+      await saveSetting('install_count_nudge_seen', 1);   // a fresh install answered here; the update nudge is for older installs
+      c.install_count_nudge_seen = 1;
       if (!keep) {
         await saveSetting('install_count_enabled', 0);
         setChk('cfg_install_count_enabled', false);
       }
       loadInstallCountStatus();
+    }
+
+    // "You're not being counted" popup (v0.33.288-beta.8). Once, on the
+    // dashboard, for installs that already answered the first-run notice
+    // (or predate it) and have the count switched off in the admin. Skipped
+    // when it's off in config.js / env / demo mode: that was on purpose.
+    const INSTALLS_PAGE_URL = 'https://installs.showpilot.dev/';
+    let _installNudge = null;   // { c, st } while armed
+    function _installNudgeArm(c, st) {
+      if (!st || st.lockedReason || c.install_count_enabled !== 0 || c.install_count_nudge_seen) return;
+      _installNudge = { c, st };
+      // After the page from ?section= has been opened (that happens after this).
+      setTimeout(maybeShowInstallCountNudge, 800);
+    }
+    async function maybeShowInstallCountNudge() {
+      if (!_installNudge || document.querySelector('.sp-modal-backdrop')) return;
+      const active = document.querySelector('.tab-pane.active');
+      if (!active || active.dataset.pane !== 'dashboard') return;   // stays armed until the dashboard
+      const { c } = _installNudge;
+      _installNudge = null;
+      c.install_count_nudge_seen = 1;
+      saveSetting('install_count_nudge_seen', 1);
+      const go = await _spModalShow({
+        title: 'Your show isn\u2019t being counted',
+        icon: 'info',
+        message: 'The anonymous install count is turned off on this install, so your show doesn\u2019t show up in the ShowPilot install numbers.\n\n'
+          + 'Those numbers help show which versions people run and what to fix first. It sends only a random ID, the product name and the version, once a day. No show name, URL, IP address or settings.\n\n'
+          + 'Turn it on in Settings \u2192 General \u2192 Install count.',
+        link: { href: INSTALLS_PAGE_URL, label: 'See the install numbers' },
+        okLabel: 'Take me to the setting',
+        cancelLabel: 'Dismiss',
+      });
+      if (!go) return;
+      switchMainTab('settings');
+      switchTab('general');
+      const sec = document.getElementById('installCountSection');
+      if (sec) {
+        sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        sec.classList.add('sp-flash');
+        setTimeout(() => sec.classList.remove('sp-flash'), 2400);
+      }
     }
 
     // PSA trigger mode UI helpers (v0.30.0+). Two pieces:
@@ -11608,6 +11711,16 @@
       view.scrollTop = view.scrollHeight;
     }
 
+    // ---- Listeners' sync (beta.18, lib/listen-reports.js) ----
+    async function loadListenReports() {
+      const pre = document.getElementById('listenReports');
+      if (!pre) return;
+      try {
+        const r = await fetch('/api/admin/listen-reports', { credentials: 'include', cache: 'no-store' });
+        pre.textContent = r.ok ? await r.text() : 'Could not load (HTTP ' + r.status + ').';
+      } catch (e) { pre.textContent = 'Could not load: ' + e.message; }
+    }
+
     // ---- Viewer problems (v0.33.287-master.19) ----
     async function loadViewerProblems() {
       const pre = document.getElementById('viewerProblems');
@@ -11681,6 +11794,40 @@
       if (!r.ok) { showAlert(r.data?.error || 'Restore failed'); return; }
       await loadGlobalCss();
       document.getElementById('gcssStatus').textContent = '✓ Restored the previous version.';
+    }
+    // "Save to file…" (v0.33.288-beta.20+, GitHub #127): downloads what's in
+    // the editor, named "<name> - YYYYMMDD-HHMM.<ext>" so exports don't
+    // overwrite each other.
+    function spStampedName(base, ext) {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      const stamp = '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+      const clean = String(base || 'ShowPilot').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'ShowPilot';
+      return clean + ' - ' + stamp + '.' + ext;
+    }
+    function spDownloadText(name, text, type) {
+      const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    async function saveTemplateToFile() {
+      if (selectedTplId === null) return;
+      // The code as it is now: the Code editor's text, or (Settings / Blocks)
+      // the page those make, which is saved as the template's draft.
+      let code = null;
+      if (currentMode === 'code' && monacoEditor) code = monacoEditor.getValue();
+      if (code === null) {
+        const r = await api('/templates/' + selectedTplId);
+        if (!r.ok) { showAlert('Could not read the template.'); return; }
+        code = r.data.draft_html || r.data.html || '';
+      }
+      const t = templates.find(x => x.id === selectedTplId);
+      spDownloadText(spStampedName(t ? t.name : 'Viewer page', 'html'), code, 'text/html');
+    }
+    function saveGlobalCssToFile() {
+      spDownloadText(spStampedName('Global CSS', 'css'), document.getElementById('gcssText').value || '', 'text/css');
     }
     async function loadGlobalCssFile(input) {
       const file = input.files && input.files[0];
@@ -11789,6 +11936,7 @@
       if (!r.ok) return;
       templates = r.data;
       renderTemplateList();
+      updateAdminPreviewBtn();
       // If nothing selected yet, load the active one
       if (selectedTplId === null) {
         const active = templates.find(t => t.is_active) || templates[0];
@@ -11805,7 +11953,8 @@
         const activeBadge = t.is_active ? '<span class="tpl-badge">ACTIVE</span>' : '';
         const builtinBadge = t.is_builtin ? '<span class="tpl-badge builtin">BUILT-IN</span>' : '';
         const lockedBadge = t.locked ? '<span class="tpl-badge locked">🔒</span>' : '';
-        div.innerHTML = `<span style="flex:1;">${escapeHtml(t.name)}</span>${activeBadge}${builtinBadge}${lockedBadge}`;
+        const previewBadge = t.admin_preview ? '<span class="tpl-badge preview" title="Admin preview: you see this page at your show\'s address; visitors don\'t">PREVIEW</span>' : '';
+        div.innerHTML = `<span style="flex:1;">${escapeHtml(t.name)}</span>${activeBadge}${previewBadge}${builtinBadge}${lockedBadge}`;
         div.onclick = () => selectTemplate(t.id);
         list.appendChild(div);
       });
@@ -11873,6 +12022,7 @@
 
       // Button states
       document.getElementById('tplActivateBtn').disabled = !!tpl.is_active;
+      updateAdminPreviewBtn();
       document.getElementById('tplDupBtn').disabled = false;
       document.getElementById('tplDeleteBtn').disabled = tpl.is_active || tpl.is_builtin || !!tpl.locked;
       applyLockUI(!!tpl.locked);
@@ -12037,6 +12187,30 @@
       const t = templates.find(x => x.id === selectedTplId);
       if (t) t.locked = newLocked ? 1 : 0;
       renderTemplateList();
+    }
+
+    // Admin preview (v0.33.288-beta.20+, GitHub #127; own address since
+    // beta.21): the selected page shows at /admin-preview, which only
+    // signed-in admins can open. The show's normal address stays the live page.
+    function updateAdminPreviewBtn() {
+      const b = document.getElementById('tplAdminPrevBtn');
+      if (!b) return;
+      const t = templates.find(x => x.id === selectedTplId);
+      b.disabled = !t || !!t.is_active;
+      b.textContent = t && t.admin_preview ? '✕ Stop admin preview' : '👁 Admin preview';
+    }
+    async function toggleAdminPreview() {
+      const t = templates.find(x => x.id === selectedTplId);
+      if (!t || t.is_active) return;
+      const on = !t.admin_preview;
+      const r = await api('/templates/' + t.id + '/admin-preview', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }),
+      });
+      if (!r.ok) { showAlert(r.data?.error || 'Could not change the admin preview.'); return; }
+      templates.forEach(x => { x.admin_preview = on && x.id === t.id ? 1 : 0; });
+      renderTemplateList();
+      updateAdminPreviewBtn();
+      if (on) window.open('/admin-preview', '_blank', 'noopener');
     }
 
     async function activateTemplate() {

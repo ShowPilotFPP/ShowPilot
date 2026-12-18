@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  const GROUPS = ['Show control', 'PSAs', 'Safeguards', 'Songs & categories', 'Viewer page', 'Visitors', 'Status', 'FPP', 'Layout'];
+  const GROUPS = ['Show control', 'Speak live', 'PSAs', 'Safeguards', 'Songs & categories', 'Viewer page', 'Visitors', 'Status', 'FPP', 'Layout'];
 
   // FPP tiles read the FPP Monitor's answer (ctx.fpp); its view is null
   // until the show player has reported.
@@ -30,6 +30,9 @@
   // Same for the Visitor Messages tile: messages are only fetched while it's on the Cockpit.
   const usesMessages = (layout) => (layout || []).some((t) => t && t.id === 'messages');
   // Same for PSA tiles: PSA status is only fetched while one is on the Cockpit.
+  // Saved-phrase tiles read the Speak live status (ctx.live); fetched only
+  // while one is on the Cockpit (or while editing, to list them).
+  const usesPhrases = (layout) => (layout || []).some((t) => t && /^phrase:/.test(String(t.id)));
   const usesPsa = (layout) => (layout || []).some((t) => t && (t.id === 'psaAny' || /^psa:/.test(String(t.id))));
 
   const cfgSwitch = (id, group, label, key, hint) =>
@@ -56,6 +59,9 @@
     // PSA is generated in catalog() ('psa:<sequence name>'); this one plays
     // whichever PSA has gone longest without playing.
     { id: 'psaAny', group: 'PSAs', label: 'Any PSA', kind: 'psa', psa: '', size: 2, hint: 'The PSA that has gone longest without playing' },
+    // Live announcements: type or tap a saved phrase and the show speakers
+    // say it over the show (public/admin/live-announce.js, compact mode).
+    { id: 'speak', group: 'Speak live', label: 'Speak', kind: 'speak', size: 2, hint: 'Type or tap a saved phrase; the show speakers say it' },
 
     // ---- Safeguards ----
     cfgSwitch('gate', 'Safeguards', 'Location check', 'check_viewer_present', 'Only nearby visitors can interact'),
@@ -140,7 +146,12 @@
     const psas = (ctx.seqs || []).filter(s => s.is_psa).map(s => ({
       id: 'psa:' + s.name, group: 'PSAs', label: s.display_name || s.name, kind: 'psa', psa: s.name, size: 2, hint: 'Send this PSA to the show',
     }));
-    return STATIC.concat(psas, cats);
+    // One tile per saved Speak live phrase (Tools → Announcements): one tap says it.
+    const live = ctx.live && ctx.live.settings;
+    const phrases = (live && Array.isArray(live.phrases) ? live.phrases : []).map(p => ({
+      id: 'phrase:' + p.label, group: 'Speak live', label: p.label, kind: 'phrase', phrase: p.label, size: 1, hint: p.text,
+    }));
+    return STATIC.concat(phrases, psas, cats);
   }
 
   const DEFAULT_LAYOUT = [
@@ -153,5 +164,5 @@
   // Layout ids that are copies of a repeatable tile ('spacer3' -> 'spacer').
   function baseId(id) { const m = /^(spacer)\d+$/.exec(String(id || '')); return m ? m[1] : id; }
 
-  window.SPTiles = { GROUPS, catalog, DEFAULT_LAYOUT, parseCategories, baseId, usesFpp, usesMessages, usesPsa };
+  window.SPTiles = { GROUPS, catalog, DEFAULT_LAYOUT, parseCategories, baseId, usesFpp, usesMessages, usesPsa, usesPhrases };
 })();

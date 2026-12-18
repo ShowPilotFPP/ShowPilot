@@ -3,9 +3,9 @@
   "home": "getting-started",
   "sections": [
     { "title": "Start here", "docs": ["getting-started", "how-it-works", "signing-in"] },
-    { "title": "Show control", "docs": ["dashboard", "fpp-monitor", "sequences", "psas", "queue", "messages", "stats"] },
+    { "title": "Show control", "docs": ["dashboard", "fpp-monitor", "sequences", "psas", "triggers", "queue", "messages", "visitors", "stats"] },
     { "title": "Viewer page", "docs": ["viewer-editor", "viewer-help-faq", "viewer-effects", "viewer-phone", "viewer-schedule", "viewer-globalcss", "viewer-translation"] },
-    { "title": "Settings", "docs": ["settings-general", "settings-jukebox", "settings-voting", "settings-race", "settings-show-buttons", "settings-audio", "settings-app", "settings-showpilot-app", "settings-safeguards", "settings-public-access", "settings-backup", "settings-cockpit", "settings-updates", "settings-debug"] },
+    { "title": "Settings", "docs": ["settings-general", "settings-jukebox", "settings-voting", "settings-race", "settings-show-buttons", "settings-audio", "settings-app", "settings-showpilot-app", "settings-safeguards", "settings-public-access", "settings-backup", "settings-cockpit", "settings-home-assistant", "settings-updates", "settings-debug"] },
     { "title": "Player, tools & users", "docs": ["plugin", "tools-normalizer", "tools-announcer", "users"] },
     { "title": "Guides", "docs": ["phone-audio", "fpp-plugin", "templates", "cockpit", "troubleshooting"] }
   ],
@@ -18,8 +18,10 @@
     "fpp-monitor":           { "title": "FPP Monitor", "area": "Show control", "file": "fpp-monitor.md", "context": ["fpp"] },
     "sequences":             { "title": "Sequences", "area": "Show control", "file": "sequences.md", "context": ["sequences"] },
     "psas":                  { "title": "PSAs", "area": "Show control", "file": "psas.md", "context": ["psas"] },
+    "triggers":              { "title": "Triggers", "area": "Show control", "file": "triggers.md", "context": ["triggers"] },
     "queue":                 { "title": "Queue", "area": "Show control", "file": "queue.md", "context": ["queue"] },
     "messages":              { "title": "Messages", "area": "Show control", "file": "messages.md", "context": ["messages"] },
+    "visitors":              { "title": "Visitors", "area": "Show control", "file": "visitors.md", "context": ["visitors"] },
     "stats":                 { "title": "Stats", "area": "Show control", "file": "stats.md", "context": ["stats"] },
 
     "viewer-editor":         { "title": "Template Editor", "area": "Viewer page", "file": "viewer-editor.md", "context": ["viewer/viewer-editor", "viewer"] },
@@ -42,6 +44,7 @@
     "settings-public-access":{ "title": "Public Access", "area": "Settings", "file": "settings-public-access.md", "context": ["settings/public-access"], "hideHosted": true },
     "settings-backup":       { "title": "Backup & Restore", "area": "Settings", "file": "settings-backup.md", "context": ["settings/backup"] },
     "settings-cockpit":      { "title": "Cockpit settings", "area": "Settings", "file": "settings-cockpit.md", "context": ["settings/cockpit"] },
+    "settings-home-assistant": { "title": "Home Assistant", "area": "Settings", "file": "settings-home-assistant.md", "context": ["settings/home-assistant"] },
     "settings-updates":      { "title": "Updates", "area": "Settings", "file": "settings-updates.md", "context": ["settings/updates"], "hideHosted": true },
     "settings-debug":        { "title": "Debug", "area": "Settings", "file": "settings-debug.md", "context": ["settings/debug"] },
 

@@ -32,6 +32,18 @@ class ShowPlayer {
     return json;
   }
 
+  // Like call(), but returns { status, body } instead of throwing on an error.
+  async callRaw(method, path, body) {
+    const r = await fetch(this.sp.base + '/api/plugin' + path, {
+      method,
+      headers: { authorization: 'Bearer ' + this.sp.showToken, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let json; try { json = JSON.parse(text); } catch { json = text; }
+    return { status: r.status, body: json };
+  }
+
   // The playlist the show player offers to viewers ("sync").
   async sync(names) {
     this.playlist = names.slice();

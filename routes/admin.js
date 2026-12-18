@@ -215,7 +215,7 @@ router.put('/me/cockpit-layout', requireAdmin, (req, res) => {
   for (const t of layout) {
     const id = t && typeof t.id === 'string' ? t.id : '';
     const size = t && Number(t.size);
-    if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(id) && !/^(cat|psa):[^\u0000-\u001f]{1,200}$/.test(id)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9]{0,39}$/.test(id) && !/^(cat|psa|phrase):[^\u0000-\u001f]{1,200}$/.test(id)) {
       return res.status(400).json({ error: 'Invalid tile id' });
     }
     if (![1, 2, 4].includes(size)) return res.status(400).json({ error: 'Invalid tile size' });
@@ -367,6 +367,9 @@ router.put('/config', requireAdmin, (req, res) => {
     'cooldown_default',
     'cooldown_show_cooled',
     'blocked_ips',
+    // Spam guard (v0.33.288-beta.1+, lib/visitor-guard.js)
+    'spam_guard_enabled', 'spam_guard_actions', 'spam_guard_window_sec', 'spam_guard_block_min',
+    'spam_guard_ip_enabled', 'spam_guard_ip_ids', 'spam_guard_ip_block_min',
     // Viewer player decoration
     'player_decoration',
     'player_decoration_animated',
@@ -401,6 +404,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'install_count_enabled',
     'install_count_location',
     'install_count_notice_seen',
+    'install_count_nudge_seen',
     'pwa_admin_enabled',
     'pwa_viewer_enabled',
     'pwa_viewer_name',
@@ -438,6 +442,11 @@ router.put('/config', requireAdmin, (req, res) => {
     'show_buttons_viewer_gap_seconds',
     'show_buttons_heading',
     'show_buttons_layout',
+    'custom_triggers_enabled',
+    'custom_triggers_cooldown_seconds',
+    'custom_triggers_when',
+    'custom_triggers_viewer_gap_seconds',
+    'custom_triggers_redirect_seconds',
   ];
   const updates = {};
   for (const k of allowed) {
@@ -445,6 +454,7 @@ router.put('/config', requireAdmin, (req, res) => {
   }
   require('../lib/visitor-messages').sanitizeSettings(updates);
   require('../lib/show-buttons').sanitizeSettings(updates);
+  require('../lib/custom-triggers').sanitizeSettings(updates);
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)
   if ('cooldown_unit' in updates) updates.cooldown_unit = updates.cooldown_unit === 'songs' ? 'songs' : 'minutes';
@@ -470,7 +480,7 @@ router.put('/config', requireAdmin, (req, res) => {
   if ('install_count_location' in updates && !['off', 'country', 'region', 'city'].includes(updates.install_count_location)) {
     return res.status(400).json({ error: 'Location must be off, country, region or city' });
   }
-  for (const k of ['install_count_enabled', 'install_count_notice_seen', 'seo_indexing']) {
+  for (const k of ['install_count_enabled', 'install_count_notice_seen', 'install_count_nudge_seen', 'seo_indexing']) {
     if (k in updates) updates[k] = updates[k] ? 1 : 0;
   }
   // Search & link previews (lib/seo.js): one line of plain text.
@@ -1165,6 +1175,52 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
   res.json(r);
 });
 // Open viewer pages pick up added/edited/removed buttons straight away.
+// ---- Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js) ----
+// GET → { triggers, actions, baseUrl, reserved }.
+router.get('/triggers', requireAdmin, (req, res) => {
+  const ct = require('../lib/custom-triggers');
+  const sb = require('../lib/show-buttons');
+  const cfg = getConfig();
+  res.json({ triggers: ct.list(), actions: ct.actionList(), ...require('../lib/play-song').options(), baseUrl: (cfg.public_base_url || '').trim().replace(/\/+$/, ''), pluginPolling: sb.pluginWanted(cfg) });
+});
+// Effect / sequence, command preset and script names from the show player
+// (lib/fpp-names.js), for the Triggers page's pickers. ?fresh=1 skips the
+// 30-second cache.
+router.get('/fpp-names', requireAdmin, async (req, res) => {
+  res.json(await require('../lib/fpp-names').names({ fresh: req.query.fresh === '1' }));
+});
+router.post('/triggers', requireAdmin, (req, res) => {
+  const r = require('../lib/custom-triggers').save(req.body || {});
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json(r);
+});
+router.post('/triggers/delete', requireAdmin, (req, res) => {
+  res.json({ ok: true, deleted: require('../lib/custom-triggers').remove((req.body || {}).id) });
+});
+router.post('/triggers/enabled', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  res.json({ ok: true, changed: require('../lib/custom-triggers').setEnabled(b.id, !!b.enabled) });
+});
+router.post('/triggers/test', requireAdmin, (req, res) => {
+  const r = require('../lib/custom-triggers').test((req.body || {}).id, getConfig());
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json(r);
+});
+// QR code (SVG) for a trigger's address. Needs the public address
+// (Settings → General) so the code points somewhere phones can reach.
+router.get('/triggers/:id/qr', requireAdmin, async (req, res) => {
+  const t = require('../lib/custom-triggers').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'Not found' });
+  const base = (getConfig().public_base_url || '').trim().replace(/\/+$/, '');
+  if (!base) return res.status(400).json({ error: 'Set your show\'s public web address in Settings → General first.' });
+  try {
+    const svg = await QRCode.toString(base + '/' + t.code, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' });
+    res.set('Content-Type', 'image/svg+xml');
+    if (req.query.download) res.set('Content-Disposition', 'attachment; filename="trigger-' + t.code + '.svg"');
+    res.send(svg);
+  } catch (e) { res.status(500).json({ error: 'Could not make the QR code.' }); }
+});
+
 function pushShowButtons(req) {
   const io = req.app.get('io');
   if (!io) return;
@@ -1943,7 +1999,27 @@ router.get('/templates', requireAdmin, (req, res) => {
     FROM viewer_page_templates
     ORDER BY is_builtin DESC, name ASC
   `).all();
-  res.json(rows);
+  // admin_preview: the template signed-in admins see at the show's address
+  // (beta.20+, GitHub #127).
+  const pv = Number(getConfig().admin_preview_template_id) || 0;
+  res.json(rows.map(r => ({ ...r, admin_preview: !r.is_active && r.id === pv ? 1 : 0 })));
+});
+
+// Admin preview (v0.33.288-beta.20+, GitHub #127): { on: true } makes this
+// template what signed-in admins see at the show's normal address (with an
+// "Admin preview" bar), so a page can be tried during the show without
+// visitors seeing it. { on: false } turns it off. One template at a time;
+// never the live one.
+router.post('/templates/:id/admin-preview', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare(`SELECT id, is_active FROM viewer_page_templates WHERE id = ?`).get(id);
+  if (!row) return res.status(404).json({ error: 'Template not found' });
+  const on = !!(req.body && req.body.on);
+  if (on && row.is_active) return res.status(400).json({ error: 'This page is already live, so everyone sees it.' });
+  const cur = Number(getConfig().admin_preview_template_id) || 0;
+  if (on) updateConfig({ admin_preview_template_id: id });
+  else if (cur === id) updateConfig({ admin_preview_template_id: 0 });
+  res.json({ ok: true, adminPreviewId: on ? id : (cur === id ? 0 : cur) });
 });
 
 router.get('/templates/:id', requireAdmin, (req, res) => {
@@ -2000,6 +2076,7 @@ router.delete('/templates/:id', requireAdmin, (req, res) => {
   if (row.is_active) return res.status(400).json({ error: "Can't delete the active template. Activate another first." });
   if (row.locked) return res.status(423).json({ error: "Can't delete a locked template. Unlock it first." });
   db.prepare(`DELETE FROM viewer_page_templates WHERE id = ?`).run(id);
+  if ((Number(getConfig().admin_preview_template_id) || 0) === id) updateConfig({ admin_preview_template_id: 0 });
   res.json({ ok: true });
 });
 
@@ -2047,7 +2124,7 @@ router.get('/server-log/download', requireAdmin, (req, res) => {
   res.send(header + sl.redact(sl.fullText()));
 });
 
-// ---- Send to support (v0.33.287-master.15) ----
+// ---- Send to support (from master.15; in the beta since beta.17) ----
 // GET  /support/preview -> the exact report text that Send would post
 // POST /support/send { message, email? } -> { ok, ref }
 // Built and cleaned here (lib/support-bundle.js); sent only on Send.
@@ -2068,6 +2145,13 @@ router.get('/viewer-problems', requireAdmin, (req, res) => {
   const h = Math.min(168, Math.max(1, parseInt(req.query.hours, 10) || 24));
   try {
     res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(require('../lib/viewer-problems').summaryText(h));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Listeners' sync reports (lib/listen-reports.js), as plain text for
+// Settings → Debug.
+router.get('/listen-reports', requireAdmin, (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send(require('../lib/listen-reports').summaryText());
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 router.post('/support/send', requireAdmin, async (req, res) => {
@@ -2123,16 +2207,19 @@ router.post('/global-css/restore', requireAdmin, (req, res) => {
 
 router.post('/templates/:id/activate', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
-  const row = db.prepare(`SELECT id FROM viewer_page_templates WHERE id = ?`).get(id);
+  const row = db.prepare(`SELECT id, name FROM viewer_page_templates WHERE id = ?`).get(id);
   if (!row) return res.status(404).json({ error: 'Template not found' });
   const tx = db.transaction(() => {
     db.prepare(`UPDATE viewer_page_templates SET is_active = 0`).run();
     db.prepare(`UPDATE viewer_page_templates SET is_active = 1 WHERE id = ?`).run(id);
   });
   tx();
+  // The page that just went live no longer needs an admin preview.
+  if ((Number(getConfig().admin_preview_template_id) || 0) === id) updateConfig({ admin_preview_template_id: 0 });
   // Open viewer pages switch to the new template live (v0.33.231+).
   const io = req.app.get('io');
   if (io) io.emit('viewerTemplateChanged', { templateId: id });
+  console.log(`[viewer-page] switched to "${row.name}" by ${req.user.username}`);
   res.json({ ok: true });
 });
 

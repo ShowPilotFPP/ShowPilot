@@ -2,6 +2,32 @@
 
 Tools for finding out what went wrong: ShowPilot's own log, and switches that help you measure and fix Listen on Phone timing. You won't need this page day to day.
 
+## Listeners' sync
+
+Every phone playing the show reports its timing here every 10 seconds while it plays: the web player, and the ShowPilot app from version 1.0.6. Each listener gets a block:
+
+- **vs show**: how far that phone's position is from where ShowPilot says the show is at that moment. Positive means the phone is ahead. It's given for the latest report and as a median and range over the last few minutes, so you can tell a steady gap from one that's growing.
+- **drift** and **speed**: what the phone itself thinks its error is, and how much it's speeding up or slowing down to fix it.
+- **output delay**: the delay the phone reports between playing a sound and it coming out of the speaker, and whether it came from the hardware's clock or an estimate. A phone whose output delay looks far too large or small is the usual reason one phone is ahead or behind while the others agree.
+- **path** and **buffer**: how the phone is playing the audio.
+- **timing**: the listener's own timing setting for that speaker. **show offset** is your Audio sync offset.
+
+Reports are kept for 30 minutes in memory only, with no IP addresses or phone IDs. They're also included in Send to support.
+
+## Viewer problems
+
+Problems listeners' phones reported from the ShowPilot app (audio that wouldn't load, stopped by itself or stayed out of sync), counted by problem and phone type, plus requests and votes that were turned down, by the reason the viewer was shown. Pick **Last 3 hours**, **Last 24 hours** or **Last 7 days**. No IP addresses or viewer details are kept, and entries are deleted after 7 days.
+
+## Send to support
+
+Sends one report to ShowPilot support: your message, ShowPilot's version and settings, the viewer problems above and the server log. It's cleaned on your server before anything leaves: tokens, passwords, IP addresses, web addresses, email addresses, your show's name and its location are taken out.
+
+1. Describe what's going wrong and when it started. Add your email if you'd like a reply.
+2. Press **See what will be sent** to read the whole report first.
+3. Press **Send**. You get a reference to mention if you also open a GitHub issue.
+
+Nothing is sent until you press **Send**.
+
 ## Server log
 
 A running record of what ShowPilot has been doing: what the show player was told to play, what it reported playing, requests, votes and errors. The latest lines load when you open this page.

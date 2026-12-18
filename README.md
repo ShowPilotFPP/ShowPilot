@@ -76,6 +76,7 @@ You get an admin with a live dashboard, a tablet show-remote mode (Cockpit), sta
 - **Multi-user authentication** — username + password, bcrypt hashed, JWT session cookies. Per-user "remember me" (30-day cookie or session-only). Force-password-change flag for new accounts
 - **User management** — add/edit/disable/delete users. Self-protection: can't disable yourself, can't delete the last user
 - **Themes** — Stage·Dark and Stage·Light core themes for the admin UI, plus seasonal variants (Christmas, Halloween, Easter, St. Patrick's, Independence Day, Valentine's) you can switch between
+- **Home Assistant** — see what the show is doing, start automations from it, and change the viewer page from an automation, with the [ShowPilot integration](https://github.com/ShowPilotFPP/showpilot-ha). No MQTT needed
 - **Sequence snapshots** — save your current playlist configuration (display names, artists, sort order, visibility) as a named snapshot. Restore later when switching seasons. Non-destructive: preserves play history, vote stats, queue state
 - **Live stats dashboard** — votes per round, jukebox queue depth, plays per sequence, last-played times, viewer count, plus visitor charts over time
 - **Viewer QR code** — ready-to-print QR code for your viewer page

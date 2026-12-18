@@ -32,6 +32,18 @@ if (args.includes('--steps')) {
 }
 const filters = args.filter(a => !a.startsWith('--')).map(a => a.toLowerCase());
 
+// The admin sidebar's version label is hand-written in public/admin/index.html
+// and has been left behind more than once: stop before any scenario runs.
+{
+  const pkg = require('../package.json').version;
+  const html = fs.readFileSync(path.join(ROOT, '..', 'public', 'admin', 'index.html'), 'utf8');
+  const label = (/<span class="app-version">v([^<]+)<\/span>/.exec(html) || [])[1];
+  if (label !== pkg) {
+    console.error(`✗ Admin sidebar says v${label}, package.json says ${pkg}: update public/admin/index.html (.app-version).`);
+    process.exit(1);
+  }
+}
+
 // ---- Parse .feature files ------------------------------------------------
 // Feature: <title>          (optional)
 // Scenario: <title>

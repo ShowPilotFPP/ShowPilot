@@ -984,6 +984,113 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  // ======= Custom Triggers (v0.33.288-beta.11+, GitHub #117) =======
+  // /<code> redirects to this page as /?trigger=<code>. We take the code off
+  // the address bar right away (a refresh or a shared link doesn't fire it
+  // again), send the press from the browser (link previews never run this)
+  // and show a toast. Templates can:
+  //   - restyle the toast: .sp-trigger-toast (+ --pending / --ok / --error),
+  //     __icon, __body, __title, __message, __close, and CSS variables
+  //     --sp-trigger-toast-bg / -color / -ok / -error / -radius / -font /
+  //     -top. Our <style> goes first in <head>, so a template rule for the
+  //     same class wins, while broad resets (div {...}) don't reach it.
+  //   - react in their own script: window 'showpilot:trigger' event,
+  //     detail { code, state: 'pending'|'ok'|'error', name, icon, message, waitMs }.
+  //   - hide our toast and show their own: <body data-showpilot-trigger-toast="off">.
+  //   - fire one from a button: ShowPilotTrigger('Santa') (returns the result).
+  const TRIGGER_TOAST_CSS = `
+.sp-trigger-toast{position:fixed;left:50%;top:calc(var(--sp-trigger-toast-top,16px) + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:12px;box-sizing:border-box;width:max-content;max-width:min(92vw,440px);padding:12px 14px 12px 16px;border-radius:var(--sp-trigger-toast-radius,14px);background:var(--sp-trigger-toast-bg,rgba(17,24,39,.97));color:var(--sp-trigger-toast-color,#f9fafb);font-family:var(--sp-trigger-toast-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);font-size:15px;line-height:1.35;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.35);border-left:4px solid var(--sp-trigger-toast-accent,#9ca3af);animation:sp-trigger-toast-in .25s ease-out}
+.sp-trigger-toast--ok{--sp-trigger-toast-accent:var(--sp-trigger-toast-ok,#22c55e)}
+.sp-trigger-toast--error{--sp-trigger-toast-accent:var(--sp-trigger-toast-error,#ef4444)}
+.sp-trigger-toast__icon{font-size:28px;line-height:1;flex:none}
+.sp-trigger-toast__body{flex:1;min-width:0}
+.sp-trigger-toast__title{font-weight:700}
+.sp-trigger-toast__message{opacity:.92}
+.sp-trigger-toast__close{flex:none;background:none;border:0;color:inherit;opacity:.7;font-size:22px;line-height:1;padding:4px 6px;cursor:pointer;min-height:0;min-width:0}
+.sp-trigger-toast.sp-trigger-toast--leaving{opacity:0;transition:opacity .3s}
+@keyframes sp-trigger-toast-in{from{transform:translate(-50%,-14px)}to{transform:translate(-50%,0)}}`;
+  let triggerToastEl = null;
+  let triggerToastTimer = null;
+  function triggerToast(d) {
+    try { window.dispatchEvent(new CustomEvent('showpilot:trigger', { detail: d })); } catch (_) { /* old browser */ }
+    if (!document.body || document.body.getAttribute('data-showpilot-trigger-toast') === 'off') return;
+    if (!document.getElementById('sp-trigger-toast-style')) {
+      const st = document.createElement('style');
+      st.id = 'sp-trigger-toast-style';
+      st.textContent = TRIGGER_TOAST_CSS;
+      const head = document.head || document.documentElement;
+      head.insertBefore(st, head.firstChild);
+    }
+    if (!triggerToastEl || !triggerToastEl.isConnected) {
+      triggerToastEl = document.createElement('div');
+      triggerToastEl.setAttribute('role', 'status');
+      triggerToastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(triggerToastEl);
+    }
+    const el = triggerToastEl;
+    el.className = 'sp-trigger-toast sp-trigger-toast--' + d.state;
+    el.setAttribute('data-trigger', d.code || '');
+    el.textContent = '';
+    const mk = (cls, txt, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; if (txt) e.textContent = txt; return e; };
+    if (d.icon) el.appendChild(mk('sp-trigger-toast__icon', d.icon, 'span'));
+    const body = mk('sp-trigger-toast__body');
+    if (d.name) body.appendChild(mk('sp-trigger-toast__title', d.name));
+    body.appendChild(mk('sp-trigger-toast__message', d.message));
+    el.appendChild(body);
+    const close = mk('sp-trigger-toast__close', '×', 'button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close');
+    close.addEventListener('click', () => { el.remove(); });
+    el.appendChild(close);
+    clearTimeout(triggerToastTimer);
+    if (d.state !== 'pending') {
+      triggerToastTimer = setTimeout(() => {
+        el.classList.add('sp-trigger-toast--leaving');
+        setTimeout(() => { if (el.classList.contains('sp-trigger-toast--leaving')) el.remove(); }, 350);
+      }, d.state === 'ok' ? 6000 : 10000);
+    }
+  }
+  async function sendTrigger(code, toast) {
+    code = String(code || '').trim().replace(/^\/+/, '');
+    const show = (d) => { d.code = code; if (toast !== false) triggerToast(d); return d; };
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(code)) return show({ state: 'error', message: 'That trigger address isn’t valid.' });
+    show({ state: 'pending', message: 'Sending to the show…' });
+    const body = { code };
+    if (boot.requiresLocation) {
+      try {
+        const loc = await getLocation();
+        body.viewerLat = loc.lat;
+        body.viewerLng = loc.lng;
+      } catch (e) {
+        return show({ state: 'error', message: 'This needs your location to check you’re at the show. ' + ((e && e.help) || '') });
+      }
+    }
+    let r;
+    try { r = await postJson('/api/trigger', body); }
+    catch (_) { return show({ state: 'error', message: 'Couldn’t reach the show. Check your connection and try again.' }); }
+    const d = r.data || {};
+    if (r.ok) return show({ state: 'ok', name: d.name || '', icon: d.icon || '', message: d.message || 'Sent! Watch the lights.' });
+    let msg = d.error || 'That didn’t work. Try again.';
+    if (d.waitMs > 0) msg += ' Ready again in ' + Math.ceil(d.waitMs / 1000) + 's.';
+    return show({ state: 'error', name: d.name || '', icon: d.icon || '', message: msg, waitMs: d.waitMs || 0 });
+  }
+  window.ShowPilotTrigger = function (code, opts) { return sendTrigger(code, !(opts && opts.toast === false)); };
+  function runTriggerFromUrl() {
+    let code = null;
+    try {
+      const u = new URL(location.href);
+      code = u.searchParams.get('trigger');
+      if (code === null) return;
+      u.searchParams.delete('trigger');
+      history.replaceState(history.state, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash);
+    } catch (_) { return; }
+    // The page's admin preview frame never fires triggers.
+    if (window.top !== window.self && /\/admin\//.test(document.referrer || '')) return;
+    sendTrigger(code);
+  }
+  if (document.body) runTriggerFromUrl();
+  else document.addEventListener('DOMContentLoaded', runTriggerFromUrl);
+
   // Globals exposed to template onclick handlers
   window.ShowPilotVote = async function (sequenceName) {
     if (listenOnlyBlocked()) return;
@@ -1376,11 +1483,23 @@
     })();
   }
 
+  // Blocked from the whole page (Visitors page, v0.33.288-beta.1): reload, so
+  // the server's "isn't available" page replaces this one and every sound and
+  // timer on it stops at once.
+  let spDark = false;
+  function spGoDark() {
+    if (spDark) return;
+    spDark = true;
+    try { document.documentElement.style.background = '#000'; document.body.style.visibility = 'hidden'; } catch (_) {}
+    try { document.querySelectorAll('audio,video').forEach(m => { try { m.pause(); } catch (_) {} }); } catch (_) {}
+    location.reload();
+  }
   async function refreshState() {
     try {
       const sentAt = Date.now();
       const res = await fetch('/api/state', { credentials: 'include' });
       const receivedAt = Date.now(); // headers in; before parsing the body
+      if (res.status === 403) { const d = await res.json().catch(() => null); if (d && d.blocked) spGoDark(); return; }
       if (!res.ok) return;
       const data = await res.json();
       noteServerTime(data.serverNowMs, sentAt, receivedAt);
@@ -1960,10 +2079,19 @@
     }
   });
 
-  // Heartbeat (for active viewer count)
-  setInterval(() => {
-    fetch('/api/heartbeat', { method: 'POST', credentials: 'include' }).catch(() => {});
-  }, 15000);
+  // Heartbeat (for active viewer count). Since v0.33.288-beta.1 it also keeps
+  // a copy of this phone's signed visitor ID (`vt`) in localStorage and sends
+  // it back as X-SP-Viewer, so clearing cookies doesn't make a new visitor.
+  function spHeartbeat() {
+    let vt = '';
+    try { vt = localStorage.getItem('sp_vt') || ''; } catch (_) {}
+    const headers = /^[0-9a-f]{32}\.[0-9a-f]{16}$/.test(vt) ? { 'X-SP-Viewer': vt } : {};
+    fetch('/api/heartbeat', { method: 'POST', credentials: 'include', headers })
+      .then(r => r.json())
+      .then(d => { if (d && typeof d.vt === 'string' && d.vt !== vt) { try { localStorage.setItem('sp_vt', d.vt); } catch (_) {} } })
+      .catch(() => {});
+  }
+  setInterval(spHeartbeat, 15000);
 
   // Poll state every 3s for live updates (Socket.io provides instant updates too)
   setInterval(refreshState, 3000);
@@ -2413,13 +2541,14 @@
   }
 
   // Initial heartbeat + immediate state refresh
-  fetch('/api/heartbeat', { method: 'POST', credentials: 'include' }).catch(() => {});
+  spHeartbeat();
   refreshState();
 
   // Try Socket.io if available for instant updates
   try {
     if (window.io) {
       const socket = window.io();
+      socket.on('spBlocked', () => spGoDark());
       socket.on('voteUpdate', () => refreshState());
       socket.on('queueUpdated', () => refreshState());
       socket.on('nowPlaying', () => refreshState());
@@ -2461,6 +2590,10 @@
 
       // ---- Race mode socket events (v0.33.155+) ----
       socket.on('showButtonsUpdate', (data) => applyShowButtonsState(data));
+      // Live announcements (the Listen on Phone player handles them).
+      socket.on('liveAnnounceReady', (d) => { if (window.__spLiveAnnounce) window.__spLiveAnnounce.ready(d); });
+      socket.on('liveAnnounce', (d) => { if (window.__spLiveAnnounce) window.__spLiveAnnounce.play(d); });
+      socket.on('liveAnnounceStop', (d) => { if (window.__spLiveAnnounce) window.__spLiveAnnounce.stop(d); });
       socket.on('raceStarted', (data) => {
         initRaceUI(data);
         refreshState();
@@ -2503,7 +2636,7 @@
   //   4. Pre-fetches next song's AudioBuffer while current plays — zero gap
   //   5. Re-syncs once per second with cheap REST poll (no per-second WebSocket needed)
   //
-  // This matches PulseMesh-quality sync without C++ or Node.
+  // Commercial-grade sync without C++ or Node.
   //
   // Player UI is sticky bottom-of-page when open. "Hide" minimizes to a small
   // status pill while audio keeps playing.
@@ -4438,7 +4571,12 @@
     // channel, and the result is wrong (field test: 61 ms measured, sync
     // badly off). Android avoids it by opening the phone's own mic; iOS
     // switches anyway. Test mode (?calibrate=1) still shows it, with a warning.
-    const ltChirpOk = (ltChirpTest || (!IS_IOS && !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.beepCalibration === true))) &&
+    // Never on iPhone/iPad (v0.33.288-beta.6), not even in ?calibrate test
+    // mode: turning the mic on in Safari moves a Bluetooth speaker or car that
+    // has a microphone into phone-call audio, so the page's own beep test
+    // measures call delay and can leave the player stuck. iPhones measure with
+    // the ShowPilot app (or its App Clip) instead.
+    const ltChirpOk = !IS_IOS && (ltChirpTest || !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.beepCalibration === true)) &&
       !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     const LT_CHIRP_COUNT = 8, LT_CHIRP_GAP = 1.1, LT_CHIRP_LEN = 0.12;
     let ltChirpLast = null, ltChirpReport = null;
@@ -4889,6 +5027,166 @@
         if (rep && ltChirpTest) { rep.hidden = false; rep.querySelector('textarea').value = ltChirpReport; }
       }
     }
+    // ---- Measure with the ShowPilot app (v0.33.287-beta.1) ----
+    // A web page can't measure a car or speaker on iPhone: turning the mic on
+    // moves the sound to the call channel or the phone speaker. So the page
+    // hands off to the ShowPilot app, which measures natively and sends the
+    // result to the app directory server under a one-time token:
+    //   1. here: make a token, keep it on this phone, close the player and
+    //      go to sync.showpilot.dev/sync?t=&s=&r= (opens the app);
+    //   2. the app measures, POSTs the result, reopens this page ?spsync=<token>;
+    //   3. this page collects it once (GET /api/sync/<token>?s=<this site>),
+    //      sets the timing and saves it under the speaker's name.
+    // Shown on iPhone/iPad with the owner's switch, and on any phone in the
+    // ?calibrate=1 test mode. Never inside the app's own viewer.
+    // Which number: the app's extraMs (the part the car adds beyond what the
+    // phone reports). The browser already covers what it reports itself, the
+    // same way the app does, so extraMs is the listener timing. The app's
+    // totalMs also counts the app's own playback buffer and isn't used.
+    const SP_SYNC_HOST = 'https://sync.showpilot.dev'; // the handoff's own host (beta.4; was installs.showpilot.dev)
+    const LT_HANDOFF_KEY = 'sp_sync_handoff', LT_HANDOFF_DONE = 'sp_sync_handoff_done';
+    const LT_HANDOFF_MAX_AGE_MS = 20 * 60 * 1000;
+    const ltInApp = !!(window.ShowPilotApp && typeof window.ShowPilotApp.send === 'function');
+    const ltAppOk = !ltInApp && !!(window.crypto && crypto.getRandomValues) &&
+      (ltChirpTest || (IS_IOS && !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.beepCalibration === true)));
+    let ltAppLast = null;
+    function ltAppMsg(html) {
+      ltAppLast = html;
+      const el = ltSheet && ltSheet.querySelector('.sp-lt-app-msg');
+      if (el) el.innerHTML = html;
+    }
+    function ltAppToken() {
+      const b = new Uint8Array(24);
+      crypto.getRandomValues(b);
+      let str = '';
+      for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]);
+      return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function ltAppGo() {
+      const token = ltAppToken();
+      try { localStorage.setItem(LT_HANDOFF_KEY, JSON.stringify({ token, show: location.origin, at: Date.now() })); } catch (_) {
+        ltAppMsg('This browser won’t let the page remember the measurement (private browsing?). Set the timing by ear instead.');
+        return;
+      }
+      // Close the player now: the listener comes back in a new tab, and one
+      // stream at a time is the rule.
+      try { if (ltSheet) ltClose(); } catch (_) {}
+      try { if (panelMode !== 'closed') setMode('closed'); } catch (_) {}
+      const back = new URL(location.href);
+      back.searchParams.delete('spsync');
+      back.searchParams.set('spsync', token);
+      back.hash = '';
+      const q = new URLSearchParams({ t: token, s: location.origin, r: back.href });
+      console.log('[ShowPilot] handing off to the ShowPilot app to measure');
+      location.href = SP_SYNC_HOST + '/sync?' + q.toString();
+    }
+
+    // Banner for the result (and for the tab left behind). Not inside the
+    // player: the player may be closed, and iOS needs a tap to start sound.
+    function ltAppBanner(html, opts) {
+      let el = document.getElementById('sp-sync-banner');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'sp-sync-banner';
+        el.setAttribute('role', 'status');
+        // Top of the screen, so it never covers the Listen button or the player.
+        el.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:2147483646;' +
+          'max-width:520px;margin:0 auto;padding:14px 44px 14px 16px;border-radius:14px;background:#141a26;color:#f4ecdb;' +
+          'border:1px solid rgba(244,236,219,.18);box-shadow:0 10px 30px rgba(0,0,0,.45);font:15px/1.45 system-ui,-apple-system,sans-serif';
+        document.body.appendChild(el);
+      }
+      el.innerHTML = html + '<button type="button" aria-label="Close" style="position:absolute;top:8px;right:8px;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#b6b09c;font-size:20px;line-height:1">×</button>';
+      el.querySelector('button[aria-label="Close"]').addEventListener('click', () => el.remove());
+      if (opts && opts.autoHideMs) setTimeout(() => { if (el.isConnected) el.remove(); }, opts.autoHideMs);
+      return el;
+    }
+
+    // Coming back from the app with ?spsync=<token>.
+    async function ltAppReturn() {
+      let token = null;
+      try { token = new URL(location.href).searchParams.get('spsync'); } catch (_) {}
+      if (!token) return;
+      // Take the token out of the address bar either way.
+      try {
+        const u = new URL(location.href);
+        u.searchParams.delete('spsync');
+        history.replaceState(history.state, '', u.pathname + (u.search ? u.search : '') + u.hash);
+      } catch (_) {}
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return;
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(LT_HANDOFF_KEY) || 'null'); } catch (_) {}
+      // Only a measurement this phone asked for (a forwarded link does nothing).
+      if (!saved || saved.token !== token || saved.show !== location.origin || Date.now() - saved.at > LT_HANDOFF_MAX_AGE_MS) {
+        console.log('[ShowPilot] sync link ignored: not started on this phone (or too old)');
+        return;
+      }
+      ltAppBanner('Getting your measurement from the ShowPilot app…');
+      let result = null;
+      for (let i = 0; i < 10 && !result; i++) {
+        try {
+          const r = await fetch(SP_SYNC_HOST + '/api/sync/' + encodeURIComponent(token) + '?s=' + encodeURIComponent(location.origin), { cache: 'no-store' });
+          if (r.ok) result = await r.json();
+        } catch (_) {}
+        if (!result) await new Promise(res => setTimeout(res, 2000));
+      }
+      try { localStorage.removeItem(LT_HANDOFF_KEY); } catch (_) {}
+      const extra = result && Number(result.extraMs);
+      if (!result || result.show !== location.origin || !isFinite(extra) || extra < -1000 || extra > 3000) {
+        ltAppBanner('The ShowPilot app didn’t send a measurement. Try again from Audio timing, or set it by ear with Earlier / Later.');
+        console.log('[ShowPilot] app sync: no usable result', result);
+        return;
+      }
+      // Tell the tab this listener came from to stand down (it was closed
+      // already; this covers a player someone reopened there).
+      try { localStorage.setItem(LT_HANDOFF_DONE, JSON.stringify({ token, at: Date.now() })); } catch (_) {}
+      // Safari on iPhone/iPad plays Bluetooth about 50 ms later than the
+      // delay it reports (measured twice with the App Clip on an iPad + JBL:
+      // the page lined up at extra + 50). The app's measurement goes through
+      // the app's audio, not Safari's, so it can't see that part.
+      const IOS_SAFARI_BT_EXTRA_MS = 50;
+      const safariExtra = IS_IOS && result.platform === 'ios' && result.routeType === 'bluetooth' ? IOS_SAFARI_BT_EXTRA_MS : 0;
+      setListenerOffsetMs(extra + safariExtra);
+      const ms = Math.round(listenerOffsetSec * 1000);
+      // Save it under the speaker's name. The phone's own reported delay for
+      // it isn't known until audio plays, so it's a tap-to-use speaker.
+      const name = String(result.routeName || (result.routeType === 'bluetooth' ? 'Bluetooth speaker' : 'My car')).slice(0, 40);
+      try {
+        const list = ltSpkList();
+        let e = list.find(x => x.name.toLowerCase() === name.toLowerCase());
+        if (e) { e.ms = ms; e.rep = null; }
+        else {
+          if (list.length >= LT_SPK_MAX) list.shift();
+          e = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, ms, rep: null };
+          list.push(e);
+        }
+        ltSpkSave(list);
+        ltSpkSetActive(e.id, false);
+        ltSpkRender();
+      } catch (_) {}
+      // For the test report: what the app measured next to what this browser reports.
+      const info = { build: 'beta-handoff-1', kind: 'app', ua: navigator.userAgent, app: result, appliedMs: ms, browser: ltDelaySnapshot() };
+      ltChirpReport = JSON.stringify(info, null, 1);
+      try { if (ltChirpTest) localStorage.setItem('sp_calibrate_last_report', ltChirpReport); } catch (_) {}
+      console.log('[ShowPilot] app sync result:', JSON.stringify(info));
+      const where = ltSpkEsc(name);
+      const b = ltAppBanner('<b>' + where + '</b> plays <b>' + Math.abs(ms) + ' ms ' + (ms >= 0 ? 'late' : 'early') + '</b>. Your timing is set and saved under My speakers.' +
+        (panelMode === 'closed' ? '<br><button type="button" class="sp-sync-listen" style="margin-top:10px;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#ffb155;color:#1a1206;font:inherit;font-weight:700">Start listening</button>' : ''));
+      const go = b.querySelector('.sp-sync-listen');
+      if (go) go.addEventListener('click', () => {
+        b.remove();
+        // The page's own Listen button: it starts audio inside this tap,
+        // which iOS requires.
+        try { const lb = document.getElementById('of-listen-btn'); if (lb) lb.click(); } catch (_) {}
+      });
+    }
+    // The tab a listener left behind when the app reopened the show elsewhere.
+    window.addEventListener('storage', (ev) => {
+      if (ev.key !== LT_HANDOFF_DONE || !ev.newValue) return;
+      try { if (panelMode !== 'closed') setMode('closed'); } catch (_) {}
+      ltAppBanner('The show continues in the other tab with your new timing. You can close this one.');
+    });
+    if (listenerTimingEnabled) setTimeout(() => { ltAppReturn(); }, 0);
+
     function ltEnsureStyles() {
       if (document.getElementById('sp-lt-styles')) return;
       const st = document.createElement('style');
@@ -4932,6 +5230,8 @@
         '#sp-lt-sheet .sp-lt-undo{margin-left:6px;padding:2px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent;font-size:13px;font-weight:600}' +
         '#sp-lt-sheet .sp-lt-auto-detail{margin-top:4px;font-size:12px;color:#7d8699;overflow-wrap:anywhere}' +
         '#sp-lt-sheet .sp-lt-spk{display:flex;flex-direction:column;gap:10px}' +
+        '#sp-lt-sheet .sp-lt-appgo{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--sp-lt-accent,#60a5fa);background:rgba(255,255,255,.08);font-weight:700}' +
+        '#sp-lt-sheet .sp-lt-appgo small{font-weight:600;color:#9aa3b5}' +
         '#sp-lt-sheet .sp-lt-spk-item{display:inline-flex;align-items:stretch}' +
         '#sp-lt-sheet [data-lt-spk]{min-height:40px;padding:0 12px;border-radius:999px 0 0 999px;border:1px solid rgba(255,255,255,.2);border-right:0;background:transparent;font-weight:600}' +
         '#sp-lt-sheet [data-lt-spk] small{color:#9aa3b5;font-weight:600}' +
@@ -4978,6 +5278,10 @@
           '<button type="button" class="sp-lt-detect">\ud83c\udfa4 Detect my delay <small>(beta)</small></button>' +
           '<p style="font-size:13px">Listens through the microphone for about ' + LT_DETECT_SECS + ' seconds to hear how late your Bluetooth, car or headphones play the music, then fixes it. Keep the volume up.</p>' +
           '<div class="sp-lt-auto-msg" aria-live="polite"></div></div>' : '') +
+        (ltAppOk ? '<div class="sp-lt-auto sp-lt-app">' +
+          '<button type="button" class="sp-lt-appgo">\ud83d\udcf1 Measure with the ShowPilot app <small>(beta)</small></button>' +
+          '<p style="font-size:13px">The free ShowPilot app measures how late your car or speaker plays (about 10 seconds), then brings you back here with the timing set. The music stops while it measures.</p>' +
+          '<div class="sp-lt-auto-msg sp-lt-app-msg" aria-live="polite"></div></div>' : '') +
         (ltChirpOk ? '<div class="sp-lt-auto">' +
           '<button type="button" class="sp-lt-detect sp-lt-chirp">\ud83d\udd0a Calibrate with beeps <small>(beta)</small></button>' +
           (IS_IOS ? '<p style="font-size:13px;color:#fbbf24">Test only on iPhone: iPhones switch to phone-call audio when the microphone is on, so in a car or on Bluetooth the result is usually wrong.</p>' : '') +
@@ -5029,6 +5333,11 @@
         });
       }
       ltSpkBind();
+      const appGo = ltSheet.querySelector('.sp-lt-appgo');
+      if (appGo) {
+        appGo.addEventListener('click', () => ltAppGo());
+        if (ltAppLast) ltSheet.querySelector('.sp-lt-app-msg').innerHTML = ltAppLast;
+      }
       ltSheet.querySelector('.sp-lt-range').addEventListener('input', (e) => setListenerOffsetMs(e.target.value));
       document.body.appendChild(ltBackdrop);
       document.body.appendChild(ltSheet);
@@ -5324,6 +5633,9 @@
     // audio entirely. Consumed and cleared by startup().
     let _pendingGestureAudioCtx = null;
     let gainNode = null;
+    // Live announcements: the song dips here while the voice talks. After
+    // gainNode (mute), so the dip never fights the mute switch.
+    let spDuck = null;
     let isMuted = false;
 
     // ---- Keep the page awake with the screen off (Android) ----
@@ -5851,7 +6163,7 @@
     // Crossfade correction state. We use jump-cut + crossfade rather than
     // continuous rate adjustment because rate adjustment introduces
     // accumulated math errors over time and produces audible pitch shifts.
-    // PulseMesh and other multi-room audio systems use this pattern.
+    // Multi-room audio systems use this pattern.
     //
     // The plan: when drift exceeds threshold, fade out the current source
     // over a short window while a new source starts at the corrected
@@ -6205,7 +6517,7 @@
     // Reading currentTime at the moment of use cancels its block-sized steps
     // (Android advances it 10-20 ms at a time), and the delay includes the
     // buffering Chrome on Android doesn't report (outputLatency 0). This is
-    // what PulseMesh-style players use as their output latency.
+    // what synced-audio players commonly use as their output latency.
     // Guarded: readings must be consistent (spread <= 30 ms) and the delay
     // 0-800 ms, else we fall back to the reported outputLatency (an older
     // build saw a 2000 ms+ reading). ?timing=reported forces the old way.
@@ -6213,7 +6525,14 @@
     let outDelayMs = null;        // current measured delay, for the overlay
     let outDelayLoggedMs = null;  // last value written to the console
     let outTimingCtx = null;      // the context the samples belong to
-    const outTimingForcedReported = new URLSearchParams(window.location.search).get('timing') === 'reported';
+    // iPhone/iPad (beta.7): always the reported delay. Safari's output
+    // timestamps agree only now and then (mostly "n/a"), and each time they
+    // did the player swapped the reported Bluetooth delay (~180 ms) for the
+    // measured one and jumped by the difference, back and forth mid-song
+    // (seen on an iPad + JBL: drift -174 / +77 / -93 ms as it flipped).
+    // ?timing=measured still tries the measured delay there.
+    const outTimingQuery = new URLSearchParams(window.location.search).get('timing');
+    const outTimingForcedReported = outTimingQuery === 'reported' || (IS_IOS && outTimingQuery !== 'measured');
     function sampleOutputDelay() {
       if (!audioCtx || audioCtx.state !== 'running' || typeof audioCtx.getOutputTimestamp !== 'function') return;
       if (outTimingCtx !== audioCtx) { outDelaySamples.length = 0; outTimingCtx = audioCtx; }
@@ -6345,6 +6664,129 @@
       return trackScheduledAtPositionSec
         + Math.max(0, ctxTime - trackScheduledAtAudioCtx) * currentRate;
     }
+
+    // ---- Live announcements (Speak live) ----
+    // The show speakers say something over the show; phones that are
+    // listening hear the same voice, lined up with THEIR copy of the song:
+    // the server says where in the song the voice starts (voiceAtMs), and
+    // we start it when our own playback reaches that point, so whatever
+    // delay this phone uses for its speaker or car, the voice keeps the same
+    // place in the song. With no song playing it comes with a server time
+    // instead. The song dips on spDuck like on the speakers.
+    // socket: liveAnnounceReady (fetch early), liveAnnounce (play),
+    // liveAnnounceStop.
+    const spAnnBuffers = new Map();   // id -> Promise<AudioBuffer|null>
+    const spAnnPlaying = new Map();   // id -> { src, g }
+    function spAnnFetch(ev) {
+      if (!ev || !/^[a-f0-9]{16}$/.test(ev.id || '') || !/^\/api\/announce\/[a-f0-9]{16}\.mp3$/.test(ev.audio || '')) return null;
+      if (!audioCtx) return null;
+      if (!spAnnBuffers.has(ev.id)) {
+        const ctx = audioCtx;
+        spAnnBuffers.set(ev.id, fetch(ev.audio, { credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.arrayBuffer() : null))
+          .then((ab) => (ab && audioCtx === ctx ? new Promise((res) => ctx.decodeAudioData(ab, res, () => res(null))) : null))
+          .catch(() => null));
+        while (spAnnBuffers.size > 6) spAnnBuffers.delete(spAnnBuffers.keys().next().value);
+      }
+      return spAnnBuffers.get(ev.id);
+    }
+    function spAnnReady(ev) {
+      if (!audioCtx || panelMode === 'closed') return;
+      spAnnFetch(ev);
+    }
+    async function spAnnPlay(ev) {
+      if (!audioCtx || !spDuck || panelMode === 'closed' || audioCtx.state !== 'running') return;
+      if (spAnnPlaying.has(ev.id)) return;
+      const p = spAnnFetch(ev);
+      if (!p) return;
+      const buf = await p;
+      if (!buf || !audioCtx || audioCtx.state !== 'running' || !spDuck) return;
+      const now = audioCtx.currentTime;
+      let when;
+      if (typeof ev.voiceAtMs === 'number' && ev.song) {
+        // Only over the same song (and only while it's actually playing here).
+        if (!currentSource || !currentSequence || String(currentSequence).toLowerCase() !== String(ev.song).toLowerCase()) return;
+        when = now + (ev.voiceAtMs / 1000 - renderedPosAt(now)) / (currentRate || 1);
+      } else if (typeof ev.atServerMs === 'number') {
+        when = now + (ev.atServerMs - (spNow() + clockOffset)) / 1000;
+      } else return;
+      let offset = 0;
+      if (when < now + 0.02) { offset = now + 0.02 - when; when = now + 0.02; }
+      if (offset >= buf.duration - 0.2) return;   // missed it
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const g = audioCtx.createGain();
+      g.gain.value = isMuted ? 0 : 1;
+      src.connect(g);
+      g.connect(audioCtx.destination);
+      const fd = Math.max(0.01, (Number(ev.fadeDownMs) || 0) / 1000);
+      const fu = Math.max(0.01, (Number(ev.fadeUpMs) || 0) / 1000);
+      const low = Math.max(0, Math.min(1, (Number(ev.duck) >= 0 ? Number(ev.duck) : 25) / 100));
+      const end = when + (buf.duration - offset);
+      try {
+        const d = spDuck.gain;
+        d.cancelScheduledValues(now);
+        d.setValueAtTime(d.value, now);
+        d.setValueAtTime(d.value, Math.max(now, when - fd));
+        d.linearRampToValueAtTime(low, Math.max(now + 0.01, when));
+        d.setValueAtTime(low, end);
+        d.linearRampToValueAtTime(1, end + fu);
+      } catch (_) {}
+      src.start(when, offset);
+      spAnnPlaying.set(ev.id, { src, g });
+      src.onended = () => { spAnnPlaying.delete(ev.id); try { g.disconnect(); } catch (_) {} };
+      console.info('[ShowPilot] announcement at', when.toFixed(3), 'ctx sec' +
+        (typeof ev.voiceAtMs === 'number' ? ', song ' + (ev.voiceAtMs / 1000).toFixed(2) + ' s (now ' + renderedPosAt(now).toFixed(2) + ' s)' : '') +
+        (offset ? ' (joined ' + offset.toFixed(2) + ' s in)' : ''));
+    }
+    function spAnnounceStop(id) {
+      for (const [k, v] of spAnnPlaying) {
+        if (id && k !== id) continue;
+        try { v.src.stop(); } catch (_) {}
+        spAnnPlaying.delete(k);
+      }
+      if (audioCtx && spDuck && (!id || !spAnnPlaying.size)) {
+        try {
+          const now = audioCtx.currentTime;
+          spDuck.gain.cancelScheduledValues(now);
+          spDuck.gain.setValueAtTime(spDuck.gain.value, now);
+          spDuck.gain.linearRampToValueAtTime(1, now + 0.3);
+        } catch (_) {}
+      }
+    }
+    function spAnnounceStopAll() { spAnnounceStop(null); spAnnBuffers.clear(); }
+
+    // ---- Listeners' sync report (beta.18, lib/listen-reports.js) ----
+    // Every 10 s while playing: this player's timing, for the owner's
+    // Settings → Debug → Listeners' sync. Random id per page load; no
+    // device id. Stops for good if the server doesn't know the route.
+    const spListen = { session: Math.random().toString(36).slice(2, 10), last: 0, song: null, dead: false };
+    function spListenReport(r) {
+      if (spListen.dead || !r) return;
+      const now = performance.now();
+      if (r.song === spListen.song && now - spListen.last < 10000) return;
+      spListen.last = now; spListen.song = r.song;
+      const n = (v, d) => (typeof v === 'number' && isFinite(v) ? +v.toFixed(d || 0) : null);
+      try {
+        fetch('/api/listen-report', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+          body: JSON.stringify({
+            player: 'web', session: spListen.session, state: 'playing',
+            song: String(r.song || '').slice(0, 120), positionSec: n(r.heardSec, 2),
+            driftMs: n(r.driftMs), speedPercent: n(r.speedPct, 3),
+            osLatencyMs: n(r.latencyMs), hardwareTimestamps: r.timing === 'measured',
+            outputPath: 'web-audio' + (r.timing ? ' (' + r.timing + ')' : ''),
+            listenerOffsetMs: n(r.listenerOffsetMs), showOffsetMs: n(r.showOffsetMs),
+            routeType: null, clockRttMs: n(r.clockRttMs), muted: !!r.muted,
+          }),
+        }).then((res) => { if (res.status === 404) spListen.dead = true; }).catch(() => {});
+      } catch (_) {}
+    }
+    window.__spLiveAnnounce = {
+      ready: (ev) => { try { spAnnReady(ev || {}); } catch (_) {} },
+      play: (ev) => { spAnnPlay(ev || {}).catch(() => {}); },
+      stop: (ev) => { try { spAnnounceStop(ev && ev.id ? ev.id : null); } catch (_) {} },
+    };
 
     function setSourceRate(rate) {
       if (!audioCtx || !currentSource) return;
@@ -6751,7 +7193,10 @@
         }
         gainNode = audioCtx.createGain();
         gainNode.gain.value = isMuted ? 0 : 1;
-        gainNode.connect(audioCtx.destination);
+        spDuck = audioCtx.createGain();
+        spDuck.gain.value = 1;
+        gainNode.connect(spDuck);
+        spDuck.connect(audioCtx.destination);
         // The phone stopped the sound while a song was playing (screen off,
         // a call, another app took the audio): report it (viewer problems).
         try {
@@ -7156,7 +7601,8 @@
       if (keepAwakeStopTimer) { clearTimeout(keepAwakeStopTimer); keepAwakeStopTimer = null; }
       keepAliveSrc = null;
       try { spAnchorStop(); } catch (_) {}
-      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; }
+      try { spAnnounceStopAll(); } catch (_) {}
+      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; }
       rateTrim = 0; rateTrimLastCtx = 0;
       currentBuffer = null;
       // Buffers were decoded for the context just closed; free the memory.
@@ -7170,7 +7616,7 @@
       currentTrackMediaName = null;
     }
 
-    // ---- Clock lock (cloud-link, modelled on PulseMesh's time sync) ----
+    // ---- Clock lock (cloud-link, NTP-style time sync) ----
     // Offset between this page's clock (spNow) and the server's clock, which
     // FPP positions are stamped in. Each sample: t1 sent, server stamps
     // t2/t3, t4 received; offset = ((t2-t1)+(t3-t4))/2, error <= rtt/2 and
@@ -7554,7 +8000,7 @@
 
       // ---- Web Audio API BufferSource playback ----
       // Fetch the full audio file as ArrayBuffer, decode to PCM, then play
-      // via AudioBufferSourceNode. This matches PulseMesh's architecture:
+      // via AudioBufferSourceNode. This architecture gives:
       // - Clean crossfade seeks (no decoder restart artifacts)
       // - Sub-millisecond position tracking via audioCtx.currentTime
       // - AudioContext clock doesn't drift when phone screen locks
@@ -7702,7 +8148,7 @@
         }
 
         // cloud-link: first start after opening the player waits for the
-        // clock lock and settled output readings (max 1.5 s, PulseMesh does
+        // clock lock and settled output readings (max 1.5 s, other players do
         // the same); later songs find both ready and don't wait.
         await waitForTimingReady(1500);
         if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
@@ -8212,7 +8658,7 @@
         // moment), so nothing ever corrected an error left by the snap.
         // Drift is now what the listener HEARS (rendered position minus
         // output latency) against FPP's estimated position, the way
-        // PulseMesh-style players do it. Device clock differences are
+        // synced-audio players commonly do it. Device clock differences are
         // handled by clockOffset (syncClockBurst), not by avoiding FPP.
         const loopEst = estimateFppPosNow();
         const loopLatencySec = getOutputLatencySec();
@@ -8278,6 +8724,16 @@
             spReportProblem('out-of-sync', currentSequence, 'about ' + Math.round(correctionDriftMs) + ' ms off for 30 s');
           }
         } else spOffSyncSince = 0;
+        if (loopEst) {
+          try {
+            spListenReport({
+              song: currentSequence, heardSec: htmlAudio.currentTime - loopLatencySec, driftMs: correctionDriftMs,
+              speedPct: (currentRate - 1) * 100, latencyMs: loopLatencySec * 1000, timing: outputTimingSource(),
+              listenerOffsetMs: (listenerOffsetSec || 0) * 1000, showOffsetMs: audioSyncOffsetMs,
+              clockRttMs: clockBestRttMs, muted: typeof isMuted !== 'undefined' && !!isMuted,
+            });
+          } catch (_) {}
+        }
         if (spVerbose && performance.now() - vLastDriftLogAt >= 5000) {
           vLastDriftLogAt = performance.now();
           vlog('drift check', {
@@ -8347,7 +8803,7 @@
         // Dead zone: < 20ms — reset to 1.0, not worth correcting.
         // Large drift (> 500ms): snap via re-seek.
         // Don't correct within 3s of a snap — let the new source settle first.
-        // ---- Crossfade drift correction (PulseMesh-style) ----
+        // ---- Crossfade drift correction ----
         // Only fires when fppStatus is fresh (< 200ms stale) — stale readings
         // produce inaccurate targets and cause the correction to overshoot.
         // v0.33.204: two-tier correction.

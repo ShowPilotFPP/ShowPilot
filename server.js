@@ -18,7 +18,8 @@ try { require('./lib/categories').seedFromSequences(); } catch (e) { console.war
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: true, credentials: true },
+  // Other sites may connect (no cookies sent cross-site); see the CORS note below.
+  cors: { origin: true, credentials: false },
   // Tune for low-latency position updates
   pingInterval: 5000,
   pingTimeout: 10000,
@@ -35,6 +36,7 @@ const io = new Server(server, {
 // added this setting yet — they default to the secure choice.
 app.set('trust proxy', config.trustProxy ?? false);
 app.set('io', io);
+require('./lib/live-announce').setIo(io);
 // Phone listener count (v0.33.249+): tell admin pages when it changes.
 require('./lib/listeners').start((count) => io.emit('listenersChanged', { count }));
 
@@ -61,12 +63,16 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-// CORS — allow the FPP plugin UI (on its own origin) to call our API
+// CORS — other sites (the listen.showpilot.dev web player, a show owner's own
+// site) may read the public viewer API. Never with the visitor's cookies: no
+// Allow-Credentials, so a page elsewhere can't act with someone's admin or
+// viewer session. ShowPilot's own pages are same-origin and don't need CORS;
+// the FPP plugin talks to us server-side (showpilot_proxy.php).
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
     res.header('Access-Control-Allow-Origin', origin);
-    res.header('Access-Control-Allow-Credentials', 'true');
+    res.header('Vary', 'Origin');
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     // Custom response headers we want visible to cross-origin JS (the
@@ -138,7 +144,7 @@ app.use((req, res, next) => {
     const ms = Date.now() - start;
     if (config.logLevel === 'debug' || res.statusCode >= 400) {
       console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
-    } else if (ms > 2000) {
+    } else if (ms > 2000 && !req.longPoll) {
       // Log slow requests regardless of log level — helps diagnose
       // intermittent viewer page load delays (> 2s is never normal)
       console.warn(`[slow-request] ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms`);
@@ -161,10 +167,19 @@ app.use('/api/public', require('./routes/public'));
 // FPP plugin endpoints — mounted at /api/plugin for the ShowPilot plugin
 app.use('/api/plugin', require('./routes/plugin'));
 
+// Home Assistant (v0.33.288-beta.22+, lib/integrations.js): status and the
+// live viewer page, with keys of its own (Settings → Home Assistant).
+app.use('/api/integration', require('./lib/integrations').router());
+app.use('/api/admin/integrations', adminRouter.requireAdmin, require('./lib/integrations').adminRouter());
+
 // Admin API (mount BEFORE /api/viewer to avoid prefix collisions).
 // The backup router was already mounted above the global json parser —
 // see the comment up there for why the order matters.
 app.use('/api/admin', adminRouter);
+
+// Visitors page: recent activity, blocks, spam guard (v0.33.288-beta.1+,
+// lib/visitor-guard.js, public/admin/visitors.js).
+app.use('/api/admin/visitors', adminRouter.requireAdmin, require('./lib/visitor-guard').router());
 
 // Cloudflare Tunnel admin endpoints (v0.29.0+). Mounted as a sibling of
 // /api/admin/backup. Auth applied at the mount point, same pattern as
@@ -199,6 +214,15 @@ if (!config.hosted && updater.isUpdaterAvailable()) {
 }
 
 // Public viewer API
+// Live announcements: the voice for phones listening (lib/live-announce.js).
+// Public like the song stream; ids are random and expire with the announcement.
+app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
+  const f = require('./lib/live-announce').phoneFile(req.params.id);
+  if (!f) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=600');
+  res.type('audio/mpeg');
+  res.sendFile(f);
+});
 app.use('/api', require('./routes/viewer'));
 
 // ============================================================
@@ -465,15 +489,26 @@ app.get('/viewer-manifest.json', (req, res) => {
 });
 
 // Viewer page at root — renders the active template through the RF-compatible renderer.
-app.get('/', async (req, res) => {
+// Also serves /admin-preview (below) with req.spAdminPreview set.
+async function serveViewerPage(req, res) {
   try {
     const { renderTemplate, getActiveTemplate } = require('./lib/viewer-renderer');
     const { db, getConfig, getNowPlaying, getNextUp } = require('./lib/db');
     const { logVisit } = require('./lib/visit-tracking');
 
+    // Whole-page blocks (lib/visitor-guard.js, v0.33.288-beta.1+). Also notes
+    // the page load on the admin Visitors page (once per visitor per 10 min).
+    if (!req.query.preview) {
+      const guard = require('./lib/visitor-guard');
+      if (guard.pageBlocked(req, { log: true })) {
+        res.set('Cache-Control', 'no-store');
+        return res.status(403).type('html').send(guard.BLOCKED_PAGE);
+      }
+    }
+
     // Log this visit for analytics (skips bots and preview-mode requests).
     // Sets of_vid cookie on first visit.
-    logVisit(req, res, db, '/');
+    if (!req.spAdminPreview) logVisit(req, res, db, '/');
 
     // Preview mode: render against a specific template's draft_html (or html
     // if no draft). Used by the visual designer's live preview iframe.
@@ -486,6 +521,21 @@ app.get('/', async (req, res) => {
       }
     }
     if (!tpl) tpl = getActiveTemplate();
+    // Admin preview (beta.21+, GitHub #127): only at /admin-preview (signed-in
+    // admins, checked by that route). Shows the template marked for admin
+    // preview (its latest edits, like the editor's preview) with a bar saying
+    // so; with none marked, the live page with a bar saying that.
+    let adminPreview = null;
+    if (req.spAdminPreview) {
+      const pvId = Number(getConfig().admin_preview_template_id) || 0;
+      const row = pvId ? db.prepare(`SELECT * FROM viewer_page_templates WHERE id = ?`).get(pvId) : null;
+      if (row && !row.is_active) {
+        adminPreview = { name: row.name, liveName: tpl ? tpl.name : '' };
+        tpl = { ...row, html: row.draft_html || row.html };
+      } else {
+        adminPreview = { none: true, liveName: tpl ? tpl.name : '' };
+      }
+    }
     if (!tpl) {
       return res.status(500).send('<h1>No active viewer template</h1><p>Set one in admin.</p>');
     }
@@ -593,6 +643,17 @@ app.get('/', async (req, res) => {
       }
     }
 
+    if (adminPreview) {
+      const { escapeHtml } = require('./lib/viewer-renderer');
+      const bar = `<div id="sp-admin-preview" role="status" style="position:fixed;left:12px;bottom:12px;z-index:2147483001;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 96px);box-sizing:border-box;padding:8px 10px 8px 14px;border-radius:10px;background:#6d28d9;color:#fff;font:600 13px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)">`
+        + (adminPreview.none
+          ? `<span>No page is set for admin preview, so this is the live page “${escapeHtml(adminPreview.liveName)}”.</span>`
+          : `<span>Admin preview: “${escapeHtml(adminPreview.name)}”. Only signed-in admins can open this address; visitors see “${escapeHtml(adminPreview.liveName)}”.</span>`)
+        + `<a href="/admin/?section=viewer" style="color:#fff;text-decoration:underline;white-space:nowrap">Change</a>`
+        + `<button type="button" aria-label="Hide" onclick="this.parentNode.remove()" style="background:none;border:0;color:#fff;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;min-height:0">×</button></div>`;
+      finalHtml = finalHtml.includes('</body>') ? finalHtml.replace('</body>', bar + '</body>') : finalHtml + bar;
+    }
+
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     // The viewer page is dynamic per-request (current sequences, vote counts,
     // now-playing). Without explicit cache headers, browsers apply heuristic
@@ -657,6 +718,16 @@ app.get('/', async (req, res) => {
       '</body></html>'
     );
   }
+}
+app.get('/', serveViewerPage);
+// Admin preview (v0.33.288-beta.21+, GitHub #127): its own address, only for
+// signed-in admins; anyone else goes to the normal page. The show's normal
+// address always shows the live template, admins included.
+app.get('/admin-preview', (req, res) => {
+  if (!require('./lib/admin-session').isAdminRequest(req)) return res.redirect(302, '/');
+  req.spAdminPreview = true;
+  res.set('X-Robots-Tag', 'noindex');
+  return serveViewerPage(req, res);
 });
 
 // Stub HTML used when viewer_source_obfuscate is enabled. The encoded
@@ -810,12 +881,32 @@ app.get('/admin/*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public/admin/index.html'));
 });
 
-// Health check
+// Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js): /<code>
+// opens the normal viewer page as /?trigger=<code> (beta.11+); the player
+// script (rf-compat.js) then sends the press from the browser and shows a
+// toast, so link previews only ever see the viewer page. Registered after
+// every real page and static file, so a trigger never hides one; unknown
+// codes fall through to the normal 404.
+app.get('/:code', (req, res, next) => {
+  const ct = require('./lib/custom-triggers');
+  if (!ct.CODE_RE.test(req.params.code)) return next();
+  const r = ct.byCode(req.params.code);
+  if (!r) return next();
+  if (require('./lib/visitor-guard').pageBlocked(req)) return next();
+  res.set('Cache-Control', 'no-store');
+  res.redirect(302, '/?trigger=' + encodeURIComponent(r.code));
+});
+
+// Health check, for Docker, uptime monitors and the like. /health answers while
+// ShowPilot runs; /health?player=1 also needs the show player to be connected,
+// and answers 503 when it isn't (v0.33.288-beta.22+).
 app.get('/health', (req, res) => {
   // Pull current version from package.json so we don't have to edit two
   // places on every release.
   const pkg = require('./package.json');
-  res.json({ ok: true, version: pkg.version });
+  if (req.query.player === undefined) return res.json({ ok: true, version: pkg.version });
+  const connected = require('./lib/integrations').playerConnected(require('./lib/db').getConfig());
+  res.status(connected ? 200 : 503).json({ ok: connected, version: pkg.version, showPlayerConnected: connected });
 });
 
 // ============================================================

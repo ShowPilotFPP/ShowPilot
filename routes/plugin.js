@@ -615,7 +615,7 @@ setInterval(() => {
 // POST /api/plugin/playing
 // ============================================================
 router.post('/playing', (req, res) => {
-  const { sequence, seconds_played } = req.body || {};
+  const { sequence, seconds_played, at, rttMs } = req.body || {};
   const name = (sequence || '').trim();
 
   // Detect if this is a fresh sequence change (different from what was playing)
@@ -636,7 +636,8 @@ router.post('/playing', (req, res) => {
   // or count as a song passing over a waiting request.
   const resumedAfterPsa = isSequenceChange && !!previouslyPlaying && !!previouslyPlaying.sequence_name &&
     typeof seconds_played === 'number' && seconds_played > 2 &&
-    !!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(previouslyPlaying.sequence_name) || {}).is_psa;
+    (!!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(previouslyPlaying.sequence_name) || {}).is_psa
+      || require('../lib/psa-now').interruptedBy(previouslyPlaying.sequence_name));
 
   // When the main playlist resumes at the expected return point, clear the
   // baseline so subsequent "Up Next" display switches back to FPP's live report.
@@ -662,7 +663,9 @@ router.post('/playing', (req, res) => {
   const playedSec = (typeof seconds_played === 'number' && isFinite(seconds_played) && seconds_played > 0)
     ? seconds_played
     : 0;
-  setNowPlaying(name || null, playedSec);
+  // Plugin 0.14.45+ sends the precise position with its read time (`at`).
+  const playingReadAt = at === undefined ? undefined : require('../lib/plugin-clock').readTime(at, rttMs).readAt;
+  setNowPlaying(name || null, playedSec, playingReadAt);
 
   if (name) {
     // Determine source: was this sequence just handed out to the plugin (viewer-driven),
@@ -688,7 +691,7 @@ router.post('/playing', (req, res) => {
       markQueueEntryPlayed(name);
       const io = req.app.get('io');
       if (io) io.emit('queueUpdated');
-    } else if (isSequenceChange && source !== 'psa' && !resumedAfterPsa) {
+    } else if (isSequenceChange && source !== 'psa' && source !== 'trigger' && !resumedAfterPsa) {
       // Another song started while a request was handed over and waiting
       // (one at a time, so it should have been next). Allow one such pass
       // (the request can land one song late), then drop it so a song the
@@ -749,7 +752,8 @@ router.post('/playing', (req, res) => {
     // carry over and the winner plays after the PSA. Before, the PSA counted
     // as the round's song, so the votes were cleared and the winner never
     // played.
-    const psaStarting = source === 'psa' ||
+    // A song sent by a Custom Trigger (source 'trigger') counts the same way.
+    const psaStarting = source === 'psa' || source === 'trigger' ||
       !!(db.prepare(`SELECT is_psa FROM sequences WHERE name = ?`).get(name) || {}).is_psa;
     if (isVoting && isSequenceChange && psaStarting) {
       console.log(`[playing] PSA "${name}" started; voting round ${cfgForRound.current_voting_round} stays open`);
@@ -931,8 +935,13 @@ router.post('/playing', (req, res) => {
 //
 // Body: { sequence: string, position: number }
 // ============================================================
+// started_at follows the live position (beta.19): recent implied starts.
+let anchorSeq = null;
+let anchorImplied = [];
+const ANCHOR_SLACK_MS = 120;
+const ANCHOR_SLACK_ARRIVAL_MS = 400;
 router.post('/position', (req, res) => {
-  const { sequence, position } = req.body || {};
+  const { sequence, position, at, rttMs } = req.body || {};
   const name = (sequence || '').trim();
   const pos = (typeof position === 'number' && isFinite(position) && position >= 0)
     ? position : null;
@@ -941,12 +950,16 @@ router.post('/position', (req, res) => {
     return res.status(400).json({ error: 'invalid payload' });
   }
 
-  // Stamp arrival time using server clock. Viewers will use this to
-  // extrapolate forward: actualPosition = position + (now - updatedAt) / 1000
+  // Stamp the time the position was READ, in server clock. Viewers
+  // extrapolate forward: actualPosition = position + (now - updatedAt) / 1000.
+  // Plugins 0.14.43+ send their own read time (`at`) and last round trip, so
+  // a slow trip over the internet doesn't make the position stale
+  // (lib/plugin-clock.js, beta.17); older ones get the arrival time as before.
+  const { readAt, method: readMethod } = require('../lib/plugin-clock').readTime(at, rttMs);
   livePosition = {
     sequence: name,
     position: pos,
-    updatedAt: Date.now(),
+    updatedAt: readAt,
   };
 
   // Bump now_playing.last_updated so the viewer's showNotPlaying gate
@@ -967,20 +980,38 @@ router.post('/position', (req, res) => {
     WHERE id = 1 AND sequence_name = ?
   `).run(name);
 
-  // The same sequence started over (a sequence on repeat, or FPP restarted
-  // it): the plugin only reports /playing when the NAME changes, so
-  // started_at still points at the first run and the progress bar sat full
-  // (GitHub #37). A jump back of more than 3 s re-anchors it; normal jitter
-  // is far smaller, so the stable anchor rule in setNowPlaying still holds.
+  // Keep started_at on the live position (beta.19). It's set once from the
+  // song-change report, which from an FPP plugin carries FPP's whole-second
+  // clock and, over the internet, a late arrival: it came out about half a
+  // second late, and players that use started_at (the web player whenever
+  // the live position wasn't labelled for it) followed that. Each position
+  // implies a start time (read time − position); when the median of the
+  // last 5 differs from started_at by more than ANCHOR_SLACK_MS, started_at
+  // moves to it. Read-time-stamped positions (plugin 0.14.43+) are steady
+  // to a few tens of ms; arrival-stamped ones get a wider slack so their
+  // jitter doesn't move the anchor (the stable anchor rule in setNowPlaying).
+  // A restart of the same song (GitHub #37: a jump back of more than 3 s) is
+  // still followed at once, and announced so the progress bar resets.
   const np = db.prepare(`SELECT started_at FROM now_playing WHERE id = 1 AND sequence_name = ?`).get(name);
   if (np && np.started_at) {
     const startedMs = new Date(np.started_at.replace(' ', 'T') + 'Z').getTime();
-    const elapsed = (Date.now() - startedMs) / 1000;
-    if (isFinite(elapsed) && pos + 3 < elapsed) {
-      const startedAt = new Date(Date.now() - Math.round(pos * 1000)).toISOString().replace('T', ' ').replace('Z', '');
+    const implied = readAt - pos * 1000;
+    if (anchorSeq !== name) { anchorSeq = name; anchorImplied = []; }
+    anchorImplied.push(implied);
+    if (anchorImplied.length > 5) anchorImplied.shift();
+    const restarted = isFinite(startedMs) && pos + 3 < (readAt - startedMs) / 1000;
+    const sorted = [...anchorImplied].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const slack = readMethod === 'player-clock' ? ANCHOR_SLACK_MS : ANCHOR_SLACK_ARRIVAL_MS;
+    if (restarted) anchorImplied = [implied];
+    const target = restarted ? implied : median;
+    if (isFinite(startedMs) && (restarted || (anchorImplied.length >= 3 && Math.abs(target - startedMs) > slack))) {
+      const startedAt = new Date(Math.round(target)).toISOString().replace('T', ' ').replace('Z', '');
       db.prepare(`UPDATE now_playing SET started_at = ? WHERE id = 1 AND sequence_name = ?`).run(startedAt, name);
-      const io0 = req.app.get('io');
-      if (io0) io0.emit('nowPlaying', { sequenceName: name });
+      if (restarted) {
+        const io0 = req.app.get('io');
+        if (io0) io0.emit('nowPlaying', { sequenceName: name });
+      }
     }
   }
 
@@ -1001,7 +1032,7 @@ router.post('/position', (req, res) => {
   psaNow.attach(req.app.get('io'));
   const psa = psaNow.forPosition(name);
   if (psa) {
-    rememberHandoff(psa.sequence, 'psa');
+    rememberHandoff(psa.sequence, psa.kind === 'trigger' ? 'trigger' : 'psa');
     return res.json({ ok: true, psaNow: psa });
   }
   res.json({ ok: true });
@@ -1130,7 +1161,36 @@ router.post('/heartbeat', (req, res) => {
   // FPP monitor (v0.33.278-master.13+): ask for status snapshots
   // (POST /fpp-status). Older plugins ignore it.
   const fppMonitor = true;
-  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor });
+  // Live announcements: a show player that can mix a voice over the show
+  // says so with features: ['announce']; while they're on it asks
+  // GET /announcements every tick. Players that don't send it never get it.
+  const live = require('../lib/live-announce');
+  live.noteHeartbeat(req.body || {});
+  const announce = live.pluginWanted();
+  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, announce, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor, announce });
+});
+
+// ============================================================
+// Live announcements (lib/live-announce.js)
+// GET  /api/plugin/announcements           → { announcements: [{ id, durationMs,
+//        interrupt, duck, fadeDownMs, fadeUpMs, audio }], stopSeq, announce }
+//      Each is handed over once. stopSeq changes when the operator presses
+//      Stop (or an interrupting one is ready): stop what's playing.
+// GET  /api/plugin/announcements/:id/audio → the WAV (44.1 kHz stereo 16-bit)
+// POST /api/plugin/announcements/:id/status { status: playing|done|failed|skipped, error? }
+// ============================================================
+router.get('/announcements', (req, res) => {
+  res.json(require('../lib/live-announce').take());
+});
+router.get('/announcements/:id/audio', (req, res) => {
+  const file = require('../lib/live-announce').audioFile(req.params.id);
+  if (!file) return res.status(404).json({ error: 'not found' });
+  res.type('audio/wav');
+  res.sendFile(file);
+});
+router.post('/announcements/:id/status', (req, res) => {
+  const ok = require('../lib/live-announce').report(req.params.id, req.body || {});
+  res.status(ok ? 200 : 404).json({ ok });
 });
 
 // ============================================================
@@ -1550,6 +1610,25 @@ router.post('/category', (req, res) => {
   const io = req.app.get('io');
   if (io) io.emit('sequencesReordered');
   res.json({ ok: true, name: canonical, enabled });
+});
+
+// ============================================================
+// Play a song next / now by command (v0.33.288-beta.9+, lib/play-song.js)
+// POST /api/plugin/play-song { song } | { category }, when: 'next'|'now'
+// → { ok, name, title } or { error }. Used by the plugin's "ShowPilot -
+// Play Song Next/Now" and "Play Random From Category Next/Now" commands
+// (0.14.39+). GET /api/plugin/play-song/options → { songs, categories } for
+// their dropdowns.
+// ============================================================
+router.post('/play-song', (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/play-song').play({ song: b.song, category: b.category, when: b.when });
+  if (!r.ok) return res.status(r.code || 400).json({ error: r.error });
+  console.log(`[play-song] "${r.name}" (${r.when}) asked for by a show player command`);
+  res.json(r);
+});
+router.get('/play-song/options', (req, res) => {
+  res.json(require('../lib/play-song').options());
 });
 
 router.get('/categories', (req, res) => {

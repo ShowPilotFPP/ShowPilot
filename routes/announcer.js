@@ -13,11 +13,13 @@ const norm = require('../lib/audio-normalizer');
 const tts = require('../lib/tts-engines');
 const ann = require('../lib/announcer');
 const config = require('../lib/config-loader');
-const { getConfig, getNowPlaying } = require('../lib/db');
+const { getConfig, getNowPlaying, getNextUp, getSequenceByName } = require('../lib/db');
+const live = require('../lib/live-announce');
 
 const router = express.Router();
 const DEMO = !!config.demoMode;
 ann.start();
+live.start();
 
 router.use((req, res, next) => {
   if (DEMO && !(req.method === 'GET' && req.path === '/status')) {
@@ -164,5 +166,49 @@ router.post('/songs/:id/restore', wrap(async (req, res) => {
 }));
 
 router.post('/recent/forget', wrap(async (req, res) => { ann.forgetScript((req.body || {}).text); res.json({ recent: ann.recentScripts() }); }));
+
+
+// ------------------------------------------------------------
+// Live announcements (lib/live-announce.js): speak now, over the show.
+// ------------------------------------------------------------
+function displayName(name) {
+  if (!name) return '';
+  try { const r = getSequenceByName(name); return (r && r.display_name) || name; } catch (_) { return name; }
+}
+function tokenContext() {
+  const cfg = getConfig() || {};
+  let song = '', next = '';
+  try {
+    const np = getNowPlaying();
+    song = displayName(np && np.sequence_name);
+    next = displayName(getNextUp(cfg, np && np.sequence_name));
+  } catch (_) {}
+  return { song, next, show: cfg.show_name || '' };
+}
+
+router.get('/live', wrap(async (req, res) => {
+  const tools = await norm.checkTools();
+  res.json(Object.assign(live.status(), { ffmpegOk: !!tools.ok, kokoro: tts.kokoroStatus(), keys: tts.keyStatus(), tokens: tokenContext() }));
+}));
+router.post('/live/settings', wrap(async (req, res) => {
+  const settings = live.saveSettings(req.body || {});
+  // Make the saved phrases now (free voices take a few seconds each).
+  if (settings.enabled) live.warm();
+  res.json({ settings });
+}));
+router.post('/live/speak', wrap(async (req, res) => {
+  const b = req.body || {};
+  const item = live.speak(b.text, { interrupt: b.interrupt === true, ctx: tokenContext() });
+  res.json({ item });
+}));
+router.post('/live/stop', wrap(async (req, res) => {
+  res.json(live.stop());
+}));
+router.get('/live/items/:id/audio', (req, res) => {
+  const f = live.previewFile(req.params.id);
+  if (!f) return fail(res, 404, 'That announcement is gone');
+  res.type('audio/wav');
+  res.sendFile(f);
+});
 
 module.exports = router;

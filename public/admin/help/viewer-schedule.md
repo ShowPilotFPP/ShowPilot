@@ -58,6 +58,7 @@ Click **Save** to add it, or **Cancel** to close the form. If something's wrong,
 
 - A one-time switch turns itself off after it runs.
 - If ShowPilot wasn't running when a switch was due, it runs as soon as ShowPilot is back. If several were missed, only the latest one is applied.
+- Home Assistant can also change the viewer page (see [Settings › Home Assistant](help:settings-home-assistant)). Whichever changed it last wins.
 - If you delete a template a switch uses, the switch shows **(deleted template)** and is skipped. Edit it to pick another template.
 
 > **Careful:** A switch that sets the mode changes it for everyone straight away, even in the middle of a show. Pick a time before your show starts.

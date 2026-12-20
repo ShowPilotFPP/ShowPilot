@@ -177,3 +177,13 @@ Scenario: Heard words out of order or twice still give lines in order, and Start
   And the lyrics of "Lyrics Test" have the line "Thunder crashes here" starting between 4500 and 9000 ms
   And the lyrics of "Lyrics Test" show "Sing it loud tonight" once
   And the lyrics of "Lyrics Test" show "The last line" once
+
+Scenario: Automatic timing checks there's disk space before it starts
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 30 seconds of audio for "Lyrics Test"
+  And the automatic timing engine has heard "Lyrics Test" as "Jingle@1000 bells@1500"
+  And the server's disk has only 50 MB free
+  When the admin opens the Lyrics page
+  And the admin opens Auto-time for "Lyrics Test"
+  Then the admin sees "Not enough disk space"
+  And the "Time these lyrics" button is greyed out

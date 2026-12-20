@@ -486,8 +486,9 @@
       const inst = st.install || {};
       box.appendChild(h('div', { class: 'lyr-step' },
         h('b', {}, 'First, download the engine'), h('div', { class: 'lyr-help' }, 'A one-time download of ' + st.sizeNote + ' into ShowPilot’s data folder: the vocal separator and the speech recogniser. Nothing leaves your server; the songs are processed right here.'),
+        (!inst.running && st.space) ? h('div', { class: 'lyr-warn', style: 'margin-bottom:0.4rem;' }, st.space) : null,
         inst.running ? progressBar(inst.stage === 'packages' ? 'Installing the engine (this can take a few minutes)…' : inst.stage === 'speech model' ? 'Downloading the speech model…' : 'Downloading the vocal model…', inst.progress)
-          : h('button', { type: 'button', onclick: async () => { const r = await call('/lyrics/auto/install', { method: 'POST' }); if (r.data && r.data.error) say(r.data.error, true); pollAuto(); } }, 'Download the engine'),
+          : h('button', { type: 'button', disabled: !!st.space, onclick: async () => { const r = await call('/lyrics/auto/install', { method: 'POST' }); if (r.data && r.data.error) say(r.data.error, true); pollAuto(); } }, 'Download the engine'),
         inst.error ? h('div', { class: 'lyr-warn', style: 'margin-top:0.4rem;' }, inst.error) : null));
       return h('tr', { class: 'lyr-detail' }, td);
     }
@@ -561,8 +562,9 @@
     const ta = h('textarea', { id: 'lyrAutoText', placeholder: 'Paste the lyrics here, one line per line', oninput: (e) => { auto.text = e.target.value; } });
     ta.value = auto.text || (job && job.text) || '';
     box.appendChild(ta);
+    if (st.space) box.appendChild(h('div', { class: 'lyr-warn', style: 'margin-top:0.5rem;' }, st.space));
     box.appendChild(h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-top:0.5rem;' },
-      h('button', { type: 'button', disabled: !!other, onclick: async () => {
+      h('button', { type: 'button', disabled: !!other || !!st.space, onclick: async () => {
         const text = ($('lyrAutoText') || {}).value || '';
         auto.text = text;
         const r = await call('/lyrics/auto/start', { method: 'POST', body: { sequence: auto.sequence, text } });

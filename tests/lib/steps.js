@@ -964,6 +964,24 @@ const STEPS = [
       const WHISPER = require(path.join(ctx.sp.app, 'lib', 'auto-lyrics.js')).whisper();
       fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.' + WHISPER.model.replace(/\W/g, '_') + '.' + WHISPER.dtype + '.heard.json'), JSON.stringify(heard));
     } },
+  { doc: 'the server\'s disk has only N MB free   (automatic timing; after the engine stand-in)',
+    re: /^the server's disk has only (\d+) MB free$/i,
+    fn: async (ctx, n) => {
+      const fs = require('fs'), path = require('path');
+      fs.writeFileSync(path.join(ctx.sp.app, 'data', 'auto-lyrics', 'test-engine.json'), JSON.stringify({ freeBytes: Number(n) * 1048576 }));
+    } },
+  { doc: 'the admin opens Auto-time for "Song"   (Lyrics page)',
+    re: new RegExp(`^the admin opens Auto-time for ${q}$`, 'i'),
+    fn: async (ctx, song) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator(`#lyrBody tr[data-song="${song}"] button`, { hasText: 'Auto-time' }).click();
+      await p.waitForSelector('#lyrAutoText', { timeout: 10000 });
+    } },
+  { doc: 'the "Time these lyrics" button is greyed out',
+    re: /^the "Time these lyrics" button is greyed out$/i,
+    fn: async (ctx) => {
+      assert(await pageOf(ctx, 'admin').locator('#lyrAuto button', { hasText: 'Time these lyrics' }).isDisabled(), 'the button can still be pressed');
+    } },
   { doc: 'the admin auto-times "Song" with the lyrics "line one / line two"   (Lyrics page: Auto-time, paste, Time these lyrics, wait for the result)',
     re: new RegExp(`^the admin auto-times ${q} with the lyrics ${q}$`, 'i'),
     fn: async (ctx, song, lyrics) => {

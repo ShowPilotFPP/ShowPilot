@@ -86,7 +86,7 @@ When it's done you see the lines with their times. Press ▶ to play the song an
 - **Save these lyrics** saves them as the song's **Auto-timed** track, the only one ticked. Your xLights tracks stay; tick them again under **Tracks & preview** any time.
 - **Change the words and try again** goes back to the words. Timing the same song again is quick (about a second), because the separated vocals and what was heard are kept, so it's also the way to get fixes in a newer ShowPilot without redoing the slow part.
 
-**The engine** is an add-on: the first time, **Download the engine** fetches about 650 MB into ShowPilot's data folder (the vocal separator and a speech recogniser). It needs to reach npmjs.org, github.com and huggingface.co once; if a download stops, press it again and it carries on where it left off. After that, everything runs on your server with nothing downloaded while a song is timed; songs aren't sent anywhere. **Remove the engine** deletes it and its saved work; lyrics you saved stay.
+**The engine** is an add-on: the first time, **Download the engine** fetches about 650 MB into ShowPilot's data folder (the vocal separator and a speech recogniser). It needs to reach npmjs.org, github.com and huggingface.co once; if a download stops, press it again and it carries on where it left off. It checks the disk first: it needs about 1.2 GB free while it installs (npm's download copies are deleted afterwards), and won't start without it. After that, everything runs on your server with nothing downloaded while a song is timed; songs aren't sent anywhere. **Remove the engine** deletes it and its saved work; lyrics you saved stay.
 
 What it needs:
 

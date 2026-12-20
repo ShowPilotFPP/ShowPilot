@@ -989,6 +989,20 @@ const STEPS = [
       await p.click('#sp-lyrics-btn');
       await p.waitForSelector('.sp-lyrics-sheet .sp-lyrics__line', { timeout: 10000 });
     } },
+  { doc: 'phone 1 opens the lyrics from the player   (the 🎤 button in Listen on Phone; the page button is hidden then)',
+    re: /^phone (\w+) opens the lyrics from the player$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await eventually(async () => {
+        const vis = await p.$eval('#sp-lyrics-player-btn', e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0);
+        assert(vis, 'no lyrics button in the player');
+        const page = await p.$('#sp-lyrics-btn.is-shown');
+        assert(!page, 'the page lyrics button still shows over the player');
+      });
+      await p.click('#sp-lyrics-player-btn');
+      await p.waitForSelector('.sp-lyrics-sheet .sp-lyrics__line', { timeout: 10000 });
+    } },
   { doc: 'phone 1 has no lyrics button',
     re: /^phone (\w+) has no lyrics button$/i,
     browser: true,

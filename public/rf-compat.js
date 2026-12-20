@@ -1225,11 +1225,24 @@
   function lyricsKick() { if (!lyricsState.raf) lyricsState.raf = requestAnimationFrame(lyricsTick); }
   function lyricsLift() {
     // Sit above the phone player bar when it's open.
+    // (The player bar is position:fixed, so offsetParent is always null for
+    // it; go by where it actually is on screen.)
     let lift = 16;
     const panel = document.getElementById('of-listen-panel');
-    if (panel && panel.offsetParent !== null && getComputedStyle(panel).display !== 'none') lift = panel.offsetHeight + 12;
+    if (panel) {
+      const cs = getComputedStyle(panel);
+      const r = panel.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      if (cs.display !== 'none' && cs.visibility !== 'hidden' && r.height > 0 && r.top < vh) lift = Math.max(16, Math.round(vh - r.top) + 12);
+    }
     document.documentElement.style.setProperty('--sp-lyrics-lift', lift + 'px');
     document.documentElement.style.setProperty('--sp-lyrics-sheet-bottom', (lift > 16 ? lift - 12 : 0) + 'px');
+  }
+  function lyricsPlayerOpen() {
+    const panel = document.getElementById('of-listen-panel');
+    if (!panel) return false;
+    const r = panel.getBoundingClientRect();
+    return getComputedStyle(panel).display !== 'none' && r.height > 0 && r.top < (window.innerHeight || 0);
   }
   function lyricsButton() {
     if (lyricsState.btn && lyricsState.btn.isConnected) return lyricsState.btn;
@@ -1249,9 +1262,18 @@
     const has = !!(lyricsState.on && lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length);
     lyricsCss();
     lyricsLift();
-    if (document.body.getAttribute('data-showpilot-lyrics-button') !== 'off') {
-      lyricsButton().classList.toggle('is-shown', has && !lyricsState.sheet);
+    // The button lives in the phone player (beside mute). The floating page
+    // button is only for when the player isn't open (not listening, or phone
+    // audio is off), so the two never overlap.
+    const pb = document.getElementById('sp-lyrics-player-btn');
+    if (pb) {
+      if (!pb._spBound) { pb._spBound = true; pb.addEventListener('click', (e) => { e.stopPropagation(); lyricsOpen(); }); }
+      pb.style.display = has ? 'flex' : 'none';
     }
+    const playerOpen = lyricsPlayerOpen();
+    if (document.body.getAttribute('data-showpilot-lyrics-button') !== 'off') {
+      lyricsButton().classList.toggle('is-shown', has && !lyricsState.sheet && !playerOpen);
+    } else if (lyricsState.btn) lyricsState.btn.classList.remove('is-shown');
     for (const host of lyricsInlineBoxes()) {
       let box = host.querySelector('.sp-lyrics');
       if (!box) {
@@ -1366,7 +1388,8 @@
     lyricsPoll();
     setInterval(lyricsPoll, 3000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) lyricsPoll(); });
-    setInterval(lyricsLift, 1000);
+    setInterval(() => { lyricsLift(); if (lyricsState.btn) lyricsState.btn.classList.toggle('is-shown', !!(lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length) && !lyricsState.sheet && !lyricsPlayerOpen() && document.body.getAttribute('data-showpilot-lyrics-button') !== 'off'); }, 400);
+    window.addEventListener('resize', lyricsLift);
   }
   if (document.body) lyricsStart();
   else document.addEventListener('DOMContentLoaded', lyricsStart);
@@ -4032,6 +4055,7 @@
       #of-listen-panel #of-listen-playpause:active {
         transform: scale(0.95);
       }
+      #of-listen-panel #sp-lyrics-player-btn:hover,
       #of-listen-panel #of-listen-mute:hover,
       #of-listen-panel #of-listen-min:hover,
       #of-listen-panel #of-listen-close:hover {
@@ -4139,6 +4163,15 @@
                        transition: background 0.15s, transform 0.1s;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z"/>
+          </svg>
+        </button>
+        <button id="sp-lyrics-player-btn" class="sp-lyrics-player-btn" aria-label="Lyrics" title="Lyrics"
+                style="background: transparent; border: 0; color: rgba(255,255,255,0.75);
+                       cursor: pointer; flex-shrink: 0; padding: 8px; line-height: 0;
+                       border-radius: 6px; transition: background 0.15s, color 0.15s;
+                       display: none; align-items: center; justify-content: center;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>
           </svg>
         </button>
         <button id="of-listen-mute" aria-label="Mute"
@@ -4523,6 +4556,7 @@
             '#of-listen-panel.sp-player-tall .of-listen-controls{display:flex !important;grid-column:1 / -1;grid-row:2;align-items:center;justify-content:space-between;padding:0 4px}' +
             '#of-listen-panel.sp-player-tall .of-listen-controls > button{min-width:44px;min-height:44px}' +
             '#of-listen-panel.sp-player-tall #sp-lt-btn{order:1}' +
+            '#of-listen-panel.sp-player-tall #sp-lyrics-player-btn{order:2}' +
             '#of-listen-panel.sp-player-tall #of-listen-mute{order:2}' +
             '#of-listen-panel.sp-player-tall #of-listen-playpause{order:3;width:52px !important;height:52px !important}' +
             '#of-listen-panel.sp-player-tall #of-listen-min{order:4}' +

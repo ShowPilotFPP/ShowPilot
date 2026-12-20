@@ -10,7 +10,7 @@ Tick **Show lyrics on the viewer page**. Lyrics are off until you do.
 
 Song lyrics are copyrighted. Showing them on your page is your call, so check you're allowed to where you are.
 
-**Button text** changes the words on the viewer page's button (🎤 Lyrics by default).
+**Button text** changes the words on the viewer page's button (🎤 Lyrics by default). In the phone player it's always a microphone icon.
 
 ## Adding lyrics to songs
 
@@ -37,7 +37,7 @@ A lyric track in xLights has lines (phrases) and words. If a track only has line
 
 ## What visitors see
 
-While a song with lyrics plays, a **🎤 Lyrics** button shows at the bottom left of the viewer page. Tapping it opens the lyrics:
+While a song with lyrics plays, visitors listening on their phone get a microphone button in the player, next to the volume button. Visitors who aren't listening get a **🎤 Lyrics** button at the bottom left of the page instead. Either one opens the lyrics:
 
 - the whole song, with the line being sung lit up and its words lighting up as they're sung,
 - it scrolls along by itself; scrolling with a finger stops that for a few seconds so people can read back,

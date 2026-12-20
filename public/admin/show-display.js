@@ -75,6 +75,9 @@
 #sdRoot .sd-pv iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
 #sdRoot .sd-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 #sdRoot .sd-chips button { padding: 0.25rem 0.7rem; font-size: 0.8rem; border-radius: 99px; }
+#sdRoot [data-sections] select { width: auto !important; min-width: 0; flex: none; }
+#sdRoot .sd-help a { color: var(--accent, #6366f1); text-decoration: underline; }
+#sdRoot .sd-ph { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem !important; }
 #sdRoot .sd-chips button[aria-pressed="true"] { background: var(--accent, #6366f1); color: #fff; border-color: transparent; }
 #sdRoot .sd-panel { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
 #sdRoot .sd-panel .l { flex: 1; min-width: 0; }
@@ -166,6 +169,7 @@
     right.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
     right.appendChild(h('div', { class: 'card', id: 'sdLayout' }));
     right.appendChild(h('div', { class: 'card', id: 'sdPanels' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdSections' }));
     right.appendChild(h('div', { class: 'card', id: 'sdPops' }));
     right.appendChild(h('div', { class: 'card', id: 'sdLook' }));
     right.appendChild(h('div', { class: 'card', id: 'sdOff' }));
@@ -186,7 +190,7 @@
     const os = $('sdOffSw'); os.textContent = '';
     os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
     const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
-    renderAddr(); renderLayout(); renderPanels(); renderPops(); renderLook(); renderOff(); renderSaveBar();
+    renderAddr(); renderLayout(); renderPanels(); renderSections(); renderPops(); renderLook(); renderOff(); renderSaveBar();
   }
   function card(id, title, help, ...kids) {
     const c = $(id); c.textContent = '';
@@ -236,13 +240,62 @@
         h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' up', disabled: i === 0, onclick: () => move(-1) }, '↑'),
         h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' down', disabled: i === s.panels.length - 1, onclick: () => move(1) }, '↓')));
     });
-    const txt = (k, label, ph, max) => h('div', { style: 'margin-top:0.5rem;' }, h('label', { style: 'font-size:0.82rem;font-weight:600;' }, label),
-      h('input', { type: 'text', value: s[k], maxlength: String(max), placeholder: ph, style: 'width:100%;', 'aria-label': label, oninput: (e) => { s[k] = e.target.value; changed(); } }));
-    card('sdPanels', 'Panels', 'What the display shows, in this order. Panels with nothing to show (no song playing, no messages) are skipped.', list,
-      txt('qrHeadline', 'QR code headline', 'Leave empty to match the mode (“Scan to vote for the next song”)', 60),
-      txt('qrLine', 'Line under the QR code', 'e.g. Sound on 98.9 FM', 60),
-      txt('customText', 'Custom slide text', 'Thanks for visiting!', 120),
-      txt('customSub', 'Custom slide second line', 'e.g. Donations go to the local food bank', 120));
+    card('sdPanels', 'Panels', 'What the display shows, in this order. Panels with nothing to show (no song playing, no messages) are skipped. Change what’s on each one under Sections.', list);
+  }
+
+  // ---- Sections (beta.19+): the parts of each panel, their order and words ----
+  const SEC_NAMES = {
+    qr: { code: ['QR code', ''], headline: ['Headline', 'Leave empty to match the mode (“Scan to vote for the next song”).'], address: ['Show address', 'The address under the code, for people who’d rather type it.'], line: ['Line under it', 'e.g. Sound on 98.9 FM'] },
+    now: { cover: ['Cover art', 'Beside the words; move it below them to put it on the right.'], kicker: ['Label', ''], title: ['Song title', ''], artist: ['Artist', ''], progress: ['Progress bar', ''], upnext: ['Up next', 'Hidden when nothing is up next.'] },
+    board: { title: ['Heading', 'Leave empty for “Live vote”, “Coming up” or “Tap race”.'], sub: ['Second line', 'Leave empty for the vote or request count.'], rows: ['The board', 'Votes, the queue or race taps, by mode.'] },
+    messages: { title: ['Heading', ''], cards: ['Messages', 'The three newest approved ones, without names.'] },
+    custom: { text: ['Big text', 'e.g. Thanks for visiting!'], sub: ['Second line', 'e.g. Donations go to the local food bank'] },
+    countdown: { lead: ['Line above', ''], count: ['The countdown', 'Needs “Show starts at” below.'], hours: ['Line under', ''] },
+  };
+  const PLACEHOLDERS = ['{SHOW_NAME}', '{NOW_PLAYING}', '{NOW_PLAYING_ARTIST}', '{NOW_PLAYING_TIMER}', '{NEXT_PLAYLIST}', '{MODE}', '{VIEWER_LINK}', '{WATCHING}', '{LISTENING}', '{VOTES_TOTAL}', '{QUEUE_SIZE}', '{SHOW_HOURS}', '{SHOW_START}', '{COUNTDOWN}', '{CLOCK}'];
+  let secPanel = 'now';
+  let lastText = null;   // the text box a placeholder chip types into
+  function renderSections() {
+    const c = $('sdSections'); if (!c) return;
+    const all = s.sections || data.defaultSections;
+    s.sections = all;
+    const list = all[secPanel] || [];
+    const put = (arr) => { s.sections = Object.assign({}, s.sections, { [secPanel]: arr }); changed(); };
+    const tabs = chips(secPanel, s.panels.map(p => [p.id, PANEL_INFO[p.id][0]]), (v) => { secPanel = v; renderSections(); });
+    const rows = h('div', { 'data-sections': secPanel });
+    list.forEach((x, i) => {
+      const isLine = /^line-/.test(x.id);
+      const name = isLine ? ['Your line', ''] : (SEC_NAMES[secPanel][x.id] || [x.id, '']);
+      const move = (d) => { const a = list.slice(); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; put(a); renderSections(); };
+      const hasText = isLine || 'text' in x;
+      const input = hasText ? h('input', { type: 'text', value: x.text || '', maxlength: '140', placeholder: name[1] || 'Words, with {placeholders} if you like', 'aria-label': name[0] + ' text', style: 'width:100%;margin-top:0.3rem;',
+        onfocus: (e) => { lastText = { el: e.target, i }; },
+        oninput: (e) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { text: e.target.value }); s.sections = Object.assign({}, s.sections, { [secPanel]: a }); list[i] = a[i]; changed(); } }) : null;
+      rows.appendChild(h('div', { class: 'sd-panel', 'data-section': x.id, style: 'align-items:flex-start;' },
+        h('input', { type: 'checkbox', checked: x.on, 'aria-label': 'Show ' + name[0], style: 'margin-top:0.25rem;', onchange: (e) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { on: e.target.checked }); put(a); } }),
+        h('div', { class: 'l' }, h('b', {}, name[0]), !hasText && name[1] ? h('div', { class: 'sd-help' }, name[1]) : null, input,
+          isLine ? h('div', { style: 'display:flex;gap:0.5rem;align-items:center;margin-top:0.3rem;' }, h('span', { class: 'sd-help' }, 'Size'),
+            select(x.size || 'm', [['s', 'Small'], ['m', 'Medium'], ['l', 'Big']], (v) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { size: v }); put(a); }, 'Line size'),
+            h('button', { type: 'button', class: 'secondary', onclick: () => { put(list.filter((_, j) => j !== i)); renderSections(); } }, 'Remove')) : null),
+        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + name[0] + ' up', disabled: i === 0, onclick: () => move(-1) }, '↑'),
+        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + name[0] + ' down', disabled: i === list.length - 1, onclick: () => move(1) }, '↓')));
+    });
+    const lines = list.filter(x => /^line-/.test(x.id)).length;
+    const add = h('button', { type: 'button', class: 'secondary', disabled: lines >= 4, onclick: () => { put(list.concat([{ id: 'line-' + Date.now().toString(36), on: true, text: '', size: 'm' }])); renderSections(); const ins = $('sdSections').querySelectorAll('input[type=text]'); const last = ins[ins.length - 1]; if (last) last.focus(); } }, lines >= 4 ? 'Up to 4 lines' : '+ Add a line');
+    const resetBtn = h('button', { type: 'button', class: 'secondary', onclick: () => { put(data.defaultSections[secPanel]); renderSections(); } }, 'Put this panel back');
+    const ph = h('div', { class: 'sd-chips', style: 'margin-top:0.4rem;' }, PLACEHOLDERS.map(t => h('button', { type: 'button', class: 'secondary sd-ph', title: 'Type ' + t + ' into the last text box you clicked', onmousedown: (e) => e.preventDefault(), onclick: () => {
+      const el = lastText && lastText.el;
+      if (!el || !document.body.contains(el)) return say('Click into a text box first, then pick a placeholder.', true);
+      const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? el.value.length;
+      el.value = el.value.slice(0, a) + t + el.value.slice(b);
+      el.setSelectionRange(a + t.length, a + t.length);
+      el.dispatchEvent(new Event('input'));
+      el.focus();
+    } }, t)));
+    card('sdSections', 'Sections', 'The parts of each panel: tick to show, arrows to move, and your own words. Text can use {placeholders} that fill in live.',
+      h('div', { style: 'padding:0.4rem 0;' }, tabs), rows,
+      h('div', { style: 'display:flex;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 0 0.2rem;' }, add, resetBtn),
+      h('div', { style: 'margin-top:0.6rem;' }, h('b', { style: 'font-size:0.85rem;' }, 'Placeholders'), h('div', { class: 'sd-help' }, 'Click a text box above, then a placeholder to put it there. A line whose placeholder has nothing to show right now (no song playing) is hidden. ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (window.SPHelp && SPHelp.open) SPHelp.open({ doc: 'settings-show-display', anchor: 'placeholders' }); } }, 'What each one shows')), ph));
   }
   function renderPops() {
     const kinds = h('div', { class: 'sd-pops' }, POP_INFO.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', checked: !!s.popKinds[k], onchange: (e) => set('popKinds', Object.assign({}, s.popKinds, { [k]: e.target.checked })) }), t)));

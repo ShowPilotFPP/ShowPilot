@@ -1211,7 +1211,7 @@ function displayOut(req) {
   const sd = require('../lib/show-display');
   const s = sd.settings();
   const base = sd.publicUrl(req, getConfig());
-  return { showName: getConfig().show_name || '', settings: s, url: base + '/display' + (s.keyRequired && s.key ? '?key=' + encodeURIComponent(s.key) : ''), base, hasBaseUrl: !!String(getConfig().public_base_url || '').trim(), defaults: sd.DEFAULTS };
+  return { showName: getConfig().show_name || '', settings: s, url: base + '/display' + (s.keyRequired && s.key ? '?key=' + encodeURIComponent(s.key) : ''), base, hasBaseUrl: !!String(getConfig().public_base_url || '').trim(), defaults: sd.DEFAULTS, defaultSections: sd.defaultSections({}) };
 }
 router.get('/display', requireAdmin, (req, res) => res.json(displayOut(req)));
 router.put('/display', requireAdmin, (req, res) => {

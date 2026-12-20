@@ -1025,6 +1025,38 @@ const STEPS = [
       });
       assert(t.includes(text), `the screen doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
     }, { timeout: 20000 }) },
+  { doc: 'the screen does not show "text"   (the panel showing now)',
+    re: new RegExp(`^the screen does not show ${q}$`, 'i'),
+    fn: async (ctx, text) => {
+      await pageOf(ctx, 'screen').waitForTimeout(1500);
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const on = document.querySelector('.panel.on, .combined, .msg'); return on ? on.innerText : ''; });
+      assert(!t.includes(text), `the screen shows "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
+    } },
+  // Sections (v0.33.290-beta.19+)
+  { doc: 'the show display\'s "now" panel gets the line "text"   (a line of the owner\'s own, at the end)',
+    re: new RegExp(`^the show display's ${q} panel gets the line ${q}$`, 'i'),
+    fn: async (ctx, panel, text) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6), on: true, text, size: 'm' }]);
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the show display\'s "now" panel has a line "text"   (saved)',
+    re: new RegExp(`^the show display's ${q} panel has a line ${q}$`, 'i'),
+    fn: async (ctx, panel, text) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const lines = d.settings.sections[panel].filter(x => /^line-/.test(x.id)).map(x => x.text);
+      assert(lines.includes(text), `the ${panel} panel's lines are ${JSON.stringify(lines)}`);
+    }, { timeout: 8000 }) },
+  { doc: 'the show display\'s "now" panel hides "kicker"   (a built-in part, by its id)',
+    re: new RegExp(`^the show display's ${q} panel hides ${q}$`, 'i'),
+    fn: async (ctx, panel, id) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      assert(secs[panel].some(x => x.id === id), `no part "${id}" on the ${panel} panel`);
+      secs[panel] = secs[panel].map(x => x.id === id ? Object.assign({}, x, { on: false }) : x);
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
   { doc: 'the screen pops up "text"',
     re: new RegExp(`^the screen pops up ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => {

@@ -77,3 +77,28 @@ Scenario: Photo of everything at once
   And phone 1 votes for "Charlie"
   Then the screen shows "Up next: Charlie"
   And a photo of the screen is saved as "combined"
+
+Scenario: The owner's sections: a part hidden and a line of their own with placeholders
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key with panels "now"
+  And the show display's "now" panel hides "kicker"
+  And the show display's "now" panel gets the line "{WATCHING} watching · {MODE} on {VIEWER_LINK}"
+  And the show display's "now" panel gets the line "Next show at {SHOW_START}"
+  When the screen opens the show display
+  Then the screen shows "watching · Voting on"
+  And the screen does not show "Now playing"
+  And the screen does not show "Next show at"
+  And a photo of the screen is saved as "sections"
+
+Scenario: The owner edits sections on the Show Display settings page
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  Then the admin sees "Sections"
+  And the admin sees "+ Add a line"
+  And the admin sees "{NEXT_PLAYLIST}"
+  When the admin clicks "+ Add a line"
+  And the admin clicks "{WATCHING}"
+  Then the show display's "now" panel has a line "{WATCHING}"

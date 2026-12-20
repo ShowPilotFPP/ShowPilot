@@ -7,6 +7,8 @@
 <title>Show display</title>
 <!--
   ShowPilot show display (v0.33.290-beta.6+, lib/show-display.js).
+  Panels are built from the owner's sections (beta.19+): parts on/off, in
+  order, with their own words; text takes {PLACEHOLDERS} (fill(), values()).
   A full-screen page for a TV or monitor in a window. Polls
   /api/display/state every 2 s; pop-ups come from the change between two
   answers (plus show button / trigger events from the server).
@@ -227,6 +229,75 @@
   function qrImg(size) { const i = h('img'); i.src = qrUrl(); i.width = size; i.height = size; i.alt = 'QR code for the show page'; return i; }
   function host() { try { return new URL(st.url).host; } catch (_) { return ''; } }
 
+  // ---- Sections and {placeholders} (beta.19+) ----
+  // A panel's parts, in the owner's order: [{ id, on, text?, size? }].
+  function secs(panel) {
+    const all = S().sections && S().sections[panel];
+    return Array.isArray(all) ? all : [];
+  }
+  function sec(panel, id) { return secs(panel).find(x => x.id === id) || null; }
+  function secOn(panel, id) { const x = sec(panel, id); return !!(x ? x.on : true); }
+  const MODE_NAMES = { VOTING: 'Voting', JUKEBOX: 'Jukebox', RACE: 'Tap race', OFF: 'Off', LISTEN: 'Listen only', LISTEN_ONLY: 'Listen only' };
+  function clockText(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  function mmss(sec) { sec = Math.max(0, Math.round(sec)); const hh = Math.floor(sec / 3600); sec -= hh * 3600; const mm = Math.floor(sec / 60); const ss = sec % 60; return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0'); }
+  function startText() { const v = S().showStart; if (!v) return ''; const [hh, mi] = v.split(':').map(Number); return (hh % 12 || 12) + (mi ? ':' + String(mi).padStart(2, '0') : '') + ' ' + (hh >= 12 ? 'PM' : 'AM'); }
+  // Each placeholder's value right now ('' = nothing to show).
+  function values() {
+    const t = now();
+    const np = st && st.nowPlaying, nx = st && st.upNext, b = (st && st.board) || {};
+    return {
+      SHOW_NAME: (st && st.showName) || '',
+      NOW_PLAYING: np ? np.title : '',
+      NOW_PLAYING_ARTIST: np ? np.artist || '' : '',
+      NOW_PLAYING_TIMER: np && np.startedAt && np.durationSeconds ? mmss(np.durationSeconds - (t - np.startedAt) / 1000) : '',
+      NEXT_PLAYLIST: nx ? nx.title || '' : '',
+      NEXT_PLAYLIST_ARTIST: nx ? nx.artist || '' : '',
+      MODE: MODE_NAMES[st && st.mode] || '',
+      VIEWER_LINK: st ? host() : '',
+      WATCHING: st ? String(st.watching || 0) : '',
+      LISTENING: st ? String(st.listening || 0) : '',
+      VOTES_TOTAL: b.kind === 'votes' ? String(b.total || 0) : b.kind === 'race' ? String(b.total || 0) : '',
+      QUEUE_SIZE: b.kind === 'queue' ? String(b.total || 0) : '',
+      SHOW_HOURS: (st && st.hours) || '',
+      SHOW_START: startText(),
+      COUNTDOWN: st && st.nextStartMs ? mmss((st.nextStartMs - t) / 1000) : '',
+      CLOCK: clockText(t),
+    };
+  }
+  // Fill a text's {PLACEHOLDERS}. A line that needs something there isn't
+  // (no song playing, nothing up next) is left out: returns null.
+  function fill(textValue) {
+    const v = values();
+    let missing = false;
+    const out = String(textValue || '').replace(/\{([A-Z_]+)\}/g, (m, k) => {
+      if (!(k in v)) return m;
+      if (v[k] === '') missing = true;
+      return v[k];
+    });
+    return missing ? null : out;
+  }
+  // An element showing an owner's text; tick() refills it every second so
+  // {COUNTDOWN}, {CLOCK} and {NOW_PLAYING_TIMER} keep moving.
+  function textEl(tag, cls, textValue) {
+    const e = h(tag, cls);
+    e.dataset.tpl = textValue;
+    const f = fill(textValue);
+    if (f === null || f === '') e.style.display = 'none'; else e.textContent = f;
+    return e;
+  }
+  function lineEl(x) {
+    const cls = x.size === 'l' ? 'huge' : x.size === 's' ? 'soft' : 'big';
+    const e = textEl('div', cls, x.text || '');
+    if (x.size === 's') e.style.fontSize = 'var(--f-label)';
+    return e;
+  }
+  // Put a panel's text parts in a column, in order, with a little space.
+  function column(parts, gap) {
+    const c = h('div'); c.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:' + (gap || 18) + 'px';
+    parts.forEach(p => { if (p) c.appendChild(p); });
+    return c;
+  }
+
   function available() {
     const s = S();
     const out = [];
@@ -234,7 +305,7 @@
     if (!on) {
       if (s.offAction === 'countdown') return [st && st.nextStartMs ? 'countdown' : 'qr'];
       if (s.offAction === 'qr') return ['qr'];
-      if (s.offAction === 'custom') return [s.customText ? 'custom' : 'qr'];
+      if (s.offAction === 'custom') return [secs('custom').some(x => x.on && x.text) ? 'custom' : 'qr'];
       if (s.offAction === 'black') return [];
     }
     for (const p of (s.panels || [])) {
@@ -242,23 +313,43 @@
       if (p.id === 'now' && !(st && st.nowPlaying)) continue;
       if (p.id === 'board' && !boardInfo()) continue;
       if (p.id === 'messages' && !(st && st.messages && st.messages.length)) continue;
-      if (p.id === 'custom' && !s.customText) continue;
+      if (p.id === 'custom' && !secs('custom').some(x => x.on && x.text)) continue;
       if (p.id === 'countdown') continue;   // only between shows
       out.push(p.id);
     }
     return out.length ? out : ['qr'];
   }
 
+  // Build a panel from its sections: `make(id, sec)` gives the part's
+  // element (or null); `side` names a part that sits beside the others
+  // (the QR code, the cover) instead of in the column; before or after
+  // the column by its place in the list.
+  function fromSections(panel, make, side, p, gap) {
+    let sideEl = null, sideFirst = true, seenText = false;
+    const parts = [];
+    for (const x of secs(panel)) {
+      if (!x.on) continue;
+      if (/^line-/.test(x.id)) { parts.push(lineEl(x)); seenText = true; continue; }
+      const el = make(x.id, x);
+      if (!el) continue;
+      if (x.id === side) { sideEl = el; sideFirst = !seenText; continue; }
+      parts.push(el); seenText = true;
+    }
+    if (sideEl && sideFirst) p.appendChild(sideEl);
+    if (parts.length) p.appendChild(column(parts, gap));
+    if (sideEl && !sideFirst) p.appendChild(sideEl);
+    return p;
+  }
   function panelQr() {
     const p = h('div', 'panel');
     p.style.justifyContent = 'center';
-    const box = h('div', 'qrbox'); box.appendChild(qrImg(520)); p.appendChild(box);
-    const t = h('div'); t.style.maxWidth = '820px';
-    t.appendChild(h('div', 'huge', qrHeadline()));
-    const u = host(); if (u) { const d = h('div', 'big soft', u); d.style.marginTop = '28px'; t.appendChild(d); }
-    if (S().qrLine) { const d = h('div', 'big soft', S().qrLine); d.style.marginTop = '14px'; t.appendChild(d); }
-    p.appendChild(t);
-    return p;
+    return fromSections('qr', (id, x) => {
+      if (id === 'code') { const box = h('div', 'qrbox'); box.appendChild(qrImg(520)); return box; }
+      if (id === 'headline') return x.text ? textEl('div', 'huge', x.text) : h('div', 'huge', qrHeadline());
+      if (id === 'address') { const u = host(); return u ? h('div', 'big soft', u) : null; }
+      if (id === 'line') return x.text ? textEl('div', 'big soft', x.text) : null;
+      return null;
+    }, 'code', p, 24);
   }
   function progressEl() {
     const bar = h('div', 'bar'); bar.appendChild(h('i')); bar.dataset.progress = '1'; return bar;
@@ -266,15 +357,15 @@
   function panelNow() {
     const np = st.nowPlaying;
     const p = h('div', 'panel');
-    const c = h('div', 'cover'); if (np.cover) c.style.backgroundImage = 'url("' + String(np.cover).replace(/["\\]/g, '') + '")'; p.appendChild(c);
-    const t = h('div'); t.style.flex = '1'; t.style.minWidth = '0';
-    t.appendChild(h('div', 'kicker', 'Now playing'));
-    const ti = h('div', 'huge', np.title); ti.style.marginTop = '18px'; t.appendChild(ti);
-    if (np.artist) { const a = h('div', 'big soft', np.artist); a.style.marginTop = '14px'; t.appendChild(a); }
-    if (np.durationSeconds) { const b = progressEl(); b.style.marginTop = '48px'; t.appendChild(b); }
-    if (st.upNext && st.upNext.title) { const n = h('div', 'soft'); n.style.cssText = 'font-size:var(--f-label);margin-top:44px'; n.appendChild(document.createTextNode('Up next: ')); n.appendChild(h('b', '', st.upNext.title)); t.appendChild(n); }
-    p.appendChild(t);
-    return p;
+    return fromSections('now', (id, x) => {
+      if (id === 'cover') { const c = h('div', 'cover'); if (np.cover) c.style.backgroundImage = 'url("' + String(np.cover).replace(/["\\]/g, '') + '")'; return c; }
+      if (id === 'kicker') return x.text ? textEl('div', 'kicker', x.text) : null;
+      if (id === 'title') return h('div', 'huge', np.title);
+      if (id === 'artist') return np.artist ? h('div', 'big soft', np.artist) : null;
+      if (id === 'progress') { if (!np.durationSeconds) return null; const b = progressEl(); b.style.margin = '24px 0'; return b; }
+      if (id === 'upnext') { if (!x.text) return null; const n = textEl('div', 'soft', x.text); n.style.fontSize = 'var(--f-label)'; n.style.marginTop = '14px'; return n; }
+      return null;
+    }, 'cover', p, 16);
   }
   function rowsEl(bi, limit) {
     const rows = h('div', 'rows');
@@ -292,32 +383,37 @@
   function panelBoard() {
     const bi = boardInfo();
     const p = h('div', 'panel'); p.style.cssText = 'flex-direction:column;justify-content:center;align-items:stretch;gap:40px';
-    const head = h('div'); head.style.cssText = 'display:flex;align-items:baseline;gap:28px;flex-wrap:wrap';
-    const t = h('div', 'big', bi.title); t.style.fontWeight = '800'; head.appendChild(t);
-    head.appendChild(h('div', 'soft', bi.sub)).style.fontSize = 'var(--f-label)';
-    p.appendChild(head); p.appendChild(rowsEl(bi, 5));
-    return p;
+    return fromSections('board', (id, x) => {
+      if (id === 'title') { const t = x.text ? textEl('div', 'big', x.text) : h('div', 'big', bi.title); t.style.fontWeight = '800'; return t; }
+      if (id === 'sub') { const t = x.text ? textEl('div', 'soft', x.text) : h('div', 'soft', bi.sub); t.style.fontSize = 'var(--f-label)'; return t; }
+      if (id === 'rows') { const r = rowsEl(bi, 5); r.style.marginTop = '20px'; return r; }
+      return null;
+    }, null, p, 14);
   }
   function panelMessages() {
     const p = h('div', 'panel'); p.style.cssText = 'flex-direction:column;justify-content:center;align-items:stretch;gap:40px';
-    const t = h('div', 'big', 'From the sidewalk'); t.style.fontWeight = '800'; p.appendChild(t);
-    const cards = h('div', 'cards');
-    st.messages.slice(0, 3).forEach(m => cards.appendChild(h('div', 'card', '“' + m.text + '”')));
-    p.appendChild(cards);
-    return p;
+    return fromSections('messages', (id, x) => {
+      if (id === 'title') { if (!x.text) return null; const t = textEl('div', 'big', x.text); t.style.fontWeight = '800'; return t; }
+      if (id === 'cards') { const cards = h('div', 'cards'); st.messages.slice(0, 3).forEach(m => cards.appendChild(h('div', 'card', '“' + m.text + '”'))); cards.style.marginTop = '20px'; return cards; }
+      return null;
+    }, null, p, 14);
   }
   function panelCustom() {
     const p = h('div', 'panel center');
-    const t = h('div', 'huge', S().customText); t.style.whiteSpace = 'pre-line'; t.style.maxWidth = '1500px'; p.appendChild(t);
-    if (S().customSub) p.appendChild(h('div', 'big soft', S().customSub));
-    return p;
+    return fromSections('custom', (id, x) => {
+      if (id === 'text') { if (!x.text) return null; const t = textEl('div', 'huge', x.text); t.style.whiteSpace = 'pre-line'; t.style.maxWidth = '1500px'; t.style.alignSelf = 'center'; return t; }
+      if (id === 'sub') return x.text ? textEl('div', 'big soft', x.text) : null;
+      return null;
+    }, null, p, 30);
   }
   function panelCountdown() {
     const p = h('div', 'panel center');
-    p.appendChild(h('div', 'big soft', 'The show starts in'));
-    const c = h('div', 'count', '--'); c.dataset.countdown = '1'; p.appendChild(c);
-    if (st.hours) p.appendChild(h('div', 'big soft', st.hours));
-    return p;
+    return fromSections('countdown', (id, x) => {
+      if (id === 'lead') return x.text ? textEl('div', 'big soft', x.text) : null;
+      if (id === 'count') { const c = h('div', 'count', '--'); c.dataset.countdown = '1'; return c; }
+      if (id === 'hours') return x.text ? textEl('div', 'big soft', x.text) : null;
+      return null;
+    }, null, p, 30);
   }
   const MAKERS = { qr: panelQr, now: panelNow, board: panelBoard, messages: panelMessages, custom: panelCustom, countdown: panelCountdown };
 
@@ -325,21 +421,29 @@
     const g = h('div', 'combined');
     const a = h('div');
     if (st.nowPlaying) {
-      a.appendChild(h('div', 'kicker', 'Now playing'));
-      const t = h('div', 'huge', st.nowPlaying.title); t.style.marginTop = '16px'; a.appendChild(t);
-      if (st.nowPlaying.artist) { const x = h('div', 'soft', st.nowPlaying.artist); x.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(x); }
-      if (st.nowPlaying.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
-      if (st.upNext && st.upNext.title) { const n = h('div', 'soft', 'Up next: ' + st.upNext.title); n.style.cssText = 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
+      const k = sec('now', 'kicker');
+      if (secOn('now', 'kicker') && k && k.text) a.appendChild(textEl('div', 'kicker', k.text));
+      if (secOn('now', 'title')) { const t = h('div', 'huge', st.nowPlaying.title); t.style.marginTop = '16px'; a.appendChild(t); }
+      if (secOn('now', 'artist') && st.nowPlaying.artist) { const x = h('div', 'soft', st.nowPlaying.artist); x.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(x); }
+      if (secOn('now', 'progress') && st.nowPlaying.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
+      const u = sec('now', 'upnext');
+      if (secOn('now', 'upnext') && u && u.text) { const n = textEl('div', 'soft', u.text); n.style.cssText += 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
     } else { const t = h('div', 'huge', st.showName || 'Welcome'); a.appendChild(t); }
     g.appendChild(a);
     const b = h('div');
     const bi = boardInfo();
-    if (bi) { const t = h('div', 'kicker', bi.title); t.style.marginBottom = '26px'; b.appendChild(t); b.appendChild(rowsEl(bi, 5)); }
+    if (bi && secOn('board', 'rows')) {
+      const bt = sec('board', 'title');
+      if (secOn('board', 'title')) { const t = bt && bt.text ? textEl('div', 'kicker', bt.text) : h('div', 'kicker', bi.title); t.style.marginBottom = '26px'; b.appendChild(t); }
+      b.appendChild(rowsEl(bi, 5));
+    }
     g.appendChild(b);
     const c = h('div'); c.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center';
-    const box = h('div', 'qrbox'); box.style.padding = '22px'; box.style.borderRadius = '24px'; box.appendChild(qrImg(300)); c.appendChild(box);
-    const hl = h('div', '', qrHeadline()); hl.style.cssText = 'font-size:calc(var(--f-label)*.95);font-weight:700'; c.appendChild(hl);
-    if (S().qrLine) { const l = h('div', 'soft', S().qrLine); l.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(l); }
+    if (secOn('qr', 'code')) { const box = h('div', 'qrbox'); box.style.padding = '22px'; box.style.borderRadius = '24px'; box.appendChild(qrImg(300)); c.appendChild(box); }
+    const hd = sec('qr', 'headline');
+    if (secOn('qr', 'headline')) { const hl = hd && hd.text ? textEl('div', '', hd.text) : h('div', '', qrHeadline()); hl.style.cssText += 'font-size:calc(var(--f-label)*.95);font-weight:700'; c.appendChild(hl); }
+    const ln = sec('qr', 'line');
+    if (secOn('qr', 'line') && ln && ln.text) { const l = textEl('div', 'soft', ln.text); l.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(l); }
     g.appendChild(c);
     return g;
   }
@@ -431,6 +535,11 @@
       const f = np && np.startedAt && np.durationSeconds ? Math.min(1, Math.max(0, (t - np.startedAt) / (np.durationSeconds * 1000))) : 0;
       i.style.width = (f * 100).toFixed(1) + '%';
     });
+    frame.querySelectorAll('[data-tpl]').forEach(e => {
+      const f = fill(e.dataset.tpl);
+      if (f === null || f === '') e.style.display = 'none';
+      else { e.style.display = ''; if (e.textContent !== f) e.textContent = f; }
+    });
     const cd = frame.querySelector('[data-countdown]');
     if (cd && st && st.nextStartMs) {
       let s = Math.max(0, Math.round((st.nextStartMs - t) / 1000));
@@ -460,6 +569,7 @@
         nowPlaying: demo.off ? null : { name: 'A Holly Jolly Christmas', title: 'A Holly Jolly Christmas', artist: 'Burl Ives', cover: null, startedAt: start, durationSeconds: 133 },
         upNext: demo.off ? null : { title: 'Wizards in Winter' }, board: demo.off ? { kind: 'none', rows: [] } : board,
         messages: [{ id: 1, text: 'Best display in town. The snow machine is a hit!' }, { id: 2, text: 'Merry Christmas from all of us!' }, { id: 3, text: 'My kids made us drive by three times.' }],
+        watching: 23, listening: 9,
         nextStartMs: Date.now() + 42 * 60000 + 15000, hours: demo.settings.showStart ? 'Nightly from ' + demo.settings.showStart : 'Nightly 5:30 – 10 PM', events: [], lastEventId: 0 };
     };
     addEventListener('message', (e) => {

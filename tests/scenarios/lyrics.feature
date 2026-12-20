@@ -152,6 +152,7 @@ Scenario: Pasted lyrics are timed automatically, a line nobody sings is flagged,
   And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Sing it loud tonight / A line nobody sings"
   Then the admin sees "Heard 7 of your 12 words"
   And the admin sees "Not heard"
+  And the automatic timing result for "Lyrics Test" is kept on disk
   When the admin clicks "Save these lyrics"
   Then the lyrics of "Lyrics Test" show "Sing it loud tonight" once
   And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms

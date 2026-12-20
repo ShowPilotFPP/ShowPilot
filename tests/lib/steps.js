@@ -974,6 +974,14 @@ const STEPS = [
       await p.locator('#lyrAuto button', { hasText: 'Time these lyrics' }).click();
       await p.waitForSelector('#lyrAuto .lyr-auto-lines', { timeout: 30000 });
     } },
+  { doc: 'the automatic timing result for "Song" is kept on disk   (survives a restart)',
+    re: new RegExp(`^the automatic timing result for ${q} is kept on disk$`, 'i'),
+    fn: async (ctx, song) => {
+      const f = require('path').join(ctx.sp.app, 'data', 'auto-lyrics', 'last-job.json');
+      assert(require('fs').existsSync(f), 'no data/auto-lyrics/last-job.json');
+      const j = JSON.parse(require('fs').readFileSync(f, 'utf8'));
+      assert(j.sequence === song && j.result && j.result.lines.length && j.text, `kept: ${JSON.stringify(j).slice(0, 200)}`);
+    } },
   { doc: 'the admin presses Starts here on the line "words"   (automatic timing panel)',
     re: new RegExp(`^the admin presses Starts here on the line ${q}$`, 'i'),
     fn: async (ctx, words) => {

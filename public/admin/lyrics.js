@@ -497,7 +497,7 @@
       return h('tr', { class: 'lyr-detail' }, td);
     }
     // 3. The result, to check and save
-    if (job && job.result) {
+    if (job && job.result && !job.saved) {
       const res = job.result;
       const notHeard = res.lines.filter(l => l.heard < Math.max(1, l.words / 2)).length;
       box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0 0 0.4rem;' },
@@ -555,6 +555,7 @@
     }
     // 4. Paste and start
     if (job && job.error) box.appendChild(h('div', { class: 'lyr-warn', style: 'margin-bottom:0.5rem;' }, job.error));
+    if (job && job.saved) box.appendChild(h('div', { class: 'lyr-help', style: 'margin-bottom:0.5rem;' }, '✓ Saved as the Auto-timed track. To time it again (say, with changed words), edit them below.'));
     if (other) box.appendChild(h('div', { class: 'lyr-help' }, 'Another song is being timed right now; start this one when it’s done.'));
     const ta = h('textarea', { id: 'lyrAutoText', placeholder: 'Paste the lyrics here, one line per line', oninput: (e) => { auto.text = e.target.value; } });
     ta.value = auto.text || (job && job.text) || '';

@@ -669,7 +669,11 @@ router.get('/sequences', requireAdmin, (req, res) => {
   const cd = require('../lib/cooldown');
   const cfg = getConfig();
   const catMap = cd.categoryMap(cfg);
+  // Which songs have lyrics (beta.36), for the Aa mark on the Sequences page.
+  let withLyrics = new Set();
+  try { require('../lib/lyrics'); withLyrics = new Set(db.prepare("SELECT LOWER(sequence_name) AS n FROM sequence_lyrics WHERE lines_json != '[]'").all().map(x => x.n)); } catch (_) {}
   for (const r of rows) {
+    r.has_lyrics = withLyrics.has(String(r.name).toLowerCase()) ? 1 : 0;
     const eff = cd.resolve(r, cfg, catMap);
     const st = cd.status(r, cfg, catMap);
     r.cooldown_own = cd.ownCooldown(r);

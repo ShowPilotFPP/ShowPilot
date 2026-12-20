@@ -5,6 +5,8 @@ Scenario: An uploaded sequence is matched to its song and its lyric track picked
   When the admin uploads the lyrics file "lyrics-test.xsq"
   Then it is accepted
   And "Lyrics Test" has 3 lines of lyrics from the tracks "Lyrics" and "Backup Vocals"
+  And the Sequences page marks "Lyrics Test" as having lyrics
+  And the Sequences page marks "Bravo" as having no lyrics
   And the lyrics of "Lyrics Test" show "Ooh ooh" nowhere
   When the admin shows the track "Lyrics" for "Lyrics Test"
   Then "Lyrics Test" has 3 lines of lyrics from the track "Lyrics"

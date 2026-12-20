@@ -1626,6 +1626,9 @@
     #sequencesTable .seq-badge-select { width: 100%; min-width: 0; text-overflow: ellipsis; }
     #sequencesTable .col-seqname code { display: block; max-width: 100%; width: fit-content; overflow: hidden; text-overflow: ellipsis;
                                         white-space: nowrap; }
+    #sequencesTable .seq-lyr { margin-left: 0.4rem; padding: 0 0.3rem; min-height: 0; height: auto; font: 700 0.68rem/1.45 system-ui, sans-serif; border-radius: 5px; border: 1px dashed var(--border); background: transparent; color: var(--text-muted); opacity: 0.55; vertical-align: middle; cursor: pointer; }
+    #sequencesTable .seq-lyr.on { border: 1px solid transparent; background: var(--accent-soft, rgba(99,102,241,.18)); color: var(--accent, #818cf8); opacity: 1; }
+    #sequencesTable .seq-lyr:hover { opacity: 1; }
     #sequencesTable .col-display .editable, #sequencesTable .col-artist .editable { max-width: 100%; overflow-wrap: anywhere; vertical-align: middle; }
     #sequencesTable .seq-cat-wrap { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
     #sequencesTable .seq-category-select { flex: 1 1 auto; min-width: 0; width: 100%; text-overflow: ellipsis; }
@@ -2192,7 +2195,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.35</span>
+        <span class="app-version">v0.33.290-beta.36</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -9994,7 +9997,7 @@
               title="${dot.title}"></span></td>
         <td class="col-tight col-art">${art}</td>
         <td class="col-display"><span class="editable" contenteditable="true" title="${escapeAttr(seq.display_name)}"
-                  onblur="updateSeqField(${seq.id}, 'display_name', this.innerText)">${escapeHtml(seq.display_name)}</span></td>
+                  onblur="updateSeqField(${seq.id}, 'display_name', this.innerText)">${escapeHtml(seq.display_name)}</span><button type="button" class="seq-lyr${seq.has_lyrics ? ' on' : ''}" data-lyrics="${seq.has_lyrics ? 'yes' : 'no'}" title="${seq.has_lyrics ? 'Has lyrics. Open the Lyrics page' : 'No lyrics yet. Open the Lyrics page to add them'}" aria-label="${seq.has_lyrics ? 'Has lyrics' : 'No lyrics'}" onclick="switchMainTab('lyrics')">Aa</button></td>
         <td class="col-seqname"><code title="${escapeAttr(seq.name)}">${escapeHtml(seq.name)}</code></td>
         <td class="col-tight col-index" title="${leadSong ? 'Lead-in or lead-out: not offered to viewers' : inactive ? 'Not in the current playlist' : 'Position in your show player\'s playlist'}">${!inactive && seq.sort_order ? seq.sort_order : '—'}</td>
         <td class="col-artist"><span class="editable" contenteditable="true" title="${escapeAttr(seq.artist || '')}"

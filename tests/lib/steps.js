@@ -285,6 +285,19 @@ const STEPS = [
       const has = (st.sequences || []).some((x) => x.name === name);
       assert(not ? !has : has, not ? `"${name}" is on the viewer page` : `"${name}" is not on the viewer page`);
     }) },
+  { doc: 'the Sequences page marks "A" as having lyrics | as having no lyrics   (the Aa mark)',
+    re: new RegExp(`^the sequences page marks ${q} as having (no )?lyrics$`, 'i'),
+    fn: async (ctx, name, no) => {
+      const page = await openAdmin(ctx, 'sequences');
+      await eventually(async () => {
+        const v = await page.evaluate((n) => {
+          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code') || {}).textContent === n);
+          const b = row && row.querySelector('.seq-lyr');
+          return b && b.offsetParent ? b.dataset.lyrics : null;
+        }, name);
+        assert(v === (no ? 'no' : 'yes'), `"${name}" lyrics mark: ${v}`);
+      });
+    } },
   { doc: 'the Sequences page marks "A" as lead-in or lead-out   (blue status dot)',
     re: new RegExp(`^the sequences page marks ${q} as lead-in or lead-out$`, 'i'),
     fn: async (ctx, name) => {
@@ -1310,6 +1323,9 @@ const STEPS = [
       const t = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('#sp-pop.show'); return p ? p.innerText : ''; });
       assert(t.includes(text), `no "${text}" pop-up (showing: "${t}")`);
     }, { timeout: 12000 }) },
+  { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
+    re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
   { doc: 'a photo of the screen is saved as "name"   (tests/out/screen-name.png, to look at)',
     re: new RegExp(`^a photo of the screen is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'screen').screenshot({ path: require('path').join(__dirname, '..', 'out', 'screen-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },

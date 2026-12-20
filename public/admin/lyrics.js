@@ -486,7 +486,7 @@
       const inst = st.install || {};
       box.appendChild(h('div', { class: 'lyr-step' },
         h('b', {}, 'First, download the engine'), h('div', { class: 'lyr-help' }, 'A one-time download of ' + st.sizeNote + ' into ShowPilot’s data folder: the vocal separator and the speech recogniser. Nothing leaves your server; the songs are processed right here.'),
-        inst.running ? progressBar(inst.stage === 'packages' ? 'Installing the engine (this can take a few minutes)…' : 'Downloading the vocal model…', inst.progress)
+        inst.running ? progressBar(inst.stage === 'packages' ? 'Installing the engine (this can take a few minutes)…' : inst.stage === 'speech model' ? 'Downloading the speech model…' : 'Downloading the vocal model…', inst.progress)
           : h('button', { type: 'button', onclick: async () => { const r = await call('/lyrics/auto/install', { method: 'POST' }); if (r.data && r.data.error) say(r.data.error, true); pollAuto(); } }, 'Download the engine'),
         inst.error ? h('div', { class: 'lyr-warn', style: 'margin-top:0.4rem;' }, inst.error) : null));
       return h('tr', { class: 'lyr-detail' }, td);

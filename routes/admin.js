@@ -1263,6 +1263,13 @@ router.get('/lyrics/track', requireAdmin, (req, res) => {
   if (!r) return res.status(404).json({ error: 'Not found.' });
   res.json(r);
 });
+// A lyric track as an xLights timing file (beta.30+).
+router.get('/lyrics/xtiming', requireAdmin, (req, res) => {
+  const r = require('../lib/lyrics').xtiming(String(req.query.sequence || ''), String(req.query.track || ''));
+  if (!r) return res.status(404).json({ error: 'Not found.' });
+  res.set('Content-Disposition', 'attachment; filename="' + r.fileName.replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(r.fileName));
+  res.type('application/xml').send(r.xml);
+});
 // The song's audio for the Lyrics page's preview (beta.22+): ShowPilot's
 // own copy (the Listen on Phone cache, with seeking), else straight from the
 // show player's audio daemon.

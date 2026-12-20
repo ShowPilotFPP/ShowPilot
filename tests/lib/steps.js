@@ -982,6 +982,23 @@ const STEPS = [
       const j = JSON.parse(require('fs').readFileSync(f, 'utf8'));
       assert(j.sequence === song && j.result && j.result.lines.length && j.text, `kept: ${JSON.stringify(j).slice(0, 200)}`);
     } },
+  { doc: 'the admin downloads the lyrics track "Track" of "Song" and it has N lines and M words   (an xLights .xtiming file)',
+    re: new RegExp(`^the admin downloads the lyrics track ${q} of ${q} and it has (\\d+) lines and (\\d+) words$`, 'i'),
+    fn: async (ctx, track, song, nl, nw) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/lyrics/xtiming?sequence=' + encodeURIComponent(song) + '&track=' + encodeURIComponent(track), { headers: { cookie: ctx.sp.adminCookie } });
+      const xml = await r.text();
+      assert(r.status === 200, `HTTP ${r.status}: ${xml.slice(0, 200)}`);
+      assert(/attachment; filename=.*\.xtiming/.test(r.headers.get('content-disposition') || ''), `download name: ${r.headers.get('content-disposition')}`);
+      const layers = xml.split('<EffectLayer>').slice(1).map(l => (l.match(/<Effect /g) || []).length);
+      assert(layers[0] === Number(nl) && layers[1] === Number(nw), `layers have ${JSON.stringify(layers)} marks`);
+      ctx.downloadedTiming = Buffer.from(xml);
+    } },
+  { doc: 'the admin uploads the downloaded timing file for "Song"',
+    re: new RegExp(`^the admin uploads the downloaded timing file for ${q}$`, 'i'),
+    fn: async (ctx, song) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/lyrics/upload?name=' + encodeURIComponent('downloaded.xtiming') + '&sequence=' + encodeURIComponent(song), { method: 'POST', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body: ctx.downloadedTiming });
+      assert(r.status < 400, `upload → HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    } },
   { doc: 'the admin presses Starts here on the line "words"   (automatic timing panel)',
     re: new RegExp(`^the admin presses Starts here on the line ${q}$`, 'i'),
     fn: async (ctx, words) => {

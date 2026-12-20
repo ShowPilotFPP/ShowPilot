@@ -158,6 +158,10 @@ Scenario: Pasted lyrics are timed automatically, a line nobody sings is flagged,
   And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms
   And the lyrics of "Lyrics Test" have the word "Jingle" from 1000 ms
   And the admin sees "Auto-timed"
+  And the admin downloads the lyrics track "Auto-timed" of "Lyrics Test" and it has 3 lines and 12 words
+  When the admin uploads the downloaded timing file for "Bravo"
+  Then the lyrics of "Bravo" show "Sing it loud tonight" once
+  And the lyrics of "Bravo" have the word "loud" from 6000 ms
 
 Scenario: Heard words out of order or twice still give lines in order, and Starts here fixes a line that wasn't heard
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"

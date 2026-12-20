@@ -76,7 +76,7 @@ The sound is ShowPilot's own copy of the song (the one Listen on Phone uses). If
 
 ## Time pasted lyrics automatically (experimental)
 
-No xLights lyric track for a song? Press **Auto-time** on its row, paste the words (one sung line per line) and press **Time these lyrics**. ShowPilot separates the singing from the music, listens for the words and times every one of them. On a typical home server it takes a few minutes per song, and you can leave the page while it works.
+No xLights lyric track for a song? Press **Auto-time** on its row, paste the words (one sung line per line) and press **Time these lyrics**. ShowPilot separates the singing from the music, listens for the words and times every one of them. Where it hears nothing over a stretch that clearly has singing (a whispered or heavily processed bridge, say), it listens to that stretch again on its own, which usually catches it. On a typical home server it takes a few minutes per song, and you can leave the page while it works.
 
 When it's done you see the lines with their times. Press ▶ to play the song and check them:
 
@@ -96,3 +96,7 @@ What it needs:
 - A regular 64-bit Linux, macOS or Windows install. ShowPilot's Docker image is built on Alpine Linux, which the speech engine doesn't support yet, so there it says so instead.
 
 How well it does depends on the song: a clear lead voice times well (in tests, most words within a third of a second of hand-made timing); choirs, heavy effects and fast rap are harder. It's English only for now.
+
+## Download a track for xLights
+
+Under **Tracks & preview**, every track has **Download**: it saves that track as an xLights timing file (`.xtiming`), with a layer of lines and a layer of words. Handy for an Auto-timed track: in xLights, import it into the song's sequence (**Import Timing Track**), then right-click the words layer and choose **Breakdown Words** to get the mouth shapes for singing faces.

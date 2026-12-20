@@ -230,7 +230,8 @@
         
         h('span', { class: 'muted', style: 'font-size:0.8rem;' }, t.lines + ' marks' + (t.first ? ' · “' + t.first.slice(0, 50) + '”' : '') + (t.lyric ? '' : ' · not a lyric track')),
         t.fixed ? h('span', { class: 'lyr-tag fixed' }, 'words fixed') : null,
-        t.words ? h('button', { type: 'button', class: 'secondary', style: 'padding:0.15rem 0.5rem;font-size:0.75rem;margin-left:auto;', 'data-fix': t.name, onclick: (e) => { e.preventDefault(); openFix(s, t.name); } }, fix && fix.sequence === s.name && fix.track === t.name ? 'Close' : 'Fix words') : null));
+        h('a', { class: 'btn secondary', href: '/api/admin/lyrics/xtiming?sequence=' + encodeURIComponent(s.name) + '&track=' + encodeURIComponent(t.name), download: '', 'data-download': t.name, title: 'Save this track as an xLights timing file (.xtiming) to import into a sequence', onclick: (e) => e.stopPropagation(), style: 'padding:0.15rem 0.5rem;font-size:0.75rem;margin-left:auto;text-decoration:none;border:1px solid var(--border);border-radius:6px;color:var(--text);' }, 'Download'),
+        t.words ? h('button', { type: 'button', class: 'secondary', style: 'padding:0.15rem 0.5rem;font-size:0.75rem;', 'data-fix': t.name, onclick: (e) => { e.preventDefault(); openFix(s, t.name); } }, fix && fix.sequence === s.name && fix.track === t.name ? 'Close' : 'Fix words') : null));
     }
     td.appendChild(box);
     if (fix && fix.sequence === s.name) td.appendChild(fixPanel(s));
@@ -434,7 +435,7 @@
   // Paste the lyrics; ShowPilot separates the vocals, listens for the words
   // and times each one. The engine is an add-on downloaded on first use.
   let auto = null;   // { sequence, text, st (status), edits: {i: {shift, drop}}, timer }
-  const AUTO_STAGES = { audio: 'Getting the song’s audio', vocals: 'Separating the vocals from the music', model: 'Getting the speech model (first time only)', hear: 'Listening for the words', match: 'Matching your lyrics', done: 'Done' };
+  const AUTO_STAGES = { audio: 'Getting the song’s audio', vocals: 'Separating the vocals from the music', model: 'Getting the speech model (first time only)', hear: 'Listening for the words', again: 'Listening again where it heard nothing', match: 'Matching your lyrics', done: 'Done' };
   async function openAuto(s) {
     player.stop();
     if (auto && auto.sequence === s.name) { stopAutoPoll(); auto = null; openRow = null; return renderTable(); }

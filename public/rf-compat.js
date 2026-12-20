@@ -1094,22 +1094,20 @@
   // ======= Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) =======
   // Karaoke lyrics from the show's xLights lyric tracks, for visitors who
   // can't hear the music (or just want to sing along). When the owner turns
-  // Lyrics on and the song playing has lyrics, a "🎤 Lyrics" button shows
-  // bottom-left; it opens a sheet with the whole song, the current line
-  // highlighted word by word.
+  // Lyrics on and the song playing has lyrics, a microphone button shows in
+  // the Listen on Phone player (#sp-lyrics-player-btn); it opens a sheet
+  // with the whole song, the current line highlighted word by word. (beta.1–3
+  // also had a floating page button; removed in 0.33.290-beta.4.)
   // Timing: this phone's own audio when it's playing the song (so words match
   // what it hears), otherwise the show's position (the speakers / FM).
   // For templates:
   //   - put <div data-showpilot-lyrics></div> anywhere to show the lyrics
   //     inline (it hides itself when there are none);
-  //   - hide our button: <body data-showpilot-lyrics-button="off">;
-  //   - ShowPilotLyrics.open() / .close(); event 'showpilot:lyrics' with
+  //   - open them from your own button: ShowPilotLyrics.open() / .close(); event 'showpilot:lyrics' with
   //     detail { sequence, has } when the song changes;
   //   - classes .sp-lyrics-*, colours via --sp-lyrics-* (see the template
   //     reference).
   const LYRICS_CSS = `
-.sp-lyrics-btn{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(var(--sp-lyrics-lift,16px) + env(safe-area-inset-bottom,0px));z-index:9998;display:none;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:var(--sp-lyrics-button-bg,rgba(17,24,39,.92));color:var(--sp-lyrics-button-color,#fff);font:600 15px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;min-height:0;min-width:0;margin:0}
-.sp-lyrics-btn.is-shown{display:inline-flex}
 .sp-lyrics-backdrop{position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,.45)}
 .sp-lyrics-sheet{position:fixed;left:0;right:0;bottom:var(--sp-lyrics-sheet-bottom,0px);z-index:10003;box-sizing:border-box;max-width:640px;height:min(72vh,620px);margin:0 auto;display:flex;flex-direction:column;border-radius:18px 18px 0 0;background:var(--sp-lyrics-bg,#0b0d16);color:var(--sp-lyrics-color,#9ca3af);font-family:var(--sp-lyrics-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:0 -10px 30px rgba(0,0,0,.4);padding-bottom:env(safe-area-inset-bottom,0px)}
 .sp-lyrics-sheet__head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -1126,7 +1124,7 @@
 .sp-lyrics__word.is-sung,.sp-lyrics__word.is-current{color:var(--sp-lyrics-sung-color,#facc15)}
 .sp-lyrics__word.is-current{text-shadow:0 0 12px var(--sp-lyrics-glow,rgba(250,204,21,.55))}
 .sp-lyrics__empty{opacity:.7;font-weight:500;font-size:16px}`;
-  const lyricsState = { on: !!boot.lyricsEnabled, now: null, lines: null, key: '', song: null, sheet: null, btn: null, raf: 0, userScrollAt: 0, lastCur: -2, size: '' };
+  const lyricsState = { on: !!boot.lyricsEnabled, now: null, lines: null, key: '', song: null, sheet: null, raf: 0, userScrollAt: 0, lastCur: -2, size: '' };
   try { lyricsState.size = localStorage.getItem('sp-lyrics-size') || ''; } catch (_) {}
   function lyricsCss() {
     if (document.getElementById('sp-lyrics-style')) return;
@@ -1241,42 +1239,17 @@
     document.documentElement.style.setProperty('--sp-lyrics-lift', lift + 'px');
     document.documentElement.style.setProperty('--sp-lyrics-sheet-bottom', (lift > 16 ? lift - 12 : 0) + 'px');
   }
-  function lyricsPlayerOpen() {
-    const panel = document.getElementById('of-listen-panel');
-    if (!panel) return false;
-    const r = panel.getBoundingClientRect();
-    return getComputedStyle(panel).display !== 'none' && r.height > 0 && r.top < (window.innerHeight || 0);
-  }
-  function lyricsButton() {
-    if (lyricsState.btn && lyricsState.btn.isConnected) return lyricsState.btn;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'sp-lyrics-btn';
-    b.id = 'sp-lyrics-btn';
-    b.textContent = boot.lyricsButtonLabel || '🎤 Lyrics';
-    b.setAttribute('aria-label', 'Show the lyrics');
-    b.addEventListener('click', () => lyricsOpen());
-    document.body.appendChild(b);
-    lyricsState.btn = b;
-    return b;
-  }
   function lyricsUpdateUi() {
     if (!document.body) return;
     const has = !!(lyricsState.on && lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length);
     lyricsCss();
     lyricsLift();
-    // The button lives in the phone player (beside mute). The floating page
-    // button is only for when the player isn't open (not listening, or phone
-    // audio is off), so the two never overlap.
+    // The button lives in the phone player, beside the volume button.
     const pb = document.getElementById('sp-lyrics-player-btn');
     if (pb) {
       if (!pb._spBound) { pb._spBound = true; pb.addEventListener('click', (e) => { e.stopPropagation(); lyricsOpen(); }); }
       pb.style.display = has ? 'flex' : 'none';
     }
-    const playerOpen = lyricsPlayerOpen();
-    if (document.body.getAttribute('data-showpilot-lyrics-button') !== 'off') {
-      lyricsButton().classList.toggle('is-shown', has && !lyricsState.sheet && !playerOpen);
-    } else if (lyricsState.btn) lyricsState.btn.classList.remove('is-shown');
     for (const host of lyricsInlineBoxes()) {
       let box = host.querySelector('.sp-lyrics');
       if (!box) {
@@ -1391,7 +1364,7 @@
     lyricsPoll();
     setInterval(lyricsPoll, 3000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) lyricsPoll(); });
-    setInterval(() => { lyricsLift(); if (lyricsState.btn) lyricsState.btn.classList.toggle('is-shown', !!(lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length) && !lyricsState.sheet && !lyricsPlayerOpen() && document.body.getAttribute('data-showpilot-lyrics-button') !== 'off'); }, 400);
+    setInterval(lyricsLift, 400);
     window.addEventListener('resize', lyricsLift);
   }
   if (document.body) lyricsStart();

@@ -10,14 +10,14 @@
 //
 // Server: GET /api/admin/lyrics, POST /lyrics/upload?name=&sequence=,
 // /lyrics/tracks, /lyrics/delete, GET /lyrics/lines (lib/lyrics.js);
-// settings via PUT /api/admin/config (lyrics_enabled, lyrics_button_label).
+// settings via PUT /api/admin/config (lyrics_enabled).
 //
 // Everything visible is built with textContent, never innerHTML with data.
 (function () {
   'use strict';
 
   let built = false;
-  let data = { enabled: false, buttonLabel: '', songs: [] };
+  let data = { enabled: false, songs: [] };
   let note = null;
   let noteTimer = null;
   let openRow = null;     // song name whose tracks / preview are showing
@@ -120,11 +120,7 @@
         h('input', { type: 'checkbox', id: 'lyrEnabled', onchange: (e) => saveCfg('lyrics_enabled', e.target.checked ? 1 : 0) }),
         'Show lyrics on the viewer page')),
       h('div', { class: 'lyr-help', style: 'margin:0 0 1rem;' },
-        'Song lyrics are copyrighted. Showing them is your call; check you’re allowed to where you are.'),
-      h('div', { style: 'max-width:320px;' },
-        h('label', { for: 'lyrLabel' }, 'Button text'),
-        h('input', { type: 'text', id: 'lyrLabel', maxlength: '40', placeholder: '🎤 Lyrics', onchange: (e) => saveCfg('lyrics_button_label', e.target.value) }),
-        h('div', { class: 'lyr-help' }, 'Shows bottom-left on the viewer page while a song with lyrics plays.'))));
+        'Visitors open them with the microphone button in the Listen on Phone player. Song lyrics are copyrighted. Showing them is your call; check you’re allowed to where you are.')));
 
     root.appendChild(h('div', { class: 'card' },
       h('h2', { style: 'margin-top:0;' }, 'Songs'),
@@ -147,8 +143,6 @@
   function render() {
     const en = $('lyrEnabled');
     if (en) en.checked = !!data.enabled;
-    const lb = $('lyrLabel');
-    if (lb && document.activeElement !== lb) lb.value = data.buttonLabel || '';
     renderTable();
     renderNote();
   }

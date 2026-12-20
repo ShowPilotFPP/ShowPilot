@@ -448,7 +448,6 @@ router.put('/config', requireAdmin, (req, res) => {
     'custom_triggers_viewer_gap_seconds',
     'custom_triggers_redirect_seconds',
     'lyrics_enabled',
-    'lyrics_button_label',
   ];
   const updates = {};
   for (const k of allowed) {
@@ -458,10 +457,6 @@ router.put('/config', requireAdmin, (req, res) => {
   require('../lib/show-buttons').sanitizeSettings(updates);
   require('../lib/custom-triggers').sanitizeSettings(updates);
   if ('lyrics_enabled' in updates) updates.lyrics_enabled = updates.lyrics_enabled ? 1 : 0;
-  if ('lyrics_button_label' in updates) {
-    const l = String(updates.lyrics_button_label == null ? '' : updates.lyrics_button_label).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
-    updates.lyrics_button_label = l || null;
-  }
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)
   if ('cooldown_unit' in updates) updates.cooldown_unit = updates.cooldown_unit === 'songs' ? 'songs' : 'minutes';
@@ -1183,10 +1178,10 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
 });
 // Open viewer pages pick up added/edited/removed buttons straight away.
 // ---- Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) ----
-// GET → { enabled, buttonLabel, songs: [{ name, displayName, artist, lyrics|null }] }.
+// GET → { enabled, songs: [{ name, displayName, artist, lyrics|null }] }.
 router.get('/lyrics', requireAdmin, (req, res) => {
   const cfg = getConfig();
-  res.json({ enabled: cfg.lyrics_enabled === 1, buttonLabel: cfg.lyrics_button_label || '', songs: require('../lib/lyrics').list() });
+  res.json({ enabled: cfg.lyrics_enabled === 1, songs: require('../lib/lyrics').list() });
 });
 // Upload one .xsq / .xtiming (raw body). ?name=<file name>[&sequence=<song>].
 // Without sequence the file is matched to a song by its name (or the audio

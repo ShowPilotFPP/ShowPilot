@@ -29,18 +29,6 @@ Scenario: A file that matches no song is refused, and can be given a song
 
 Scenario: Visitors follow the lyrics of the song playing, word by word
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
-  And the admin uploads the lyrics file "lyrics-test.xsq"
-  And lyrics are on
-  And the mode is Jukebox
-  And the show player plays "Lyrics Test"
-  And "Lyrics Test" has been playing for 25 seconds
-  When phone 1 opens the viewer page
-  And phone 1 opens the lyrics
-  Then phone 1 sees "Jingle bells & snow"
-  And phone 1 has the lyrics line "Here comes the big finish" lit up
-
-Scenario: While listening, the lyrics button is in the phone player
-  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
   And the setting "audio_gate_enabled" is off
   And the admin uploads the lyrics file "lyrics-test.xsq"
   And lyrics are on
@@ -50,18 +38,22 @@ Scenario: While listening, the lyrics button is in the phone player
   When phone 1 opens the viewer page
   And phone 1 opens Listen on Phone
   And phone 1 opens the lyrics from the player
-  Then phone 1 sees "Here comes the big finish"
+  Then phone 1 sees "Jingle bells & snow"
+  And phone 1 has the lyrics line "Here comes the big finish" lit up
 
-Scenario: No lyrics button while lyrics are off or the song has none
+Scenario: No lyrics button while lyrics are off or the song has none, and never one on the page
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the setting "audio_gate_enabled" is off
   And the admin uploads the lyrics file "lyrics-test.xsq"
   And the mode is Jukebox
   And the show player plays "Lyrics Test"
   When phone 1 opens the viewer page
+  And phone 1 opens Listen on Phone
   Then phone 1 has no lyrics button
   When lyrics are on
   And the show player plays "Bravo"
   And phone 2 opens the viewer page
+  And phone 2 opens Listen on Phone
   Then phone 2 has no lyrics button
 
 Scenario: The Lyrics page lists songs and the lyrics found

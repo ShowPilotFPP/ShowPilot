@@ -988,16 +988,7 @@ const STEPS = [
       await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
       await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
     } },
-  { doc: 'phone 1 opens the lyrics   (taps the 🎤 Lyrics button)',
-    re: /^phone (\w+) opens the lyrics$/i,
-    browser: true,
-    fn: async (ctx, phone) => {
-      const p = pageOf(ctx, 'phone ' + phone);
-      await p.waitForSelector('#sp-lyrics-btn.is-shown', { timeout: 10000 });
-      await p.click('#sp-lyrics-btn');
-      await p.waitForSelector('.sp-lyrics-sheet .sp-lyrics__line', { timeout: 10000 });
-    } },
-  { doc: 'phone 1 opens the lyrics from the player   (the 🎤 button in Listen on Phone; the page button is hidden then)',
+  { doc: 'phone 1 opens the lyrics from the player   (the microphone button in Listen on Phone)',
     re: /^phone (\w+) opens the lyrics from the player$/i,
     browser: true,
     fn: async (ctx, phone) => {
@@ -1005,20 +996,22 @@ const STEPS = [
       await eventually(async () => {
         const vis = await p.$eval('#sp-lyrics-player-btn', e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0);
         assert(vis, 'no lyrics button in the player');
-        const page = await p.$('#sp-lyrics-btn.is-shown');
-        assert(!page, 'the page lyrics button still shows over the player');
       });
       await p.click('#sp-lyrics-player-btn');
       await p.waitForSelector('.sp-lyrics-sheet .sp-lyrics__line', { timeout: 10000 });
     } },
-  { doc: 'phone 1 has no lyrics button',
+  { doc: 'phone 1 has no lyrics button   (none in the player, none on the page)',
     re: /^phone (\w+) has no lyrics button$/i,
     browser: true,
     fn: async (ctx, phone) => {
       const p = pageOf(ctx, 'phone ' + phone);
       await p.waitForTimeout(3500);
-      const shown = await p.$('#sp-lyrics-btn.is-shown');
-      assert(!shown, `phone ${phone} shows the lyrics button`);
+      const r = await p.evaluate(() => {
+        const b = document.getElementById('sp-lyrics-player-btn');
+        return { player: !!(b && getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().height > 0), page: !!document.querySelector('.sp-lyrics-btn') };
+      });
+      assert(!r.player, `phone has a lyrics button in the player`);
+      assert(!r.page, `phone has a lyrics button on the page`);
     } },
   { doc: 'phone 1 has the lyrics line "text" lit up   (the line being sung, with a word lit)',
     re: new RegExp(`^phone (\\w+) has the lyrics line ${q} lit up$`, 'i'),

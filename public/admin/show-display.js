@@ -203,6 +203,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
       h('div', { class: 'sd-pv', id: 'sdPv' }, h('iframe', { id: 'sdFrame', title: 'Show display preview', src: '/display?demo=1', tabindex: '-1' })),
       h('p', { class: 'sd-help', style: 'margin:0.6rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes save by themselves and reach your screens within a few seconds.')));
     left.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
+    left.appendChild(h('div', { class: 'card', id: 'sdScreens' }));
     left.appendChild(h('div', { class: 'card', id: 'sdLook' }));
     left.appendChild(h('div', { class: 'card', id: 'sdOff' }));
     left.appendChild(h('div', { class: 'card', id: 'sdTimes' }));
@@ -249,7 +250,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     const os = $('sdOffSw'); os.textContent = '';
     os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
     const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
-    renderAddr(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderTimes(); renderSaveBar();
+    renderAddr(); renderScreens(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderTimes(); renderSaveBar();
   }
   function card(id, title, help, ...kids) {
     const c = $(id); c.textContent = '';
@@ -274,6 +275,37 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
       s.keyRequired ? row('Key', 'Making a new key stops screens using the old link.', h('button', { type: 'button', class: 'secondary', onclick: newKey }, 'Make a new key')) : null,
       row('Set up a screen', 'Scan this with the TV’s or stick’s browser instead of typing the address.', h('button', { type: 'button', class: 'secondary', onclick: () => { showSetupQr = !showSetupQr; renderAddr(); } }, showSetupQr ? 'Hide QR' : 'Show QR')),
       showSetupQr ? h('div', { style: 'padding:0.5rem 0;' }, h('div', { class: 'sd-qr' }, h('img', { src: '/api/admin/display/setup-qr.svg?t=' + Date.now(), width: '220', height: '220', alt: 'QR code for the display address' }))) : null);
+  }
+  // More screens (beta.35): each opens the same page with its own key and
+  // shows its own layout. The key is made by the server on the next save.
+  function renderScreens() {
+    const list = s.screens || [];
+    const layoutOpts = [['main', 'Same as the main screen'], ['sections', 'Built-in panels']].concat((s.layouts || []).map(l => [l.id, l.name]));
+    const rows = list.map((sc, i) => {
+      const url = (data.screenUrls || {})[sc.id];
+      const upd = (k, v) => { s.screens = list.map(x => x.id === sc.id ? { ...x, [k]: v } : x); changed(); };
+      return h('div', { class: 'sd-screen', 'data-screen': sc.name, style: 'border:1px solid var(--border);border-radius:10px;padding:0.6rem 0.7rem;margin:0.5rem 0;display:grid;gap:0.45rem;' },
+        h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;' },
+          h('input', { type: 'text', value: sc.name, maxlength: '40', 'aria-label': 'Screen name', style: 'flex:1 1 140px;min-width:0;', oninput: (e) => upd('name', e.target.value) }),
+          select(sc.layout || 'main', layoutOpts, (v) => upd('layout', v), 'Layout for ' + sc.name)),
+        url ? h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;' },
+          h('button', { type: 'button', class: 'secondary', onclick: (e) => copy(url, e.target) }, 'Copy link'),
+          h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'),
+          h('button', { type: 'button', class: 'secondary', onclick: () => screenKey(sc) }, 'Make a new key'),
+          h('button', { type: 'button', class: 'secondary', onclick: () => { if (!confirm('Remove “' + sc.name + '”? Its link stops working.')) return; s.screens = list.filter(x => x.id !== sc.id); changed(); renderScreens(); } }, 'Remove'))
+          : h('div', { class: 'sd-help' }, 'Saving… its link appears in a moment.'),
+        url ? h('div', { class: 'sd-mono', style: 'font-size:0.78rem;' }, url) : null);
+    });
+    card('sdScreens', 'More screens', 'Another TV or monitor with its own layout. Every screen uses the same display address with its own key; the rest of these settings are shared. A show player’s “Set Show Display Layout” changes the main screen, and screens set to “Same as the main screen”.',
+      ...rows,
+      list.length < (data.maxScreens || 10) ? h('button', { type: 'button', class: 'secondary', id: 'sdAddScreen', onclick: () => { s.screens = list.concat([{ id: newId(), name: 'Screen ' + (list.length + 2), layout: 'main' }]); changed(); renderScreens(); } }, 'Add a screen') : null);
+  }
+  async function screenKey(sc) {
+    if (!confirm('Make a new key for “' + sc.name + '”? It stops working until you open its new link on it.')) return;
+    const r = await call('/display/screens/' + encodeURIComponent(sc.id) + '/key', { method: 'POST' });
+    if (!r.ok) return say('That didn’t work. Try again.', true);
+    data = r.data; s.screens = JSON.parse(JSON.stringify(data.settings.screens || [])); renderScreens();
+    say('New key made for “' + sc.name + '”. Open its new link on that screen.');
   }
   function choice(cur, opts, onpick, attr) {
     return h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem;padding:0.5rem 0;' },
@@ -581,7 +613,7 @@ footer .sp-qr img { width: 200px; height: 200px; }
     const sent = JSON.stringify(s);
     const r = await call('/display', { method: 'PUT', body: s });
     if (!r.ok || !r.data) return say('That didn’t save. Check the connection; the next change tries again.', true);
-    const wasOn = data.settings.enabled, keyWas = data.url;
+    const wasOn = data.settings.enabled, keyWas = data.url, urlsBefore = data.screenUrls;
     data = r.data;
     // Something changed again while this was saving: that save comes next.
     if (JSON.stringify(s) !== sent) return;
@@ -589,6 +621,10 @@ footer .sp-qr img { width: 200px; height: 200px; }
     s.key = data.settings.key;
     renderSaveBar();
     if (wasOn !== data.settings.enabled || keyWas !== data.url) renderAddr();
+    // New screens get their key (and link) from this save.
+    const urlsWere = JSON.stringify(Object.keys(urlsBefore || {}).sort());
+    s.screens = (s.screens || []).map(x => { const y = (data.settings.screens || []).find(z => z.id === x.id); return y ? { ...x, key: y.key, layout: y.layout } : x; });
+    if (urlsWere !== JSON.stringify(Object.keys(data.screenUrls || {}).sort())) renderScreens();
     if (wasOn !== data.settings.enabled) say(data.settings.enabled ? 'The show display is on. Open its address on your screen.' : 'The show display is off. Screens show a note saying so.');
   }
   async function newKey() {

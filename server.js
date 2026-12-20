@@ -236,13 +236,15 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
     res.set('X-Robots-Tag', 'noindex');
     const s = sd.settings();
     if (!s.enabled) return res.status(404).json({ error: 'The show display is off.', off: true });
-    if (!sd.keyOk(req, s)) return res.status(403).json({ error: 'This screen needs the display link with its key.', needsKey: true });
+    const screen = sd.screenOf(req, s);
+    if (screen === false) return res.status(403).json({ error: 'This screen needs the display link with its key.', needsKey: true });
     req.sdSettings = s;
+    req.sdScreen = screen;
     next();
   });
-  r.get('/state', (req, res) => res.json(sd.state(req, req.query.since)));
+  r.get('/state', (req, res) => res.json(sd.state(req, req.query.since, req.sdScreen)));
   // The owner's own layout (beta.20+), fetched when state's layoutRev changes.
-  r.get('/layout', (req, res) => res.json(sd.layout()));
+  r.get('/layout', (req, res) => res.json(sd.layout(req.sdScreen)));
   r.get('/qr.svg', async (req, res) => {
     try {
       const svg = await QRCode.toString(sd.publicUrl(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });

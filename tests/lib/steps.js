@@ -1199,6 +1199,51 @@ const STEPS = [
   { doc: 'the show player switches the show display to "Layout name"   (the FPP command; "Built-in panels" for the panels)',
     re: new RegExp(`^the show player switches the show display to ${q}$`, 'i'),
     fn: async (ctx, name) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', { name }); } },
+  // More screens (v0.33.290-beta.35+)
+  { doc: 'the show display has a screen "Garage" showing "Built-in panels" | "Layout name" | the main screen\'s layout',
+    re: new RegExp(`^the show display has a screen ${q} showing (?:${q}|the main screen's layout)$`, 'i'),
+    fn: async (ctx, name, layoutName) => {
+      const cur = await adminOk(ctx, 'GET', '/display');
+      let layout = 'main';
+      if (layoutName) layout = /built-in/i.test(layoutName) ? 'sections' : ((cur.settings.layouts || []).find(l => l.name === layoutName) || {}).id;
+      assert(layout, `no layout named "${layoutName}"`);
+      const list = (cur.settings.screens || []).concat([{ id: 'scr' + Date.now().toString(36).slice(-8), name, layout }]);
+      const d = await adminOk(ctx, 'PUT', '/display', { screens: list });
+      ctx.screenKeys = ctx.screenKeys || {};
+      for (const sc of d.settings.screens) ctx.screenKeys[sc.name] = sc.key;
+      assert(ctx.screenKeys[name], 'the screen wasn\'t saved');
+    } },
+  { doc: 'the "Garage" screen opens the show display   (with that screen\'s key)',
+    re: new RegExp(`^the ${q} screen opens the show display$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      const browser = await ctx.browser();
+      const c = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const page = await c.newPage();
+      page.on('pageerror', e => ctx.pageErrors.push(`${name}: ${e.message}`));
+      ctx.pages.set('screen ' + name, page);
+      await page.goto(ctx.sp.base + '/display?key=' + encodeURIComponent((ctx.screenKeys || {})[name] || ''), { timeout: 15000 });
+      await page.waitForTimeout(1500);
+    } },
+  { doc: 'the "Garage" screen shows "text"',
+    re: new RegExp(`^the ${q} screen shows ${q}$`, 'i'),
+    fn: async (ctx, name, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen ' + name).evaluate(() => {
+        const on = document.querySelector('.sp-screen.on, .panel.on, .combined, .msg, .sp-custom');
+        if (on && on.getBoundingClientRect().width < 50) return '(nothing visible)';
+        return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText;
+      });
+      assert(t.includes(text), `"${name}" doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
+    }, { timeout: 20000 }) },
+  { doc: 'the admin adds a screen on the Show Display page and it gets its own link',
+    re: /^the admin adds a screen on the Show Display page and it gets its own link$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sdAddScreen').click();
+      await p.locator('#sdScreens .sd-mono', { hasText: '/display?key=' }).first().waitFor({ timeout: 10000 });
+      const d = await adminOk(ctx, 'GET', '/display');
+      assert((d.settings.screens || []).length === 1 && d.settings.screens[0].key && d.settings.screens[0].key !== d.settings.key, 'no screen with its own key was saved');
+    } },
   { doc: 'the show player\'s list of show display layouts is "A", "B"   (what the FPP command offers)',
     re: new RegExp(`^the show player's list of show display layouts is ${LIST}$`, 'i'),
     fn: async (ctx, list) => {

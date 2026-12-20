@@ -10,6 +10,16 @@ The show display is a full-screen page for a TV or monitor in your window. Peopl
 
 With **Require a display key** on, only a link with the key opens the display. **Make a new key** stops screens that use the old link.
 
+## More screens
+
+For a second TV or monitor that should show something different, use **Add a screen** under **More screens**. Every screen opens the same display address with its own key, so each has its own link: **Copy link**, then open it on that screen. Pick what each one shows:
+
+- **Same as the main screen**: whatever the main screen shows, including layout changes made by a show player.
+- **Built-in panels**: the panels and sections set on this page.
+- One of your own layouts.
+
+Everything else (panels, look, pop-ups, show times, the picture) is shared. **Make a new key** on a screen stops only that screen's old link; **Remove** stops it altogether. A screen's link works even with **Require a display key** off. Up to 10 extra screens.
+
 ## What it shows
 
 **Panels take turns** shows one big panel at a time; **Everything at once** puts now playing, the live board and the QR code side by side, with messages along the bottom.
@@ -122,7 +132,7 @@ Give elements `data-sp-screen` and they take turns, one at a time, for **Seconds
 
 ### Switching layouts from a schedule
 
-The FPP plugin (0.14.47+) has a command, **ShowPilot - Set Show Display Layout**: pick one of your layouts, or **Built-in panels**, and the display switches within a couple of seconds. Put it in a playlist or a scheduled command preset to show, say, an intermission layout between shows and your main one while the show runs.
+The FPP plugin (0.14.47+) has a command, **ShowPilot - Set Show Display Layout**: pick one of your layouts, or **Built-in panels**, and the display switches within a couple of seconds. Put it in a playlist or a scheduled command preset to show, say, an intermission layout between shows and your main one while the show runs. It changes the main screen, and any screen set to **Same as the main screen**; other screens keep their own layout.
 
 ## Pop-ups
 

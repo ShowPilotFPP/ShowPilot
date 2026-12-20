@@ -1211,7 +1211,7 @@ function displayOut(req) {
   const sd = require('../lib/show-display');
   const s = sd.settings();
   const base = sd.publicUrl(req, getConfig());
-  return { showName: getConfig().show_name || '', settings: s, url: base + '/display' + (s.keyRequired && s.key ? '?key=' + encodeURIComponent(s.key) : ''), base, hasBaseUrl: !!String(getConfig().public_base_url || '').trim(), defaults: sd.DEFAULTS, defaultSections: sd.defaultSections({}) };
+  return { showName: getConfig().show_name || '', settings: s, url: base + '/display' + (s.keyRequired && s.key ? '?key=' + encodeURIComponent(s.key) : ''), screenUrls: Object.fromEntries((s.screens || []).map(x => [x.id, base + '/display?key=' + encodeURIComponent(x.key)])), maxScreens: sd.MAX_SCREENS, base, hasBaseUrl: !!String(getConfig().public_base_url || '').trim(), defaults: sd.DEFAULTS, defaultSections: sd.defaultSections({}) };
 }
 router.get('/display', requireAdmin, (req, res) => res.json(displayOut(req)));
 router.put('/display', requireAdmin, (req, res) => {
@@ -1219,6 +1219,10 @@ router.put('/display', requireAdmin, (req, res) => {
   res.json(displayOut(req));
 });
 router.post('/display/key', requireAdmin, (req, res) => { require('../lib/show-display').makeKey(); res.json(displayOut(req)); });
+router.post('/display/screens/:id/key', requireAdmin, (req, res) => {
+  if (!require('../lib/show-display').screenKey(String(req.params.id))) return res.status(404).json({ error: 'No such screen.' });
+  res.json(displayOut(req));
+});
 router.post('/display/reset', requireAdmin, (req, res) => { require('../lib/show-display').reset(); res.json(displayOut(req)); });
 router.post('/display/background', requireAdmin, express.raw({ type: () => true, limit: '9mb' }), (req, res) => {
   const r = require('../lib/show-display').setBackground(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));

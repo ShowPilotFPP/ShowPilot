@@ -188,3 +188,31 @@ Scenario: Panels keep taking turns while votes come in
   And 1 second passes
   And phone 10 votes for "Charlie"
   Then the screen has changed panel at least 2 times
+
+Scenario: More screens share the address, each with its own key and layout
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on with panels "qr"
+  And the show display uses its own layout "<h2>Our own layout: {NOW_PLAYING}</h2>"
+  And the show display has a screen "Garage" showing "Built-in panels"
+  And the show display has a screen "Porch" showing the main screen's layout
+  When the screen opens the show display with its key
+  And the "Garage" screen opens the show display
+  And the "Porch" screen opens the show display
+  Then the screen shows "Our own layout: Alpha"
+  And the "Garage" screen shows "Scan to vote for the next song"
+  And the "Porch" screen shows "Our own layout: Alpha"
+  When the show player switches the show display to "built-in panels"
+  Then the screen shows "Scan to vote for the next song"
+  And the "Porch" screen shows "Scan to vote for the next song"
+  When the show player switches the show display to "test"
+  Then the screen shows "Our own layout: Alpha"
+  And the "Garage" screen shows "Scan to vote for the next song"
+
+Scenario: The owner adds a screen on the settings page
+  Given the show display is on
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  Then the admin sees "More screens"
+  Then the admin adds a screen on the Show Display page and it gets its own link

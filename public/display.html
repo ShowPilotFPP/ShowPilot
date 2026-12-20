@@ -80,7 +80,16 @@
   .portrait .cards { grid-template-columns: 1fr; }
   .portrait .combined { grid-template-columns: 1fr; grid-template-rows: auto auto auto; text-align: center; }
   .portrait .rows { text-align: left; }
+  /* The owner's own layout (beta.20+). Their CSS comes after and wins. */
+  .sp-custom { position: absolute; inset: 0; font-size: var(--f-label); }
+  .sp-qr { display: inline-block; background: #fff; padding: 18px; border-radius: 22px; line-height: 0; }
+  .sp-qr img { display: block; width: 300px; height: 300px; }
+  .sp-cover { width: 360px; height: 360px; border-radius: 24px; background: linear-gradient(135deg, var(--accent), #12040a); background-size: cover; background-position: center; }
+  .sp-screen:not(.on) { display: none !important; }
+  .sp-popup-area { position: relative; min-height: 1px; }
+  .sp-popup-area .pop { position: static; transform: none !important; max-width: none; }
 </style>
+<style id="sp-custom-css"></style>
 </head>
 <body>
 <div id="stage"><div id="bg"></div><div id="bgpic"></div><div id="bgshade"></div><div id="frame"></div></div>
@@ -109,6 +118,8 @@
   let lastEvent = 0;
   let built = '';           // signature of what's built
   let errorMsg = '';
+  let custom = null;        // the owner's own layout { rev, html, css }
+  let customRev = '';       // the one asked for
 
   function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e; }
   const now = () => Date.now() + offset;
@@ -157,6 +168,7 @@
     if (version && d.version && d.version !== version && !DEMO) return location.reload();
     version = d.version || version;
     prev = st; st = d;
+    loadLayout();
     if (d.events) for (const e of d.events) { if (e.id > lastEvent && S().popKinds && S().popKinds.buttons && prev) pop(e.text); }
     lastEvent = Math.max(lastEvent, d.lastEventId || 0);
     if (prev) diff(prev, d);
@@ -448,6 +460,102 @@
     return g;
   }
 
+  // ---- The owner's own layout (beta.20+) ----
+  // Fetched when state's layoutRev changes (the demo gets it by postMessage).
+  async function loadLayout() {
+    if (DEMO) return;
+    const rev = S().design === 'code' ? S().layoutRev || '' : '';
+    if (rev === customRev) return;
+    customRev = rev;
+    if (!rev) { custom = null; built = ''; render(); return; }
+    try {
+      const r = await fetch('/api/display/layout' + (KEY ? '?key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      custom = d && d.html ? d : null;
+    } catch (_) { custom = null; customRev = ''; }
+    built = ''; render();
+  }
+  function usingCustom() { return S().design === 'code' && custom && custom.html; }
+  // No scripts or on…= handlers: the display runs for weeks on a TV and its
+  // words come from visitors (song requests, messages).
+  function clean(root) {
+    root.querySelectorAll('script, iframe, object, embed, link, meta, base').forEach(e => e.remove());
+    root.querySelectorAll('*').forEach(e => {
+      for (const a of [...e.attributes]) {
+        const n = a.name.toLowerCase();
+        if (n.startsWith('on') || (/^(href|src|xlink:href|action|formaction)$/.test(n) && /^\s*javascript:/i.test(a.value))) e.removeAttribute(a.name);
+      }
+    });
+  }
+  // data-sp-when="playing,voting": shown only while one of these is true.
+  function when(word) {
+    const on = st && st.showOn, mode = st && st.mode;
+    switch (word) {
+      case 'on': return !!on;
+      case 'off': return !on;
+      case 'playing': return !!(st && st.nowPlaying);
+      case 'next': return !!(st && st.upNext && st.upNext.title);
+      case 'messages': return !!(st && st.messages && st.messages.length);
+      case 'countdown': return !on && !!(st && st.nextStartMs);
+      case 'voting': return !!on && mode === 'VOTING';
+      case 'jukebox': return !!on && mode === 'JUKEBOX';
+      case 'race': return !!on && mode === 'RACE';
+      case 'listen': return !!on && (mode === 'LISTEN' || mode === 'LISTEN_ONLY');
+      default: return true;
+    }
+  }
+  // Picture placeholders: a whole element in place of the {WORD}.
+  function boardOf(kind) {
+    const bi = boardInfo();
+    if (!bi || (kind && bi.b.kind !== kind)) return null;
+    const w = h('div', 'sp-board'); w.appendChild(rowsEl(bi, 5)); return w;
+  }
+  const PICTURES = {
+    QR_CODE: () => { const b = h('div', 'sp-qr'); b.appendChild(qrImg(300)); return b; },
+    NOW_PLAYING_IMAGE: () => { if (!(st && st.nowPlaying)) return null; const c = h('div', 'sp-cover'); if (st.nowPlaying.cover) c.style.backgroundImage = 'url("' + String(st.nowPlaying.cover).replace(/["\\]/g, '') + '")'; return c; },
+    NOW_PLAYING_PROGRESS: () => { if (!(st && st.nowPlaying && st.nowPlaying.durationSeconds)) return null; const b = progressEl(); b.classList.add('sp-progress'); return b; },
+    LIVE_BOARD: () => boardOf(null),
+    VOTE_BOARD: () => boardOf('votes'),
+    JUKEBOX_QUEUE: () => boardOf('queue'),
+    RACE_BOARD: () => boardOf('race'),
+    MESSAGES: () => { if (!(st && st.messages && st.messages.length)) return null; const c = h('div', 'cards sp-messages'); st.messages.slice(0, 3).forEach(m => c.appendChild(h('div', 'card', '“' + m.text + '”'))); return c; },
+    POPUP_AREA: () => { const a = h('div', 'sp-popup-area'); a.id = 'sp-popup-area'; return a; },
+  };
+  function fillNodes(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) if (/\{[A-Z_]+\}/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
+    const known = values();
+    for (const n of nodes) {
+      const parent = n.parentNode;
+      if (!parent || /^(STYLE|TEXTAREA|TITLE)$/.test(parent.nodeName)) continue;
+      const frag = document.createDocumentFragment();
+      // Split into plain text, {PICTURES} and runs of text with placeholders.
+      n.nodeValue.split(/(\{[A-Z_]+\})/).forEach(part => {
+        const m = /^\{([A-Z_]+)\}$/.exec(part);
+        if (m && PICTURES[m[1]]) { const el = PICTURES[m[1]](); if (el) frag.appendChild(el); return; }
+        if (m && m[1] in known) { const sp = h('span'); sp.dataset.tpl = part; const f = fill(part); if (f) sp.textContent = f; else sp.style.display = 'none'; frag.appendChild(sp); return; }
+        if (part) frag.appendChild(document.createTextNode(part));
+      });
+      parent.replaceChild(frag, n);
+    }
+  }
+  function renderCustom() {
+    document.getElementById('sp-custom-css').textContent = custom.css || '';
+    const t = document.createElement('template');
+    t.innerHTML = custom.html;
+    const root = h('div', 'sp-custom');
+    root.appendChild(t.content);
+    clean(root);
+    root.querySelectorAll('[data-sp-when]').forEach(e => {
+      const words = String(e.getAttribute('data-sp-when')).toLowerCase().split(/[\s,]+/).filter(Boolean);
+      if (words.length && !words.some(w => w.startsWith('!') ? !when(w.slice(1)) : when(w))) e.remove();
+    });
+    fillNodes(root);
+    root.querySelectorAll('[data-sp-screen]').forEach(e => e.classList.add('sp-screen'));
+    frame.appendChild(root);
+  }
+
   // ---- Build ----
   function applyLook() {
     const s = S();
@@ -465,6 +573,16 @@
     frame.style.filter = off && s.offAction === 'dim' ? 'brightness(.25)' : off && s.offAction === 'black' ? 'brightness(0)' : 'none';
     fit();
   }
+  // The pop-up lives outside the frame so a rebuild doesn't cut one short,
+  // unless the owner's layout has a {POPUP_AREA} for it.
+  function placePop(s) {
+    let p = document.getElementById('sp-pop');
+    if (!p) { p = h('div', 'pop'); p.id = 'sp-pop'; p.setAttribute('role', 'status'); p.appendChild(h('span', 'd')); p.appendChild(h('span')); }
+    const area = document.getElementById('sp-popup-area');
+    const home = area || stage;
+    if (p.parentNode !== home) home.appendChild(p);
+    p.className = 'pop ' + (area ? '' : (s.popPos || 'bottom')) + (p.classList.contains('show') ? ' show' : '');
+  }
   function render() {
     // fit() first: before the first good answer the stage has no size, and a
     // message in a 0×0 stage is a black screen.
@@ -472,15 +590,24 @@
     if (!st) return;
     applyLook();
     const s = S();
+    if (!usingCustom()) document.getElementById('sp-custom-css').textContent = '';
     const list = available();
     const combinedOn = s.layout === 'combined' && st.showOn;
     // Rebuild everything only when what's shown changes; numbers in place otherwise.
-    const sig = JSON.stringify([combinedOn, list, s, st.showName, st.mode, st.nowPlaying && st.nowPlaying.name, st.upNext && st.upNext.title, st.board, st.messages, st.hours, !!st.nextStartMs, st.url]);
+    const sig = JSON.stringify([usingCustom() ? custom.rev || custom.html.length : 0, combinedOn, list, s, st.showName, st.mode, st.nowPlaying && st.nowPlaying.name, st.upNext && st.upNext.title, st.board, st.messages, st.hours, !!st.nextStartMs, st.url]);
     if (sig === built) return;
     const keepIdx = built && list.length ? panelIdx % list.length : 0;
     built = sig;
     frame.textContent = '';
     frame.className = '';
+    if (usingCustom()) {
+      renderCustom();
+      placePop(s);
+      panelIdx = keepIdx;
+      showPanel();
+      tick();
+      return;
+    }
     const top = h('div', 'top');
     const nm = h('div', 'name');
     if (s.showName && st.showName) { nm.appendChild(h('span', 'dot')); nm.appendChild(h('span', '', st.showName)); }
@@ -504,9 +631,7 @@
       if (s.cornerQr) { const c = h('div', 'corner'); c.appendChild(qrImg(130)); frame.appendChild(c); }
     }
     // The pop-up lives outside the frame so a rebuild doesn't cut one short.
-    let p = document.getElementById('sp-pop');
-    if (!p) { p = h('div', 'pop'); p.id = 'sp-pop'; p.setAttribute('role', 'status'); p.appendChild(h('span', 'd')); p.appendChild(h('span')); stage.appendChild(p); }
-    p.className = 'pop ' + (s.popPos || 'bottom') + (p.classList.contains('show') ? ' show' : '');
+    placePop(s);
     panelIdx = keepIdx;
     // No fade when only the numbers changed.
     frame.classList.add('t-none');
@@ -515,7 +640,7 @@
     requestAnimationFrame(() => requestAnimationFrame(() => { frame.classList.remove('t-none'); frame.classList.add('t-' + (s.transition || 'fade')); }));
   }
   function showPanel() {
-    const panels = [...frame.querySelectorAll('.panel')];
+    const panels = [...frame.querySelectorAll('.panel, .sp-screen')];
     if (!panels.length) return;
     const i = panelIdx % panels.length;
     panels.forEach((p, j) => p.classList.toggle('on', j === i));
@@ -575,6 +700,7 @@
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'sp-display-demo') return;
       demo = Object.assign(demo, e.data.demo || {});
+      custom = demo.custom && demo.custom.html ? demo.custom : null;
       built = '';
       take(make());
     });

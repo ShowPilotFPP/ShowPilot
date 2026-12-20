@@ -241,6 +241,8 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
     next();
   });
   r.get('/state', (req, res) => res.json(sd.state(req, req.query.since)));
+  // The owner's own layout (beta.20+), fetched when state's layoutRev changes.
+  r.get('/layout', (req, res) => res.json(sd.layout()));
   r.get('/qr.svg', async (req, res) => {
     try {
       const svg = await QRCode.toString(sd.publicUrl(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });

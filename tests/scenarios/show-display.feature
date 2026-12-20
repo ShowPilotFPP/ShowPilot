@@ -102,3 +102,28 @@ Scenario: The owner edits sections on the Show Display settings page
   When the admin clicks "+ Add a line"
   And the admin clicks "{WATCHING}"
   Then the show display's "now" panel has a line "{WATCHING}"
+
+Scenario: The owner's own layout: placeholders, parts shown only sometimes, the QR code, and no scripts
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  And the show display uses its own layout "<h2>{NOW_PLAYING} in {MODE}</h2><p data-sp-when='off'>Closed for tonight</p><p data-sp-when='playing'>Playing now</p><img src=x onerror=window.__h=1><script>document.title='hacked'</script>{QR_CODE}"
+  When the screen opens the show display
+  Then the screen shows "Alpha in Voting"
+  And the screen shows "Playing now"
+  And the screen does not show "Closed for tonight"
+  And the screen has a QR code in the layout
+  And the screen's layout has no scripts or on…= handlers
+  When phone 1 votes for "Charlie"
+  Then the screen pops up "Someone just voted for Charlie"
+  And a photo of the screen is saved as "own-layout"
+
+Scenario: The owner starts a layout of their own on the settings page
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  And the admin picks the show display design "code"
+  Then the admin sees "Start again from the example"
+  And the admin sees "{LIVE_BOARD}"
+  And the admin does not see "Panels take turns"

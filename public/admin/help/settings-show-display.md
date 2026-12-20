@@ -33,7 +33,7 @@ Each panel is made of parts, its **sections**. Under **Sections**, pick a panel,
 - **+ Add a line**: up to four lines of your own per panel, small, medium or big. Handy for "Tune to 98.9 FM", a donation note or a sponsor.
 - **Put this panel back** returns that panel to how it came.
 
-**Everything at once** uses the same choices for what's shown and the words, in its own fixed layout.
+**Everything at once** uses the same choices for what's shown and the words, in its own fixed layout. For a layout of your own, see **My own layout** below.
 
 ## Placeholders
 
@@ -66,6 +66,59 @@ Some ideas:
 - `Tune to 98.9 FM · {NOW_PLAYING_TIMER} left`
 - `Scan to vote at {VIEWER_LINK}`
 - `Next show at {SHOW_START}`
+
+## My own layout
+
+Under **Layout**, pick **My own layout** to write the display yourself in HTML and CSS. ShowPilot starts you off with an example you can change, and keeps doing the live parts: placeholders fill in and update, pop-ups appear, the page fits any screen, and **Look** (colors, background picture, text size, edge margin) still applies.
+
+- **Saved layouts:** keep up to 20 (say, Christmas and Halloween) and pick which one the display shows. **+ New**, **Duplicate**, **Rename** and **Delete** are above the editor. **Start again from the example** puts the example back into the one you're editing.
+- **The screen** is 1920 × 1080 (1080 × 1920 for a TV on its side), scaled to fit. Size things in pixels for that.
+- **Text starts at** the Look's label size (`--f-label`), so plain text is readable from the street.
+- **CSS variables** that follow your settings: `--accent`, `--f-label`, `--f-big`, `--f-huge` (the three text sizes) and `--m` (the edge margin).
+- **Scripts are left out**, along with `on…=` attributes, frames and links to other pages. The display runs for weeks on a TV and shows words visitors chose (song requests, messages), so it stays plain HTML.
+- Changes save by themselves and show in the preview straight away; screens pick them up within a few seconds.
+
+### Words and numbers
+
+Every placeholder in the table under **Placeholders** works here too, anywhere in the text. One with nothing to show right now (no song playing) shows nothing.
+
+### Pictures and boards
+
+These put a whole part in their place. Style them with the class in brackets.
+
+| Placeholder | Puts in |
+|---|---|
+| `{QR_CODE}` | The QR code for your show page (`.sp-qr`; the picture is `.sp-qr img`, 300 px to start) |
+| `{NOW_PLAYING_IMAGE}` | The song's cover art (`.sp-cover`, 360 px to start); nothing between songs |
+| `{NOW_PLAYING_PROGRESS}` | The progress bar for the song (`.sp-progress`) |
+| `{LIVE_BOARD}` | Votes, the request queue or race taps, by mode (`.sp-board`) |
+| `{VOTE_BOARD}` / `{JUKEBOX_QUEUE}` / `{RACE_BOARD}` | The same, but only in that mode |
+| `{MESSAGES}` | The three newest approved wall messages, without names (`.sp-messages`) |
+| `{POPUP_AREA}` | Where pop-ups appear (`#sp-popup-area`). Without it they use the **Where** setting under Live pop-ups |
+
+### Showing parts only sometimes
+
+Add `data-sp-when` to any element to show it only while something is true. List several with commas (any of them will do), and put `!` in front for "not":
+
+| Word | True while |
+|---|---|
+| `on` / `off` | The show is on / off (off while the mode is Off, or no song for 10 minutes) |
+| `playing` | A song is playing |
+| `next` | Something is up next |
+| `messages` | There are wall messages to show |
+| `countdown` | The show is off and **Show starts at** is set |
+| `voting` / `jukebox` / `race` / `listen` | The show is on in that mode |
+
+For example `<div data-sp-when="!playing">` shows between songs, and `<aside data-sp-when="voting,jukebox">` only in Voting or Jukebox.
+
+### Screens that take turns
+
+Give elements `data-sp-screen` and they take turns, one at a time, for **Seconds on each screen**. Anything without it stays on screen all the time (a header with the clock, say).
+
+```html
+<section data-sp-screen>…now playing…</section>
+<section data-sp-screen>{QR_CODE} Scan to vote</section>
+```
 
 ## Pop-ups
 

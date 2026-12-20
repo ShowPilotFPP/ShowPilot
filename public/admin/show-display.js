@@ -65,6 +65,9 @@
 #sdRoot .sd-grid { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
 #sdRoot .sd-col { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
 #sdRoot .sd-col > .card { margin: 0; }
+#sdRoot .sd-sticky { position: sticky; top: 76px; z-index: 2; }
+@media (max-width: 1100px) { #sdRoot .sd-sticky { position: static; } }
+#sdRoot .sd-hide { display: none !important; }
 #sdRoot .sd-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 #sdRoot .sd-row:last-child { border-bottom: 0; }
 #sdRoot .sd-row .l { flex: 1 1 220px; min-width: 0; }
@@ -77,6 +80,10 @@
 #sdRoot .sd-chips button { padding: 0.25rem 0.7rem; font-size: 0.8rem; border-radius: 99px; }
 #sdRoot [data-sections] select { width: auto !important; min-width: 0; flex: none; }
 #sdRoot .sd-help a { color: var(--accent, #6366f1); text-decoration: underline; }
+#sdRoot .sd-codetabs { display: flex; gap: 0.3rem; align-items: center; border-bottom: 1px solid var(--border); margin: 0.4rem 0 0.5rem; }
+#sdRoot .sd-codetab { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; padding: 0.45rem 0.8rem !important; color: var(--text-muted) !important; font-weight: 600; }
+#sdRoot .sd-codetab[aria-selected="true"] { color: var(--text) !important; border-bottom-color: var(--accent, #6366f1) !important; }
+#sdRoot .sd-code { width: 100%; min-height: 460px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.5; tab-size: 2; white-space: pre; overflow: auto; resize: vertical; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0.7rem; box-sizing: border-box; }
 #sdRoot .sd-ph { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem !important; }
 #sdRoot .sd-chips button[aria-pressed="true"] { background: var(--accent, #6366f1); color: #fff; border-color: transparent; }
 #sdRoot .sd-panel { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
@@ -110,7 +117,7 @@
   function changed() { dirty = true; push(); renderSaveBar(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   function push() {
     const f = $('sdFrame');
-    if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, s, { hasBackground: !!s.background, bgVersion: s.background || '' }), mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
+    if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, s, { hasBackground: !!s.background, bgVersion: s.background || '', layouts: undefined }), custom: s.design === 'code' ? curLayout() : null, mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
   }
   function fitPreview() {
     const box = $('sdPv'), f = $('sdFrame');
@@ -151,14 +158,18 @@
     const right = h('div', { class: 'sd-col' });
     grid.appendChild(left); grid.appendChild(right);
 
-    // Preview
-    left.appendChild(h('div', { class: 'card' },
+    // Two even columns (beta.20): the preview stays in view on the left
+    // with the screen setup under it; what's shown and how on the right.
+    left.appendChild(h('div', { class: 'card sd-sticky' },
       h('div', { style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.6rem;' },
         h('h3', { style: 'margin:0;flex:1;' }, 'Preview'),
         h('span', { id: 'sdModeChips' }),
         h('span', { id: 'sdOffSw' })),
       h('div', { class: 'sd-pv', id: 'sdPv' }, h('iframe', { id: 'sdFrame', title: 'Show display preview', src: '/display?demo=1', tabindex: '-1' })),
       h('p', { class: 'sd-help', style: 'margin:0.6rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes save by themselves and reach your screens within a few seconds.')));
+    left.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
+    left.appendChild(h('div', { class: 'card', id: 'sdLook' }));
+    left.appendChild(h('div', { class: 'card', id: 'sdOff' }));
     left.appendChild(h('div', { class: 'card' },
       h('h3', { style: 'margin-top:0;' }, 'Good to know'),
       h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
@@ -166,13 +177,11 @@
         h('li', {}, 'Pop-ups never say who did something: no names, no visitor IDs, no message authors.'),
         h('li', {}, 'The display isn’t counted as a viewer and can’t vote or request.'))));
 
-    right.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
     right.appendChild(h('div', { class: 'card', id: 'sdLayout' }));
     right.appendChild(h('div', { class: 'card', id: 'sdPanels' }));
     right.appendChild(h('div', { class: 'card', id: 'sdSections' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdCode' }));
     right.appendChild(h('div', { class: 'card', id: 'sdPops' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdLook' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdOff' }));
     right.appendChild(h('div', { class: 'sd-save', id: 'sdSave' }));
 
     const f = $('sdFrame');
@@ -190,7 +199,7 @@
     const os = $('sdOffSw'); os.textContent = '';
     os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
     const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
-    renderAddr(); renderLayout(); renderPanels(); renderSections(); renderPops(); renderLook(); renderOff(); renderSaveBar();
+    renderAddr(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderSaveBar();
   }
   function card(id, title, help, ...kids) {
     const c = $(id); c.textContent = '';
@@ -216,18 +225,29 @@
       row('Set up a screen', 'Scan this with the TV’s or stick’s browser instead of typing the address.', h('button', { type: 'button', class: 'secondary', onclick: () => { showSetupQr = !showSetupQr; renderAddr(); } }, showSetupQr ? 'Hide QR' : 'Show QR')),
       showSetupQr ? h('div', { style: 'padding:0.5rem 0;' }, h('div', { class: 'sd-qr' }, h('img', { src: '/api/admin/display/setup-qr.svg?t=' + Date.now(), width: '220', height: '220', alt: 'QR code for the display address' }))) : null);
   }
+  function choice(cur, opts, onpick, attr) {
+    return h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem;padding:0.5rem 0;' },
+      opts.map(([v, t, n]) => h('button', { type: 'button', class: 'secondary', 'aria-pressed': cur === v ? 'true' : 'false', [attr]: v, style: 'text-align:left;padding:0.7rem;white-space:normal;height:auto;border:2px solid ' + (cur === v ? 'var(--accent, #6366f1)' : 'var(--border)') + ';', onclick: () => onpick(v) },
+        h('div', { style: 'font-weight:600;' }, t), h('div', { class: 'sd-help' }, n))));
+  }
+  function secsRow(label, help) {
+    return row(label, help, h('span', { style: 'display:flex;gap:0.5rem;align-items:center;' },
+      h('input', { type: 'range', min: '4', max: '30', value: String(s.seconds), 'aria-label': label, oninput: (e) => { $('sdSecs').textContent = e.target.value + ' s'; }, onchange: (e) => set('seconds', Number(e.target.value)) }),
+      h('span', { id: 'sdSecs', style: 'width:3rem;' }, s.seconds + ' s')));
+  }
   function renderLayout() {
-    const lay = [['cycle', 'Panels take turns', 'One big panel at a time. Easiest to read from the street.'], ['combined', 'Everything at once', 'Now playing, the live board and the QR code side by side.']];
+    const code = s.design === 'code';
     card('sdLayout', 'Layout', null,
-      h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem;padding:0.5rem 0;' },
-        lay.map(([v, t, n]) => h('button', { type: 'button', class: 'secondary', 'aria-pressed': s.layout === v ? 'true' : 'false', 'data-layout': v, style: 'text-align:left;padding:0.7rem;white-space:normal;height:auto;border:2px solid ' + (s.layout === v ? 'var(--accent, #6366f1)' : 'var(--border)') + ';', onclick: () => { set('layout', v); renderLayout(); } },
-          h('div', { style: 'font-weight:600;' }, t), h('div', { class: 'sd-help' }, n)))),
-      s.layout === 'cycle' ? row('Seconds on each panel', null, h('span', { style: 'display:flex;gap:0.5rem;align-items:center;' },
-        h('input', { type: 'range', min: '4', max: '30', value: String(s.seconds), 'aria-label': 'Seconds on each panel', oninput: (e) => { $('sdSecs').textContent = e.target.value + ' s'; }, onchange: (e) => set('seconds', Number(e.target.value)) }),
-        h('span', { id: 'sdSecs', style: 'width:3rem;' }, s.seconds + ' s'))) : null,
-      s.layout === 'cycle' ? row('Change between panels with', null, select(s.transition, [['fade', 'A soft fade'], ['slide', 'A slide'], ['none', 'No animation']], (v) => set('transition', v), 'Transition')) : null,
-      row('Screen shape', 'Portrait is for a TV turned on its side.', select(s.orientation, [['landscape', 'Landscape (16:9)'], ['portrait', 'Portrait, TV turned right'], ['portrait-left', 'Portrait, TV turned left']], (v) => set('orientation', v), 'Screen shape')),
-      row('Keep away from the edges', 'For TVs that cut off the edge of the picture.', select(s.margin, [[0, 'Normal'], [1, 'A little more'], [2, 'A lot more']], (v) => set('margin', Number(v)), 'Edge margin')));
+      choice(s.design || 'sections', [['sections', 'Built-in panels', 'Pick panels and their parts. No code.'], ['code', 'My own layout', 'Your HTML and CSS, with placeholders that fill in live.']], (v) => {
+        if (v === 'code' && !(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; }
+        set('design', v); renderAll();
+      }, 'data-design'),
+      code ? null : choice(s.layout, [['cycle', 'Panels take turns', 'One big panel at a time. Easiest to read from the street.'], ['combined', 'Everything at once', 'Now playing, the live board and the QR code side by side.']], (v) => { set('layout', v); renderLayout(); }, 'data-layout'),
+      !code && s.layout === 'cycle' ? secsRow('Seconds on each panel', null) : null,
+      !code && s.layout === 'cycle' ? row('Change between panels with', null, select(s.transition, [['fade', 'A soft fade'], ['slide', 'A slide'], ['none', 'No animation']], (v) => set('transition', v), 'Transition')) : null,
+      code ? secsRow('Seconds on each screen', 'For a layout whose parts take turns (data-sp-screen).') : null);
+    ['sdPanels', 'sdSections'].forEach(id => { const c = $(id); if (c) c.classList.toggle('sd-hide', code); });
+    const cc = $('sdCode'); if (cc) cc.classList.toggle('sd-hide', !code);
   }
   function renderPanels() {
     const list = h('div');
@@ -297,6 +317,110 @@
       h('div', { style: 'display:flex;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 0 0.2rem;' }, add, resetBtn),
       h('div', { style: 'margin-top:0.6rem;' }, h('b', { style: 'font-size:0.85rem;' }, 'Placeholders'), h('div', { class: 'sd-help' }, 'Click a text box above, then a placeholder to put it there. A line whose placeholder has nothing to show right now (no song playing) is hidden. ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (window.SPHelp && SPHelp.open) SPHelp.open({ doc: 'settings-show-display', anchor: 'placeholders' }); } }, 'What each one shows')), ph));
   }
+  // ---- My own layout (beta.20+): HTML + CSS with placeholders ----
+  const PICTURE_PH = ['{QR_CODE}', '{NOW_PLAYING_IMAGE}', '{NOW_PLAYING_PROGRESS}', '{LIVE_BOARD}', '{VOTE_BOARD}', '{JUKEBOX_QUEUE}', '{RACE_BOARD}', '{MESSAGES}', '{POPUP_AREA}'];
+  const EXAMPLE_HTML = `<div class="wrap">
+  <header>
+    <span class="name">{SHOW_NAME}</span>
+    <span class="clock">{CLOCK}</span>
+  </header>
+
+  <!-- While a song plays -->
+  <main data-sp-when="playing">
+    {NOW_PLAYING_IMAGE}
+    <div class="info">
+      <div class="label">Now playing</div>
+      <h1>{NOW_PLAYING}</h1>
+      <div class="artist">{NOW_PLAYING_ARTIST}</div>
+      {NOW_PLAYING_PROGRESS}
+      <div class="next" data-sp-when="next">Up next: {NEXT_PLAYLIST}</div>
+    </div>
+    <aside data-sp-when="voting,jukebox,race">{LIVE_BOARD}</aside>
+  </main>
+
+  <!-- Between songs and between shows -->
+  <main class="idle" data-sp-when="!playing">
+    <h1>{SHOW_NAME}</h1>
+    <div class="soon" data-sp-when="countdown">The show starts in {COUNTDOWN}</div>
+  </main>
+
+  <footer>
+    {QR_CODE}
+    <div>
+      <b>Scan to join in</b>
+      <div>{VIEWER_LINK} · {WATCHING} watching</div>
+    </div>
+    {POPUP_AREA}
+  </footer>
+</div>`;
+  const EXAMPLE_CSS = `/* The screen is 1920 × 1080 (1080 × 1920 turned on its side).
+   --accent, --f-label, --f-big, --f-huge and --m (the edge margin)
+   follow the Look settings. */
+.wrap { position: absolute; inset: var(--m); display: flex; flex-direction: column; gap: 40px; }
+header { display: flex; justify-content: space-between; font-size: var(--f-label); font-weight: 700; }
+main { flex: 1; display: flex; align-items: center; gap: 70px; min-height: 0; }
+main .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.label { color: var(--accent); font-size: var(--f-label); font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+h1 { margin: 0; font-size: calc(var(--f-huge) * .72); line-height: 1.05; overflow-wrap: anywhere; }
+.artist, .next { font-size: var(--f-big); opacity: .8; }
+.sp-cover { width: 420px; height: 420px; flex: none; }
+aside { width: 560px; flex: none; }
+.idle { flex-direction: column; justify-content: center; text-align: center; }
+.soon { font-size: var(--f-big); color: var(--accent); }
+footer { display: flex; align-items: center; gap: 36px; font-size: var(--f-label); }
+footer .sp-qr img { width: 200px; height: 200px; }
+#sp-popup-area { margin-left: auto; }`;
+  function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function example(name) { return { id: newId(), name: name || 'My layout', html: EXAMPLE_HTML, css: EXAMPLE_CSS }; }
+  function curLayout() { return (s.layouts || []).find(l => l.id === s.activeLayout) || null; }
+  let codeTab = 'html';
+  function setLayouts(list, active) { s.layouts = list; if (active !== undefined) s.activeLayout = active; changed(); }
+  function renderCode() {
+    const c = $('sdCode'); if (!c) return;
+    const list = s.layouts || [];
+    const cur = curLayout();
+    const pick = h('select', { 'aria-label': 'Layout', style: 'min-width:200px;width:auto;', onchange: (e) => { set('activeLayout', e.target.value); renderCode(); } },
+      list.map(l => h('option', { value: l.id, selected: l.id === s.activeLayout }, l.name)));
+    const btn = (t, fn, dis) => h('button', { type: 'button', class: 'secondary', disabled: !!dis, onclick: fn }, t);
+    const bar = h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;padding:0.4rem 0;' },
+      list.length ? pick : null,
+      btn('+ New', () => { const n = example('Layout ' + (list.length + 1)); setLayouts(list.concat([n]), n.id); renderCode(); }, list.length >= 20),
+      btn('Duplicate', () => { const n = { id: newId(), name: (cur.name + ' copy').slice(0, 60), html: cur.html, css: cur.css }; setLayouts(list.concat([n]), n.id); renderCode(); }, !cur || list.length >= 20),
+      btn('Rename', () => { const v = prompt('Name for this layout', cur.name); if (v === null || !v.trim()) return; setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { name: v.trim().slice(0, 60) }) : l)); renderCode(); }, !cur),
+      btn('Delete', () => { if (!confirm('Delete the layout “' + cur.name + '”? This can’t be undone.')) return; const rest = list.filter(l => l.id !== cur.id); if (!rest.length) s.design = 'sections'; setLayouts(rest, rest[0] ? rest[0].id : ''); renderAll(); }, !cur));
+    const tabs = h('div', { class: 'sd-codetabs', role: 'tablist' },
+      [['html', 'HTML'], ['css', 'CSS']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': codeTab === k ? 'true' : 'false', class: 'sd-codetab', onclick: () => { codeTab = k; renderCode(); } }, t)),
+      h('span', { style: 'flex:1' }),
+      btn('Start again from the example', () => { if (!confirm('Replace this layout’s HTML and CSS with the example?')) return; setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { html: EXAMPLE_HTML, css: EXAMPLE_CSS }) : l)); renderCode(); }, !cur));
+    const area = cur ? h('textarea', { class: 'sd-code', spellcheck: 'false', 'aria-label': codeTab === 'html' ? 'Layout HTML' : 'Layout CSS', id: 'sdCodeArea',
+      oninput: (e) => { const v = e.target.value; const k = codeTab; s.layouts = (s.layouts || []).map(l => l.id === s.activeLayout ? Object.assign({}, l, { [k]: v }) : l); changed(); countLines(); },
+      onkeydown: (e) => { if (e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); insertAt(e.target, '  '); } } }) : null;
+    if (area) area.value = cur[codeTab] || '';
+    const chipsFor = (list2) => h('div', { class: 'sd-chips', style: 'margin-top:0.35rem;' }, list2.map(t => h('button', { type: 'button', class: 'secondary sd-ph', onmousedown: (e) => e.preventDefault(), onclick: () => { if (codeTab !== 'html') { codeTab = 'html'; renderCode(); } insertAt($('sdCodeArea'), t); } }, t)));
+    card('sdCode', 'My own layout', 'Write the display in HTML and CSS. Placeholders fill in live; pop-ups, fitting to the screen and the Look settings still work. Scripts are left out.',
+      bar,
+      cur ? tabs : h('p', { class: 'sd-help' }, 'No layouts yet. + New starts one from an example.'),
+      area,
+      cur ? h('div', { class: 'sd-help', id: 'sdCodeFoot', style: 'margin-top:0.3rem;' }) : null,
+      cur ? h('div', { style: 'margin-top:0.6rem;' },
+        h('b', { style: 'font-size:0.85rem;' }, 'Insert'),
+        h('div', { class: 'sd-help' }, 'Words and numbers (they work in Sections too):'), chipsFor(PLACEHOLDERS),
+        h('div', { class: 'sd-help', style: 'margin-top:0.5rem;' }, 'Pictures and boards (a whole part goes in their place):'), chipsFor(PICTURE_PH),
+        h('div', { class: 'sd-help', style: 'margin-top:0.6rem;' },
+          'Show a part only sometimes with ', h('code', {}, 'data-sp-when="playing"'), ' (or on, off, next, messages, countdown, voting, jukebox, race, listen; ', h('code', {}, '!playing'), ' means “not playing”). Parts with ', h('code', {}, 'data-sp-screen'), ' take turns. ',
+          h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (window.SPHelp && SPHelp.open) SPHelp.open({ doc: 'settings-show-display', anchor: 'my-own-layout' }); } }, 'Everything in the help'))) : null);
+    countLines();
+  }
+  function countLines() { const f = $('sdCodeFoot'), a = $('sdCodeArea'); if (f && a) f.textContent = a.value.split('\n').length + ' lines · ' + (codeTab === 'html' ? 'HTML with placeholders' : 'CSS') + ' · saves by itself'; }
+  function insertAt(el, t) {
+    if (!el) return;
+    const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? el.value.length;
+    el.value = el.value.slice(0, a) + t + el.value.slice(b);
+    el.setSelectionRange(a + t.length, a + t.length);
+    el.dispatchEvent(new Event('input'));
+    el.focus();
+  }
+
   function renderPops() {
     const kinds = h('div', { class: 'sd-pops' }, POP_INFO.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', checked: !!s.popKinds[k], onchange: (e) => set('popKinds', Object.assign({}, s.popKinds, { [k]: e.target.checked })) }), t)));
     card('sdPops', 'Live pop-ups', 'A short note when something happens, like “Someone just voted for Carol of the Bells”. Never says who.',
@@ -314,6 +438,8 @@
       row('Background picture', 'Optional. Darkened a little so the words stay readable.', h('span', { style: 'display:flex;gap:0.4rem;' }, file,
         h('button', { type: 'button', class: 'secondary', onclick: () => file.click() }, s.background ? 'Change picture…' : 'Choose picture…'),
         s.background ? h('button', { type: 'button', class: 'secondary', onclick: clearBg }, 'Remove') : null)),
+      row('Screen shape', 'Portrait is for a TV turned on its side.', select(s.orientation, [['landscape', 'Landscape (16:9)'], ['portrait', 'Portrait, TV turned right'], ['portrait-left', 'Portrait, TV turned left']], (v) => set('orientation', v), 'Screen shape')),
+      row('Keep away from the edges', 'For TVs that cut off the edge of the picture.', select(s.margin, [[0, 'Normal'], [1, 'A little more'], [2, 'A lot more']], (v) => set('margin', Number(v)), 'Edge margin')),
       row('Text size', 'Bigger for a screen people read from the street.', chips(s.textSize, [['m', 'Large'], ['l', 'Larger'], ['xl', 'Huge']], (v) => { set('textSize', v); renderLook(); })),
       row('Show name at the top', null, sw(s.showName, 'Show name at the top', (v) => set('showName', v))),
       row('Clock', null, sw(s.clock, 'Clock', (v) => set('clock', v))),

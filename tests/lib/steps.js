@@ -1018,7 +1018,7 @@ const STEPS = [
     re: new RegExp(`^the screen shows ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => {
       const t = await pageOf(ctx, 'screen').evaluate(() => {
-        const on = document.querySelector('.panel.on, .combined, .msg');
+        const on = document.querySelector('.sp-screen.on, .panel.on, .combined, .msg, .sp-custom');
         // Seen, not just there: a note inside a stage with no size is a black screen.
         if (on && on.getBoundingClientRect().width < 50) return '(nothing visible)';
         return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText;
@@ -1029,7 +1029,7 @@ const STEPS = [
     re: new RegExp(`^the screen does not show ${q}$`, 'i'),
     fn: async (ctx, text) => {
       await pageOf(ctx, 'screen').waitForTimeout(1500);
-      const t = await pageOf(ctx, 'screen').evaluate(() => { const on = document.querySelector('.panel.on, .combined, .msg'); return on ? on.innerText : ''; });
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const on = document.querySelector('.sp-screen.on, .panel.on, .combined, .msg, .sp-custom'); return on ? on.innerText : ''; });
       assert(!t.includes(text), `the screen shows "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
     } },
   // Sections (v0.33.290-beta.19+)
@@ -1041,6 +1041,33 @@ const STEPS = [
       secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6), on: true, text, size: 'm' }]);
       await adminOk(ctx, 'PUT', '/display', { sections: secs });
     } },
+  // My own layout (v0.33.290-beta.20+)
+  { doc: 'the show display uses its own layout "HTML"   (saved as the only layout and picked)',
+    re: new RegExp(`^the show display uses its own layout ${q}$`, 'i'),
+    fn: async (ctx, html) => {
+      await adminOk(ctx, 'PUT', '/display', { design: 'code', layouts: [{ id: 'testlay1', name: 'Test', html, css: '.sp-custom h2 { font-size: 90px; margin: 120px; }' }], activeLayout: 'testlay1' });
+    } },
+  { doc: 'the screen\'s layout has no scripts or on…= handlers',
+    re: /^the screen's layout has no scripts or on…= handlers$/i,
+    fn: async (ctx) => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const c = document.querySelector('.sp-custom'); return c ? { scripts: c.querySelectorAll('script').length, on: [...c.querySelectorAll('*')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name))).length, hacked: document.title === 'hacked' || !!window.__h } : null; });
+      assert(r, 'no layout on the screen');
+      assert(!r.scripts && !r.on && !r.hacked, `left in: ${JSON.stringify(r)}`);
+    } },
+  { doc: 'the admin picks the show display design "sections" | "code"   (Settings → Show Display → Layout)',
+    re: new RegExp(`^the admin picks the show display design ${q}$`, 'i'),
+    fn: async (ctx, d) => {
+      const p = pageOf(ctx, 'admin');
+      const ok = await p.evaluate((d) => { const b = document.querySelector('#sdLayout [data-design="' + d + '"]'); if (!b) return false; b.click(); return true; }, d);
+      assert(ok, 'no "' + d + '" choice under Layout');
+      await p.waitForTimeout(1200);
+    } },
+  { doc: 'the screen has a QR code in the layout',
+    re: /^the screen has a QR code in the layout$/i,
+    fn: async (ctx) => eventually(async () => {
+      const ok = await pageOf(ctx, 'screen').evaluate(() => !!document.querySelector('.sp-custom .sp-qr img'));
+      assert(ok, 'no {QR_CODE} on the screen');
+    }) },
   { doc: 'the show display\'s "now" panel has a line "text"   (saved)',
     re: new RegExp(`^the show display's ${q} panel has a line ${q}$`, 'i'),
     fn: async (ctx, panel, text) => eventually(async () => {

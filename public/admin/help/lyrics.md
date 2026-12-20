@@ -86,6 +86,10 @@ When it's done you see the lines with their times. Press ▶ to play the song an
 - **Save these lyrics** saves them as the song's **Auto-timed** track, the only one ticked. Your xLights tracks stay; tick them again under **Tracks & preview** any time.
 - **Change the words and try again** goes back to the words. Timing the same song again is quick (about a second), because the separated vocals and what was heard are kept, so it's also the way to get fixes in a newer ShowPilot without redoing the slow part.
 
+**Find the words online** (in the Auto-time box) looks the song up on lrclib.net, a free community lyrics database, by its title, artist and length, and fills the box. Check the words, then **Time these lyrics**. When the database has a start time for each line, those go along too (as long as you leave the words as found) and place any line the engine couldn't hear.
+
+**Find and time lyrics for the songs without them** (above the list) does that for every song without lyrics, one after another in the background, and saves each as its Auto-timed track. You can leave the page; it carries on after a restart. The list shows each song's result: saved (with how much was heard; open it to check), not found (paste those yourself), instrumental, or what went wrong. Lyrics found online are community-submitted; showing them is your call, as with any lyrics.
+
 **The engine** is an add-on: the first time, **Download the engine** fetches about 650 MB into ShowPilot's data folder (the vocal separator and a speech recogniser). It needs to reach npmjs.org, github.com and huggingface.co once; if a download stops, press it again and it carries on where it left off. It checks the disk first: it needs about 1.2 GB free while it installs (npm's download copies are deleted afterwards), and won't start without it. After that, everything runs on your server with nothing downloaded while a song is timed; songs aren't sent anywhere. **Remove the engine** deletes it and its saved work; lyrics you saved stay.
 
 What it needs:

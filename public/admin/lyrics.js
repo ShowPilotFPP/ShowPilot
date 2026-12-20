@@ -92,6 +92,16 @@
 #lyrRoot .lyr-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 0.72rem; white-space: nowrap; }
 #lyrRoot .lyr-tag.yes { background: var(--status-success-soft); color: var(--status-success); }
 #lyrRoot .lyr-tag.no { background: var(--bg-input); color: var(--text-muted); }
+#lyrRoot .lyr-batch { margin: 0.75rem 0 0; }
+#lyrRoot .lyr-batch-bar { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; }
+#lyrRoot .lyr-batch-box { padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; }
+#lyrRoot .lyr-batch-list { max-height: 320px; overflow: auto; display: grid; gap: 0.15rem; margin-top: 0.5rem; }
+#lyrRoot .lyr-batch-item { display: grid; grid-template-columns: 10.5rem minmax(8rem, 16rem) 1fr; gap: 0.6rem; align-items: baseline; font-size: 0.85rem; padding: 0.2rem 0; border-bottom: 1px solid var(--border); }
+#lyrRoot .lyr-batch-state { font-weight: 600; color: var(--text-muted); }
+#lyrRoot .lyr-batch-item[data-state="saved"] .lyr-batch-state { color: var(--status-success); }
+#lyrRoot .lyr-batch-item[data-state="finding"] .lyr-batch-state, #lyrRoot .lyr-batch-item[data-state="timing"] .lyr-batch-state { color: var(--accent, #6366f1); }
+#lyrRoot .lyr-batch-item[data-state="failed"] .lyr-batch-state, #lyrRoot .lyr-batch-item[data-state="notfound"] .lyr-batch-state { color: var(--status-warning, #b45309); }
+@media (max-width: 700px) { #lyrRoot .lyr-batch-item { grid-template-columns: 1fr; gap: 0; } }
 #lyrRoot .lyr-chips { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
 #lyrRoot .lyr-chip { padding: 0.25rem 0.7rem; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); font-size: 0.8rem; min-height: 0; height: auto; }
 #lyrRoot .lyr-chip.on { background: var(--accent, #6366f1); border-color: transparent; color: #fff; }
@@ -177,6 +187,7 @@
       h('h2', { style: 'margin-top:0;' }, 'Songs'),
       h('div', { id: 'lyrNote', class: 'lyr-note', style: 'display:none' }),
       drop, fileIn, rowIn,
+      h('div', { id: 'lyrBatch', class: 'lyr-batch' }),
       h('div', { style: 'display:flex;gap:0.75rem;align-items:center;margin:1rem 0 0.5rem;flex-wrap:wrap;' },
         h('input', { type: 'text', id: 'lyrFilter', placeholder: 'Find a song', style: 'max-width:260px;', oninput: (e) => { filter = e.target.value.toLowerCase(); renderTable(); } }),
         h('span', { id: 'lyrShow', class: 'lyr-chips', role: 'group', 'aria-label': 'Show' }),
@@ -191,12 +202,69 @@
     if (!r.ok || !r.data) return say('Couldn’t load lyrics. Try again.', true);
     data = r.data;
     render();
+    loadBatch();
+  }
+
+  // ---- Find and time lyrics in a batch (beta.41) ----
+  let batchSt = null, batchTimer = null, batchSaved = -1;
+  const BATCH_STATES = { waiting: 'Waiting', finding: 'Looking up the words…', timing: 'Timing…', saved: 'Saved', notfound: 'Not found', instrumental: 'Instrumental', failed: 'Didn’t work' };
+  async function loadBatch() {
+    clearTimeout(batchTimer);
+    const r = await call('/lyrics/auto/batch');
+    if (!r.ok || !r.data) return;
+    batchSt = r.data;
+    const b = batchSt.batch;
+    const saved = b ? b.items.filter(i => i.state === 'saved').length : 0;
+    // A song was saved: the list shows its lyrics now.
+    if (batchSaved >= 0 && saved !== batchSaved) { const rr = await call('/lyrics'); if (rr.ok && rr.data) { data = rr.data; renderTable(); } }
+    batchSaved = saved;
+    renderBatch();
+    if (b && b.running && $('lyrBatch')) batchTimer = setTimeout(loadBatch, 3000);
+  }
+  function renderBatch() {
+    const el = $('lyrBatch');
+    if (!el || !data) return;
+    el.textContent = '';
+    const b = batchSt && batchSt.batch;
+    const missing = data.songs.filter(x => !(x.lyrics && x.lyrics.lines)).length;
+    if (!b) {
+      if (!missing) return;
+      el.appendChild(h('div', { class: 'lyr-batch-bar' },
+        h('div', { style: 'flex:1;min-width:220px;' }, h('b', {}, 'Find and time lyrics for the ' + missing + ' song' + (missing === 1 ? '' : 's') + ' without them'),
+          h('div', { class: 'lyr-help', style: 'margin:0.15rem 0 0;' }, batchSt && !batchSt.installed ? 'First download the engine: open Auto-time on any song.' : 'Looks up each song’s words on lrclib.net (community lyrics) by title, artist and length, times them like a paste, and saves them. One song at a time in the background, a few minutes each; you can leave this page. Check them afterwards.')),
+        h('button', { type: 'button', id: 'lyrBatchStart', disabled: !(batchSt && batchSt.installed), onclick: async () => {
+          const r = await call('/lyrics/auto/batch', { method: 'POST', body: {} });
+          if (!r.ok) return say((r.data && r.data.error) || 'That didn’t start.', true);
+          batchSt = r.data; batchSaved = 0; renderBatch(); loadBatch();
+        } }, 'Start')));
+      return;
+    }
+    const n = (k) => b.items.filter(i => i.state === k).length;
+    const done = b.items.filter(i => !['waiting', 'finding', 'timing'].includes(i.state)).length;
+    const head = b.running ? 'Finding and timing lyrics: ' + done + ' of ' + b.items.length + ' done'
+      : (b.cancelled ? 'Stopped: ' : 'Done: ') + n('saved') + ' saved' + (n('notfound') ? ', ' + n('notfound') + ' not found' : '') + (n('instrumental') ? ', ' + n('instrumental') + ' instrumental' : '') + (n('failed') ? ', ' + n('failed') + ' didn’t work' : '');
+    const list = h('div', { class: 'lyr-batch-list' });
+    b.items.forEach(it => {
+      const extra = it.state === 'saved' ? it.lines + ' lines · heard ' + it.heard + ' of ' + it.words + ' words' + (it.unheard ? ' · ' + it.unheard + (it.unheard === 1 ? ' line' : ' lines') + ' not heard clearly: check it' : '') : it.note;
+      list.appendChild(h('div', { class: 'lyr-batch-item', 'data-state': it.state, 'data-song': it.sequence },
+        h('span', { class: 'lyr-batch-state' }, BATCH_STATES[it.state] || it.state),
+        it.state === 'saved' ? h('a', { href: '#', class: 'lyr-batch-title', title: 'Check it: open Tracks & preview', onclick: (e) => { e.preventDefault(); toggleRow(it.sequence); setTimeout(() => { const r = document.querySelector('#lyrBody tr[data-song="' + CSS.escape(it.sequence) + '"]'); if (r) r.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300); } }, it.title) : h('span', { class: 'lyr-batch-title' }, it.title),
+        extra ? h('span', { class: 'lyr-help', style: 'margin:0;' }, extra) : null));
+    });
+    el.appendChild(h('div', { class: 'lyr-batch-box' },
+      h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.5rem;' },
+        h('b', { style: 'flex:1;' }, head),
+        b.running ? h('button', { type: 'button', class: 'secondary', onclick: async () => { const r = await call('/lyrics/auto/batch/cancel', { method: 'POST' }); if (r.ok) { batchSt = r.data; renderBatch(); } } }, 'Stop')
+          : h('button', { type: 'button', class: 'secondary', onclick: async () => { const r = await call('/lyrics/auto/batch/clear', { method: 'POST' }); if (r.ok) { batchSt = r.data; renderBatch(); } } }, 'Close this list')),
+      b.running ? progressBar('', b.items.length ? done / b.items.length : 0) : null,
+      list));
   }
   function render() {
     const en = $('lyrEnabled');
     if (en) en.checked = !!data.enabled;
     renderTable();
     renderNote();
+    renderBatch();
   }
   function renderTable() {
     const body = $('lyrBody');
@@ -589,6 +657,24 @@
     if (job && job.error) box.appendChild(h('div', { class: 'lyr-warn', style: 'margin-bottom:0.5rem;' }, job.error));
     if (job && job.saved) box.appendChild(h('div', { class: 'lyr-help', style: 'margin-bottom:0.5rem;' }, '✓ Saved as the Auto-timed track. To time it again (say, with changed words), edit them below.'));
     if (other) box.appendChild(h('div', { class: 'lyr-help' }, 'Another song is being timed right now; start this one when it’s done.'));
+    // Find the words online (beta.41): fills the box; the line times found
+    // with them go along only while the words are left as found.
+    box.appendChild(h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin:0 0 0.5rem;' },
+      h('button', { type: 'button', class: 'secondary', id: 'lyrFindWords', onclick: async (e) => {
+        e.target.disabled = true; e.target.textContent = 'Looking…';
+        const r = await call('/lyrics/auto/find', { method: 'POST', body: { sequence: auto.sequence } });
+        if (!auto) return;
+        if (!r.ok || !r.data || r.data.error) { auto.findNote = { bad: true, text: (r.data && r.data.error) || 'That didn’t work. Try again.' }; return renderTable(); }
+        const d = r.data;
+        if (!d.found) auto.findNote = { bad: true, text: d.instrumental ? 'The lyrics database lists this as an instrumental: no words.' : 'Not in the lyrics database (looked for ' + (d.tried || []).join(', ') + '). Paste the words instead.' };
+        else {
+          auto.found = { text: d.text, anchors: d.anchors, source: d.source };
+          auto.text = d.text;
+          auto.findNote = { bad: false, text: 'Found: ' + [d.source.artist, d.source.track].filter(Boolean).join(' – ') + (d.source.timed ? ', with a start time for each line' : '') + ' (lrclib.net, community lyrics). Check the words, then Time these lyrics.' };
+        }
+        renderTable();
+      } }, 'Find the words online'),
+      auto.findNote ? h('span', { class: auto.findNote.bad ? 'lyr-warn' : 'lyr-help', style: 'margin:0;flex:1;' }, auto.findNote.text) : null));
     const ta = h('textarea', { id: 'lyrAutoText', placeholder: 'Paste the lyrics here, one line per line', oninput: (e) => { auto.text = e.target.value; } });
     ta.value = auto.text || (job && job.text) || '';
     box.appendChild(ta);
@@ -597,7 +683,8 @@
       h('button', { type: 'button', disabled: !!other || !!st.space, onclick: async () => {
         const text = ($('lyrAutoText') || {}).value || '';
         auto.text = text;
-        const r = await call('/lyrics/auto/start', { method: 'POST', body: { sequence: auto.sequence, text } });
+        const f = auto.found && auto.found.text === text ? auto.found : null;
+        const r = await call('/lyrics/auto/start', { method: 'POST', body: { sequence: auto.sequence, text, anchors: f ? f.anchors : null, source: f ? f.source : null } });
         if (!r.ok) return say((r.data && r.data.error) || 'That didn’t start. Try again.', true);
         auto.edits = {};
         pollAuto();

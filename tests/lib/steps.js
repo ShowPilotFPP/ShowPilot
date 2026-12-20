@@ -995,6 +995,35 @@ const STEPS = [
     fn: async (ctx) => {
       assert(await pageOf(ctx, 'admin').locator('#lyrAuto button', { hasText: 'Time these lyrics' }).isDisabled(), 'the button can still be pressed');
     } },
+  { doc: 'the lyrics database has "Song" as "line one / line two" [with line times 1000 and 5000]   (a stand-in for lrclib.net; after the engine stand-in)',
+    re: new RegExp(`^the lyrics database has ${q} as ${q}(?: with line times ([\\d ,and]+))?$`, 'i'),
+    fn: async (ctx, song, text, times) => {
+      const fs = require('fs'), path = require('path');
+      const f = path.join(ctx.sp.app, 'data', 'auto-lyrics', 'test-engine.json');
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      let t = {}; try { t = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) {}
+      t.lyricsDb = t.lyricsDb || {};
+      t.lyricsDb[song] = { text: text.split(/\s*\/\s*/).join('\n'), anchors: times ? times.split(/\s*(?:,|and)\s*/).filter(Boolean).map(Number) : null };
+      fs.writeFileSync(f, JSON.stringify(t));
+    } },
+  { doc: 'the admin waits for the lyrics batch to finish',
+    re: /^the admin waits for the lyrics batch to finish$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#lyrBatch .lyr-batch-box b', { hasText: /^(Done|Stopped)/ }).first().waitFor({ timeout: 60000 });
+    } },
+  { doc: 'the lyrics batch lists "Song" as "Saved" | "Not found" | …',
+    re: new RegExp(`^the lyrics batch lists ${q} as ${q}$`, 'i'),
+    fn: async (ctx, song, state) => eventually(async () => {
+      const t = await pageOf(ctx, 'admin').evaluate((n) => { const e = document.querySelector('#lyrBatch .lyr-batch-item[data-song="' + CSS.escape(n) + '"] .lyr-batch-state'); return e ? e.textContent : null; }, song);
+      assert(t === state, `"${song}" is listed as ${t}`);
+    }) },
+  { doc: 'the auto-time box holds "text"   (the words in the paste box)',
+    re: new RegExp(`^the auto-time box holds ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const v = await pageOf(ctx, 'admin').inputValue('#lyrAutoText');
+      assert(v === text.split(/\s*\/\s*/).join('\n'), `the box holds ${JSON.stringify(v)}`);
+    }) },
   { doc: 'the admin auto-times "Song" with the lyrics "line one / line two"   (Lyrics page: Auto-time, paste, Time these lyrics, wait for the result)',
     re: new RegExp(`^the admin auto-times ${q} with the lyrics ${q}$`, 'i'),
     fn: async (ctx, song, lyrics) => {

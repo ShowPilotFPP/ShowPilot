@@ -1311,9 +1311,24 @@ router.post('/lyrics/auto/install', requireAdmin, async (req, res) => res.json(a
 router.post('/lyrics/auto/remove', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').removeEngine(); res.status(r.error ? 409 : 200).json(r); });
 router.post('/lyrics/auto/start', requireAdmin, async (req, res) => {
   const b = req.body || {};
-  const r = await require('../lib/auto-lyrics').start(String(b.sequence || ''), String(b.text || '').slice(0, 40000));
+  const al = require('../lib/auto-lyrics');
+  if (al.batchStatus().batch && al.batchStatus().batch.running) return res.status(400).json({ error: 'A batch is running. Wait for it, or stop it.' });
+  const r = await al.start(String(b.sequence || ''), String(b.text || '').slice(0, 40000), { anchors: Array.isArray(b.anchors) ? b.anchors.slice(0, 2000) : null, source: b.source && typeof b.source === 'object' ? { track: String(b.source.track || '').slice(0, 200), artist: String(b.source.artist || '').slice(0, 200), timed: !!b.source.timed } : null });
   res.status(r.error ? 400 : 200).json(r);
 });
+// Words from the lyrics database (beta.41), for the paste box and batches.
+router.post('/lyrics/auto/find', requireAdmin, async (req, res) => {
+  const r = await require('../lib/auto-lyrics').findWords(String((req.body || {}).sequence || ''));
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.get('/lyrics/auto/batch', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').batchStatus()));
+router.post('/lyrics/auto/batch', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/auto-lyrics').startBatch(Array.isArray(b.sequences) ? b.sequences.slice(0, 300) : null);
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.post('/lyrics/auto/batch/cancel', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').cancelBatch()));
+router.post('/lyrics/auto/batch/clear', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').clearBatch(); res.status(r.error ? 400 : 200).json(r); });
 router.post('/lyrics/auto/cancel', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').cancel()));
 router.post('/lyrics/auto/save', requireAdmin, (req, res) => {
   const b = req.body || {};

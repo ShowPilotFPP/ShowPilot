@@ -216,3 +216,38 @@ Scenario: Songs without lyrics can be listed on their own, and a batch's problem
   Then the Lyrics page lists "Bravo" and "Charlie"
   When the admin shows the songs with lyrics on the Lyrics page
   Then the Lyrics page lists "Lyrics Test"
+
+Scenario: The words are found online and timed for every song without lyrics, in a batch
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 40 seconds of audio for "Lyrics Test"
+  And the show player shares 30 seconds of audio for "Bravo"
+  And the automatic timing engine has heard "Lyrics Test" as "Jingle@1000 bells@1500 snow@2500 sing@5000 it@5400 loud@6000 tonight@6500 ring@9000 the@9300 bells@9600"
+  And the automatic timing engine has heard "Bravo" as "deck@2000 the@2400 halls@2800 fa@6000 la@6400"
+  And the lyrics database has "Lyrics Test" as "Jingle bells and snow / Sing it loud tonight / Ring the bells / A line nobody sings" with line times 900, 4900, 8900 and 12000
+  And the lyrics database has "Bravo" as "Deck the halls / Fa la la"
+  When the admin opens the Lyrics page
+  Then the admin sees "Find and time lyrics for the 3 songs without them"
+  When the admin clicks "Start"
+  And the admin waits for the lyrics batch to finish
+  Then the lyrics batch lists "Lyrics Test" as "Saved"
+  And the lyrics batch lists "Bravo" as "Saved"
+  And the lyrics batch lists "Charlie" as "Not found"
+  And the lyrics of "Lyrics Test" show "Sing it loud tonight" once
+  And the lyrics of "Lyrics Test" have the line "A line nobody sings" starting between 11500 and 12500 ms
+  And the lyrics of "Bravo" show "Fa la la" once
+  And the Sequences page marks "Bravo" as having lyrics
+
+Scenario: The words for one song are found online for the paste box
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 30 seconds of audio for "Bravo"
+  And the show player shares 30 seconds of audio for "Charlie"
+  And the automatic timing engine has heard "Bravo" as "deck@2000 the@2400 halls@2800 fa@6000 la@6400"
+  And the lyrics database has "Bravo" as "Deck the halls / Fa la la"
+  When the admin opens the Lyrics page
+  And the admin opens Auto-time for "Bravo"
+  And the admin clicks "Find the words online"
+  Then the auto-time box holds "Deck the halls / Fa la la"
+  And the admin sees "Found:"
+  When the admin opens Auto-time for "Charlie"
+  And the admin clicks "Find the words online"
+  Then the admin sees "Not in the lyrics database"

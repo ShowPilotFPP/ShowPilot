@@ -184,7 +184,7 @@
     const td = h('td', { colspan: '4' });
     td.appendChild(h('div', { style: 'font-weight:600;margin-bottom:0.25rem;' }, 'Timing tracks in ', L.fileName || 'the file'));
     td.appendChild(h('div', { class: 'lyr-help', style: 'margin:0 0 0.4rem;' },
-      'Tick the tracks to show. The first ticked track is the main voice; others show smaller, in italics (repeats of the main words are skipped).'));
+      'Tick the tracks to show. Every ticked track is merged in by time, so a chorus that sings parts on its own isn’t missed. Where two tracks sing the same words at the same time, the line shows once.'));
     const box = h('div', { class: 'lyr-tracks' });
     const order = L.selected.slice();
     for (const t of L.tracks) {
@@ -192,14 +192,14 @@
       box.appendChild(h('label', {},
         h('input', { type: 'checkbox', checked: n >= 0, 'data-track': t.name, onchange: (e) => pickTrack(s, t.name, e.target.checked) }),
         h('span', {}, t.name),
-        n === 0 ? h('span', { class: 'lyr-tag yes' }, 'main') : n > 0 ? h('span', { class: 'lyr-tag no' }, 'extra') : null,
+        
         h('span', { class: 'muted', style: 'font-size:0.8rem;' }, t.lines + ' marks' + (t.first ? ' · “' + t.first.slice(0, 50) + '”' : '') + (t.lyric ? '' : ' · not a lyric track'))));
     }
     td.appendChild(box);
     const pv = h('div', { class: 'lyr-preview', id: 'lyrPreview' });
     if (preview && preview.sequence === s.name) {
       if (!preview.lines.length) pv.appendChild(h('div', { class: 'muted' }, 'Nothing to show: tick a track above.'));
-      for (const l of preview.lines) pv.appendChild(h('div', { class: l.t > 0 ? 'backup' : '' }, h('span', { class: 't' }, fmt(l.s)), l.w.map(w => w[2]).join(' ')));
+      for (const l of preview.lines) pv.appendChild(h('div', { class: '' }, h('span', { class: 't' }, fmt(l.s)), l.w.map(w => w[2]).join(' ')));
     } else pv.appendChild(h('div', { class: 'muted' }, 'Loading…'));
     td.appendChild(h('div', { style: 'font-weight:600;margin:0.5rem 0 0.25rem;' }, 'What viewers see'));
     td.appendChild(pv);

@@ -4,9 +4,20 @@ Scenario: An uploaded sequence is matched to its song and its lyric track picked
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
   When the admin uploads the lyrics file "lyrics-test.xsq"
   Then it is accepted
-  And "Lyrics Test" has 3 lines of lyrics from the track "Lyrics"
-  When the admin shows the tracks "Lyrics" and "Backup Vocals" for "Lyrics Test"
-  Then "Lyrics Test" has 4 lines of lyrics from the tracks "Lyrics" and "Backup Vocals"
+  And "Lyrics Test" has 4 lines of lyrics from the tracks "Lyrics" and "Backup Vocals"
+  When the admin shows the track "Lyrics" for "Lyrics Test"
+  Then "Lyrics Test" has 3 lines of lyrics from the track "Lyrics"
+
+Scenario: Every lyric track is merged; the same words at the same time show once
+  Given the show has songs "Chorus Test", "Bravo" and "Charlie"
+  When the admin uploads the lyrics file "chorus-test.xsq"
+  Then it is accepted
+  And "Chorus Test" has 7 lines of lyrics from the tracks "Lead", "Chorus" and "Bells"
+  And the lyrics of "Chorus Test" show "Deck the halls today" once
+  And the lyrics of "Chorus Test" show "Ding Dong Ding" once
+  And the lyrics of "Chorus Test" show "The chorus sings alone" once
+  And the lyrics of "Chorus Test" show "dong dong dong" once
+  And the lyrics of "Chorus Test" show "Sing it loud and clear" once
 
 Scenario: A file that matches no song is refused, and can be given a song
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -14,7 +25,7 @@ Scenario: A file that matches no song is refused, and can be given a song
   Then it is refused with "No song matches"
   When the admin uploads the lyrics file "lyrics-test.xsq" for "Bravo"
   Then it is accepted
-  And "Bravo" has 3 lines of lyrics
+  And "Bravo" has 4 lines of lyrics
 
 Scenario: Visitors follow the lyrics of the song playing, word by word
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"

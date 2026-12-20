@@ -1147,6 +1147,9 @@
     if (typeof n.posMs !== 'number') return null;
     return n.posMs + (serverNowMs() - n.serverNowMs);
   }
+  // All merged tracks show alike (0.33.290-beta.3+); .sp-lyrics__line--backup
+  // is only for a line explicitly marked b = 1 (none are today).
+  const lyricsBacking = (l) => l.b === 1;
   function lyricsRender(box) {
     box.textContent = '';
     const lines = lyricsState.lines;
@@ -1159,7 +1162,7 @@
     }
     lines.forEach((l, i) => {
       const p = document.createElement('div');
-      p.className = 'sp-lyrics__line' + (l.t > 0 ? ' sp-lyrics__line--backup' : '');
+      p.className = 'sp-lyrics__line' + (lyricsBacking(l) ? ' sp-lyrics__line--backup' : '');
       p.setAttribute('data-i', String(i));
       l.w.forEach((w, j) => {
         if (j) p.appendChild(document.createTextNode(' '));
@@ -1184,7 +1187,7 @@
       if (!el) break;
       const cur = pos >= l.s && pos < l.e;
       const past = pos >= l.e;
-      if (cur && focus < 0 && l.t === 0) focus = i;
+      if (cur && focus < 0 && !lyricsBacking(l)) focus = i;
       el.classList.toggle('is-current', cur);
       el.classList.toggle('is-past', past);
       if (cur || el._spWords) {

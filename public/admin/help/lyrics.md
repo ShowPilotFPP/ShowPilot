@@ -27,10 +27,11 @@ When you change the lyrics in xLights, upload the file again (or use **Replace**
 
 ## Picking the tracks
 
-A sequence often has several timing tracks: beats, lyrics, maybe backup vocals. ShowPilot picks the first lyric track by itself. Open **Tracks & preview** on a song to change it.
+A sequence often has several timing tracks: beats, a lead singer, a chorus, maybe backup vocals. ShowPilot picks every lyric track by itself and merges them by time, so a chorus that sings a verse on its own isn't missed. Open **Tracks & preview** on a song to change which tracks show.
 
-- Tick the tracks to show. The first one you tick is the **main** voice.
-- Other ticked tracks (backup vocals, a duet part) show smaller and in italics. Lines that only repeat the main words at the same time are skipped.
+- Every ticked track shows, merged in time order, all in the same style.
+- Where two tracks sing the same words at the same time, the line shows once.
+- Different words at the same time (a lead line and a "ding dong" behind it) both show.
 - **What viewers see** lists every line with its start time.
 
 A lyric track in xLights has lines (phrases) and words. If a track only has lines, the words are spread evenly over each line.

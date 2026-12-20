@@ -966,6 +966,14 @@ const STEPS = [
       assert(lines.length === Number(n), `"${song}" has ${lines.length} lines of lyrics`);
       if (tracks) assert(JSON.stringify(JSON.parse(row.selected_json)) === JSON.stringify(names(tracks)), `tracks picked: ${row.selected_json}`);
     } },
+  { doc: 'the lyrics of "A" show "text" once | nowhere',
+    re: new RegExp(`^the lyrics of ${q} show ${q} (once|nowhere)$`, 'i'),
+    fn: async (ctx, song, text, how) => {
+      const row = ctx.sp.db.prepare('SELECT lines_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      assert(row, `"${song}" has no lyrics`);
+      const n = JSON.parse(row.lines_json).filter(l => l.w.map(w => w[2]).join(' ') === text).length;
+      assert(n === (/once/i.test(how) ? 1 : 0), `"${text}" is shown ${n} times`);
+    } },
   { doc: 'the admin shows the tracks "Lyrics" and "Backup Vocals" for "A"   (Lyrics page)',
     re: new RegExp(`^the admin shows the tracks? ${LIST} for ${q}$`, 'i'),
     fn: async (ctx, tracks, song) => {

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsequence BaseChannel="0" FixedPointTiming="1">
+  <head><version>2025.12</version><song>Chorus Test</song><mediaFile>C:\\Show\\Chorus Test.mp3</mediaFile></head>
+  <DisplayElements>
+    <Element type="timing" name="Lead" visible="1" active="1"/>
+    <Element type="timing" name="Chorus" visible="1" active="0"/>
+    <Element type="timing" name="Bells" visible="1" active="0"/>
+  </DisplayElements>
+  <ElementEffects>
+    <Element type="timing" name="Lead">
+      <EffectLayer>
+        <Effect label="" startTime="0" endTime="2000"></Effect>
+        <Effect label="Deck the halls today" startTime="2000" endTime="5000"></Effect>
+        <Effect label="Sing it loud and clear" startTime="5000" endTime="8000"></Effect>
+        <Effect label="Here we go again" startTime="14000" endTime="17000"></Effect>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="Deck" startTime="2000" endTime="2600"></Effect>
+        <Effect label="the" startTime="2600" endTime="3000"></Effect>
+        <Effect label="halls" startTime="3000" endTime="4000"></Effect>
+        <Effect label="today" startTime="4000" endTime="5000"></Effect>
+        <Effect label="Sing" startTime="5000" endTime="5600"></Effect>
+        <Effect label="it" startTime="5600" endTime="6000"></Effect>
+        <Effect label="loud" startTime="6000" endTime="6800"></Effect>
+        <Effect label="and" startTime="6800" endTime="7200"></Effect>
+        <Effect label="clear" startTime="7200" endTime="8000"></Effect>
+        <Effect label="Here" startTime="14000" endTime="14800"></Effect>
+        <Effect label="we" startTime="14800" endTime="15400"></Effect>
+        <Effect label="go" startTime="15400" endTime="16000"></Effect>
+        <Effect label="again" startTime="16000" endTime="17000"></Effect>
+      </EffectLayer>
+    </Element>
+    <Element type="timing" name="Chorus">
+      <EffectLayer>
+        <Effect label="Ding Dong Ding" startTime="2000" endTime="5000"></Effect>
+        <Effect label="Sing it loud and clear" startTime="5100" endTime="8000"></Effect>
+        <Effect label="The chorus sings alone" startTime="9000" endTime="12000"></Effect>
+        <Effect label="Ding Dong Ding Dong" startTime="14000" endTime="17000"></Effect>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="Ding" startTime="2000" endTime="3000"></Effect>
+        <Effect label="Dong" startTime="3000" endTime="4000"></Effect>
+        <Effect label="Ding" startTime="4000" endTime="5000"></Effect>
+        <Effect label="The" startTime="9000" endTime="9500"></Effect>
+        <Effect label="chorus" startTime="9500" endTime="10500"></Effect>
+        <Effect label="sings" startTime="10500" endTime="11200"></Effect>
+        <Effect label="alone" startTime="11200" endTime="12000"></Effect>
+        <Effect label="Ding" startTime="14000" endTime="14700"></Effect>
+        <Effect label="Dong" startTime="14700" endTime="15500"></Effect>
+        <Effect label="Ding" startTime="15500" endTime="16200"></Effect>
+        <Effect label="Dong" startTime="16200" endTime="17000"></Effect>
+      </EffectLayer>
+    </Element>
+    <Element type="timing" name="Bells">
+      <EffectLayer>
+        <Effect label="dong dong dong" startTime="14200" endTime="17000"></Effect>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="dong" startTime="14200" endTime="15000"></Effect>
+        <Effect label="dong" startTime="15000" endTime="16000"></Effect>
+        <Effect label="dong" startTime="16000" endTime="17000"></Effect>
+      </EffectLayer>
+    </Element>
+  </ElementEffects>
+</xsequence>

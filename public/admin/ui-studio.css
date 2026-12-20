@@ -84,8 +84,8 @@ body.ui-studio .sub-tab.active { color: var(--text); border-bottom-color: var(--
 }
 
 /* ---------- Viewer Page: template bar on top, editor full width ---------- */
-body.ui-studio .sps-tpl-grid { display: block !important; }
-body.ui-studio .sps-tpl-grid > div:first-child:not(#designerEditorWrap) { display: none !important; }
+body.ui-studio .sps-tpl-grid { display: grid !important; }
+
 body.ui-studio .sps-tplbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 10px; background: var(--bg-tertiary); }
 body.ui-studio .sps-tplbar label { margin: 0; font-weight: 600; font-size: 13px; }
 body.ui-studio .sps-tplbar select { width: auto; min-width: 240px; max-width: 100%; margin: 0; }
@@ -270,3 +270,16 @@ body.ui-studio .sps-insert .tpl-ref-link { align-self: flex-start; margin-left: 
 /* Sequences uses the whole width of the window (beta.15). */
 body.ui-studio main:has(> .tab-pane.active[data-pane="sequences"]),
 body.ui-studio main:has(.tab-pane.active[data-pane="sequences"]) { max-width: none; }
+
+/* Viewer page: full width, the template list on the left, bigger editor and preview (beta.16). */
+body.ui-studio main:has(.tab-pane.active[data-pane="viewer"]) { max-width: none; }
+body.ui-studio .sps-tpl-grid { grid-template-columns: 210px minmax(0, 1fr) !important; align-items: start; }
+body.ui-studio .sps-tpl-grid > div:first-child:not(#designerEditorWrap) { align-self: start; grid-row: 1; max-height: calc(100vh - 160px) !important; border-radius: 12px !important; background: var(--bg-elevated) !important; }
+body.ui-studio #templateList .tpl-item { padding: 10px 12px; font-size: 13.5px; border-left: 3px solid transparent; }
+body.ui-studio #templateList .tpl-item.selected { border-left-color: var(--accent); font-weight: 600; }
+body.ui-studio .sps-tplcur { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 400px) !important; }
+@media (min-width: 1600px) { body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 480px) !important; } }
+@media (min-width: 1800px) { body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 560px) !important; } }
+body.ui-studio .sps-tall { height: max(680px, calc(100vh - 300px)) !important; }
+body.ui-studio #templateList .tpl-badge { white-space: nowrap; }

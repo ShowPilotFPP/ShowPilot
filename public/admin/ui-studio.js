@@ -129,6 +129,17 @@
     wrap.insertBefore(bar, wrap.firstChild);
     const pick = bar.querySelector('select');
     const tags = bar.querySelector('#spsTplTags');
+    // The list of templates is back on the left (beta.16), so the bar shows
+    // the chosen one's name instead of a picker.
+    pick.classList.add('sps-hidden');
+    bar.querySelector('label').classList.add('sps-hidden');
+    const cur = el('<strong class="sps-tplcur" id="spsTplCur"></strong>');
+    bar.insertBefore(cur, tags);
+    // Editor and preview side by side, both taller.
+    const split = document.getElementById('designerPaneCode') && document.getElementById('designerPaneCode').parentElement && document.getElementById('designerPaneCode').parentElement.parentElement;
+    if (split) split.classList.add('sps-tpl-split');
+    const mon = document.getElementById('monacoContainer'); if (mon) mon.classList.add('sps-tall');
+    const pf = document.getElementById('designerPreview'); if (pf && pf.parentElement) pf.parentElement.classList.add('sps-tall');
     const build = () => {
       const items = [...list.querySelectorAll('.tpl-item')];
       const sel = items.findIndex(i => i.classList.contains('selected'));
@@ -142,6 +153,7 @@
         pick.appendChild(o);
       });
       if (sel >= 0) pick.value = String(sel);
+      cur.textContent = sel >= 0 ? (items[sel].querySelector('span') || items[sel]).textContent.trim() : '';
       tags.textContent = '';
       if (sel >= 0) items[sel].querySelectorAll('.tpl-badge').forEach(b => tags.appendChild(el('<span class="sps-tag">' + esc(b.textContent.trim().toLowerCase()) + '</span>')));
     };

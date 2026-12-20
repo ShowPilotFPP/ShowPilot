@@ -90,6 +90,18 @@ On every admin page:
 
 The bottom of the menu shows **plugin online** or **plugin offline** for your show player, the **Classic layout** switch, and **Keep menu open**. The **Cockpit (tablet)** link opens a big-button remote; see [Cockpit](help:cockpit).
 
+## The new look (preview)
+
+**Try the new look** at the bottom of the menu switches you to a redesigned admin, just for you; nobody else's layout changes. Every page and setting is the same, organized differently:
+
+- the menu is always open and grouped into **Show**, **Audience**, **Look** and **System**,
+- the top bar has the **Viewers on/off** switch and **Off / Voting / Jukebox / Race / Listen only** buttons on every page,
+- pages with sub-pages show them as tabs on the page; **Settings** lists its sections down the left,
+- **Viewer Page** picks the template from a bar at the top and opens on **Code**,
+- **Sequences** fits the page without scrolling sideways.
+
+Your theme, account and **Log out** are at the bottom of the menu. To go back, pick another **Layout** there (Current or Classic).
+
 ## Classic layout
 
 Choose **Classic layout** at the bottom of the menu to switch; the classic layout has a **New layout** button to switch back. Its Dashboard has the same information, arranged differently:

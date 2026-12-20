@@ -1,0 +1,115 @@
+/* ShowPilot admin — "new look" preview layout (v0.33.290-beta.10+).
+   Scoped to body.ui-studio, which ui-studio.js adds (on top of body.ui-new)
+   only for users who chose the new look. Colors come only from the theme
+   tokens (themes.css), so all eight themes apply. */
+
+body.ui-studio {
+  --sps-rail: 232px;
+  --font-display: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-body);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+body.ui-studio:not(.spn-drawer) { padding-left: var(--sps-rail) !important; }
+body.ui-studio .sps-hidden { display: none !important; }
+
+/* ---------- Menu: always open, grouped ---------- */
+body.ui-studio:not(.spn-drawer) .spn-rail { width: var(--sps-rail) !important; box-shadow: none !important; overflow-y: hidden; padding: 16px 12px; gap: 14px; }
+body.ui-studio .spn-rail .spn-label { opacity: 1 !important; }
+body.ui-studio .spn-brand { padding: 0 8px; min-height: 34px; gap: 10px; }
+body.ui-studio .spn-mark { width: 26px; height: 26px; flex-basis: 26px; gap: 2px; }
+body.ui-studio .spn-brand-name { font: 700 15px/1.15 var(--font-display); letter-spacing: 0; }
+body.ui-studio .spn-brand-version { font-size: 11.5px; }
+body.ui-studio .sps-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); padding: 10px 10px 3px; }
+body.ui-studio .spn-nav > .sps-group:first-child { padding-top: 2px; }
+body.ui-studio .spn-item { min-height: 32px; padding: 0 10px; gap: 10px; border-radius: 8px; font: 500 14px/1.2 var(--font-body); }
+body.ui-studio .spn-item svg { width: 16px; height: 16px; flex: 0 0 16px; }
+body.ui-studio .spn-item[aria-current="page"] { background: var(--bg-tertiary); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+body.ui-studio .spn-foot { gap: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+body.ui-studio .spn-foot .spn-item { min-height: 30px; font-size: 13px; color: var(--text-muted); }
+body.ui-studio .spn-status { min-height: 34px; padding: 6px 10px; border-radius: 8px; }
+body.ui-studio .sps-cockpit { justify-content: center; border: 1px solid var(--border-hover); background: var(--bg-tertiary); color: var(--text) !important; }
+body.ui-studio .sps-back { justify-content: center; }
+body.ui-studio .sps-layout { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 12.5px; color: var(--text-muted); }
+body.ui-studio .sps-layout select { flex: 1; height: 30px; min-height: 30px; font-size: 12.5px; padding: 0 8px; }
+/* The Dashboard's own viewer switch and mode buttons are in the top bar here. */
+body.ui-studio #spnDash .spn-strip > .spn-group, body.ui-studio #spnDash .spn-strip > .spn-vsep { display: none; }
+body.ui-studio #spnDash .spn-strip { justify-content: flex-end; padding: 0; background: transparent; border: 0; box-shadow: none; min-height: 0; }
+body.ui-studio .sps-theme { padding: 2px 6px 0; }
+body.ui-studio .sps-theme select { width: 100%; height: 30px; min-height: 30px; font-size: 12.5px; padding: 0 8px; }
+body.ui-studio .sps-user { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 13px; flex-wrap: wrap; }
+body.ui-studio .sps-user > * { margin: 0 !important; }
+body.ui-studio .sps-user button { min-height: 28px !important; height: 28px; padding: 0 10px !important; font-size: 12.5px !important; }
+body.ui-studio .spn-sub { display: none !important; }
+
+/* ---------- Top bar ---------- */
+body.ui-studio .spn-top { position: sticky; top: 0; z-index: 50; gap: 10px 14px; padding: 12px 26px; margin-bottom: 8px; background: var(--bg-elevated); border-bottom: 1px solid var(--border); }
+body.ui-studio .spn-top h1 { font: 600 19px/1.2 var(--font-display); letter-spacing: 0; }
+body.ui-studio .spn-top .spn-crumb { font-size: 12.5px; }
+body.ui-studio .spn-top .spn-vc { min-height: 34px; padding: 3px 10px 3px 4px; border-radius: 9px; background: var(--bg-tertiary); border: 0; }
+body.ui-studio .sps-seg { display: flex; padding: 3px; border-radius: 9px; background: var(--bg-tertiary); }
+body.ui-studio .sps-seg button { height: 28px; min-height: 0; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font: 500 13px/1 var(--font-body); cursor: pointer; box-shadow: none; }
+body.ui-studio .sps-seg button:hover { color: var(--text); }
+body.ui-studio .sps-seg button[aria-checked="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+body.ui-studio .spn-top #themeSelect, body.ui-studio .spn-top .header-show-btn, body.ui-studio .spn-top .spn-chip { min-height: 34px; height: 34px; font-size: 13px; }
+body.ui-studio .sps-notice, body.ui-studio .spn-notice { display: flex; align-items: center; gap: 14px; margin: 8px 26px 14px; padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--border); }
+body.ui-studio .sps-notice p { margin: 0; flex: 1; font-size: 13.5px; line-height: 1.45; }
+
+/* ---------- Page ---------- */
+body.ui-studio main { padding: 10px 26px 56px !important; max-width: 1320px; }
+body.ui-studio .card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 12px; box-shadow: none; padding: 18px 20px; margin-bottom: 16px; }
+body.ui-studio .card h2 { font: 600 15px/1.3 var(--font-display); letter-spacing: 0; margin-top: 0; }
+body.ui-studio .card h3 { font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+body.ui-studio .muted, body.ui-studio p.muted { line-height: 1.45; }
+body.ui-studio button:not(.spn-item):not(.spn-subitem):not(.sps-seg button):not(.spn-vc-switch):not(.ib):not(.seq-pill) { border-radius: 8px; font-weight: 500; }
+body.ui-studio input[type=text], body.ui-studio input[type=number], body.ui-studio input[type=search], body.ui-studio input[type=url], body.ui-studio input[type=password], body.ui-studio input[type=time], body.ui-studio input[type=email], body.ui-studio select, body.ui-studio textarea { border-radius: 8px; border-color: var(--border-hover); }
+body.ui-studio table th { font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+
+/* Sub-pages as tabs on the page (the current layout hides them). */
+body.ui-studio .sub-tabs { display: flex !important; flex-wrap: wrap; gap: 2px; margin: 0 0 16px; padding: 0; border-bottom: 1px solid var(--border); background: transparent; }
+body.ui-studio .card:has(> .sub-tabs:only-child) { display: block !important; background: transparent; border: 0; padding: 0; margin-bottom: 4px; }
+body.ui-studio .sub-tab { height: 38px; display: inline-flex; align-items: center; padding: 0 13px; margin: 0 0 -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-muted); font-weight: 500; font-size: 14px; cursor: pointer; }
+body.ui-studio .sub-tab:hover { color: var(--text); background: transparent; }
+body.ui-studio .sub-tab.active { color: var(--text); border-bottom-color: var(--accent); background: transparent; }
+
+/* Settings: a side list of sections. */
+@media (min-width: 900px) {
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 26px; align-items: start; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > h2 { grid-column: 1 / -1; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs { grid-column: 1; grid-row: 2 / span 40; position: sticky; top: 74px; flex-direction: column; flex-wrap: nowrap; gap: 1px; border: 0; margin: 0; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs .sub-tab { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; margin: 0; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs .sub-tab.active { background: var(--bg-tertiary); box-shadow: inset 2px 0 0 var(--accent); }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > :not(h2):not(.sub-tabs) { grid-column: 2; min-width: 0; }
+}
+
+/* ---------- Viewer Page: template bar on top, editor full width ---------- */
+body.ui-studio .sps-tpl-grid { display: block !important; }
+body.ui-studio .sps-tpl-grid > div:first-child:not(#designerEditorWrap) { display: none !important; }
+body.ui-studio .sps-tplbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 10px; background: var(--bg-tertiary); }
+body.ui-studio .sps-tplbar label { margin: 0; font-weight: 600; font-size: 13px; }
+body.ui-studio .sps-tplbar select { width: auto; min-width: 240px; max-width: 100%; margin: 0; }
+body.ui-studio .sps-tag { display: inline-block; margin-right: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+body.ui-studio .designer-tabs { border-bottom-width: 1px !important; flex-wrap: wrap; }
+body.ui-studio .designer-tab { border-radius: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; margin-bottom: -1px; }
+body.ui-studio .designer-tab.active { border-bottom-color: var(--accent); background: transparent; color: var(--text); }
+
+/* ---------- Sequences: fits the page ---------- */
+body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > div[style*="overflow-x"] { overflow-x: visible !important; }
+/* The classic table keeps a 1400 px minimum and scrolls sideways below it;
+   here it takes the page's width and the text columns share what's left
+   (their text is cut with … and shows in full on hover, as before). */
+body.ui-studio #sequencesTable { width: 100% !important; min-width: 0 !important; }
+body.ui-studio #sequencesTable td input[type=text], body.ui-studio #sequencesTable td select { min-width: 0; max-width: 100%; }
+body.ui-studio #sequencesTable th, body.ui-studio #sequencesTable td { padding-left: 6px; padding-right: 6px; }
+body.ui-studio #sequencesTable th { overflow: hidden; text-overflow: ellipsis; }
+body.ui-studio .seq-filterbar { flex-wrap: wrap; row-gap: 8px; }
+body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child { flex-wrap: wrap; gap: 10px; }
+body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child > .row { flex-wrap: wrap; }
+
+/* Phones: the menu slides out as before; the top bar wraps. */
+@media (max-width: 760px) {
+  body.ui-studio .spn-top { padding: 10px 14px; }
+  body.ui-studio main { padding: 8px 12px 40px !important; }
+  body.ui-studio .sps-seg { overflow-x: auto; max-width: 100%; }
+}

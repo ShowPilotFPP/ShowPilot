@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
   <script src="/admin/ui-new.js?v=267"></script>
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=1">
+  <script src="/admin/ui-studio.js?v=1"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
@@ -2190,7 +2192,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.9</span>
+        <span class="app-version">v0.33.290-beta.10</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -7199,6 +7201,8 @@
         // View preferences follow the user (v0.33.277).
         if (window.SPPrefs) window.SPPrefs.load(r.data.uiPrefs);
         if (window.SPNew) window.SPNew.apply(r.data);
+        // v0.33.290-beta.10: the new look (preview), or the offer to try it.
+        if (window.SPStudio) { if (r.data.adminLayout === 'studio') window.SPStudio.apply(r.data); else if (r.data.adminLayout === 'new') window.SPStudio.offer(); }
         hide('loginView'); show('appView');
         await loadAll();
         // Reopen the section + sub-page named in the address, then keep the
@@ -7296,6 +7300,7 @@
         // New layout before the page is shown (v0.33.270): no classic flash.
         if (me.ok && window.SPPrefs) window.SPPrefs.load(me.data.uiPrefs);
         if (me.ok && window.SPNew) window.SPNew.apply(me.data);
+        if (me.ok && window.SPStudio) { if (me.data.adminLayout === 'studio') window.SPStudio.apply(me.data); else if (me.data.adminLayout === 'new') window.SPStudio.offer(); }
         hide('loginView'); show('appView');
         await loadAll();
         restoreSectionFromUrl();

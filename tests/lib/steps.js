@@ -1448,6 +1448,41 @@ const STEPS = [
     re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
+  { doc: 'the admin uses the new look | the current layout | the classic layout   (their layout choice)',
+    re: /^the admin uses the (new look|current layout|classic layout)$/i,
+    fn: async (ctx, which) => {
+      const layout = /new look/i.test(which) ? 'studio' : /classic/i.test(which) ? 'classic' : 'new';
+      await adminOk(ctx, 'PUT', '/me/layout', { layout });
+    } },
+  { doc: 'the admin page is in the new look   (grouped menu, mode buttons)',
+    re: /^the admin page is in the new look$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => ({
+        studio: document.body.classList.contains('ui-studio'),
+        groups: [...document.querySelectorAll('.sps-group')].map(g => g.textContent.trim()),
+        modes: [...document.querySelectorAll('.sps-seg button')].map(b => b.textContent.trim()),
+      }));
+      assert(r.studio, 'not in the new look');
+      assert(JSON.stringify(r.groups) === JSON.stringify(['Show', 'Audience', 'Look', 'System']), 'menu groups: ' + r.groups.join(', '));
+      assert(r.modes.join(',') === 'Off,Voting,Jukebox,Race,Listen only', 'mode buttons: ' + r.modes.join(','));
+    }) },
+  { doc: 'the admin page doesn\'t scroll sideways',
+    re: /^the admin page doesn't scroll sideways$/i,
+    fn: async (ctx) => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => {
+        const wide = [...document.querySelectorAll('.tab-pane.active *')].filter(e => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible' && e.clientWidth > 300 && !e.closest('.monaco-editor, textarea, pre, .sp-menu-list'));
+        return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, boxes: wide.slice(0, 3).map(e => (e.id || e.className || e.tagName) + ' ' + e.scrollWidth + '/' + e.clientWidth) };
+      });
+      assert(r.page <= 1 && !r.boxes.length, `scrolls sideways: page +${r.page}px; ${r.boxes.join('; ')}`);
+    } },
+  { doc: 'the admin clicks the "Jukebox" mode button   (new look top bar)',
+    re: new RegExp(`^the admin clicks the ${q} mode button$`, 'i'),
+    browser: true,
+    fn: async (ctx, label) => {
+      const p = pageOf(ctx, 'admin');
+      await p.click(`.sps-seg button:has-text("${label}")`);
+      await p.waitForTimeout(1200);
+    } },
   { doc: 'the admin logs out [in the classic layout]',
     re: /^the admin logs out( in the classic layout)?$/i,
     browser: true,

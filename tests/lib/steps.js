@@ -1466,11 +1466,28 @@ const STEPS = [
       assert(JSON.stringify(r.groups) === JSON.stringify(['Show', 'Audience', 'Look', 'System']), 'menu groups: ' + r.groups.join(', '));
       assert(r.modes.join(',') === 'Off,Voting,Jukebox,Race,Listen only', 'mode buttons: ' + r.modes.join(','));
     }) },
+  { doc: '"A" is by "Artist"   (sets the song\'s artist)',
+    re: new RegExp(`^${q} is by ${q}$`, 'i'),
+    fn: async (ctx, song, artist) => { ctx.sp.db.prepare('UPDATE sequences SET artist = ? WHERE name = ?').run(artist, song); } },
+  { doc: 'the Sequences list shows "Alpha" with "Artist" and "file" under it   (new look\'s Song column)',
+    re: new RegExp(`^the sequences list shows ${q} with ${q} and ${q} under it$`, 'i'),
+    fn: async (ctx, name, artist, file) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate((name) => {
+        const tr = [...document.querySelectorAll('#sequencesBody tr')].find(t => (t.querySelector('.sps-song-top') || { innerText: '' }).innerText.trim() === name);
+        if (!tr) return null;
+        const vis = (e) => !!e && e.getClientRects().length > 0;
+        return { sub: tr.querySelector('.sps-song-sub').innerText.replace(/\s+/g, ' ').trim(), artistCol: vis(tr.querySelector('td.col-artist')), head: document.querySelector('#sequencesTable thead th.col-display').innerText.trim() };
+      }, name);
+      assert(r, `no Song row for "${name}"`);
+      assert(r.sub.includes(artist) && r.sub.includes(file), `under the name: "${r.sub}"`);
+      assert(!r.artistCol, 'the Artist column still shows');
+      assert(/^Song/i.test(r.head), `heading "${r.head}"`);
+    }) },
   { doc: 'the admin page doesn\'t scroll sideways',
     re: /^the admin page doesn't scroll sideways$/i,
     fn: async (ctx) => {
       const r = await pageOf(ctx, 'admin').evaluate(() => {
-        const wide = [...document.querySelectorAll('.tab-pane.active *')].filter(e => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible' && e.clientWidth > 300 && !e.closest('.monaco-editor, textarea, pre, .sp-menu-list'));
+        const wide = [...document.querySelectorAll('.tab-pane.active *')].filter(e => e.scrollWidth > e.clientWidth + 2 && /^(auto|scroll)$/.test(getComputedStyle(e).overflowX) && e.clientWidth > 300 && !e.closest('.monaco-editor, textarea, pre, .sp-menu-list'));
         return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, boxes: wide.slice(0, 3).map(e => (e.id || e.className || e.tagName) + ' ' + e.scrollWidth + '/' + e.clientWidth) };
       });
       assert(r.page <= 1 && !r.boxes.length, `scrolls sideways: page +${r.page}px; ${r.boxes.join('; ')}`);

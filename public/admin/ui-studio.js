@@ -166,7 +166,56 @@
   }
 
   // ---------- Sequences ----------
+  // One "Song" column as in the mockup: the status dot and the name on top,
+  // the artist and the sequence (file) name under it. The cells' own
+  // elements are moved in (so editing, titles and handlers stay the page's),
+  // and the emptied Status / Sequence Name / Artist columns are hidden.
+  // Rows are rebuilt by the page whenever the list changes, so each new row
+  // is reshaped as it arrives.
+  function songColumn() {
+    const t = document.getElementById('sequencesTable');
+    const body = document.getElementById('sequencesBody');
+    if (!t || !body) return;
+    t.classList.add('sps-song');
+    const th = t.querySelector('thead th.col-display');
+    if (th) { for (const n of [...th.childNodes]) if (n.nodeType === 3) n.textContent = ''; th.insertBefore(document.createTextNode('Song'), th.firstChild); }
+    const shape = (tr) => {
+      if (tr.dataset.spsSong) return;
+      const disp = tr.querySelector(':scope > td.col-display');
+      if (!disp) return;
+      tr.dataset.spsSong = '1';
+      const name = disp.querySelector('.editable');
+      const top = el('<div class="sps-song-top"></div>');
+      const dot = tr.querySelector(':scope > td.col-status .seq-dot');
+      if (dot) top.appendChild(dot);
+      if (name) top.appendChild(name);
+      const sub = el('<div class="sps-song-sub"></div>');
+      const artist = tr.querySelector(':scope > td.col-artist .editable');
+      if (artist) { artist.classList.add('sps-artist'); artist.setAttribute('data-placeholder', 'Add artist'); sub.appendChild(artist); }
+      const file = tr.querySelector(':scope > td.col-seqname code');
+      if (file) { file.classList.add('sps-file'); sub.appendChild(file); }
+      disp.textContent = '';
+      disp.appendChild(top); disp.appendChild(sub);
+    };
+    // One "Switches" heading over the Visible / Vote / Jukebox / PSA icons,
+    // spanning however many of them the Columns menu leaves showing.
+    const FLAGS = ['visible', 'vote', 'jukebox', 'psa'];
+    const heads = FLAGS.map(k => t.querySelector('thead th.col-' + k)).filter(Boolean);
+    const switchHead = () => {
+      const shown = heads.filter(h => !t.classList.contains('hide-' + FLAGS[heads.indexOf(h)]));
+      heads.forEach(h => { h.classList.remove('sps-sw-head', 'sps-sw-rest'); h.colSpan = 1; });
+      if (!shown.length) return;
+      shown[0].classList.add('sps-sw-head'); shown[0].colSpan = shown.length;
+      shown.slice(1).forEach(h => h.classList.add('sps-sw-rest'));
+    };
+    new MutationObserver(switchHead).observe(t, { attributes: true, attributeFilter: ['class'] });
+    switchHead();
+    const all = () => body.querySelectorAll(':scope > tr').forEach(shape);
+    new MutationObserver(all).observe(body, { childList: true });
+    all();
+  }
   function sequences() {
+    songColumn();
     // First time in this layout: compact rows and icon switches, so the
     // table fits. Later the user's own choice (the boxes above the table) stands.
     let first = false;

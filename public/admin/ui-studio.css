@@ -103,6 +103,27 @@ body.ui-studio #sequencesTable { width: 100% !important; min-width: 0 !important
 body.ui-studio #sequencesTable td input[type=text], body.ui-studio #sequencesTable td select { min-width: 0; max-width: 100%; }
 body.ui-studio #sequencesTable th, body.ui-studio #sequencesTable td { padding-left: 6px; padding-right: 6px; }
 body.ui-studio #sequencesTable th { overflow: hidden; text-overflow: ellipsis; }
+/* The Song column (ui-studio.js songColumn). */
+body.ui-studio #sequencesTable.sps-song :is(th, td).col-status,
+body.ui-studio #sequencesTable.sps-song :is(th, td).col-seqname,
+body.ui-studio #sequencesTable.sps-song :is(th, td).col-artist { display: none !important; }
+body.ui-studio #sequencesTable.sps-song { --w-display: 40%; }
+body.ui-studio #sequencesTable.sps-song td.col-display { white-space: normal; }
+body.ui-studio .sps-song-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body.ui-studio .sps-song-top .seq-dot { flex: none; }
+body.ui-studio .sps-song-top .editable { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+body.ui-studio .sps-song-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding-left: 16px; min-width: 0; font-size: 12px; color: var(--text-muted); }
+body.ui-studio .sps-song-sub .sps-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; display: inline-block; }
+body.ui-studio .sps-song-sub .sps-artist:empty::before { content: attr(data-placeholder); opacity: .55; font-style: italic; }
+body.ui-studio .sps-song-sub .sps-file { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--bg-input); border: 1px solid var(--border); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+body.ui-studio #sequencesTable thead th { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+body.ui-studio #sequencesTable thead th.sps-sw-rest { display: none !important; }
+body.ui-studio #sequencesTable thead th.sps-sw-head { text-align: left; }
+body.ui-studio #sequencesTable thead th.sps-sw-head .flag-svg, body.ui-studio #sequencesTable thead th.sps-sw-head .flag-txt { display: none !important; }
+body.ui-studio #sequencesTable thead th.sps-sw-head::after { content: 'Switches'; }
+body.ui-studio #sequencesTable .art-thumb, body.ui-studio #sequencesTable .art-placeholder { width: 32px; height: 32px; border-radius: 6px; }
+/* The Columns menu still hides them. */
+body.ui-studio #sequencesTable.hide-artist .sps-artist, body.ui-studio #sequencesTable.hide-seqname .sps-file, body.ui-studio #sequencesTable.hide-status .sps-song-top .seq-dot { display: none; }
 body.ui-studio .seq-filterbar { flex-wrap: wrap; row-gap: 8px; }
 body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child { flex-wrap: wrap; gap: 10px; }
 body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child > .row { flex-wrap: wrap; }

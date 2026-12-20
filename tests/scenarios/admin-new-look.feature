@@ -33,3 +33,11 @@ Scenario: Other people keep the current layout
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   When the admin opens the Dashboard page
   Then the admin sees "Try the new look"
+
+Scenario: Sequences show one Song column with the artist under the name
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And "Alpha" is by "The Testers"
+  And the admin uses the new look
+  When the admin opens the Sequences page
+  Then the Sequences list shows "Alpha" with "The Testers" and "Alpha" under it
+  And the admin page doesn't scroll sideways

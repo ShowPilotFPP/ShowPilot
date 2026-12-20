@@ -32,7 +32,22 @@ A sequence often has several timing tracks: beats, a lead singer, a chorus, mayb
 - Different words at the same time (a lead line and a "ding dong" behind it) both show.
 - **What viewers see** lists every line with its start time.
 
-A lyric track in xLights has lines (phrases) and words. If a track only has lines, the words are spread evenly over each line.
+A lyric track in xLights has lines (phrases) and words. If a track only has lines, the words are spread evenly over each line. If a track has the whole song as one line, or one word per line, ShowPilot breaks its words into lines at the pauses instead.
+
+Sound-only lines ("ah ah ah", "Oooh", "E E E", "mm") are left out. They're usually backing vocals timed for singing faces, not words anyone needs to read.
+
+## Fixing the words
+
+Lyric tracks are often spelled by sound so singing faces move right ("thin king" for "thinking"). Those spellings show on the viewer page too. To fix them without touching your sequence:
+
+1. Open **Tracks & preview** on the song and press **Fix words** on the track.
+2. Paste the correct lyrics. The whole song is fine, even if the track only sings part of it. Paste it line by line and those lines become the lines viewers see.
+3. Press **Line them up**. Each word takes the time of the word it best matches, so the timing doesn't move. You see every line before and after. Lines marked **check this line** didn't match well.
+4. Press **Save these words**.
+
+To fix just one line, use **Edit** on it under **Or fix one line**. **Put back the original words** undoes all fixes on that track.
+
+Uploading the file again (or **Replace**) brings back the words from the file.
 
 ## What visitors see
 

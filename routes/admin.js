@@ -1206,6 +1206,24 @@ router.post('/lyrics/delete', requireAdmin, (req, res) => {
   res.json({ ok: true, deleted: require('../lib/lyrics').remove((req.body || {}).sequence) });
 });
 // The merged lines, for the admin preview.
+// Fix words (v0.33.290-beta.5+): { sequence, track, text, s?, e?, save? }.
+router.post('/lyrics/fix', requireAdmin, express.json({ limit: '1mb' }), (req, res) => {
+  const b = req.body || {};
+  const opts = { save: !!b.save };
+  if (Number.isFinite(Number(b.s)) && Number.isFinite(Number(b.e)) && b.s !== null && b.e !== null && b.s !== undefined) { opts.s = Number(b.s); opts.e = Number(b.e); }
+  const r = require('../lib/lyrics').fixWords(String(b.sequence || ''), String(b.track || ''), String(b.text || ''), opts);
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.post('/lyrics/restore', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/lyrics').restoreWords(String(b.sequence || ''), String(b.track || ''));
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.get('/lyrics/track', requireAdmin, (req, res) => {
+  const r = require('../lib/lyrics').trackLines(String(req.query.sequence || ''), String(req.query.track || ''));
+  if (!r) return res.status(404).json({ error: 'Not found.' });
+  res.json(r);
+});
 router.get('/lyrics/lines', requireAdmin, (req, res) => {
   res.json(require('../lib/lyrics').linesFor(String(req.query.sequence || '')) || { lines: [] });
 });

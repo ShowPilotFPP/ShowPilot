@@ -10,6 +10,7 @@
 //
 // Server: GET /api/admin/lyrics, POST /lyrics/upload?name=&sequence=,
 // /lyrics/tracks, /lyrics/delete, GET /lyrics/lines (lib/lyrics.js);
+// Fix words (beta.5): GET /lyrics/track, POST /lyrics/fix, /lyrics/restore;
 // settings via PUT /api/admin/config (lyrics_enabled).
 //
 // Everything visible is built with textContent, never innerHTML with data.
@@ -24,6 +25,8 @@
   let preview = null;     // { sequence, lines }
   let filter = '';
   let busy = false;
+  // Fix words (beta.5): { sequence, track, text, result, lines, editing }
+  let fix = null;
 
   const $ = (id) => document.getElementById(id);
   function h(tag, attrs, ...kids) {
@@ -91,6 +94,19 @@
 #lyrRoot .lyr-preview { max-height: 320px; overflow-y: auto; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; }
 #lyrRoot .lyr-preview .t { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text-muted); margin-right: 0.6rem; font-size: 0.78rem; }
 #lyrRoot .lyr-preview .backup { font-style: italic; opacity: 0.8; }
+#lyrRoot .lyr-fix { border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem; margin: 0.25rem 0 0.75rem; background: var(--bg-card, transparent); }
+#lyrRoot .lyr-fix textarea { width: 100%; min-height: 9rem; font-size: 0.9rem; box-sizing: border-box; }
+#lyrRoot .lyr-fix-row { display: grid; grid-template-columns: 3.2rem 1fr 1fr; gap: 0.6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; align-items: baseline; }
+#lyrRoot .lyr-fix-row .was { color: var(--text-muted); }
+#lyrRoot .lyr-fix-row.changed .now { font-weight: 600; }
+#lyrRoot .lyr-fix-row.unsure .now::after { content: ' ⚠ check this line'; color: var(--status-warning, #b45309); font-weight: 400; font-size: 0.78rem; }
+#lyrRoot .lyr-fix-head { display: grid; grid-template-columns: 3.2rem 1fr 1fr; gap: 0.6rem; font-size: 0.75rem; color: var(--text-muted); font-weight: 600; }
+#lyrRoot .lyr-fix-list { max-height: 360px; overflow-y: auto; margin: 0.4rem 0; }
+#lyrRoot .lyr-line { display: flex; gap: 0.5rem; align-items: center; padding: 0.25rem 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+#lyrRoot .lyr-line .txt { flex: 1; }
+#lyrRoot .lyr-line input { flex: 1; font-size: 0.88rem; }
+#lyrRoot .lyr-line button, #lyrRoot .lyr-fix .lyr-btns button { padding: 0.25rem 0.55rem; font-size: 0.78rem; }
+#lyrRoot .lyr-tag.fixed { background: var(--status-info-soft, var(--bg-input)); color: var(--status-info, var(--text)); margin-left: 0.25rem; }
 #lyrRoot button:disabled { opacity: 0.45; cursor: not-allowed; }
 `));
   }
@@ -187,9 +203,12 @@
         h('input', { type: 'checkbox', checked: n >= 0, 'data-track': t.name, onchange: (e) => pickTrack(s, t.name, e.target.checked) }),
         h('span', {}, t.name),
         
-        h('span', { class: 'muted', style: 'font-size:0.8rem;' }, t.lines + ' marks' + (t.first ? ' · “' + t.first.slice(0, 50) + '”' : '') + (t.lyric ? '' : ' · not a lyric track'))));
+        h('span', { class: 'muted', style: 'font-size:0.8rem;' }, t.lines + ' marks' + (t.first ? ' · “' + t.first.slice(0, 50) + '”' : '') + (t.lyric ? '' : ' · not a lyric track')),
+        t.fixed ? h('span', { class: 'lyr-tag fixed' }, 'words fixed') : null,
+        t.words ? h('button', { type: 'button', class: 'secondary', style: 'padding:0.15rem 0.5rem;font-size:0.75rem;margin-left:auto;', 'data-fix': t.name, onclick: (e) => { e.preventDefault(); openFix(s, t.name); } }, fix && fix.sequence === s.name && fix.track === t.name ? 'Close' : 'Fix words') : null));
     }
     td.appendChild(box);
+    if (fix && fix.sequence === s.name) td.appendChild(fixPanel(s));
     const pv = h('div', { class: 'lyr-preview', id: 'lyrPreview' });
     if (preview && preview.sequence === s.name) {
       if (!preview.lines.length) pv.appendChild(h('div', { class: 'muted' }, 'Nothing to show: tick a track above.'));
@@ -199,7 +218,112 @@
     td.appendChild(pv);
     return h('tr', { class: 'lyr-detail' }, td);
   }
+  // ---- Fix words ----
+  async function openFix(s, track) {
+    if (fix && fix.sequence === s.name && fix.track === track) { fix = null; return renderTable(); }
+    fix = { sequence: s.name, track, text: '', result: null, lines: null, editing: null, fixed: false };
+    renderTable();
+    const r = await call('/lyrics/track?sequence=' + encodeURIComponent(s.name) + '&track=' + encodeURIComponent(track));
+    if (!fix || fix.track !== track) return;
+    fix.lines = (r.ok && r.data && r.data.lines) || [];
+    fix.fixed = !!(r.data && r.data.fixed);
+    renderTable();
+  }
+  function fixPanel(s) {
+    const box = h('div', { class: 'lyr-fix', id: 'lyrFix' });
+    box.appendChild(h('div', { style: 'font-weight:600;' }, 'Fix the words in “' + fix.track + '”'));
+    box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0.2rem 0 0.5rem;' },
+      'Lyric tracks are often spelled by sound so singing faces move right. Paste the correct words for this track (the whole song is fine) and they’re lined up with its timing, word by word. The timing doesn’t move, and your xLights files aren’t touched.'));
+    if (!fix.result) {
+      const ta = h('textarea', { id: 'lyrFixText', placeholder: 'Paste the correct lyrics here', oninput: (e) => { fix.text = e.target.value; } });
+      ta.value = fix.text;
+      box.appendChild(ta);
+      box.appendChild(h('div', { class: 'lyr-btns', style: 'margin-top:0.5rem;flex-wrap:wrap;' },
+        h('button', { type: 'button', id: 'lyrFixGo', disabled: busy, onclick: () => runFix(s, false) }, 'Line them up'),
+        fix.fixed ? h('button', { type: 'button', class: 'secondary', disabled: busy, onclick: () => restore(s) }, 'Put back the original words') : null,
+        h('button', { type: 'button', class: 'secondary', onclick: () => { fix = null; renderTable(); } }, 'Cancel')));
+      // One line at a time.
+      box.appendChild(h('div', { style: 'font-weight:600;margin:0.9rem 0 0.2rem;' }, 'Or fix one line'));
+      const list = h('div', { class: 'lyr-fix-list', id: 'lyrFixLines' });
+      if (!fix.lines) list.appendChild(h('div', { class: 'muted' }, 'Loading…'));
+      else if (!fix.lines.length) list.appendChild(h('div', { class: 'muted' }, 'No lines.'));
+      else fix.lines.forEach((l, i) => {
+        if (fix.editing === i) {
+          const inp = h('input', { type: 'text', value: l.text, 'data-line': String(i), onkeydown: (e) => { if (e.key === 'Enter') saveLine(s, l, inp.value); if (e.key === 'Escape') { fix.editing = null; renderTable(); } } });
+          list.appendChild(h('div', { class: 'lyr-line' }, h('span', { class: 't', style: 'font-family:ui-monospace,monospace;color:var(--text-muted);font-size:0.78rem;' }, fmt(l.s)), inp,
+            h('button', { type: 'button', disabled: busy, onclick: () => saveLine(s, l, inp.value) }, 'Save'),
+            h('button', { type: 'button', class: 'secondary', onclick: () => { fix.editing = null; renderTable(); } }, 'Cancel')));
+          setTimeout(() => inp.focus(), 0);
+        } else list.appendChild(h('div', { class: 'lyr-line' }, h('span', { style: 'font-family:ui-monospace,monospace;color:var(--text-muted);font-size:0.78rem;' }, fmt(l.s)), h('span', { class: 'txt' }, l.text),
+          h('button', { type: 'button', class: 'secondary', 'data-edit': String(i), onclick: () => { fix.editing = i; renderTable(); } }, 'Edit')));
+      });
+      box.appendChild(list);
+      return box;
+    }
+    const sm = fix.result.summary;
+    const bits = [sm.changed + ' of ' + fix.result.lines.length + ' lines change'];
+    if (sm.unsure) bits.push(sm.unsure + (sm.unsure === 1 ? ' line needs' : ' lines need') + ' a look (marked)');
+    if (sm.dropped) bits.push(sm.dropped + ' timed ' + (sm.dropped === 1 ? 'sound has' : 'sounds have') + ' no word and will be left out');
+    if (sm.unused) bits.push(sm.unused + ' pasted ' + (sm.unused === 1 ? 'word wasn’t' : 'words weren’t') + ' sung on this track');
+    box.appendChild(h('div', { id: 'lyrFixSummary', style: 'margin:0.25rem 0;font-size:0.88rem;' }, bits.join(' · ') + '.'));
+    box.appendChild(h('div', { class: 'lyr-fix-head' }, h('span', {}, ''), h('span', {}, 'Now'), h('span', {}, 'After')));
+    const list = h('div', { class: 'lyr-fix-list' });
+    for (const l of fix.result.lines) list.appendChild(h('div', { class: 'lyr-fix-row' + (l.changed ? ' changed' : '') + (l.unsure ? ' unsure' : '') },
+      h('span', { style: 'font-family:ui-monospace,monospace;color:var(--text-muted);font-size:0.78rem;' }, fmt(l.s)), h('span', { class: 'was' }, l.was), h('span', { class: 'now' }, l.now)));
+    box.appendChild(list);
+    box.appendChild(h('div', { class: 'lyr-help' }, 'After saving you can still fix any single line by hand, or put the original words back.'));
+    box.appendChild(h('div', { class: 'lyr-btns', style: 'margin-top:0.5rem;flex-wrap:wrap;' },
+      h('button', { type: 'button', id: 'lyrFixSave', disabled: busy, onclick: () => runFix(s, true) }, 'Save these words'),
+      h('button', { type: 'button', class: 'secondary', onclick: () => { fix.result = null; renderTable(); } }, 'Back')));
+    return box;
+  }
+  async function runFix(s, save) {
+    if (!fix || busy) return;
+    if (!fix.text.trim()) return say('Paste the words first.', true);
+    busy = true;
+    const r = await call('/lyrics/fix', { method: 'POST', body: { sequence: s.name, track: fix.track, text: fix.text, save } });
+    busy = false;
+    if (!r.ok || !r.data || !r.data.ok) { renderTable(); return say((r.data && r.data.error) || 'That didn’t work. Try again.', true); }
+    if (!save) { fix.result = r.data; return renderTable(); }
+    say('Saved the fixed words for ' + s.displayName + '.');
+    const track = fix.track;
+    fix = null;
+    await load();
+    await loadPreview(s.name);
+    const s2 = data.songs.find(x => x.name === s.name);
+    if (s2) await openFix(s2, track);
+  }
+  async function saveLine(s, l, text) {
+    if (busy || !fix) return;
+    if (!String(text).trim()) return say('Type the words for that line.', true);
+    busy = true;
+    const r = await call('/lyrics/fix', { method: 'POST', body: { sequence: s.name, track: fix.track, text, s: l.s, e: l.e, save: true } });
+    busy = false;
+    if (!r.ok || !r.data || !r.data.ok) { renderTable(); return say((r.data && r.data.error) || 'That didn’t save. Try again.', true); }
+    const track = fix.track;
+    fix = null;
+    await load();
+    await loadPreview(s.name);
+    const s2 = data.songs.find(x => x.name === s.name);
+    if (s2) await openFix(s2, track);
+    say('Line saved.');
+  }
+  async function restore(s) {
+    if (!fix || busy) return;
+    if (!confirm('Put back the words as they were in the uploaded file?')) return;
+    const r = await call('/lyrics/restore', { method: 'POST', body: { sequence: s.name, track: fix.track } });
+    if (!r.ok) return say((r.data && r.data.error) || 'That didn’t work. Try again.', true);
+    const track = fix.track;
+    fix = null;
+    await load();
+    await loadPreview(s.name);
+    const s2 = data.songs.find(x => x.name === s.name);
+    if (s2) await openFix(s2, track);
+    say('Put back the original words.');
+  }
+
   async function toggleRow(name) {
+    fix = null;
     if (openRow === name) { openRow = null; preview = null; return renderTable(); }
     openRow = name;
     preview = null;
@@ -260,7 +384,7 @@
   }
 
   function open() { build(); load(); }
-  function close() { openRow = null; preview = null; }
+  function close() { openRow = null; preview = null; fix = null; }
 
   window.SPLyrics = { open, close };
 })();

@@ -988,6 +988,39 @@ const STEPS = [
       await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
       await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
     } },
+  // ---- Fix words (v0.33.290-beta.5+) ----
+  { doc: 'the admin fixes the words of the track "T" in "A" with "text" [on the line at N seconds]',
+    re: new RegExp(`^the admin fixes the words of the track ${q} in ${q} with ${q}(?: on the line at (\\d+) seconds)?$`, 'i'),
+    fn: async (ctx, track, song, text, at) => {
+      const body = { sequence: song, track, text: text.replace(/\\n/g, '\n'), save: true };
+      if (at) {
+        const t = await adminOk(ctx, 'GET', '/lyrics/track?sequence=' + encodeURIComponent(song) + '&track=' + encodeURIComponent(track));
+        const line = t.lines.find(l => l.s === Number(at) * 1000);
+        assert(line, `no line at ${at} s`);
+        body.s = line.s; body.e = line.e;
+      }
+      const b = await adminOk(ctx, 'POST', '/lyrics/fix', body);
+      assert(b.saved, 'not saved');
+    } },
+  { doc: 'the admin puts back the original words of the track "T" in "A"',
+    re: new RegExp(`^the admin puts back the original words of the track ${q} in ${q}$`, 'i'),
+    fn: async (ctx, track, song) => { await adminOk(ctx, 'POST', '/lyrics/restore', { sequence: song, track }); } },
+  { doc: 'the lyrics of "A" have the word "w" from N ms',
+    re: new RegExp(`^the lyrics of ${q} have the word ${q} from (\\d+) ms$`, 'i'),
+    fn: async (ctx, song, word, ms) => {
+      const row = ctx.sp.db.prepare('SELECT lines_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      assert(row, `"${song}" has no lyrics`);
+      const ws = JSON.parse(row.lines_json).flatMap(l => l.w).filter(w => w[2] === word);
+      assert(ws.some(w => w[0] === Number(ms)), `"${word}" starts at ${ws.map(w => w[0]).join(', ') || 'nowhere'}`);
+    } },
+  { doc: 'the admin pastes "text" into the Fix words box   (Lyrics page)',
+    re: new RegExp(`^the admin pastes ${q} into the fix words box$`, 'i'),
+    browser: true,
+    fn: async (ctx, text) => {
+      const p = pageOf(ctx, 'admin');
+      await p.waitForSelector('#lyrFixText', { timeout: 8000 });
+      await p.fill('#lyrFixText', text);
+    } },
   { doc: 'phone 1 opens the lyrics from the player   (the microphone button in Listen on Phone)',
     re: /^phone (\w+) opens the lyrics from the player$/i,
     browser: true,

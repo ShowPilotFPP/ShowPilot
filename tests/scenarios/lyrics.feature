@@ -4,7 +4,8 @@ Scenario: An uploaded sequence is matched to its song and its lyric track picked
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
   When the admin uploads the lyrics file "lyrics-test.xsq"
   Then it is accepted
-  And "Lyrics Test" has 4 lines of lyrics from the tracks "Lyrics" and "Backup Vocals"
+  And "Lyrics Test" has 3 lines of lyrics from the tracks "Lyrics" and "Backup Vocals"
+  And the lyrics of "Lyrics Test" show "Ooh ooh" nowhere
   When the admin shows the track "Lyrics" for "Lyrics Test"
   Then "Lyrics Test" has 3 lines of lyrics from the track "Lyrics"
 
@@ -25,7 +26,7 @@ Scenario: A file that matches no song is refused, and can be given a song
   Then it is refused with "No song matches"
   When the admin uploads the lyrics file "lyrics-test.xsq" for "Bravo"
   Then it is accepted
-  And "Bravo" has 4 lines of lyrics
+  And "Bravo" has 3 lines of lyrics
 
 Scenario: Visitors follow the lyrics of the song playing, word by word
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
@@ -66,3 +67,44 @@ Scenario: The Lyrics page lists songs and the lyrics found
   Then the admin sees "Backup Vocals"
   And the admin sees "What viewers see"
   And the admin sees "Here comes the big finish"
+
+Scenario: Fixing the words keeps their timing
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  When the admin fixes the words of the track "Lyrics" in "Lyrics Test" with "Intro talk. Jingle bells and snow, sing it loud to night. Here comes the big big finish! Goodnight"
+  Then the lyrics of "Lyrics Test" show "Jingle bells and snow," once
+  And the lyrics of "Lyrics Test" show "Jingle bells & snow" once
+  And the lyrics of "Lyrics Test" have the word "snow," from 3000 ms
+  And the lyrics of "Lyrics Test" have the word "Here" from 20000 ms
+  And the lyrics of "Lyrics Test" show "Here comes the big big finish!" once
+  When the admin fixes the words of the track "Lyrics" in "Lyrics Test" with "Sing it LOUD tonight" on the line at 5 seconds
+  Then the lyrics of "Lyrics Test" show "Sing it LOUD tonight" once
+  And the lyrics of "Lyrics Test" show "Jingle bells and snow," once
+  When the admin puts back the original words of the track "Lyrics" in "Lyrics Test"
+  Then the lyrics of "Lyrics Test" show "Jingle bells & snow" once
+  And the lyrics of "Lyrics Test" show "Sing it loud tonight" once
+
+Scenario: Fixing the words on the Lyrics page
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  When the admin opens the Lyrics page
+  And the admin opens Tracks & preview for "Lyrics Test"
+  And the admin clicks "Fix words"
+  And the admin pastes "Jingle bells and snow sing it LOUD tonight here comes the big finish" into the Fix words box
+  And the admin clicks "Line them up"
+  Then the admin sees "3 of 3 lines change"
+  And the admin sees "sing it LOUD tonight"
+  When the admin clicks "Save these words"
+  Then the admin sees "words fixed"
+  And the admin sees "Put back the original words"
+  And the lyrics of "Lyrics Test" show "Jingle bells and snow" once
+
+Scenario: Words pasted line by line become the lines viewers see
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  And the admin shows the track "Lyrics" for "Lyrics Test"
+  When the admin fixes the words of the track "Lyrics" in "Lyrics Test" with "Jingle bells and snow\nSing it\nloud tonight\nHere comes the big finish"
+  Then "Lyrics Test" has 4 lines of lyrics
+  And the lyrics of "Lyrics Test" show "Sing it" once
+  And the lyrics of "Lyrics Test" show "loud tonight" once
+  And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms

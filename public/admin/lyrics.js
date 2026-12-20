@@ -447,7 +447,17 @@
     if (!auto) return;
     const r = await call('/lyrics/auto');
     if (!auto) return;
-    auto.st = r.ok ? r.data : { error: 'Couldn’t reach ShowPilot.' };
+    // No answer (ShowPilot restarting, say): keep what we knew and try again,
+    // rather than showing the engine as not downloaded.
+    if (!r.ok || !r.data || typeof r.data.installed !== 'boolean') {
+      auto.unreachable = true;
+      renderTable();
+      stopAutoPoll();
+      auto.timer = setTimeout(pollAuto, 3000);
+      return;
+    }
+    auto.unreachable = false;
+    auto.st = r.data;
     const st = auto.st;
     const running = st && ((st.install && st.install.running) || (st.job && !st.job.finishedAt && st.job.sequence === auto.sequence));
     renderTable();
@@ -462,6 +472,7 @@
     box.appendChild(h('div', { style: 'font-weight:600;' }, 'Time pasted lyrics automatically ', h('span', { class: 'lyr-tag' }, 'Experimental')));
     box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0.2rem 0 0.6rem;' },
       'Paste the words of “' + s.displayName + '”, one sung line per line. ShowPilot separates the singing from the music, listens for the words and times each one. It takes a few minutes per song; you can leave this page while it works.'));
+    if (auto.unreachable) box.appendChild(h('div', { class: 'lyr-warn', style: 'margin-bottom:0.5rem;' }, 'ShowPilot isn’t answering right now (it may be restarting). Trying again…'));
     if (!st) { box.appendChild(h('div', { class: 'muted' }, 'Loading…')); return h('tr', { class: 'lyr-detail' }, td); }
     if (st.blocker) { box.appendChild(h('div', { class: 'lyr-warn' }, st.blocker)); return h('tr', { class: 'lyr-detail' }, td); }
     const job = st.job && st.job.sequence === auto.sequence ? st.job : null;
@@ -534,7 +545,7 @@
         auto.edits = {};
         pollAuto();
       } }, 'Time these lyrics'),
-      h('span', { class: 'lyr-help', style: 'margin:0;' }, 'Engine on this server: ' + Math.round((st.diskBytes || 0) / 1048576) + ' MB. '),
+      h('span', { class: 'lyr-help', style: 'margin:0;' }, 'Engine on this server: ' + Math.round((st.diskBytes || 0) / 1048576) + ' MB. ' + (st.listening === 'light' ? 'This server has ' + (Math.round((st.memoryMb || 0) / 102.4) / 10) + ' GB of memory, so it uses the lighter speech model; with 3 GB or more the timing is more accurate. ' : '')),
       h('button', { type: 'button', class: 'secondary', disabled: !!other, onclick: async () => {
         if (!confirm('Remove the automatic timing engine and its saved work (' + Math.round((st.diskBytes || 0) / 1048576) + ' MB)? Lyrics you saved stay.')) return;
         const r = await call('/lyrics/auto/remove', { method: 'POST' }); if (!r.ok) say((r.data && r.data.error) || 'That didn’t work.', true); pollAuto();

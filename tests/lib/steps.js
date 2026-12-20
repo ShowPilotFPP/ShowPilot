@@ -961,7 +961,7 @@ const STEPS = [
       fs.writeFileSync(path.join(dir, 'test-engine.json'), '{}');
       fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.vocals16k.f32'), Buffer.alloc(16000 * 4 * 10));
       const heard = heardText.trim().split(/\s+/).map((t) => { const [w, ms] = t.split('@'); return [Number(ms), Number(ms) + 350, w]; });
-      const { WHISPER } = require(path.join(ctx.sp.app, 'lib', 'auto-lyrics.js'));
+      const WHISPER = require(path.join(ctx.sp.app, 'lib', 'auto-lyrics.js')).whisper();
       fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.' + WHISPER.model.replace(/\W/g, '_') + '.' + WHISPER.dtype + '.heard.json'), JSON.stringify(heard));
     } },
   { doc: 'the admin auto-times "Song" with the lyrics "line one / line two"   (Lyrics page: Auto-time, paste, Time these lyrics, wait for the result)',

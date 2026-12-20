@@ -91,6 +91,7 @@ What it needs:
 
 - The song's audio in ShowPilot (as for Listen on Phone), or reachable on the show player.
 - **ffmpeg** on the ShowPilot server.
+- **Memory:** at least 2 GB on the ShowPilot server (separating the vocals takes about 1.5 GB while it runs). With 3 GB or more it uses a more accurate speech model; with 2–3 GB a lighter one (rougher timing). For a Proxmox container, raise its Memory. Each step runs on its own and hands its memory back when done, and if memory still runs out, the timing stops with a message; ShowPilot keeps running.
 - A regular 64-bit Linux, macOS or Windows install. ShowPilot's Docker image is built on Alpine Linux, which the speech engine doesn't support yet, so there it says so instead.
 
 How well it does depends on the song: a clear lead voice times well (in tests, most words within a third of a second of hand-made timing); choirs, heavy effects and fast rap are harder. It's English only for now.

@@ -974,6 +974,29 @@ const STEPS = [
       await p.locator('#lyrAuto button', { hasText: 'Time these lyrics' }).click();
       await p.waitForSelector('#lyrAuto .lyr-auto-lines', { timeout: 30000 });
     } },
+  { doc: 'the admin presses Starts here on the line "words"   (automatic timing panel)',
+    re: new RegExp(`^the admin presses Starts here on the line ${q}$`, 'i'),
+    fn: async (ctx, words) => {
+      const p = pageOf(ctx, 'admin');
+      ctx.startsHereAt = await p.evaluate(() => { const a = [...document.querySelectorAll('.lyr-time')][0]; return a ? a.textContent : ''; });
+      await p.locator('#lyrPreview > div[data-i]', { hasText: words }).first().locator('button', { hasText: 'Starts here' }).click();
+      await p.waitForTimeout(400);
+    } },
+  { doc: 'the lyrics of "Song" have the line "words" starting between A and B ms',
+    re: new RegExp(`^the lyrics of ${q} have the line ${q} starting between (\\d+) and (\\d+) ms$`, 'i'),
+    fn: async (ctx, song, words, a, b) => {
+      const r = await adminOk(ctx, 'GET', '/lyrics/lines?sequence=' + encodeURIComponent(song));
+      const l = (r.lines || []).find(x => x.w.map(w => w[2]).join(' ').includes(words));
+      assert(l, `no line "${words}" (lines: ${(r.lines || []).map(x => x.s + ' ' + x.w.map(w => w[2]).join(' ')).join(' | ')})`);
+      assert(l.s >= Number(a) && l.s <= Number(b), `"${words}" starts at ${l.s} ms`);
+    } },
+  { doc: 'the lyrics of "Song" are in time order',
+    re: new RegExp(`^the lyrics of ${q} are in time order$`, 'i'),
+    fn: async (ctx, song) => {
+      const r = await adminOk(ctx, 'GET', '/lyrics/lines?sequence=' + encodeURIComponent(song));
+      const starts = (r.lines || []).map(x => x.s);
+      assert(starts.every((v, i) => !i || v >= starts[i - 1]), `line starts: ${starts.join(', ')}`);
+    } },
   // Audio preview on the Lyrics page (v0.33.290-beta.22+)
   { doc: 'the show player shares N seconds of audio for "Song"   (a real, silent WAV, so a browser can play it)',
     re: new RegExp(`^the show player shares (\\d+) seconds of audio for ${q}$`, 'i'),

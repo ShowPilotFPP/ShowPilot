@@ -81,9 +81,10 @@ No xLights lyric track for a song? Press **Auto-time** on its row, paste the wor
 When it's done you see the lines with their times. Press ▶ to play the song and check them:
 
 - Lines marked **Not heard** had few of their words recognised, so their timing is a guess. That often means the song doesn't actually sing that line (say, a chorus you pasted three times that's only sung twice): use **Leave out**. Otherwise nudge them.
+- **Starts here** fixes a line that's far off: play the song and press it on that line as the line starts. The line moves there, and lines after it that weren't heard are spread out again up to the next line that was. If you move a line onto the end of the one before, that one is shortened to end where this one starts.
 - **−0.1** / **+0.1** move a whole line a tenth of a second earlier or later.
 - **Save these lyrics** saves them as the song's **Auto-timed** track, the only one ticked. Your xLights tracks stay; tick them again under **Tracks & preview** any time.
-- **Change the words and try again** goes back to the words. Timing the same song again is quick, because the separated vocals and what was heard are kept.
+- **Change the words and try again** goes back to the words. Timing the same song again is quick (about a second), because the separated vocals and what was heard are kept, so it's also the way to get fixes in a newer ShowPilot without redoing the slow part.
 
 **The engine** is an add-on: the first time, **Download the engine** fetches about 650 MB into ShowPilot's data folder (the vocal separator and a speech recogniser). Everything runs on your server; songs aren't sent anywhere. **Remove the engine** deletes it and its saved work; lyrics you saved stay.
 

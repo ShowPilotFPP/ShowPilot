@@ -112,6 +112,7 @@
 #lyrRoot .lyr-auto-lines > div.dropped { opacity: 0.4; text-decoration: line-through; }
 #lyrRoot .lyr-line-tools { margin-left: auto; display: inline-flex; gap: 0.25rem; align-items: center; }
 #lyrRoot .lyr-line-tools button { padding: 0.1rem 0.45rem; font-size: 0.72rem; min-height: 0; height: auto; }
+#lyrRoot .lyr-line-tools .lyr-here { border-color: var(--accent, #6366f1) !important; color: var(--accent, #6366f1) !important; }
 #lyrRoot .lyr-player { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0; flex-wrap: wrap; }
 #lyrRoot .lyr-player .lyr-play { width: 2.4rem; height: 2.4rem; border-radius: 50%; padding: 0; font-size: 1rem; flex: none; }
 #lyrRoot .lyr-player input[type=range] { flex: 1 1 200px; min-width: 120px; }
@@ -424,7 +425,9 @@
       const go = () => { a.currentTime = Math.max(0, msTo / 1000 - (play ? 0.4 : 0)); follow(); if (play) a.play().catch(() => {}); };
       if (a.readyState >= 1) go(); else a.addEventListener('loadedmetadata', go, { once: true });
     }
-    return { bar, seek, stop };
+    // Where the song is now (ms), or null when nothing's loaded.
+    function now() { return audio && isFinite(audio.currentTime) && audio.currentTime > 0 ? Math.round(audio.currentTime * 1000) : null; }
+    return { bar, seek, stop, now };
   })();
 
   // ---- Automatic timing (beta.25+, experimental) ----
@@ -509,10 +512,30 @@
         const words = [];
         l.w.forEach((w, j) => { if (j) words.push(' '); words.push(h('span', { class: 'w', 'data-s': String(w[0] + sh), 'data-e': String(w[1] + sh) }, w[2])); });
         const nudge = (d) => { auto.edits[i] = Object.assign({}, ed, { shift: sh + d }); renderTable(); };
+        // Starts here: this line moves to where the song is playing now, and the
+        // lines after it that weren't heard are spread out again up to the next
+        // line that was heard (keeping each line's own word spacing).
+        const startsHere = () => {
+          const t = player.now();
+          if (t === null) return say('Play the song first, then press Starts here as the line begins.', true);
+          auto.edits[i] = Object.assign({}, ed, { shift: t - l.s });
+          const lines = res.lines, isUnsure = (k) => lines[k].heard < Math.max(1, lines[k].words / 2);
+          let j = i + 1; while (j < lines.length && isUnsure(j) && !(auto.edits[j] && auto.edits[j].pinned)) j++;
+          if (j > i + 1) {
+            const endOf = (k) => lines[k].e + ((auto.edits[k] || {}).shift || 0);
+            const from = endOf(i) + 200;
+            const to = j < lines.length ? lines[j].s + ((auto.edits[j] || {}).shift || 0) - 200 : from + (j - i - 1) * 3000;
+            const step = Math.max(500, (to - from) / (j - i - 1));
+            for (let k = i + 1; k < j; k++) auto.edits[k] = Object.assign({}, auto.edits[k] || {}, { shift: Math.round(from + (k - i - 1) * step) - lines[k].s });
+          }
+          auto.edits[i].pinned = true;
+          renderTable();
+        };
         pv.appendChild(h('div', { 'data-i': String(i), 'data-s': String(l.s + sh), class: (unsure ? 'unsure ' : '') + (ed.drop ? 'dropped' : ''), onclick: (e) => { if (!e.target.closest('button')) player.seek(l.s + sh, true); } },
           h('span', { class: 't' }, fmt(l.s + sh)), ...words,
           h('span', { class: 'lyr-line-tools' },
             unsure ? h('span', { class: 'lyr-tag no', title: 'Few of this line’s words were heard, so its timing is a guess' }, 'Not heard') : null,
+            h('button', { type: 'button', class: 'secondary lyr-here', title: 'Move this line to where the song is playing now (play the song and press it as the line starts)', onclick: startsHere }, 'Starts here'),
             h('button', { type: 'button', class: 'secondary', title: 'A tenth of a second earlier', onclick: () => nudge(-100) }, '−0.1'),
             h('button', { type: 'button', class: 'secondary', title: 'A tenth of a second later', onclick: () => nudge(100) }, '+0.1'),
             h('button', { type: 'button', class: 'secondary', title: ed.drop ? 'Put this line back' : 'Leave this line out', onclick: () => { auto.edits[i] = Object.assign({}, ed, { drop: !ed.drop }); renderTable(); } }, ed.drop ? 'Put back' : 'Leave out'))));

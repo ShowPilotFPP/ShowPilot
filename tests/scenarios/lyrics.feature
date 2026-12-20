@@ -157,3 +157,18 @@ Scenario: Pasted lyrics are timed automatically, a line nobody sings is flagged,
   And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms
   And the lyrics of "Lyrics Test" have the word "Jingle" from 1000 ms
   And the admin sees "Auto-timed"
+
+Scenario: Heard words out of order or twice still give lines in order, and Starts here fixes a line that wasn't heard
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 60 seconds of audio for "Lyrics Test"
+  And the automatic timing engine has heard "Lyrics Test" as "sing@5000 it@5400 Jingle@1000 bells@1500 bells@1550 snow@2500 tonight@6500 loud@6000 last@30000 line@30500"
+  When the admin opens the Lyrics page
+  And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Sing it loud tonight / Thunder crashes here / The last line"
+  Then the admin sees "Not heard"
+  When the admin plays the lyrics preview from the line "Sing it loud tonight"
+  And the admin presses Starts here on the line "Thunder crashes here"
+  And the admin clicks "Save these lyrics"
+  Then the lyrics of "Lyrics Test" are in time order
+  And the lyrics of "Lyrics Test" have the line "Thunder crashes here" starting between 4500 and 9000 ms
+  And the lyrics of "Lyrics Test" show "Sing it loud tonight" once
+  And the lyrics of "Lyrics Test" show "The last line" once

@@ -648,8 +648,11 @@
     frame.querySelectorAll('.dots i').forEach((d, j) => d.classList.toggle('on', j === i));
     const c = frame.querySelector('.corner');
     if (c) c.style.opacity = panels[i].dataset.panel === 'qr' ? '0' : '1';
-    clearTimeout(panelTimer);
-    if (panels.length > 1) panelTimer = setTimeout(() => { panelIdx++; showPanel(); }, (S().seconds || 10) * 1000);
+    // The countdown to the next panel keeps running through rebuilds: new
+    // votes rebuild the page every few seconds, and restarting it each time
+    // meant the panels never moved on (beta.32, reported by a user).
+    if (panels.length < 2) { clearTimeout(panelTimer); panelTimer = null; return; }
+    if (!panelTimer) panelTimer = setTimeout(() => { panelTimer = null; panelIdx++; showPanel(); }, (S().seconds || 10) * 1000);
   }
   // Clock, progress and countdown, every second.
   function tick() {

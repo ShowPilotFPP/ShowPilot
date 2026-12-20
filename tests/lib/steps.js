@@ -1218,6 +1218,29 @@ const STEPS = [
       secs[panel] = secs[panel].map(x => x.id === id ? Object.assign({}, x, { on: false }) : x);
       await adminOk(ctx, 'PUT', '/display', { sections: secs });
     } },
+  { doc: 'the screen notes which panels it shows   (from now on, every 200 ms)',
+    re: /^the screen notes which panels it shows$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'screen').evaluate(() => { window.__seen = []; setInterval(() => { const p = document.querySelector('.panel.on'); if (p && window.__seen[window.__seen.length - 1] !== p.dataset.panel) window.__seen.push(p.dataset.panel); }, 200); }); } },
+  { doc: 'the screen has shown the "board" panel',
+    re: new RegExp(`^the screen has shown the ${q} panel$`, 'i'),
+    fn: async (ctx, id) => {
+      const seen = await pageOf(ctx, 'screen').evaluate(() => window.__seen || []);
+      if (process.env.SP_DEBUG_PANELS) console.log('PANELS SEEN: ' + seen.join(' > '));
+      assert(seen.includes(id), `panels shown: ${seen.join(' → ') || 'none'}`);
+    } },
+  { doc: 'the screen has changed panel at least N times',
+    re: /^the screen has changed panel at least (\d+) times$/i,
+    fn: async (ctx, n) => {
+      const seen = await pageOf(ctx, 'screen').evaluate(() => window.__seen || []);
+      if (process.env.SP_DEBUG_PANELS) console.log('PANELS SEEN: ' + seen.join(' > '));
+      assert(seen.length - 1 >= Number(n), `panels shown: ${seen.join(' → ') || 'none'}`);
+    } },
+  { doc: 'the screen is on the "board" panel now   (no waiting)',
+    re: new RegExp(`^the screen is on the ${q} panel now$`, 'i'),
+    fn: async (ctx, id) => {
+      const on = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('.panel.on'); return p ? p.dataset.panel : ''; });
+      assert(on === id, `the screen is on the "${on}" panel`);
+    } },
   { doc: 'the screen pops up "text"',
     re: new RegExp(`^the screen pops up ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => {

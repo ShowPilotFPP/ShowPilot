@@ -159,3 +159,32 @@ Scenario: The owner sets show times for each day and a special date
   And the admin sees "Same times every day"
   When the admin clicks "+ Add a date"
   Then the admin sees "Every year"
+
+Scenario: Panels keep taking turns while votes come in
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key with panels "qr" and "board" showing each panel for 4 seconds
+  When the screen opens the show display
+  And the screen notes which panels it shows
+  And 1 second passes
+  And phone 1 votes for "Charlie"
+  And 1 second passes
+  And phone 2 votes for "Delta"
+  And 1 second passes
+  And phone 3 votes for "Bravo"
+  And 1 second passes
+  And phone 4 votes for "Charlie"
+  And 1 second passes
+  And phone 5 votes for "Delta"
+  And 1 second passes
+  And phone 6 votes for "Bravo"
+  And 1 second passes
+  And phone 7 votes for "Charlie"
+  And 1 second passes
+  And phone 8 votes for "Delta"
+  And 1 second passes
+  And phone 9 votes for "Bravo"
+  And 1 second passes
+  And phone 10 votes for "Charlie"
+  Then the screen has changed panel at least 2 times

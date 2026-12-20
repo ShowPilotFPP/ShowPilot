@@ -267,3 +267,6 @@ body.ui-studio .sps-insert > .muted { line-height: 24px; }
 body.ui-studio .sps-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
 body.ui-studio .sps-insert .tpl-ref-link { white-space: nowrap; line-height: 24px; }
 body.ui-studio .sps-insert .tpl-ref-link { align-self: flex-start; margin-left: 12px; }
+/* Sequences uses the whole width of the window (beta.15). */
+body.ui-studio main:has(> .tab-pane.active[data-pane="sequences"]),
+body.ui-studio main:has(.tab-pane.active[data-pane="sequences"]) { max-width: none; }

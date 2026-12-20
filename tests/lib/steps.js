@@ -191,7 +191,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -942,6 +942,72 @@ const STEPS = [
   { doc: 'triggers are on [any time]   (Triggers page)',
     re: /^triggers are on( any time)?$/i,
     fn: async (ctx, any) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 1, custom_triggers_when: any ? 'always' : 'show' }); } },
+  // ---- Lyrics (v0.33.289-beta.1+) ----
+  { doc: 'lyrics are on | off   (Lyrics page)',
+    re: /^lyrics are (on|off)$/i,
+    fn: async (ctx, on) => { await adminOk(ctx, 'PUT', '/config', { lyrics_enabled: on.toLowerCase() === 'on' ? 1 : 0 }); } },
+  { doc: 'the admin uploads the lyrics file "lyrics-test.xsq" [for "A"]   (from tests/fixtures; "it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin uploads the lyrics file ${q}(?: for ${q})?$`, 'i'),
+    fn: async (ctx, file, song) => {
+      const body = require('fs').readFileSync(require('path').join(__dirname, '..', 'fixtures', file));
+      const r = await fetch(ctx.sp.base + '/api/admin/lyrics/upload?name=' + encodeURIComponent(file) + (song ? '&sequence=' + encodeURIComponent(song) : ''), {
+        method: 'POST', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body,
+      });
+      const text = await r.text();
+      let json; try { json = JSON.parse(text); } catch { json = text; }
+      ctx.last.answer = { status: r.status, body: json };
+    } },
+  { doc: '"A" has N lines of lyrics [from the track "Lyrics"]',
+    re: new RegExp(`^${q} has (\\d+) lines? of lyrics(?: from the tracks? ${LIST})?$`, 'i'),
+    fn: async (ctx, song, n, tracks) => {
+      const row = ctx.sp.db.prepare('SELECT lines_json, selected_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      assert(row, `"${song}" has no lyrics`);
+      const lines = JSON.parse(row.lines_json);
+      assert(lines.length === Number(n), `"${song}" has ${lines.length} lines of lyrics`);
+      if (tracks) assert(JSON.stringify(JSON.parse(row.selected_json)) === JSON.stringify(names(tracks)), `tracks picked: ${row.selected_json}`);
+    } },
+  { doc: 'the admin shows the tracks "Lyrics" and "Backup Vocals" for "A"   (Lyrics page)',
+    re: new RegExp(`^the admin shows the tracks? ${LIST} for ${q}$`, 'i'),
+    fn: async (ctx, tracks, song) => {
+      const b = await adminOk(ctx, 'POST', '/lyrics/tracks', { sequence: song, selected: names(tracks) });
+      assert(b.ok, 'not saved');
+    } },
+  { doc: 'the admin opens Tracks & preview for "A"   (Lyrics page)',
+    re: new RegExp(`^the admin opens tracks & preview for ${q}$`, 'i'),
+    browser: true,
+    fn: async (ctx, song) => {
+      const p = pageOf(ctx, 'admin');
+      await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
+      await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
+    } },
+  { doc: 'phone 1 opens the lyrics   (taps the 🎤 Lyrics button)',
+    re: /^phone (\w+) opens the lyrics$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await p.waitForSelector('#sp-lyrics-btn.is-shown', { timeout: 10000 });
+      await p.click('#sp-lyrics-btn');
+      await p.waitForSelector('.sp-lyrics-sheet .sp-lyrics__line', { timeout: 10000 });
+    } },
+  { doc: 'phone 1 has no lyrics button',
+    re: /^phone (\w+) has no lyrics button$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await p.waitForTimeout(3500);
+      const shown = await p.$('#sp-lyrics-btn.is-shown');
+      assert(!shown, `phone ${phone} shows the lyrics button`);
+    } },
+  { doc: 'phone 1 has the lyrics line "text" lit up   (the line being sung, with a word lit)',
+    re: new RegExp(`^phone (\\w+) has the lyrics line ${q} lit up$`, 'i'),
+    browser: true,
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const cur = await p.$$eval('.sp-lyrics-sheet .sp-lyrics__line.is-current', els => els.map(e => ({ t: e.textContent, lit: !!e.querySelector('.sp-lyrics__word.is-current, .sp-lyrics__word.is-sung') })));
+      const hit = cur.find(c => c.t.includes(text));
+      assert(hit, `lit lines: ${JSON.stringify(cur.map(c => c.t))}`);
+      assert(hit.lit, 'no word is lit on that line');
+    }) },
   { doc: 'triggers are off',
     re: /^triggers are off$/i,
     fn: async (ctx) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 0 }); } },
@@ -1250,8 +1316,8 @@ const STEPS = [
         assert(st === want, `the button is ${st}`);
       });
     } },
-  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
+  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Lyrics | Viewer Page | Queue | Stats | Users page',
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin logs out [in the classic layout]',

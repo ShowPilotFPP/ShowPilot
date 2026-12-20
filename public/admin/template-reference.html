@@ -102,6 +102,7 @@
   <a href="#visitor">Visitor messages</a>
   <a href="#showbuttons">Show buttons</a>
   <a href="#triggers">Trigger pop-up</a>
+  <a href="#lyrics">Lyrics</a>
   <a href="#help">Help &amp; FAQ</a>
   <a href="#listen">Listen on Phone</a>
   <a href="#extras">Dates, countdowns, stats</a>
@@ -328,6 +329,17 @@
     <p>To show your own pop-up instead, turn ShowPilot's off with <code>&lt;body data-showpilot-trigger-toast="off"&gt;</code> and listen for the <code>showpilot:trigger</code> event (see <a href="#js">JavaScript</a>).</p>
   </section>
 
+  <section id="lyrics" data-s>
+    <h2>Lyrics</h2>
+    <p>When <a href="/admin/?section=lyrics">Lyrics</a> is on and the song playing has lyrics, a <code>button.sp-lyrics-btn</code> (<code>#sp-lyrics-btn</code>, class <code>.is-shown</code> while visible) sits at the bottom left and opens a sheet with the whole song. No placeholder is needed; it works on every template.</p>
+    <p>The sheet is <code>.sp-lyrics-sheet</code> (over <code>.sp-lyrics-backdrop</code>) with <code>.sp-lyrics-sheet__head</code> (<code>.sp-lyrics-sheet__title</code>, <code>.sp-lyrics-sheet__artist</code>, <code>button.sp-lyrics-sheet__btn</code> for text size and close) and the lyrics box <code>.sp-lyrics</code>. Each line is <code>.sp-lyrics__line</code> (<code>--backup</code> for extra tracks such as backup vocals), with <code>.is-current</code> while it's sung and <code>.is-past</code> after; each word is <code>span.sp-lyrics__word</code> with <code>.is-sung</code> once sung and <code>.is-current</code> while it's being sung.</p>
+    <p>To show the lyrics right in your page, add an empty element with <code>data-showpilot-lyrics</code>. It hides itself while there are none and scrolls along on its own (height: <code>--sp-lyrics-inline-height</code>, 40% of the screen by default):</p>
+<pre><code>&lt;div data-showpilot-lyrics&gt;&lt;/div&gt;</code></pre>
+    <p>Colors and text: <code>--sp-lyrics-bg</code>, <code>-color</code> (lines not being sung), <code>-line-color</code> (the current line), <code>-sung-color</code> (words sung), <code>-glow</code>, <code>-title-color</code>, <code>-font</code>, <code>-size</code>, <code>-align</code>; the button: <code>--sp-lyrics-button-bg</code>, <code>--sp-lyrics-button-color</code>. ShowPilot's own styles come first on the page, so your rules win.</p>
+<pre><code>:root { --sp-lyrics-sung-color: #f87171; --sp-lyrics-font: 'Mountains of Christmas', cursive; }</code></pre>
+    <p>Hide the button with <code>&lt;body data-showpilot-lyrics-button="off"&gt;</code> and open the sheet from your own button with <code>ShowPilotLyrics.open()</code>. The <code>showpilot:lyrics</code> event fires when the song changes (see <a href="#js">JavaScript</a>).</p>
+  </section>
+
   <section id="help" data-s>
     <h2>Help &amp; FAQ</h2>
     <p>The questions come from Viewer Page → Help &amp; FAQ and are the same on every template. <code>{help}</code> and <code>{help-button}</code> work too.</p>
@@ -378,6 +390,7 @@
         <tr><td><code>--sp-progress-color</code></td><td>The progress bar fill.</td></tr>
         <tr><td><code>--sp-launcher-bg</code>, <code>--sp-launcher-fg</code></td><td>The Listen on Phone button.</td></tr>
         <tr><td><code>--sp-trigger-toast-bg</code>, <code>-color</code>, <code>-ok</code>, <code>-error</code>, <code>-radius</code>, <code>-font</code>, <code>-top</code></td><td>The <a href="#triggers">trigger pop-up</a>.</td></tr>
+        <tr><td><code>--sp-lyrics-bg</code>, <code>-color</code>, <code>-line-color</code>, <code>-sung-color</code>, <code>-glow</code>, <code>-title-color</code>, <code>-font</code>, <code>-size</code>, <code>-align</code>, <code>-inline-height</code>, <code>--sp-lyrics-button-bg</code>, <code>--sp-lyrics-button-color</code></td><td>The <a href="#lyrics">lyrics</a> button, sheet and inline box.</td></tr>
       </tbody>
     </table></div>
   </section>
@@ -399,6 +412,8 @@
       <tbody>
         <tr><td><code>ShowPilotTrigger('Santa')</code></td><td>Sets off a trigger by its code, the same as opening <code>/Santa</code>: location check, waits and the <a href="#triggers">pop-up</a> included. Returns a promise of <code>{ state, name, icon, message, waitMs }</code>. <code>ShowPilotTrigger('Santa', { toast: false })</code> skips the pop-up. Handy for a button in your own design, such as a hidden elf.</td></tr>
         <tr><td><code>window.addEventListener('showpilot:trigger', e =&gt; …)</code></td><td>Fires when a trigger is sent and again with the result. <code>e.detail</code> = <code>{ code, state: 'pending' | 'ok' | 'error', name, icon, message, waitMs }</code>. Fires even when ShowPilot's pop-up is turned off.</td></tr>
+        <tr><td><code>ShowPilotLyrics.open()</code>, <code>.close()</code></td><td>Opens or closes the <a href="#lyrics">lyrics</a> sheet.</td></tr>
+        <tr><td><code>window.addEventListener('showpilot:lyrics', e =&gt; …)</code></td><td>Fires when the song changes while Lyrics is on. <code>e.detail</code> = <code>{ sequence, has }</code> (<code>has</code>: the song has lyrics).</td></tr>
       </tbody>
     </table></div>
 <pre><code>window.addEventListener('showpilot:trigger', (e) =&gt; {

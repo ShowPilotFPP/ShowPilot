@@ -525,6 +525,46 @@ router.post('/trigger', (req, res) => {
   res.json({ ok: true, message: r.message, name: r.name, icon: r.icon });
 });
 
+// ---- Lyrics (v0.33.289-beta.1+, lib/lyrics.js) ----
+// What's playing and where the show is in it, for the lyrics sheet. posMs is
+// the show's position (FPP's live report when fresh, else the song's start
+// time) at serverNowMs. version changes when the song's lyrics are edited.
+router.get('/lyrics/now', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (visitorGuard.pageBlocked(req)) return res.status(403).json({ blocked: true });
+  const lyrics = require('../lib/lyrics');
+  const cfg = getConfig();
+  if (!lyrics.enabled(cfg)) return res.json({ enabled: false });
+  const now = Date.now();
+  const np = getNowPlaying();
+  const name = np && np.sequence_name;
+  if (!name || cfg.viewer_control_mode === 'OFF') return res.json({ enabled: true, sequence: null, serverNowMs: now });
+  const data = lyrics.linesFor(name);
+  if (!data) return res.json({ enabled: true, sequence: name, has: false, serverNowMs: now });
+  let posMs = null;
+  try {
+    const lp = require('./plugin').getLivePosition();
+    if (lp && lp.sequence === name && now - lp.updatedAt < 5000) posMs = lp.position * 1000 + (now - lp.updatedAt);
+  } catch (_) {}
+  if (posMs == null && np.started_at) posMs = now - new Date(np.started_at.replace(' ', 'T') + 'Z').getTime();
+  const seq = getSequenceByName(name);
+  res.json({
+    enabled: true, sequence: name, has: true,
+    displayName: (seq && seq.display_name) || name, artist: (seq && seq.artist) || '',
+    posMs: posMs == null ? null : Math.max(0, Math.round(posMs)),
+    serverNowMs: now, version: data.version,
+  });
+});
+router.get('/lyrics/song', (req, res) => {
+  if (visitorGuard.pageBlocked(req)) return res.status(403).json({ blocked: true });
+  const lyrics = require('../lib/lyrics');
+  if (!lyrics.enabled()) return res.status(404).json({ error: 'Lyrics are off.' });
+  const data = lyrics.linesFor(String(req.query.name || ''));
+  if (!data) return res.status(404).json({ error: 'No lyrics for that song.' });
+  res.set('Cache-Control', 'private, max-age=300');
+  res.json({ sequence: String(req.query.name), version: data.version, lines: data.lines });
+});
+
 router.post('/heartbeat', (req, res) => {
   const token = ensureViewerToken(req, res);
   const ip = getClientIp(req);

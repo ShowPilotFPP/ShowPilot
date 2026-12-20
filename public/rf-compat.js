@@ -1091,6 +1091,286 @@
   if (document.body) runTriggerFromUrl();
   else document.addEventListener('DOMContentLoaded', runTriggerFromUrl);
 
+  // ======= Lyrics (v0.33.289-beta.1+, lib/lyrics.js, GitHub #139) =======
+  // Karaoke lyrics from the show's xLights lyric tracks, for visitors who
+  // can't hear the music (or just want to sing along). When the owner turns
+  // Lyrics on and the song playing has lyrics, a "🎤 Lyrics" button shows
+  // bottom-left; it opens a sheet with the whole song, the current line
+  // highlighted word by word.
+  // Timing: this phone's own audio when it's playing the song (so words match
+  // what it hears), otherwise the show's position (the speakers / FM).
+  // For templates:
+  //   - put <div data-showpilot-lyrics></div> anywhere to show the lyrics
+  //     inline (it hides itself when there are none);
+  //   - hide our button: <body data-showpilot-lyrics-button="off">;
+  //   - ShowPilotLyrics.open() / .close(); event 'showpilot:lyrics' with
+  //     detail { sequence, has } when the song changes;
+  //   - classes .sp-lyrics-*, colours via --sp-lyrics-* (see the template
+  //     reference).
+  const LYRICS_CSS = `
+.sp-lyrics-btn{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(var(--sp-lyrics-lift,16px) + env(safe-area-inset-bottom,0px));z-index:9998;display:none;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:var(--sp-lyrics-button-bg,rgba(17,24,39,.92));color:var(--sp-lyrics-button-color,#fff);font:600 15px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;min-height:0;min-width:0;margin:0}
+.sp-lyrics-btn.is-shown{display:inline-flex}
+.sp-lyrics-backdrop{position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,.45)}
+.sp-lyrics-sheet{position:fixed;left:0;right:0;bottom:var(--sp-lyrics-sheet-bottom,0px);z-index:10003;box-sizing:border-box;max-width:640px;height:min(72vh,620px);margin:0 auto;display:flex;flex-direction:column;border-radius:18px 18px 0 0;background:var(--sp-lyrics-bg,#0b0d16);color:var(--sp-lyrics-color,#9ca3af);font-family:var(--sp-lyrics-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:0 -10px 30px rgba(0,0,0,.4);padding-bottom:env(safe-area-inset-bottom,0px)}
+.sp-lyrics-sheet__head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+.sp-lyrics-sheet__title{flex:1;min-width:0;color:var(--sp-lyrics-title-color,#fff);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-lyrics-sheet__artist{font-weight:400;opacity:.7;font-size:13px}
+.sp-lyrics-sheet__btn{flex:none;background:rgba(255,255,255,.1);border:0;color:#fff;border-radius:10px;font-size:15px;line-height:1;padding:8px 10px;cursor:pointer;min-height:0;min-width:0;margin:0}
+.sp-lyrics{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 18px 40vh;font-size:var(--sp-lyrics-size,22px);line-height:1.35;font-weight:600;text-align:var(--sp-lyrics-align,center)}
+.sp-lyrics--inline{padding:8px 0;max-height:var(--sp-lyrics-inline-height,40vh);color:var(--sp-lyrics-color,inherit)}
+.sp-lyrics--s{--sp-lyrics-size:17px}.sp-lyrics--l{--sp-lyrics-size:30px}
+.sp-lyrics__line{margin:0 0 .55em;transition:opacity .2s}
+.sp-lyrics__line.is-past{opacity:.45}
+.sp-lyrics__line--backup{font-style:italic;font-weight:500;font-size:.82em;opacity:.8}
+.sp-lyrics__line.is-current{color:var(--sp-lyrics-line-color,#e5e7eb)}
+.sp-lyrics__word.is-sung,.sp-lyrics__word.is-current{color:var(--sp-lyrics-sung-color,#facc15)}
+.sp-lyrics__word.is-current{text-shadow:0 0 12px var(--sp-lyrics-glow,rgba(250,204,21,.55))}
+.sp-lyrics__empty{opacity:.7;font-weight:500;font-size:16px}`;
+  const lyricsState = { on: !!boot.lyricsEnabled, now: null, lines: null, key: '', song: null, sheet: null, btn: null, raf: 0, userScrollAt: 0, lastCur: -2, size: '' };
+  try { lyricsState.size = localStorage.getItem('sp-lyrics-size') || ''; } catch (_) {}
+  function lyricsCss() {
+    if (document.getElementById('sp-lyrics-style')) return;
+    const st = document.createElement('style');
+    st.id = 'sp-lyrics-style';
+    st.textContent = LYRICS_CSS;
+    const head = document.head || document.documentElement;
+    head.insertBefore(st, head.firstChild);
+  }
+  // Song position in ms right now, or null.
+  function lyricsPosMs() {
+    const n = lyricsState.now;
+    if (!n || !n.sequence) return null;
+    try {
+      const lp = window.__spListenPos && window.__spListenPos();
+      if (lp && lp.sequence === n.sequence && isFinite(lp.sec)) return lp.sec * 1000;
+    } catch (_) {}
+    if (typeof n.posMs !== 'number') return null;
+    return n.posMs + (serverNowMs() - n.serverNowMs);
+  }
+  function lyricsRender(box) {
+    box.textContent = '';
+    const lines = lyricsState.lines;
+    if (!lines || !lines.length) {
+      const e = document.createElement('div');
+      e.className = 'sp-lyrics__empty';
+      e.textContent = 'No lyrics for this song.';
+      box.appendChild(e);
+      return;
+    }
+    lines.forEach((l, i) => {
+      const p = document.createElement('div');
+      p.className = 'sp-lyrics__line' + (l.t > 0 ? ' sp-lyrics__line--backup' : '');
+      p.setAttribute('data-i', String(i));
+      l.w.forEach((w, j) => {
+        if (j) p.appendChild(document.createTextNode(' '));
+        const s = document.createElement('span');
+        s.className = 'sp-lyrics__word';
+        s.textContent = w[2];
+        p.appendChild(s);
+      });
+      box.appendChild(p);
+    });
+    box._spCur = -2;
+  }
+  // Mark past / current lines and sung words in one box; scroll it.
+  function lyricsPaint(box, pos, follow) {
+    const lines = lyricsState.lines;
+    if (!lines || !lines.length || pos == null) return;
+    const kids = box.querySelectorAll('.sp-lyrics__line');
+    let focus = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const el = kids[i];
+      if (!el) break;
+      const cur = pos >= l.s && pos < l.e;
+      const past = pos >= l.e;
+      if (cur && focus < 0 && l.t === 0) focus = i;
+      el.classList.toggle('is-current', cur);
+      el.classList.toggle('is-past', past);
+      if (cur || el._spWords) {
+        const ws = el.children;
+        for (let j = 0; j < l.w.length; j++) {
+          const w = l.w[j];
+          if (!ws[j]) break;
+          ws[j].classList.toggle('is-sung', pos >= w[1]);
+          ws[j].classList.toggle('is-current', pos >= w[0] && pos < w[1]);
+        }
+        el._spWords = cur;
+      }
+    }
+    if (focus < 0) { // between lines: aim at the next one
+      for (let i = 0; i < lines.length; i++) if (lines[i].s > pos) { focus = i; break; }
+      if (focus < 0) focus = lines.length - 1;
+    }
+    if (follow && focus !== box._spCur && kids[focus]) {
+      box._spCur = focus;
+      const el = kids[focus];
+      const top = el.offsetTop - box.offsetTop - box.clientHeight * 0.3;
+      try { box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (_) { box.scrollTop = Math.max(0, top); }
+    }
+  }
+  function lyricsInlineBoxes() {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-showpilot-lyrics]'));
+  }
+  function lyricsTick() {
+    lyricsState.raf = 0;
+    const pos = lyricsPosMs();
+    const follow = Date.now() - lyricsState.userScrollAt > 4000;
+    const boxes = lyricsInlineBoxes().map((h) => h.querySelector('.sp-lyrics')).filter(Boolean);
+    if (lyricsState.sheet) boxes.push(lyricsState.sheet.box);
+    if (!boxes.length) return;
+    for (const b of boxes) lyricsPaint(b, pos, follow);
+    lyricsState.raf = requestAnimationFrame(lyricsTick);
+  }
+  function lyricsKick() { if (!lyricsState.raf) lyricsState.raf = requestAnimationFrame(lyricsTick); }
+  function lyricsLift() {
+    // Sit above the phone player bar when it's open.
+    let lift = 16;
+    const panel = document.getElementById('of-listen-panel');
+    if (panel && panel.offsetParent !== null && getComputedStyle(panel).display !== 'none') lift = panel.offsetHeight + 12;
+    document.documentElement.style.setProperty('--sp-lyrics-lift', lift + 'px');
+    document.documentElement.style.setProperty('--sp-lyrics-sheet-bottom', (lift > 16 ? lift - 12 : 0) + 'px');
+  }
+  function lyricsButton() {
+    if (lyricsState.btn && lyricsState.btn.isConnected) return lyricsState.btn;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sp-lyrics-btn';
+    b.id = 'sp-lyrics-btn';
+    b.textContent = boot.lyricsButtonLabel || '🎤 Lyrics';
+    b.setAttribute('aria-label', 'Show the lyrics');
+    b.addEventListener('click', () => lyricsOpen());
+    document.body.appendChild(b);
+    lyricsState.btn = b;
+    return b;
+  }
+  function lyricsUpdateUi() {
+    if (!document.body) return;
+    const has = !!(lyricsState.on && lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length);
+    lyricsCss();
+    lyricsLift();
+    if (document.body.getAttribute('data-showpilot-lyrics-button') !== 'off') {
+      lyricsButton().classList.toggle('is-shown', has && !lyricsState.sheet);
+    }
+    for (const host of lyricsInlineBoxes()) {
+      let box = host.querySelector('.sp-lyrics');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'sp-lyrics sp-lyrics--inline';
+        for (const ev of ['touchstart', 'touchmove', 'wheel']) box.addEventListener(ev, lyricsPauseFollow, { passive: true });
+        host.appendChild(box);
+      }
+      host.style.display = has ? '' : 'none';
+      if (box._spKey !== lyricsState.key) { box._spKey = lyricsState.key; lyricsRender(box); }
+    }
+    if (lyricsState.sheet) {
+      const s = lyricsState.sheet;
+      const n = lyricsState.now || {};
+      s.title.textContent = n.displayName || n.sequence || 'Lyrics';
+      if (n.artist) { const a = document.createElement('div'); a.className = 'sp-lyrics-sheet__artist'; a.textContent = n.artist; s.title.appendChild(a); }
+      if (s.box._spKey !== lyricsState.key) { s.box._spKey = lyricsState.key; lyricsRender(s.box); }
+    }
+    if (has) lyricsKick();
+  }
+  // A finger or wheel scroll stops following the song for 4 s, so people
+  // can read back; our own smooth scrolling doesn't count.
+  function lyricsPauseFollow() { lyricsState.userScrollAt = Date.now(); }
+  function lyricsOpen() {
+    if (lyricsState.sheet) return;
+    lyricsCss();
+    const back = document.createElement('div');
+    back.className = 'sp-lyrics-backdrop';
+    const sh = document.createElement('div');
+    sh.className = 'sp-lyrics-sheet';
+    sh.setAttribute('role', 'dialog');
+    sh.setAttribute('aria-label', 'Lyrics');
+    const head = document.createElement('div');
+    head.className = 'sp-lyrics-sheet__head';
+    const title = document.createElement('div');
+    title.className = 'sp-lyrics-sheet__title';
+    const size = document.createElement('button');
+    size.type = 'button';
+    size.className = 'sp-lyrics-sheet__btn';
+    size.textContent = 'Aa';
+    size.setAttribute('aria-label', 'Text size');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'sp-lyrics-sheet__btn';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Close');
+    head.appendChild(title); head.appendChild(size); head.appendChild(close);
+    const box = document.createElement('div');
+    box.className = 'sp-lyrics' + (lyricsState.size ? ' sp-lyrics--' + lyricsState.size : '');
+    box.setAttribute('aria-live', 'off');
+    for (const ev of ['touchstart', 'touchmove', 'wheel']) box.addEventListener(ev, lyricsPauseFollow, { passive: true });
+    sh.appendChild(head); sh.appendChild(box);
+    size.addEventListener('click', () => {
+      const next = ({ '': 'l', l: 's', s: '' })[lyricsState.size] || '';
+      lyricsState.size = next;
+      try { localStorage.setItem('sp-lyrics-size', next); } catch (_) {}
+      box.className = 'sp-lyrics' + (next ? ' sp-lyrics--' + next : '');
+      box._spCur = -2;
+    });
+    const shut = () => lyricsClose();
+    close.addEventListener('click', shut);
+    back.addEventListener('click', shut);
+    document.body.appendChild(back);
+    document.body.appendChild(sh);
+    lyricsState.sheet = { el: sh, back, box, title };
+    lyricsState.userScrollAt = 0;
+    lyricsUpdateUi();
+    lyricsKick();
+  }
+  function lyricsClose() {
+    const s = lyricsState.sheet;
+    if (!s) return;
+    s.el.remove(); s.back.remove();
+    lyricsState.sheet = null;
+    lyricsUpdateUi();
+  }
+  async function lyricsPoll() {
+    if (!lyricsState.on || document.hidden) return;
+    let d;
+    try {
+      const sentAt = Date.now();
+      const r = await fetch('/api/lyrics/now', { credentials: 'include', cache: 'no-store' });
+      const receivedAt = Date.now();
+      if (!r.ok) return;
+      d = await r.json();
+      noteServerTime(d.serverNowMs, sentAt, receivedAt);
+    } catch (_) { return; }
+    if (!d.enabled) { lyricsState.on = false; lyricsState.now = null; lyricsState.lines = null; lyricsState.key = ''; lyricsClose(); lyricsUpdateUi(); return; }
+    const prevSeq = lyricsState.now && lyricsState.now.sequence;
+    lyricsState.now = d;
+    const key = d.has ? d.sequence + '|' + d.version : '';
+    if (key && key !== lyricsState.key) {
+      try {
+        const r = await fetch('/api/lyrics/song?name=' + encodeURIComponent(d.sequence) + '&v=' + d.version, { credentials: 'include' });
+        const j = r.ok ? await r.json() : null;
+        lyricsState.lines = j && Array.isArray(j.lines) ? j.lines : null;
+      } catch (_) { lyricsState.lines = null; }
+      lyricsState.key = key;
+      lyricsState.userScrollAt = 0;
+    } else if (!key) {
+      lyricsState.lines = null;
+      lyricsState.key = '';
+    }
+    if (prevSeq !== d.sequence) {
+      try { window.dispatchEvent(new CustomEvent('showpilot:lyrics', { detail: { sequence: d.sequence || null, has: !!key } })); } catch (_) {}
+    }
+    lyricsUpdateUi();
+  }
+  window.ShowPilotLyrics = { open: () => lyricsOpen(), close: () => lyricsClose() };
+  function lyricsStart() {
+    if (!lyricsState.on) { for (const h of lyricsInlineBoxes()) h.style.display = 'none'; return; }
+    lyricsPoll();
+    setInterval(lyricsPoll, 3000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) lyricsPoll(); });
+    setInterval(lyricsLift, 1000);
+  }
+  if (document.body) lyricsStart();
+  else document.addEventListener('DOMContentLoaded', lyricsStart);
+
   // Globals exposed to template onclick handlers
   window.ShowPilotVote = async function (sequenceName) {
     if (listenOnlyBlocked()) return;
@@ -6782,6 +7062,16 @@
         }).then((res) => { if (res.status === 404) spListen.dead = true; }).catch(() => {});
       } catch (_) {}
     }
+    // Lyrics (v0.33.289-beta.1+): while this phone is playing the song, the lyrics
+    // follow what its speaker is saying right now (what's been played minus
+    // the output delay), so words line up with the phone's own audio.
+    window.__spListenPos = () => {
+      try {
+        if (!htmlAudio || !currentSource || userPaused || !currentSequence) return null;
+        if (!audioCtx || audioCtx.state !== 'running') return null;
+        return { sequence: currentSequence, sec: renderedPosAt(audioCtx.currentTime) - getOutputLatencySec() };
+      } catch (_) { return null; }
+    };
     window.__spLiveAnnounce = {
       ready: (ev) => { try { spAnnReady(ev || {}); } catch (_) {} },
       play: (ev) => { spAnnPlay(ev || {}).catch(() => {}); },

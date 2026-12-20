@@ -447,6 +447,8 @@ router.put('/config', requireAdmin, (req, res) => {
     'custom_triggers_when',
     'custom_triggers_viewer_gap_seconds',
     'custom_triggers_redirect_seconds',
+    'lyrics_enabled',
+    'lyrics_button_label',
   ];
   const updates = {};
   for (const k of allowed) {
@@ -455,6 +457,11 @@ router.put('/config', requireAdmin, (req, res) => {
   require('../lib/visitor-messages').sanitizeSettings(updates);
   require('../lib/show-buttons').sanitizeSettings(updates);
   require('../lib/custom-triggers').sanitizeSettings(updates);
+  if ('lyrics_enabled' in updates) updates.lyrics_enabled = updates.lyrics_enabled ? 1 : 0;
+  if ('lyrics_button_label' in updates) {
+    const l = String(updates.lyrics_button_label == null ? '' : updates.lyrics_button_label).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+    updates.lyrics_button_label = l || null;
+  }
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)
   if ('cooldown_unit' in updates) updates.cooldown_unit = updates.cooldown_unit === 'songs' ? 'songs' : 'minutes';
@@ -1175,6 +1182,39 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
   res.json(r);
 });
 // Open viewer pages pick up added/edited/removed buttons straight away.
+// ---- Lyrics (v0.33.289-beta.1+, lib/lyrics.js, GitHub #139) ----
+// GET → { enabled, buttonLabel, songs: [{ name, displayName, artist, lyrics|null }] }.
+router.get('/lyrics', requireAdmin, (req, res) => {
+  const cfg = getConfig();
+  res.json({ enabled: cfg.lyrics_enabled === 1, buttonLabel: cfg.lyrics_button_label || '', songs: require('../lib/lyrics').list() });
+});
+// Upload one .xsq / .xtiming (raw body). ?name=<file name>[&sequence=<song>].
+// Without sequence the file is matched to a song by its name (or the audio
+// file named inside it). Only the words and times are kept.
+router.post('/lyrics/upload', requireAdmin, express.raw({ type: () => true, limit: '80mb' }), (req, res) => {
+  const name = String(req.query.name || 'upload.xsq').slice(0, 200);
+  if (!/\.(xsq|xtiming|xml)$/i.test(name)) return res.status(400).json({ error: 'Pick an xLights sequence (.xsq) or timing file (.xtiming).' });
+  const text = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+  if (!text) return res.status(400).json({ error: 'That file was empty.' });
+  const r = require('../lib/lyrics').importFile(name, text, req.query.sequence || null);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+// { sequence, selected: [track names] } — first is the main voice.
+router.post('/lyrics/tracks', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/lyrics').setSelection(b.sequence, b.selected);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+router.post('/lyrics/delete', requireAdmin, (req, res) => {
+  res.json({ ok: true, deleted: require('../lib/lyrics').remove((req.body || {}).sequence) });
+});
+// The merged lines, for the admin preview.
+router.get('/lyrics/lines', requireAdmin, (req, res) => {
+  res.json(require('../lib/lyrics').linesFor(String(req.query.sequence || '')) || { lines: [] });
+});
+
 // ---- Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js) ----
 // GET → { triggers, actions, baseUrl, reserved }.
 router.get('/triggers', requireAdmin, (req, res) => {

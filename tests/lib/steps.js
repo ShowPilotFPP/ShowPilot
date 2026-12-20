@@ -942,7 +942,7 @@ const STEPS = [
   { doc: 'triggers are on [any time]   (Triggers page)',
     re: /^triggers are on( any time)?$/i,
     fn: async (ctx, any) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 1, custom_triggers_when: any ? 'always' : 'show' }); } },
-  // ---- Lyrics (v0.33.289-beta.1+) ----
+  // ---- Lyrics (v0.33.290-beta.1+) ----
   { doc: 'lyrics are on | off   (Lyrics page)',
     re: /^lyrics are (on|off)$/i,
     fn: async (ctx, on) => { await adminOk(ctx, 'PUT', '/config', { lyrics_enabled: on.toLowerCase() === 'on' ? 1 : 0 }); } },

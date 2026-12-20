@@ -525,7 +525,7 @@ router.post('/trigger', (req, res) => {
   res.json({ ok: true, message: r.message, name: r.name, icon: r.icon });
 });
 
-// ---- Lyrics (v0.33.289-beta.1+, lib/lyrics.js) ----
+// ---- Lyrics (v0.33.290-beta.1+, lib/lyrics.js) ----
 // What's playing and where the show is in it, for the lyrics sheet. posMs is
 // the show's position (FPP's live report when fresh, else the song's start
 // time) at serverNowMs. version changes when the song's lyrics are edited.

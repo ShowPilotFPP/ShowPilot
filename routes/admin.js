@@ -1182,7 +1182,7 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
   res.json(r);
 });
 // Open viewer pages pick up added/edited/removed buttons straight away.
-// ---- Lyrics (v0.33.289-beta.1+, lib/lyrics.js, GitHub #139) ----
+// ---- Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) ----
 // GET → { enabled, buttonLabel, songs: [{ name, displayName, artist, lyrics|null }] }.
 router.get('/lyrics', requireAdmin, (req, res) => {
   const cfg = getConfig();

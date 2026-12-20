@@ -1091,7 +1091,7 @@
   if (document.body) runTriggerFromUrl();
   else document.addEventListener('DOMContentLoaded', runTriggerFromUrl);
 
-  // ======= Lyrics (v0.33.289-beta.1+, lib/lyrics.js, GitHub #139) =======
+  // ======= Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) =======
   // Karaoke lyrics from the show's xLights lyric tracks, for visitors who
   // can't hear the music (or just want to sing along). When the owner turns
   // Lyrics on and the song playing has lyrics, a "🎤 Lyrics" button shows
@@ -7062,7 +7062,7 @@
         }).then((res) => { if (res.status === 404) spListen.dead = true; }).catch(() => {});
       } catch (_) {}
     }
-    // Lyrics (v0.33.289-beta.1+): while this phone is playing the song, the lyrics
+    // Lyrics (v0.33.290-beta.1+): while this phone is playing the song, the lyrics
     // follow what its speaker is saying right now (what's been played minus
     // the output delay), so words line up with the phone's own audio.
     window.__spListenPos = () => {

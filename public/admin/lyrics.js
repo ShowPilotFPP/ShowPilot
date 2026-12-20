@@ -1,4 +1,4 @@
-// ShowPilot Lyrics page (v0.33.289-beta.1+, GitHub #139).
+// ShowPilot Lyrics page (v0.33.290-beta.1+, GitHub #139).
 //
 // Karaoke lyrics on the viewer page from the lyric timing tracks in the
 // show's xLights sequences. This page: the on/off switch and button label,

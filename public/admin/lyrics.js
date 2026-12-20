@@ -24,6 +24,7 @@
   let openRow = null;     // song name whose tracks / preview are showing
   let preview = null;     // { sequence, lines }
   let filter = '';
+  let show = 'all';        // all | with | without (beta.39)
   let busy = false;
   // Fix words (beta.5): { sequence, track, text, result, lines, editing }
   let fix = null;
@@ -53,10 +54,13 @@
       return { ok: r.ok, status: r.status, data: d };
     } catch (_) { return { ok: false, status: 0, data: null }; }
   }
-  function say(text, bad) {
+  // A note above the list. Problems, and the report of a batch of files,
+  // stay until closed (beta.39: they used to go after 15 s, too soon to read
+  // which files went wrong); a plain "done" goes after 8 s.
+  function say(text, bad, keep) {
     note = { text, bad: !!bad };
     clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { note = null; renderNote(); }, bad ? 15000 : 8000);
+    if (!bad && !keep) noteTimer = setTimeout(() => { note = null; renderNote(); }, 8000);
     renderNote();
   }
   function renderNote() {
@@ -66,6 +70,7 @@
     el.style.display = note ? '' : 'none';
     if (!note) return;
     el.setAttribute('data-bad', note.bad ? '1' : '0');
+    el.appendChild(h('button', { type: 'button', class: 'lyr-note-x', title: 'Close', 'aria-label': 'Close this note', onclick: () => { clearTimeout(noteTimer); note = null; renderNote(); } }, '×'));
     note.text.split('\n').forEach((t, i) => { if (i) el.appendChild(h('br')); el.appendChild(document.createTextNode(t)); });
   }
 
@@ -87,6 +92,12 @@
 #lyrRoot .lyr-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 0.72rem; white-space: nowrap; }
 #lyrRoot .lyr-tag.yes { background: var(--status-success-soft); color: var(--status-success); }
 #lyrRoot .lyr-tag.no { background: var(--bg-input); color: var(--text-muted); }
+#lyrRoot .lyr-chips { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
+#lyrRoot .lyr-chip { padding: 0.25rem 0.7rem; border-radius: 99px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); font-size: 0.8rem; min-height: 0; height: auto; }
+#lyrRoot .lyr-chip.on { background: var(--accent, #6366f1); border-color: transparent; color: #fff; }
+#lyrRoot .lyr-note { position: relative; padding-right: 2.2rem; }
+#lyrRoot .lyr-note-x { position: absolute; top: 0.3rem; right: 0.3rem; width: 1.8rem; height: 1.8rem; min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; opacity: 0.7; }
+#lyrRoot .lyr-note-x:hover { opacity: 1; }
 #lyrRoot .lyr-tag.wait { margin-left: 0.3rem; border: 0; background: var(--status-warning-soft, rgba(234,179,8,.15)); color: var(--status-warning, #b45309); font-weight: 600; cursor: pointer; min-height: 0; height: auto; }
 #lyrRoot .lyr-first { color: var(--text-muted); font-size: 0.8rem; max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lyrRoot .lyr-detail td { background: var(--bg-input); }
@@ -168,6 +179,7 @@
       drop, fileIn, rowIn,
       h('div', { style: 'display:flex;gap:0.75rem;align-items:center;margin:1rem 0 0.5rem;flex-wrap:wrap;' },
         h('input', { type: 'text', id: 'lyrFilter', placeholder: 'Find a song', style: 'max-width:260px;', oninput: (e) => { filter = e.target.value.toLowerCase(); renderTable(); } }),
+        h('span', { id: 'lyrShow', class: 'lyr-chips', role: 'group', 'aria-label': 'Show' }),
         h('span', { id: 'lyrCount', class: 'muted', style: 'font-size:0.85rem;' })),
       h('div', { class: 'lyr-table-wrap' }, h('table', { class: 'lyr-table' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Song'), h('th', {}, 'Lyrics'), h('th', {}, 'First line'), h('th', {}, ''))),
@@ -190,7 +202,15 @@
     const body = $('lyrBody');
     if (!body) return;
     body.textContent = '';
-    const songs = data.songs.filter(s => !filter || (s.displayName + ' ' + s.name + ' ' + s.artist).toLowerCase().includes(filter));
+    const hasL = (s) => !!(s.lyrics && s.lyrics.lines);
+    const songs = data.songs.filter(s => (!filter || (s.displayName + ' ' + s.name + ' ' + s.artist).toLowerCase().includes(filter)) && (show === 'all' || (show === 'with') === hasL(s)));
+    const chipsEl = $('lyrShow');
+    if (chipsEl) {
+      chipsEl.textContent = '';
+      const n = { all: data.songs.length, with: data.songs.filter(hasL).length };
+      n.without = n.all - n.with;
+      [['all', 'All'], ['without', 'Without lyrics'], ['with', 'With lyrics']].forEach(([k, t]) => chipsEl.appendChild(h('button', { type: 'button', class: 'lyr-chip' + (show === k ? ' on' : ''), 'data-show': k, 'aria-pressed': show === k ? 'true' : 'false', onclick: () => { show = k; renderTable(); } }, t + ' (' + n[k] + ')')));
+    }
     const withLyrics = data.songs.filter(s => s.lyrics && s.lyrics.lines).length;
     $('lyrCount').textContent = withLyrics + ' of ' + data.songs.length + ' songs have lyrics';
     if (!songs.length) body.appendChild(h('tr', {}, h('td', { colspan: '4', class: 'muted' }, data.songs.length ? 'No songs match.' : 'No songs yet. Sync your sequences first.')));
@@ -661,7 +681,7 @@
     const msg = [];
     if (good.length) msg.push('Added lyrics for ' + good.join(', ') + '.');
     if (bad.length) msg.push(...bad);
-    say(msg.join('\n') || 'Nothing uploaded.', bad.length > 0);
+    say(msg.join('\n') || 'Nothing uploaded.', bad.length > 0, files.length > 1);
   }
   async function saveCfg(key, value) {
     const r = await call('/config', { method: 'PUT', body: { [key]: value } });

@@ -1105,6 +1105,25 @@ const STEPS = [
       let json; try { json = JSON.parse(text); } catch { json = text; }
       ctx.last.answer = { status: r.status, body: json };
     } },
+  { doc: 'the admin picks the lyrics files "a.xsq" and "nope.xsq" on the Lyrics page   (the file picker; a name not in tests/fixtures is a made-up broken file)',
+    re: new RegExp(`^the admin picks the lyrics files ${LIST} on the Lyrics page$`, 'i'),
+    fn: async (ctx, list) => {
+      const fs = require('fs'), path = require('path');
+      const files = names(list).map(n => { const f = path.join(__dirname, '..', 'fixtures', n); return { name: n, mimeType: 'application/xml', buffer: fs.existsSync(f) ? fs.readFileSync(f) : Buffer.from('<xsequence>not really</xsequence>') }; });
+      await pageOf(ctx, 'admin').setInputFiles('#lyrFiles', files);
+    } },
+  { doc: 'the admin shows the songs without lyrics | with lyrics | all songs on the Lyrics page',
+    re: /^the admin shows (the songs without lyrics|the songs with lyrics|all songs) on the Lyrics page$/i,
+    fn: async (ctx, which) => {
+      const k = /without/i.test(which) ? 'without' : /with/i.test(which) ? 'with' : 'all';
+      await pageOf(ctx, 'admin').locator(`#lyrShow [data-show="${k}"]`).click();
+    } },
+  { doc: 'the Lyrics page lists "A" and "B"   (exactly, in order)',
+    re: new RegExp(`^the Lyrics page lists ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate(() => [...document.querySelectorAll('#lyrBody tr[data-song]')].map(t => t.dataset.song));
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the list is ${JSON.stringify(got)}`);
+    }) },
   { doc: '"A" has N lines of lyrics [from the track "Lyrics"]',
     re: new RegExp(`^${q} has (\\d+) lines? of lyrics(?: from the tracks? ${LIST})?$`, 'i'),
     fn: async (ctx, song, n, tracks) => {

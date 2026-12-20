@@ -204,3 +204,15 @@ Scenario: A song timed automatically but not saved yet says so in the list
   Then the admin sees "Auto-timed"
   And the admin does not see "has been timed automatically"
   And the Sequences page marks "Lyrics Test" as having lyrics
+
+Scenario: Songs without lyrics can be listed on their own, and a batch's problems stay up until closed
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  When the admin opens the Lyrics page
+  And the admin picks the lyrics files "lyrics-test.xsq" and "Nothing Like It.xsq" on the Lyrics page
+  Then the admin sees "Nothing Like It.xsq"
+  When 17 seconds pass
+  Then the admin sees "Nothing Like It.xsq"
+  When the admin shows the songs without lyrics on the Lyrics page
+  Then the Lyrics page lists "Bravo" and "Charlie"
+  When the admin shows the songs with lyrics on the Lyrics page
+  Then the Lyrics page lists "Lyrics Test"

@@ -51,7 +51,7 @@ Uploading the file again (or **Replace**) brings back the words from the file.
 
 ## What visitors see
 
-While a song with lyrics plays, a microphone button shows in the Listen on Phone player, next to the volume button. Tapping it opens the lyrics above the player:
+While a song with lyrics plays, an **Aa** button shows in the Listen on Phone player, next to the volume button. Tapping it opens the lyrics above the player:
 
 - the whole song, with the line being sung lit up and its words lighting up as they're sung,
 - it scrolls along by itself; scrolling with a finger stops that for a few seconds so people can read back,

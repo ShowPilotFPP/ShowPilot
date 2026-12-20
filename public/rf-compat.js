@@ -1094,7 +1094,7 @@
   // ======= Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) =======
   // Karaoke lyrics from the show's xLights lyric tracks, for visitors who
   // can't hear the music (or just want to sing along). When the owner turns
-  // Lyrics on and the song playing has lyrics, a microphone button shows in
+  // Lyrics on and the song playing has lyrics, an "Aa" (text) button shows in
   // the Listen on Phone player (#sp-lyrics-player-btn); it opens a sheet
   // with the whole song, the current line highlighted word by word. (beta.1–3
   // also had a floating page button; removed in 0.33.290-beta.4.)
@@ -1289,7 +1289,9 @@
     const size = document.createElement('button');
     size.type = 'button';
     size.className = 'sp-lyrics-sheet__btn';
-    size.textContent = 'Aa';
+    // Small A + big A (the usual text-size sign), so it isn't mistaken for
+    // the player's "Aa" lyrics button.
+    size.innerHTML = '<span style="font-size:.68em">A</span>A';
     size.setAttribute('aria-label', 'Text size');
     const close = document.createElement('button');
     close.type = 'button';
@@ -4146,8 +4148,8 @@
                        cursor: pointer; flex-shrink: 0; padding: 8px; line-height: 0;
                        border-radius: 6px; transition: background 0.15s, color 0.15s;
                        display: none; align-items: center; justify-content: center;">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>
+          <svg width="22" height="20" viewBox="0 0 24 22" aria-hidden="true">
+            <text x="12" y="16.5" text-anchor="middle" fill="currentColor" font-size="15" font-weight="700" font-family="-apple-system, system-ui, 'Segoe UI', Roboto, sans-serif">Aa</text>
           </svg>
         </button>
         <button id="of-listen-mute" aria-label="Mute"

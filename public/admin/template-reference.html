@@ -331,7 +331,7 @@
 
   <section id="lyrics" data-s>
     <h2>Lyrics</h2>
-    <p>When <a href="/admin/?section=lyrics">Lyrics</a> is on and the song playing has lyrics, a microphone button (<code>#sp-lyrics-player-btn</code>) shows in the Listen on Phone player, next to the volume button, and opens a sheet with the whole song above the player. There's no button on the page itself; add your own (see below) if you want one.</p>
+    <p>When <a href="/admin/?section=lyrics">Lyrics</a> is on and the song playing has lyrics, an "Aa" button (<code>#sp-lyrics-player-btn</code>) shows in the Listen on Phone player, next to the volume button, and opens a sheet with the whole song above the player. There's no button on the page itself; add your own (see below) if you want one.</p>
     <p>The sheet is <code>.sp-lyrics-sheet</code> (over <code>.sp-lyrics-backdrop</code>) with <code>.sp-lyrics-sheet__head</code> (<code>.sp-lyrics-sheet__title</code>, <code>.sp-lyrics-sheet__artist</code>, <code>button.sp-lyrics-sheet__btn</code> for text size and close) and the lyrics box <code>.sp-lyrics</code>. Each line is <code>.sp-lyrics__line</code> (lines from every picked track look alike), with <code>.is-current</code> while it's sung and <code>.is-past</code> after; each word is <code>span.sp-lyrics__word</code> with <code>.is-sung</code> once sung and <code>.is-current</code> while it's being sung.</p>
     <p>To show the lyrics right in your page, add an empty element with <code>data-showpilot-lyrics</code>. It hides itself while there are none and scrolls along on its own (height: <code>--sp-lyrics-inline-height</code>, 40% of the screen by default):</p>
 <pre><code>&lt;div data-showpilot-lyrics&gt;&lt;/div&gt;</code></pre>

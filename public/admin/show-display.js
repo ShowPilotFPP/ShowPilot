@@ -9,6 +9,7 @@
 //
 // Server: GET/PUT /api/admin/display, POST /display/key, /display/reset,
 // POST/DELETE /display/background, GET /display/setup-qr.svg.
+// Changes save by themselves (PUT /display, 0.7 s after the last change).
 // Everything visible is built with textContent.
 (function () {
   'use strict';
@@ -99,7 +100,11 @@
   };
   const POP_INFO = [['votes', 'Votes'], ['requests', 'Requests'], ['race', 'Race taps (every 25)'], ['buttons', 'Show buttons and triggers'], ['messages', 'New messages on the wall'], ['song', 'A new song starts']];
 
-  function set(k, v) { s[k] = v; dirty = true; push(); renderSaveBar(); }
+  // Every change saves by itself (like the rest of the admin), a moment after
+  // the last one so typing or dragging a slider isn't a save per key.
+  let saveTimer = null;
+  function set(k, v) { s[k] = v; changed(); }
+  function changed() { dirty = true; push(); renderSaveBar(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
   function push() {
     const f = $('sdFrame');
     if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, s, { hasBackground: !!s.background, bgVersion: s.background || '' }), mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
@@ -150,7 +155,7 @@
         h('span', { id: 'sdModeChips' }),
         h('span', { id: 'sdOffSw' })),
       h('div', { class: 'sd-pv', id: 'sdPv' }, h('iframe', { id: 'sdFrame', title: 'Show display preview', src: '/display?demo=1', tabindex: '-1' })),
-      h('p', { class: 'sd-help', style: 'margin:0.6rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes show here straight away; Save sends them to your screens.')));
+      h('p', { class: 'sd-help', style: 'margin:0.6rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes save by themselves and reach your screens within a few seconds.')));
     left.appendChild(h('div', { class: 'card' },
       h('h3', { style: 'margin-top:0;' }, 'Good to know'),
       h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
@@ -200,10 +205,10 @@
     card('sdAddr', 'Address', null,
       row('Display address', null, h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;' }, cp, h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'))),
       h('div', { class: 'sd-mono', id: 'sdUrl', style: 'margin:-0.2rem 0 0.4rem;' }, url),
+      data.settings.enabled ? null : h('div', { id: 'sdOffNote', style: 'margin:0 0 0.5rem;padding:0.5rem 0.7rem;border-radius:8px;background:var(--status-warning-soft, rgba(234,179,8,.15));color:var(--status-warning, #b45309);font-size:0.85rem;' }, 'The show display is off, so this address shows a note instead. Tick “Show display on” at the top to turn it on.'),
       data.hasBaseUrl ? null : h('div', { class: 'sd-help', style: 'margin-bottom:0.4rem;' }, 'Tip: set your show’s public address in Settings → General so the QR codes point there.'),
       row('Require a display key', 'Only screens with the key in their link can open the display.', sw(s.keyRequired, 'Require a display key', (v) => set('keyRequired', v))),
       s.keyRequired ? row('Key', 'Making a new key stops screens using the old link.', h('button', { type: 'button', class: 'secondary', onclick: newKey }, 'Make a new key')) : null,
-      dirty ? h('div', { class: 'sd-help' }, 'Save to update the address.') : null,
       row('Set up a screen', 'Scan this with the TV’s or stick’s browser instead of typing the address.', h('button', { type: 'button', class: 'secondary', onclick: () => { showSetupQr = !showSetupQr; renderAddr(); } }, showSetupQr ? 'Hide QR' : 'Show QR')),
       showSetupQr ? h('div', { style: 'padding:0.5rem 0;' }, h('div', { class: 'sd-qr' }, h('img', { src: '/api/admin/display/setup-qr.svg?t=' + Date.now(), width: '220', height: '220', alt: 'QR code for the display address' }))) : null);
   }
@@ -232,7 +237,7 @@
         h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' down', disabled: i === s.panels.length - 1, onclick: () => move(1) }, '↓')));
     });
     const txt = (k, label, ph, max) => h('div', { style: 'margin-top:0.5rem;' }, h('label', { style: 'font-size:0.82rem;font-weight:600;' }, label),
-      h('input', { type: 'text', value: s[k], maxlength: String(max), placeholder: ph, style: 'width:100%;', 'aria-label': label, oninput: (e) => { s[k] = e.target.value; dirty = true; push(); renderSaveBar(); } }));
+      h('input', { type: 'text', value: s[k], maxlength: String(max), placeholder: ph, style: 'width:100%;', 'aria-label': label, oninput: (e) => { s[k] = e.target.value; changed(); } }));
     card('sdPanels', 'Panels', 'What the display shows, in this order. Panels with nothing to show (no song playing, no messages) are skipped.', list,
       txt('qrHeadline', 'QR code headline', 'Leave empty to match the mode (“Scan to vote for the next song”)', 60),
       txt('qrLine', 'Line under the QR code', 'e.g. Sound on 98.9 FM', 60),
@@ -252,7 +257,7 @@
     const file = h('input', { type: 'file', id: 'sdBgFile', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadBg(f); } });
     card('sdLook', 'Look', null,
       row('Colors', null, select(s.look, [['night', 'Night blue'], ['dark', 'Plain dark'], ['evergreen', 'Evergreen'], ['candy', 'Candy red'], ['custom', 'From the accent color']], (v) => set('look', v), 'Colors')),
-      row('Accent color', null, h('input', { type: 'color', value: s.accent, 'aria-label': 'Accent color', style: 'width:64px;padding:2px;', oninput: (e) => { s.accent = e.target.value; dirty = true; push(); renderSaveBar(); } })),
+      row('Accent color', null, h('input', { type: 'color', value: s.accent, 'aria-label': 'Accent color', style: 'width:64px;padding:2px;', oninput: (e) => { s.accent = e.target.value; changed(); } })),
       row('Background picture', 'Optional. Darkened a little so the words stay readable.', h('span', { style: 'display:flex;gap:0.4rem;' }, file,
         h('button', { type: 'button', class: 'secondary', onclick: () => file.click() }, s.background ? 'Change picture…' : 'Choose picture…'),
         s.background ? h('button', { type: 'button', class: 'secondary', onclick: clearBg }, 'Remove') : null)),
@@ -272,9 +277,8 @@
   function renderSaveBar() {
     const el = $('sdSave'); if (!el) return;
     el.textContent = '';
-    el.appendChild(h('span', { class: 'sd-help', style: 'margin-right:auto;' }, dirty ? 'Not saved yet.' : 'Saved. Open displays update within a few seconds.'));
+    el.appendChild(h('span', { class: 'sd-help', id: 'sdSaved', style: 'margin-right:auto;' }, dirty ? 'Saving…' : 'All changes saved.'));
     el.appendChild(h('button', { type: 'button', class: 'secondary', onclick: resetAll }, 'Reset to defaults'));
-    el.appendChild(h('button', { type: 'button', id: 'sdSaveBtn', disabled: !dirty, onclick: save }, 'Save'));
   }
 
   async function load() {
@@ -286,11 +290,19 @@
     if (!built) build(); else { renderAll(); push(); }
   }
   async function save() {
+    clearTimeout(saveTimer);
+    const sent = JSON.stringify(s);
     const r = await call('/display', { method: 'PUT', body: s });
-    if (!r.ok || !r.data) return say('That didn’t save. Try again.', true);
-    data = r.data; s = JSON.parse(JSON.stringify(data.settings)); dirty = false;
-    renderAll(); push();
-    say('Saved. Open displays update within a few seconds.');
+    if (!r.ok || !r.data) return say('That didn’t save. Check the connection; the next change tries again.', true);
+    const wasOn = data.settings.enabled, keyWas = data.url;
+    data = r.data;
+    // Something changed again while this was saving: that save comes next.
+    if (JSON.stringify(s) !== sent) return;
+    dirty = false;
+    s.key = data.settings.key;
+    renderSaveBar();
+    if (wasOn !== data.settings.enabled || keyWas !== data.url) renderAddr();
+    if (wasOn !== data.settings.enabled) say(data.settings.enabled ? 'The show display is on. Open its address on your screen.' : 'The show display is off. Screens show a note saying so.');
   }
   async function newKey() {
     if (!confirm('Make a new key? Screens using the old link stop working until you open the new one on them.')) return;

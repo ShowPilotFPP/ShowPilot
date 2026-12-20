@@ -1017,7 +1017,12 @@ const STEPS = [
   { doc: 'the screen shows "text"   (the panel showing now, or a message)',
     re: new RegExp(`^the screen shows ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => {
-      const t = await pageOf(ctx, 'screen').evaluate(() => { const on = document.querySelector('.panel.on, .combined, .msg'); return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText; });
+      const t = await pageOf(ctx, 'screen').evaluate(() => {
+        const on = document.querySelector('.panel.on, .combined, .msg');
+        // Seen, not just there: a note inside a stage with no size is a black screen.
+        if (on && on.getBoundingClientRect().width < 50) return '(nothing visible)';
+        return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText;
+      });
       assert(t.includes(text), `the screen doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
     }, { timeout: 20000 }) },
   { doc: 'the screen pops up "text"',
@@ -1032,6 +1037,22 @@ const STEPS = [
   { doc: 'the admin saves the show display layout "combined" | "cycle"',
     re: new RegExp(`^the admin saves the show display layout ${q}$`, 'i'),
     fn: async (ctx, layout) => { await adminOk(ctx, 'PUT', '/display', { layout }); } },
+  { doc: 'the admin ticks "Show display on"   (Settings → Show Display; saves straight away)',
+    re: /^the admin ticks "show display on"$/i,
+    browser: true,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.waitForSelector('#sdEnabled', { timeout: 8000 });
+      await p.click('#sdEnabled');
+      await p.waitForTimeout(1200);
+    } },
+  { doc: 'the show display is on now   (its state answers)',
+    re: /^the show display is on now$/i,
+    fn: async (ctx) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      assert(d.settings.enabled === true, 'still off');
+      ctx.displayKey = d.settings.key;
+    } },
   { doc: 'phones vote for "C" and "D" at once   (one phone per song, no browser)',
     re: new RegExp(`^phones vote for ${LIST} at once$`, 'i'),
     fn: async (ctx, list) => {

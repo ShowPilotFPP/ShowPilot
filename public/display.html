@@ -362,7 +362,9 @@
     fit();
   }
   function render() {
-    if (errorMsg) { frame.textContent = ''; frame.appendChild(h('div', 'msg', errorMsg)); built = ''; return; }
+    // fit() first: before the first good answer the stage has no size, and a
+    // message in a 0×0 stage is a black screen.
+    if (errorMsg) { fit(); frame.style.filter = 'none'; frame.textContent = ''; frame.appendChild(h('div', 'msg', errorMsg)); built = ''; return; }
     if (!st) return;
     applyLook();
     const s = S();

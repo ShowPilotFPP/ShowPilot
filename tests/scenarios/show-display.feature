@@ -62,6 +62,10 @@ Scenario: The owner sets it up on the Show Display settings page
   Then the admin sees "Display address"
   And the admin sees "Live pop-ups"
   And the admin sees "Panels take turns"
+  And the admin sees "The show display is off, so this address shows a note"
+  When the admin ticks "Show display on"
+  Then the show display is on now
+  And the admin does not see "The show display is off, so this address shows a note"
 
 Scenario: Photo of everything at once
   Given the show has songs "Alpha", "Bravo" and "Charlie"

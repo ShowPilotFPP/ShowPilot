@@ -4,7 +4,7 @@ The show display is a full-screen page for a TV or monitor in your window. Peopl
 
 ## Setting up a screen
 
-1. Turn on **Show display on** and press **Save**.
+1. Tick **Show display on**. Like the rest of the admin, changes on this page save by themselves.
 2. Open the **Display address** on the screen's browser: a smart TV, a streaming stick, an old laptop or a Raspberry Pi all work. **Show QR** gives you a code to scan with the screen's browser so you don't have to type the address.
 3. Make the browser full screen (F11 on a computer) and leave it running.
 
@@ -37,5 +37,5 @@ The show counts as off while the mode is Off, or when no song has played for 10 
 
 ## Things to know
 
-- The preview uses pretend votes and pop-ups. Changes show there straight away; **Save** sends them to your screens within a few seconds.
+- The preview uses pretend votes and pop-ups. Changes show there straight away and reach your screens within a few seconds.
 - The display isn't counted as a viewer and can't vote or request.

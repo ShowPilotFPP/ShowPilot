@@ -359,6 +359,7 @@
     renderTable();
     const good = [];
     const bad = [];
+    const touched = new Set();   // songs that got new lyrics
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       say('Reading ' + (files.length > 1 ? (i + 1) + ' of ' + files.length + ': ' : '') + f.name + '…');
@@ -366,12 +367,22 @@
       const q = '?name=' + encodeURIComponent(f.name) + (sequence ? '&sequence=' + encodeURIComponent(sequence) : '');
       const r = await call('/lyrics/upload' + q, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
       if (r.ok && r.data && r.data.ok) {
+        touched.add(r.data.sequence);
         const song = (data.songs.find(s => s.name === r.data.sequence) || { displayName: r.data.sequence }).displayName;
         good.push(song + (r.data.lines ? ' (' + r.data.lines + ' lines)' : ' (no lyric track found: pick one under Tracks)'));
       } else bad.push(f.name + ': ' + ((r.data && r.data.error) || (r.status === 413 ? 'too big' : 'didn’t upload')));
     }
     busy = false;
     await load();
+    // The open Tracks & preview window shows what was there before the
+    // upload until it's refetched (beta.21 fix): new tracks, new lines,
+    // and a Fix words panel built from the old words.
+    if (openRow && touched.has(openRow)) {
+      fix = null;
+      const s = data.songs.find(x => x.name === openRow);
+      if (!s || !s.lyrics) { openRow = null; preview = null; renderTable(); }
+      else { preview = null; renderTable(); await loadPreview(openRow); }
+    }
     const msg = [];
     if (good.length) msg.push('Added lyrics for ' + good.join(', ') + '.');
     if (bad.length) msg.push(...bad);

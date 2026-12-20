@@ -946,6 +946,14 @@ const STEPS = [
   { doc: 'lyrics are on | off   (Lyrics page)',
     re: /^lyrics are (on|off)$/i,
     fn: async (ctx, on) => { await adminOk(ctx, 'PUT', '/config', { lyrics_enabled: on.toLowerCase() === 'on' ? 1 : 0 }); } },
+  { doc: 'the admin replaces the lyrics of "Song" with "comma-test.xsq" on the Lyrics page   (its Replace button, as a person would)',
+    re: new RegExp(`^the admin replaces the lyrics of ${q} with ${q} on the Lyrics page$`, 'i'),
+    fn: async (ctx, song, file) => {
+      const p = pageOf(ctx, 'admin');
+      await p.evaluate((song) => document.getElementById('lyrRowFile').setAttribute('data-seq', song), song);
+      await (await p.$('#lyrRowFile')).setInputFiles(require('path').join(__dirname, '..', 'fixtures', file));
+      await p.waitForTimeout(2500);
+    } },
   { doc: 'the admin uploads the lyrics file "lyrics-test.xsq" [for "A"]   (from tests/fixtures; "it is accepted" / "it is refused" check it)',
     re: new RegExp(`^the admin uploads the lyrics file ${q}(?: for ${q})?$`, 'i'),
     fn: async (ctx, file, song) => {

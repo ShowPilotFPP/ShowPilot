@@ -124,3 +124,13 @@ Scenario: A short word at the start isn't swallowed by the word after it
   Then the lyrics of "Fix Test" show "I'll have a red sled without you" once
   And the lyrics of "Fix Test" have the word "I'll" from 1000 ms
   And the lyrics of "Fix Test" have the word "without" from 3500 ms
+
+Scenario: An open Tracks & preview window shows the new lyrics after a new file for that song
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  When the admin opens the Lyrics page
+  And the admin opens Tracks & preview for "Lyrics Test"
+  Then the admin sees "Here comes the big finish"
+  When the admin replaces the lyrics of "Lyrics Test" with "comma-test.xsq" on the Lyrics page
+  Then the admin sees "lights are glowing on the ground"
+  And the admin does not see "Here comes the big finish"

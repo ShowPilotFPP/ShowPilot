@@ -32,7 +32,7 @@ A sequence often has several timing tracks: beats, a lead singer, a chorus, mayb
 - Different words at the same time (a lead line and a "ding dong" behind it) both show.
 - **What viewers see** lists every line with its start time.
 
-A lyric track in xLights has lines (phrases) and words. If a track only has lines, the words are spread evenly over each line. If a track has the whole song as one line, or one word per line, ShowPilot breaks its words into lines at the pauses instead.
+A lyric track in xLights has lines (phrases) and words. If a track only has lines, the words are spread evenly over each line. If a track has the whole song as one line, or one word per line, ShowPilot breaks its words into lines at the pauses instead. A long line with a comma in the middle (two sung lines in one) is split at the comma.
 
 Sound-only lines ("ah ah ah", "Oooh", "E E E", "mm") are left out. They're usually backing vocals timed for singing faces, not words anyone needs to read.
 

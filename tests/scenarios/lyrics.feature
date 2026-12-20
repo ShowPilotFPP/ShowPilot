@@ -108,3 +108,11 @@ Scenario: Words pasted line by line become the lines viewers see
   And the lyrics of "Lyrics Test" show "Sing it" once
   And the lyrics of "Lyrics Test" show "loud tonight" once
   And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms
+
+Scenario: Two sung lines joined by a comma show as two lines
+  Given the show has songs "Comma Test", "Bravo" and "Charlie"
+  When the admin uploads the lyrics file "comma-test.xsq"
+  Then it is accepted
+  And "Comma Test" has 2 lines of lyrics
+  And the lyrics of "Comma Test" show "Snow is falling all around," once
+  And the lyrics of "Comma Test" show "lights are glowing on the ground" once

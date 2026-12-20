@@ -189,3 +189,18 @@ Scenario: Automatic timing checks there's disk space before it starts
   And the admin opens Auto-time for "Lyrics Test"
   Then the admin sees "Not enough disk space"
   And the "Time these lyrics" button is greyed out
+
+Scenario: A song timed automatically but not saved yet says so in the list
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 30 seconds of audio for "Lyrics Test"
+  And the automatic timing engine has heard "Lyrics Test" as "Jingle@1000 bells@1500 snow@2500 sing@5000 it@5400 loud@6000 tonight@6500"
+  When the admin opens the Lyrics page
+  And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Sing it loud tonight"
+  And the admin opens the Lyrics page
+  Then the admin sees "has been timed automatically"
+  And the admin sees "Timed: check and save"
+  When the admin clicks "Check and save"
+  And the admin clicks "Save these lyrics"
+  Then the admin sees "Auto-timed"
+  And the admin does not see "has been timed automatically"
+  And the Sequences page marks "Lyrics Test" as having lyrics

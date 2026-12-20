@@ -87,6 +87,7 @@
 #lyrRoot .lyr-tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 0.72rem; white-space: nowrap; }
 #lyrRoot .lyr-tag.yes { background: var(--status-success-soft); color: var(--status-success); }
 #lyrRoot .lyr-tag.no { background: var(--bg-input); color: var(--text-muted); }
+#lyrRoot .lyr-tag.wait { margin-left: 0.3rem; border: 0; background: var(--status-warning-soft, rgba(234,179,8,.15)); color: var(--status-warning, #b45309); font-weight: 600; cursor: pointer; min-height: 0; height: auto; }
 #lyrRoot .lyr-first { color: var(--text-muted); font-size: 0.8rem; max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lyrRoot .lyr-detail td { background: var(--bg-input); }
 #lyrRoot .lyr-tracks { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.25rem 0 0.75rem; }
@@ -193,13 +194,21 @@
     const withLyrics = data.songs.filter(s => s.lyrics && s.lyrics.lines).length;
     $('lyrCount').textContent = withLyrics + ' of ' + data.songs.length + ' songs have lyrics';
     if (!songs.length) body.appendChild(h('tr', {}, h('td', { colspan: '4', class: 'muted' }, data.songs.length ? 'No songs match.' : 'No songs yet. Sync your sequences first.')));
+    const aj = data.autoJob;
+    const waitSong = aj && aj.state === 'waiting' ? data.songs.find(x => x.name === aj.sequence) : null;
+    if (waitSong && !(auto && auto.sequence === waitSong.name)) body.appendChild(h('tr', { class: 'lyr-waiting' }, h('td', { colspan: '4' },
+      h('div', { class: 'lyr-warn', style: 'display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;' },
+        h('span', { style: 'flex:1;' }, '“' + waitSong.displayName + '” has been timed automatically, but it isn’t saved yet. Check it and press Save these lyrics to use it.'),
+        h('button', { type: 'button', onclick: () => openAuto(waitSong) }, 'Check and save')))));
     for (const s of songs) {
       const L = s.lyrics;
       const has = !!(L && L.lines);
       const isOpen = openRow === s.name;
       body.appendChild(h('tr', { 'data-song': s.name },
         h('td', {}, h('div', { style: 'font-weight:600;' }, s.displayName), s.artist ? h('div', { class: 'muted', style: 'font-size:0.8rem;' }, s.artist) : null),
-        h('td', {}, has ? h('span', { class: 'lyr-tag yes' }, L.lines + ' lines') : h('span', { class: 'lyr-tag no' }, L ? 'No track picked' : 'None')),
+        h('td', {}, has ? h('span', { class: 'lyr-tag yes' }, L.lines + ' lines') : h('span', { class: 'lyr-tag no' }, L ? 'No track picked' : 'None'),
+          aj && aj.sequence === s.name && aj.state === 'running' ? h('span', { class: 'lyr-tag wait' }, 'Being timed…') : null,
+          aj && aj.sequence === s.name && aj.state === 'waiting' ? h('button', { type: 'button', class: 'lyr-tag wait', title: 'The automatic timing is done. Check it and save it to use it.', onclick: () => { if (!(auto && auto.sequence === s.name)) openAuto(s); } }, 'Timed: check and save') : null),
         h('td', {}, h('div', { class: 'lyr-first', title: has ? L.first : '' }, has ? L.first : '')),
         h('td', {}, h('div', { class: 'lyr-btns' },
           L ? h('button', { type: 'button', class: 'secondary', disabled: busy, onclick: () => toggleRow(s.name) }, isOpen && !auto ? 'Close' : 'Tracks & preview') : null,
@@ -462,6 +471,7 @@
     }
     auto.unreachable = false;
     auto.st = r.data;
+    { const j = r.data.job; data.autoJob = j ? { sequence: j.sequence, state: !j.finishedAt ? 'running' : j.result && !j.saved ? 'waiting' : j.error && j.error !== 'Stopped.' ? 'failed' : 'done' } : null; }
     const st = auto.st;
     const running = st && ((st.install && st.install.running) || (st.job && !st.job.finishedAt && st.job.sequence === auto.sequence));
     renderTable();

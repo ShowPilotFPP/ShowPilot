@@ -1185,7 +1185,11 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
 // GET → { enabled, songs: [{ name, displayName, artist, lyrics|null }] }.
 router.get('/lyrics', requireAdmin, (req, res) => {
   const cfg = getConfig();
-  res.json({ enabled: cfg.lyrics_enabled === 1, songs: require('../lib/lyrics').list() });
+  // The automatic timing's last song (beta.37), so the list can say it's
+  // being timed, or timed and waiting to be checked and saved.
+  let autoJob = null;
+  try { const j = require('../lib/auto-lyrics').status().job; if (j) autoJob = { sequence: j.sequence, state: !j.finishedAt ? 'running' : j.result && !j.saved ? 'waiting' : j.error && j.error !== 'Stopped.' ? 'failed' : 'done' }; } catch (_) {}
+  res.json({ enabled: cfg.lyrics_enabled === 1, songs: require('../lib/lyrics').list(), autoJob });
 });
 // Upload one .xsq / .xtiming (raw body). ?name=<file name>[&sequence=<song>].
 // Without sequence the file is matched to a song by its name (or the audio

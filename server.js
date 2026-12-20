@@ -223,6 +223,38 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
   res.type('audio/mpeg');
   res.sendFile(f);
 });
+// Show display (v0.33.290-beta.6+, lib/show-display.js): state for the
+// full-screen /display page, its QR code and background picture. A key in
+// the address when the owner requires one. Not a viewer: nothing here is
+// counted or can vote.
+{
+  const sd = require('./lib/show-display');
+  const QRCode = require('qrcode');
+  const r = express.Router();
+  r.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Robots-Tag', 'noindex');
+    const s = sd.settings();
+    if (!s.enabled) return res.status(404).json({ error: 'The show display is off.', off: true });
+    if (!sd.keyOk(req, s)) return res.status(403).json({ error: 'This screen needs the display link with its key.', needsKey: true });
+    req.sdSettings = s;
+    next();
+  });
+  r.get('/state', (req, res) => res.json(sd.state(req, req.query.since)));
+  r.get('/qr.svg', async (req, res) => {
+    try {
+      const svg = await QRCode.toString(sd.publicUrl(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+      res.type('image/svg+xml').send(svg);
+    } catch (e) { res.status(500).end(); }
+  });
+  r.get('/background', (req, res) => {
+    const f = sd.backgroundFile();
+    if (!f) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.sendFile(f);
+  });
+  app.use('/api/display', r);
+}
 app.use('/api', require('./routes/viewer'));
 
 // ============================================================
@@ -720,6 +752,13 @@ async function serveViewerPage(req, res) {
   }
 }
 app.get('/', serveViewerPage);
+// Show display (v0.33.290-beta.6+): the page itself; it asks /api/display/state
+// whether it's on and whether its key is right.
+app.get('/display', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.sendFile(path.join(__dirname, 'public', 'display.html'));
+});
 // Admin preview (v0.33.288-beta.21+, GitHub #127): its own address, only for
 // signed-in admins; anyone else goes to the normal page. The show's normal
 // address always shows the live template, admins included.

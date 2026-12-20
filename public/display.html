@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Show display</title>
+<!--
+  ShowPilot show display (v0.33.290-beta.6+, lib/show-display.js).
+  A full-screen page for a TV or monitor in a window. Polls
+  /api/display/state every 2 s; pop-ups come from the change between two
+  answers (plus show button / trigger events from the server).
+  ?key=…   the display key, when the owner requires one
+  ?demo=1  pretend data, for the admin's preview (settings arrive by
+           postMessage from the admin page on the same origin)
+  Everything visible is set with textContent.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #fff; cursor: none; }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+  #bg, #bgpic { position: absolute; inset: 0; }
+  #bgpic { background-size: cover; background-position: center; opacity: .55; }
+  #bgshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.65)); display: none; }
+  #frame { position: absolute; inset: 0; transition: filter .8s; }
+  .top { position: absolute; left: var(--m); right: var(--m); top: calc(var(--m) * .7); display: flex; align-items: center; justify-content: space-between; font-size: var(--f-label); font-weight: 700; }
+  .top .name { display: flex; align-items: center; gap: .45em; }
+  .top .dot { width: .45em; height: .45em; border-radius: 50%; background: var(--accent); }
+  .top .clock { font-weight: 600; opacity: .8; font-variant-numeric: tabular-nums; }
+  .body { position: absolute; left: var(--m); right: var(--m); top: calc(var(--m) + 90px); bottom: calc(var(--m) + 70px); }
+  .panel { position: absolute; inset: 0; display: flex; align-items: center; gap: 100px; opacity: 0; transition: opacity .7s, transform .7s; pointer-events: none; }
+  .panel.on { opacity: 1; transform: none; }
+  .t-slide .panel { transform: translateX(6%); }
+  .t-slide .panel.on { transform: none; }
+  .t-none .panel { transition: none; }
+  .kicker { font-size: var(--f-label); font-weight: 700; letter-spacing: .14em; color: var(--accent); text-transform: uppercase; }
+  .huge { font-size: var(--f-huge); font-weight: 800; line-height: 1.03; letter-spacing: -.02em; }
+  .big { font-size: var(--f-big); }
+  .soft { opacity: .8; }
+  .qrbox { background: #fff; border-radius: 36px; padding: 30px; flex: none; line-height: 0; }
+  .qrbox img { display: block; }
+  .bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.16); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 7px; transition: width .6s; }
+  .cover { width: 520px; height: 520px; flex: none; border-radius: 32px; background: linear-gradient(135deg, var(--accent), #12040a); background-size: cover; background-position: center; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .rows { display: flex; flex-direction: column; gap: 30px; width: 100%; }
+  .row .l { display: flex; justify-content: space-between; gap: 30px; font-size: calc(var(--f-big) * .78); font-weight: 700; }
+  .row .l span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .l span:last-child { font-variant-numeric: tabular-nums; flex: none; }
+  .row .bar { height: 22px; border-radius: 11px; margin-top: 12px; }
+  .row .bar > i { border-radius: 11px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px; width: 100%; }
+  .card { background: rgba(255,255,255,.1); border-radius: 28px; padding: 44px; font-size: calc(var(--f-big) * .72); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
+  .center { flex-direction: column; justify-content: center; text-align: center; gap: 30px; }
+  .count { font-size: calc(var(--f-huge) * 1.6); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .dots { position: absolute; left: 0; right: 0; bottom: calc(var(--m) * .55); display: flex; justify-content: center; gap: 16px; }
+  .dots i { width: 14px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.35); transition: width .3s, background .3s; }
+  .dots i.on { width: 48px; background: var(--accent); }
+  .corner { position: absolute; right: var(--m); bottom: calc(var(--m) * .6); background: #fff; padding: 10px; border-radius: 14px; line-height: 0; transition: opacity .5s; }
+  .pop { position: absolute; display: flex; align-items: center; gap: 22px; padding: 26px 40px; border-radius: 24px; background: rgba(0,0,0,.75); font-size: var(--f-label); font-weight: 600; box-shadow: 0 20px 60px rgba(0,0,0,.45); max-width: 70%; opacity: 0; transition: opacity .35s, transform .35s; }
+  .pop.show { opacity: 1; }
+  .pop .d { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); flex: none; }
+  .pop.bottom { left: 50%; bottom: calc(var(--m) + 60px); transform: translate(-50%, 20px); }
+  .pop.bottom.show { transform: translate(-50%, 0); }
+  .pop.top { left: 50%; top: calc(var(--m) * .6); transform: translate(-50%, -20px); }
+  .pop.top.show { transform: translate(-50%, 0); }
+  .pop.corner { right: var(--m); top: calc(var(--m) + 90px); transform: translateX(20px); }
+  .pop.corner.show { transform: none; }
+  .ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: rgba(0,0,0,.35); display: flex; align-items: center; gap: 70px; padding: 0 var(--m); font-size: calc(var(--f-label) * .9); white-space: nowrap; overflow: hidden; }
+  .ticker b { color: var(--accent); flex: none; }
+  .combined { position: absolute; inset: 0; display: grid; grid-template-columns: 1.25fr 1fr .8fr; gap: 56px; align-items: center; }
+  .combined .huge { font-size: calc(var(--f-huge) * .62); }
+  .combined .row .l { font-size: calc(var(--f-big) * .55); }
+  .combined .rows { gap: 22px; }
+  .combined .row .bar { height: 12px; margin-top: 8px; }
+  .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 48px; padding: 80px; color: #ddd; background: #05070c; }
+  .portrait .panel { flex-direction: column; justify-content: center; text-align: center; gap: 60px; }
+  .portrait .cover { width: 640px; height: 640px; }
+  .portrait .cards { grid-template-columns: 1fr; }
+  .portrait .combined { grid-template-columns: 1fr; grid-template-rows: auto auto auto; text-align: center; }
+  .portrait .rows { text-align: left; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="bg"></div><div id="bgpic"></div><div id="bgshade"></div><div id="frame"></div></div>
+<script>
+(function () {
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  const KEY = params.get('key') || '';
+  const DEMO = params.get('demo') === '1';
+  const LOOKS = {
+    night: 'linear-gradient(160deg,#0b1a33 0%,#000814 100%)',
+    dark: '#05070c',
+    evergreen: 'linear-gradient(160deg,#0d2f20 0%,#03100a 100%)',
+    candy: 'linear-gradient(160deg,#3d0b14 0%,#11040a 100%)',
+  };
+  const SIZES = { m: [34, 56, 120], l: [40, 64, 140], xl: [46, 74, 160] };
+  const stage = document.getElementById('stage');
+  const frame = document.getElementById('frame');
+  let st = null;            // last state
+  let prev = null;          // the one before
+  let offset = 0;           // server clock − ours
+  let panelIdx = 0;
+  let panelTimer = null;
+  let pops = [];
+  let popShowing = false;
+  let lastEvent = 0;
+  let built = '';           // signature of what's built
+  let errorMsg = '';
+
+  function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e; }
+  const now = () => Date.now() + offset;
+  const S = () => (st && st.settings) || {};
+
+  // ---- Fit the 1920×1080 stage to the screen ----
+  function portraitMode() {
+    const s = S();
+    const winPortrait = innerHeight > innerWidth * 1.05;
+    return { portrait: winPortrait || s.orientation !== 'landscape', rotate: !winPortrait && s.orientation !== 'landscape' ? (s.orientation === 'portrait-left' ? -90 : 90) : 0 };
+  }
+  function fit() {
+    const pm = portraitMode();
+    const W = pm.portrait ? 1080 : 1920, H = pm.portrait ? 1920 : 1080;
+    stage.style.width = W + 'px'; stage.style.height = H + 'px';
+    const vw = innerWidth, vh = innerHeight;
+    const rw = pm.rotate ? H : W, rh = pm.rotate ? W : H;
+    const k = Math.min(vw / rw, vh / rh);
+    const ox = (vw - rw * k) / 2, oy = (vh - rh * k) / 2;
+    let t = 'translate(' + ox + 'px,' + oy + 'px) scale(' + k + ')';
+    if (pm.rotate === 90) t += ' translate(' + H + 'px,0) rotate(90deg)';
+    if (pm.rotate === -90) t += ' translate(0,' + W + 'px) rotate(-90deg)';
+    stage.style.transform = t + burnShift();
+    stage.classList.toggle('portrait', pm.portrait);
+  }
+  let burn = [0, 0];
+  function burnShift() { return S().burnProtect ? ' translate(' + burn[0] + 'px,' + burn[1] + 'px)' : ''; }
+  setInterval(() => { burn = [Math.round(Math.random() * 12 - 6), Math.round(Math.random() * 12 - 6)]; fit(); }, 180000);
+  addEventListener('resize', fit);
+
+  // ---- Data ----
+  async function poll() {
+    if (DEMO) return;
+    try {
+      const r = await fetch('/api/display/state?since=' + lastEvent + (KEY ? '&key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) { showError(d && d.error ? d.error + (d.off ? ' Turn it on in ShowPilot → Settings → Show display.' : '') : 'Can’t reach the show right now.'); return setTimeout(poll, 10000); }
+      take(d);
+    } catch (_) { showError('Can’t reach the show right now. Trying again…'); return setTimeout(poll, 10000); }
+    setTimeout(poll, 2000);
+  }
+  let version = null;
+  function take(d) {
+    errorMsg = '';
+    offset = (d.serverNowMs || Date.now()) - Date.now();
+    if (version && d.version && d.version !== version && !DEMO) return location.reload();
+    version = d.version || version;
+    prev = st; st = d;
+    if (d.events) for (const e of d.events) { if (e.id > lastEvent && S().popKinds && S().popKinds.buttons && prev) pop(e.text); }
+    lastEvent = Math.max(lastEvent, d.lastEventId || 0);
+    if (prev) diff(prev, d);
+    render();
+  }
+  function showError(m) { errorMsg = m; render(); }
+
+  // ---- Pop-ups from what changed ----
+  function diff(a, b) {
+    const s = S();
+    if (!s.popups || !b.showOn) return;
+    const k = s.popKinds || {};
+    const verb = { votes: 'voted for', queue: 'requested', race: 'tapped for' };
+    if (k.song && b.nowPlaying && (!a.nowPlaying || a.nowPlaying.name !== b.nowPlaying.name)) pop('Now playing: ' + b.nowPlaying.title);
+    const ab = a.board || { rows: [] }, bb = b.board || { rows: [] };
+    if (ab.kind === bb.kind && bb.kind === 'votes' && k.votes) {
+      const before = Object.fromEntries(ab.rows.map(r => [r.key, r.n]));
+      const ups = bb.rows.map(r => ({ t: r.title, d: r.n - (before[r.key] || 0) })).filter(x => x.d > 0);
+      const n = ups.reduce((x, y) => x + y.d, 0);
+      if (n > 1 && s.popBatch) pop(n + ' people just voted');
+      else ups.forEach(u => { for (let i = 0; i < Math.min(u.d, 3); i++) pop('Someone just ' + verb.votes + ' ' + u.t); });
+    }
+    if (ab.kind === bb.kind && bb.kind === 'queue' && k.requests) {
+      const had = new Set(ab.rows.map(r => r.key));
+      const fresh = bb.rows.filter(r => !had.has(r.key) && (!ab.rows.length || r.id > Math.max(...ab.rows.map(x => x.id))));
+      if (fresh.length > 1 && s.popBatch) pop(fresh.length + ' people just requested songs');
+      else fresh.forEach(r => pop('Someone just requested ' + r.title));
+    }
+    if (ab.kind === bb.kind && bb.kind === 'race' && k.race) {
+      const before = Object.fromEntries(ab.rows.map(r => [r.key, r.n]));
+      bb.rows.forEach(r => { const o = before[r.key] || 0; if (Math.floor(r.n / 25) > Math.floor(o / 25)) pop(r.title + ' just hit ' + Math.floor(r.n / 25) * 25 + ' taps'); });
+    }
+    if (k.messages && a.messages && b.messages) {
+      const top = Math.max(0, ...a.messages.map(m => m.id));
+      if (b.messages.some(m => m.id > top)) pop('A new message on the wall');
+    }
+  }
+  function pop(text) {
+    if (pops.length > 4) pops.shift();
+    pops.push(text);
+    if (!popShowing) nextPop();
+  }
+  function nextPop() {
+    const el = document.getElementById('sp-pop');
+    if (!pops.length || !el) { popShowing = false; return; }
+    popShowing = true;
+    el.querySelector('span:last-child').textContent = pops.shift();
+    el.classList.add('show');
+    setTimeout(() => { el.classList.remove('show'); setTimeout(nextPop, 450); }, (S().popSeconds || 4) * 1000);
+  }
+
+  // ---- Panels ----
+  function boardInfo() {
+    const b = (st && st.board) || { kind: 'none', rows: [] };
+    if (b.kind === 'votes') return { title: 'Live vote', sub: b.total ? b.total + (b.total === 1 ? ' vote' : ' votes') + ' this round · the winner plays next' : 'Vote for the next song', b };
+    if (b.kind === 'queue') return { title: 'Coming up', sub: b.total ? b.total + (b.total === 1 ? ' song' : ' songs') + ' requested' : 'Request a song', b };
+    if (b.kind === 'race') return { title: 'Tap race', sub: b.winner ? b.winner + ' wins!' : 'Most taps wins', b };
+    return null;
+  }
+  function qrHeadline() {
+    const s = S();
+    if (s.qrHeadline) return s.qrHeadline;
+    const m = st && st.mode;
+    if (m === 'JUKEBOX') return 'Scan to request a song';
+    if (m === 'RACE') return 'Scan to join the race';
+    if (m === 'VOTING') return 'Scan to vote for the next song';
+    return 'Scan to tune in';
+  }
+  function qrUrl() { return DEMO ? '/api/admin/display/demo-qr.svg' : '/api/display/qr.svg' + (KEY ? '?key=' + encodeURIComponent(KEY) : ''); }
+  function qrImg(size) { const i = h('img'); i.src = qrUrl(); i.width = size; i.height = size; i.alt = 'QR code for the show page'; return i; }
+  function host() { try { return new URL(st.url).host; } catch (_) { return ''; } }
+
+  function available() {
+    const s = S();
+    const out = [];
+    const on = st && st.showOn;
+    if (!on) {
+      if (s.offAction === 'countdown') return [st && st.nextStartMs ? 'countdown' : 'qr'];
+      if (s.offAction === 'qr') return ['qr'];
+      if (s.offAction === 'custom') return [s.customText ? 'custom' : 'qr'];
+      if (s.offAction === 'black') return [];
+    }
+    for (const p of (s.panels || [])) {
+      if (!p.on) continue;
+      if (p.id === 'now' && !(st && st.nowPlaying)) continue;
+      if (p.id === 'board' && !boardInfo()) continue;
+      if (p.id === 'messages' && !(st && st.messages && st.messages.length)) continue;
+      if (p.id === 'custom' && !s.customText) continue;
+      if (p.id === 'countdown') continue;   // only between shows
+      out.push(p.id);
+    }
+    return out.length ? out : ['qr'];
+  }
+
+  function panelQr() {
+    const p = h('div', 'panel');
+    p.style.justifyContent = 'center';
+    const box = h('div', 'qrbox'); box.appendChild(qrImg(520)); p.appendChild(box);
+    const t = h('div'); t.style.maxWidth = '820px';
+    t.appendChild(h('div', 'huge', qrHeadline()));
+    const u = host(); if (u) { const d = h('div', 'big soft', u); d.style.marginTop = '28px'; t.appendChild(d); }
+    if (S().qrLine) { const d = h('div', 'big soft', S().qrLine); d.style.marginTop = '14px'; t.appendChild(d); }
+    p.appendChild(t);
+    return p;
+  }
+  function progressEl() {
+    const bar = h('div', 'bar'); bar.appendChild(h('i')); bar.dataset.progress = '1'; return bar;
+  }
+  function panelNow() {
+    const np = st.nowPlaying;
+    const p = h('div', 'panel');
+    const c = h('div', 'cover'); if (np.cover) c.style.backgroundImage = 'url("' + String(np.cover).replace(/["\\]/g, '') + '")'; p.appendChild(c);
+    const t = h('div'); t.style.flex = '1'; t.style.minWidth = '0';
+    t.appendChild(h('div', 'kicker', 'Now playing'));
+    const ti = h('div', 'huge', np.title); ti.style.marginTop = '18px'; t.appendChild(ti);
+    if (np.artist) { const a = h('div', 'big soft', np.artist); a.style.marginTop = '14px'; t.appendChild(a); }
+    if (np.durationSeconds) { const b = progressEl(); b.style.marginTop = '48px'; t.appendChild(b); }
+    if (st.upNext && st.upNext.title) { const n = h('div', 'soft'); n.style.cssText = 'font-size:var(--f-label);margin-top:44px'; n.appendChild(document.createTextNode('Up next: ')); n.appendChild(h('b', '', st.upNext.title)); t.appendChild(n); }
+    p.appendChild(t);
+    return p;
+  }
+  function rowsEl(bi, limit) {
+    const rows = h('div', 'rows');
+    const max = Math.max(1, ...bi.b.rows.map(r => r.n || 0));
+    bi.b.rows.slice(0, limit).forEach((r, i) => {
+      const row = h('div', 'row');
+      const l = h('div', 'l'); l.appendChild(h('span', '', (bi.b.kind === 'queue' ? (i + 1) + '. ' : '') + r.title)); l.appendChild(h('span', '', r.n === undefined ? '' : r.n));
+      row.appendChild(l);
+      if (bi.b.kind !== 'queue') { const bar = h('div', 'bar'); const fill = h('i'); fill.style.width = Math.round((r.n || 0) / max * 100) + '%'; bar.appendChild(fill); row.appendChild(bar); }
+      rows.appendChild(row);
+    });
+    if (!bi.b.rows.length) rows.appendChild(h('div', 'big soft', bi.b.kind === 'queue' ? 'No requests yet. Be the first!' : bi.b.kind === 'race' ? 'No taps yet. Start tapping!' : 'No votes yet. Be the first!'));
+    return rows;
+  }
+  function panelBoard() {
+    const bi = boardInfo();
+    const p = h('div', 'panel'); p.style.cssText = 'flex-direction:column;justify-content:center;align-items:stretch;gap:40px';
+    const head = h('div'); head.style.cssText = 'display:flex;align-items:baseline;gap:28px;flex-wrap:wrap';
+    const t = h('div', 'big', bi.title); t.style.fontWeight = '800'; head.appendChild(t);
+    head.appendChild(h('div', 'soft', bi.sub)).style.fontSize = 'var(--f-label)';
+    p.appendChild(head); p.appendChild(rowsEl(bi, 5));
+    return p;
+  }
+  function panelMessages() {
+    const p = h('div', 'panel'); p.style.cssText = 'flex-direction:column;justify-content:center;align-items:stretch;gap:40px';
+    const t = h('div', 'big', 'From the sidewalk'); t.style.fontWeight = '800'; p.appendChild(t);
+    const cards = h('div', 'cards');
+    st.messages.slice(0, 3).forEach(m => cards.appendChild(h('div', 'card', '“' + m.text + '”')));
+    p.appendChild(cards);
+    return p;
+  }
+  function panelCustom() {
+    const p = h('div', 'panel center');
+    const t = h('div', 'huge', S().customText); t.style.whiteSpace = 'pre-line'; t.style.maxWidth = '1500px'; p.appendChild(t);
+    if (S().customSub) p.appendChild(h('div', 'big soft', S().customSub));
+    return p;
+  }
+  function panelCountdown() {
+    const p = h('div', 'panel center');
+    p.appendChild(h('div', 'big soft', 'The show starts in'));
+    const c = h('div', 'count', '--'); c.dataset.countdown = '1'; p.appendChild(c);
+    if (st.hours) p.appendChild(h('div', 'big soft', st.hours));
+    return p;
+  }
+  const MAKERS = { qr: panelQr, now: panelNow, board: panelBoard, messages: panelMessages, custom: panelCustom, countdown: panelCountdown };
+
+  function combined() {
+    const g = h('div', 'combined');
+    const a = h('div');
+    if (st.nowPlaying) {
+      a.appendChild(h('div', 'kicker', 'Now playing'));
+      const t = h('div', 'huge', st.nowPlaying.title); t.style.marginTop = '16px'; a.appendChild(t);
+      if (st.nowPlaying.artist) { const x = h('div', 'soft', st.nowPlaying.artist); x.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(x); }
+      if (st.nowPlaying.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
+      if (st.upNext && st.upNext.title) { const n = h('div', 'soft', 'Up next: ' + st.upNext.title); n.style.cssText = 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
+    } else { const t = h('div', 'huge', st.showName || 'Welcome'); a.appendChild(t); }
+    g.appendChild(a);
+    const b = h('div');
+    const bi = boardInfo();
+    if (bi) { const t = h('div', 'kicker', bi.title); t.style.marginBottom = '26px'; b.appendChild(t); b.appendChild(rowsEl(bi, 5)); }
+    g.appendChild(b);
+    const c = h('div'); c.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center';
+    const box = h('div', 'qrbox'); box.style.padding = '22px'; box.style.borderRadius = '24px'; box.appendChild(qrImg(300)); c.appendChild(box);
+    const hl = h('div', '', qrHeadline()); hl.style.cssText = 'font-size:calc(var(--f-label)*.95);font-weight:700'; c.appendChild(hl);
+    if (S().qrLine) { const l = h('div', 'soft', S().qrLine); l.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(l); }
+    g.appendChild(c);
+    return g;
+  }
+
+  // ---- Build ----
+  function applyLook() {
+    const s = S();
+    const z = SIZES[s.textSize] || SIZES.l;
+    const m = [80, 130, 190][s.margin || 0];
+    stage.style.setProperty('--accent', s.accent || '#ef4444');
+    stage.style.setProperty('--f-label', z[0] + 'px'); stage.style.setProperty('--f-big', z[1] + 'px'); stage.style.setProperty('--f-huge', z[2] + 'px');
+    stage.style.setProperty('--m', m + 'px');
+    document.getElementById('bg').style.background = s.look === 'custom' ? 'linear-gradient(160deg,' + (s.accent || '#ef4444') + '44 0%,#05070c 75%)' : (LOOKS[s.look] || LOOKS.night);
+    const pic = document.getElementById('bgpic');
+    const bgUrl = s.hasBackground ? (DEMO ? '/api/admin/display/background-file?v=' : '/api/display/background?' + (KEY ? 'key=' + encodeURIComponent(KEY) + '&' : '') + 'v=') + encodeURIComponent(s.bgVersion || '') : '';
+    pic.style.backgroundImage = bgUrl ? 'url("' + bgUrl + '")' : 'none';
+    document.getElementById('bgshade').style.display = bgUrl ? 'block' : 'none';
+    const off = st && !st.showOn;
+    frame.style.filter = off && s.offAction === 'dim' ? 'brightness(.25)' : off && s.offAction === 'black' ? 'brightness(0)' : 'none';
+    fit();
+  }
+  function render() {
+    if (errorMsg) { frame.textContent = ''; frame.appendChild(h('div', 'msg', errorMsg)); built = ''; return; }
+    if (!st) return;
+    applyLook();
+    const s = S();
+    const list = available();
+    const combinedOn = s.layout === 'combined' && st.showOn;
+    // Rebuild everything only when what's shown changes; numbers in place otherwise.
+    const sig = JSON.stringify([combinedOn, list, s, st.showName, st.mode, st.nowPlaying && st.nowPlaying.name, st.upNext && st.upNext.title, st.board, st.messages, st.hours, !!st.nextStartMs, st.url]);
+    if (sig === built) return;
+    const keepIdx = built && list.length ? panelIdx % list.length : 0;
+    built = sig;
+    frame.textContent = '';
+    frame.className = '';
+    const top = h('div', 'top');
+    const nm = h('div', 'name');
+    if (s.showName && st.showName) { nm.appendChild(h('span', 'dot')); nm.appendChild(h('span', '', st.showName)); }
+    top.appendChild(nm);
+    const ck = h('div', 'clock'); ck.dataset.clock = '1'; if (!s.clock) ck.style.display = 'none'; top.appendChild(ck);
+    frame.appendChild(top);
+    const body = h('div', 'body');
+    frame.appendChild(body);
+    if (combinedOn) {
+      body.appendChild(combined());
+      if (st.messages && st.messages.length) {
+        const t = h('div', 'ticker'); t.appendChild(h('b', '', 'Messages'));
+        st.messages.slice(0, 4).forEach(m => t.appendChild(h('span', '', '“' + m.text + '”')));
+        frame.appendChild(t);
+      }
+    } else {
+      list.forEach((id, i) => { const el = MAKERS[id](); el.dataset.panel = id; body.appendChild(el); });
+      const dots = h('div', 'dots');
+      if (list.length > 1) list.forEach(() => dots.appendChild(h('i')));
+      frame.appendChild(dots);
+      if (s.cornerQr) { const c = h('div', 'corner'); c.appendChild(qrImg(130)); frame.appendChild(c); }
+    }
+    // The pop-up lives outside the frame so a rebuild doesn't cut one short.
+    let p = document.getElementById('sp-pop');
+    if (!p) { p = h('div', 'pop'); p.id = 'sp-pop'; p.setAttribute('role', 'status'); p.appendChild(h('span', 'd')); p.appendChild(h('span')); stage.appendChild(p); }
+    p.className = 'pop ' + (s.popPos || 'bottom') + (p.classList.contains('show') ? ' show' : '');
+    panelIdx = keepIdx;
+    // No fade when only the numbers changed.
+    frame.classList.add('t-none');
+    showPanel();
+    tick();
+    requestAnimationFrame(() => requestAnimationFrame(() => { frame.classList.remove('t-none'); frame.classList.add('t-' + (s.transition || 'fade')); }));
+  }
+  function showPanel() {
+    const panels = [...frame.querySelectorAll('.panel')];
+    if (!panels.length) return;
+    const i = panelIdx % panels.length;
+    panels.forEach((p, j) => p.classList.toggle('on', j === i));
+    frame.querySelectorAll('.dots i').forEach((d, j) => d.classList.toggle('on', j === i));
+    const c = frame.querySelector('.corner');
+    if (c) c.style.opacity = panels[i].dataset.panel === 'qr' ? '0' : '1';
+    clearTimeout(panelTimer);
+    if (panels.length > 1) panelTimer = setTimeout(() => { panelIdx++; showPanel(); }, (S().seconds || 10) * 1000);
+  }
+  // Clock, progress and countdown, every second.
+  function tick() {
+    const t = now();
+    const ck = frame.querySelector('[data-clock]');
+    if (ck) ck.textContent = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const np = st && st.nowPlaying;
+    frame.querySelectorAll('[data-progress] > i').forEach(i => {
+      const f = np && np.startedAt && np.durationSeconds ? Math.min(1, Math.max(0, (t - np.startedAt) / (np.durationSeconds * 1000))) : 0;
+      i.style.width = (f * 100).toFixed(1) + '%';
+    });
+    const cd = frame.querySelector('[data-countdown]');
+    if (cd && st && st.nextStartMs) {
+      let s = Math.max(0, Math.round((st.nextStartMs - t) / 1000));
+      const hh = Math.floor(s / 3600); s -= hh * 3600; const mm = Math.floor(s / 60); const ss = s % 60;
+      cd.textContent = (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0');
+    }
+  }
+  setInterval(tick, 1000);
+
+  // Fresh page every night (4 a.m. here), for screens that run for weeks.
+  setInterval(() => { const d = new Date(); if (!DEMO && S().nightlyReload && d.getHours() === 4 && d.getMinutes() === 0) location.reload(); }, 50000);
+
+  // ---- Demo (admin preview) ----
+  if (DEMO) {
+    document.body.style.cursor = 'default';
+    const songs = ['Wizards in Winter', 'Carol of the Bells', 'Jingle Bell Rock', 'Feliz Navidad'];
+    const votes = { 'Wizards in Winter': 12, 'Carol of the Bells': 9, 'Jingle Bell Rock': 5, 'Feliz Navidad': 3 };
+    let qid = 10, queue = [{ id: 7, t: 'Carol of the Bells' }, { id: 8, t: 'Jingle Bell Rock' }];
+    let demo = { mode: 'VOTING', off: false, settings: {}, showName: 'Your Show', url: location.origin };
+    const start = Date.now() - 50000;
+    const make = () => {
+      const m = demo.mode;
+      const board = m === 'VOTING' ? { kind: 'votes', rows: Object.keys(votes).sort((a, b) => votes[b] - votes[a]).map(k => ({ key: k, title: k, n: votes[k] })), total: Object.values(votes).reduce((a, b) => a + b, 0) }
+        : m === 'JUKEBOX' ? { kind: 'queue', rows: queue.slice(-5).map(q => ({ key: 'q' + q.id, id: q.id, title: q.t })), total: queue.length }
+        : { kind: 'race', rows: Object.keys(votes).sort((a, b) => votes[b] - votes[a]).map(k => ({ key: k, title: k, n: votes[k] * 6 })), total: 0 };
+      return { version: 'demo', serverNowMs: Date.now(), settings: demo.settings, showName: demo.showName, url: demo.url, mode: m, showOn: !demo.off,
+        nowPlaying: demo.off ? null : { name: 'A Holly Jolly Christmas', title: 'A Holly Jolly Christmas', artist: 'Burl Ives', cover: null, startedAt: start, durationSeconds: 133 },
+        upNext: demo.off ? null : { title: 'Wizards in Winter' }, board: demo.off ? { kind: 'none', rows: [] } : board,
+        messages: [{ id: 1, text: 'Best display in town. The snow machine is a hit!' }, { id: 2, text: 'Merry Christmas from all of us!' }, { id: 3, text: 'My kids made us drive by three times.' }],
+        nextStartMs: Date.now() + 42 * 60000 + 15000, hours: demo.settings.showStart ? 'Nightly from ' + demo.settings.showStart : 'Nightly 5:30 – 10 PM', events: [], lastEventId: 0 };
+    };
+    addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'sp-display-demo') return;
+      demo = Object.assign(demo, e.data.demo || {});
+      built = '';
+      take(make());
+    });
+    setInterval(() => {
+      const s = demo.settings || {};
+      if (demo.mode === 'JUKEBOX') { queue.push({ id: ++qid, t: songs[Math.floor(Math.random() * songs.length)] }); if (queue.length > 6) queue.shift(); }
+      else { const k = songs[Math.floor(Math.random() * songs.length)]; votes[k] += demo.mode === 'RACE' ? 5 : 1; }
+      take(make());
+    }, 3500);
+    take(make());
+    if (parent !== window) parent.postMessage({ type: 'sp-display-ready' }, location.origin);
+  } else poll();
+})();
+</script>
+</body>
+</html>

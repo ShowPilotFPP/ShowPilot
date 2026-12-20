@@ -988,6 +988,65 @@ const STEPS = [
       await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
       await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
     } },
+  // ---- Show display (v0.33.290-beta.7+) ----
+  { doc: 'the show display is on [without a key] [with panels "qr" and "board"] [showing each panel for N seconds]',
+    re: new RegExp(`^the show display is on( without a key)?(?: with panels ${LIST})?(?: showing each panel for (\\d+) seconds)?$`, 'i'),
+    fn: async (ctx, nokey, panels, secs) => {
+      const body = { enabled: true, keyRequired: !nokey };
+      if (panels) { const want = names(panels); body.panels = ['qr', 'now', 'board', 'messages', 'custom', 'countdown'].map(id => ({ id, on: want.includes(id) })); }
+      if (secs) body.seconds = Number(secs);
+      const d = await adminOk(ctx, 'PUT', '/display', body);
+      ctx.displayKey = d.settings.key;
+    } },
+  { doc: 'the show display shows "X" when the show is off, and the show starts at "17:30"',
+    re: new RegExp(`^the show display shows (countdown|qr|custom|dim|black) when the show is off, and the show starts at ${q}$`, 'i'),
+    fn: async (ctx, action, at) => { await adminOk(ctx, 'PUT', '/display', { offAction: action.toLowerCase(), showStart: at }); } },
+  { doc: 'the screen opens the show display [with its key | without the key]',
+    re: /^the screen opens the show display(?: (with its key|without the key))?$/i,
+    browser: true,
+    fn: async (ctx, how) => {
+      const browser = await ctx.browser();
+      const c = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const page = await c.newPage();
+      page.on('pageerror', e => ctx.pageErrors.push(`screen: ${e.message}`));
+      ctx.pages.set('screen', page);
+      const key = how && /with its key/i.test(how) ? '?key=' + encodeURIComponent(ctx.displayKey || '') : '';
+      await page.goto(ctx.sp.base + '/display' + key, { timeout: 15000 });
+      await page.waitForTimeout(1500);
+    } },
+  { doc: 'the screen shows "text"   (the panel showing now, or a message)',
+    re: new RegExp(`^the screen shows ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const on = document.querySelector('.panel.on, .combined, .msg'); return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText; });
+      assert(t.includes(text), `the screen doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
+    }, { timeout: 20000 }) },
+  { doc: 'the screen pops up "text"',
+    re: new RegExp(`^the screen pops up ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('#sp-pop.show'); return p ? p.innerText : ''; });
+      assert(t.includes(text), `no "${text}" pop-up (showing: "${t}")`);
+    }, { timeout: 12000 }) },
+  { doc: 'a photo of the screen is saved as "name"   (tests/out/screen-name.png, to look at)',
+    re: new RegExp(`^a photo of the screen is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => { await pageOf(ctx, 'screen').screenshot({ path: require('path').join(__dirname, '..', 'out', 'screen-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'the admin saves the show display layout "combined" | "cycle"',
+    re: new RegExp(`^the admin saves the show display layout ${q}$`, 'i'),
+    fn: async (ctx, layout) => { await adminOk(ctx, 'PUT', '/display', { layout }); } },
+  { doc: 'phones vote for "C" and "D" at once   (one phone per song, no browser)',
+    re: new RegExp(`^phones vote for ${LIST} at once$`, 'i'),
+    fn: async (ctx, list) => {
+      const songs = names(list);
+      const rs = await Promise.all(songs.map((name, i) => http(ctx, 'POST', '/api/vote', { cookie: ctx.sp.viewerCookie(`at-once-${i}-${ctx.bulk++}`), body: { sequenceName: name } })));
+      rs.forEach((r, i) => assert(r.status < 400, `vote for ${songs[i]} refused: ${JSON.stringify(r.body)}`));
+    } },
+  { doc: 'the show display\'s state is refused without the key',
+    re: /^the show display's state is refused without the key$/i,
+    fn: async (ctx) => {
+      const r = await http(ctx, 'GET', '/api/display/state');
+      assert(r.status === 403, `status ${r.status}`);
+      const ok = await http(ctx, 'GET', '/api/display/state?key=' + encodeURIComponent(ctx.displayKey));
+      assert(ok.status === 200, `with the key: status ${ok.status}`);
+    } },
   // ---- Fix words (v0.33.290-beta.5+) ----
   { doc: 'the admin fixes the words of the track "T" in "A" with "text" [on the line at N seconds]',
     re: new RegExp(`^the admin fixes the words of the track ${q} in ${q} with ${q}(?: on the line at (\\d+) seconds)?$`, 'i'),

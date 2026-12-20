@@ -1,0 +1,75 @@
+Feature: Show display (a full-screen page for a TV in the window)
+
+Scenario: The display is off until the owner turns it on
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the screen opens the show display
+  Then the screen shows "The show display is off"
+
+Scenario: With a key, only the link with the key opens it
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show display is on
+  Then the show display's state is refused without the key
+  When the screen opens the show display without the key
+  Then the screen shows "needs the display link with its key"
+
+Scenario: The screen shows the QR code and pops up votes without saying who
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on with panels "qr"
+  When the screen opens the show display with its key
+  Then the screen shows "Scan to vote for the next song"
+  When phone 1 votes for "Charlie"
+  Then it is accepted
+  And the screen pops up "Someone just voted for Charlie"
+  And a photo of the screen is saved as "qr"
+
+Scenario: Busy moments are grouped
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key with panels "board"
+  When the screen opens the show display
+  Then the screen shows "Live vote"
+  When phones vote for "Charlie" and "Delta" at once
+  Then the screen pops up "2 people just voted"
+  And the screen shows "Charlie"
+  And a photo of the screen is saved as "board"
+
+Scenario: Requests show in Jukebox
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  And the show display is on without a key with panels "board"
+  When the screen opens the show display
+  Then the screen shows "Coming up"
+  When phone 1 requests "Charlie"
+  Then the screen pops up "Someone just requested Charlie"
+
+Scenario: Between shows it counts down to the next show
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Off
+  And the show display is on without a key
+  And the show display shows countdown when the show is off, and the show starts at "17:30"
+  When the screen opens the show display
+  Then the screen shows "The show starts in"
+  And a photo of the screen is saved as "countdown"
+
+Scenario: The owner sets it up on the Show Display settings page
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  Then the admin sees "Display address"
+  And the admin sees "Live pop-ups"
+  And the admin sees "Panels take turns"
+
+Scenario: Photo of everything at once
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  And the admin saves the show display layout "combined"
+  When the screen opens the show display
+  And phone 1 votes for "Charlie"
+  Then the screen shows "Up next: Charlie"
+  And a photo of the screen is saved as "combined"

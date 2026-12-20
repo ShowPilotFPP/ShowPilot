@@ -1206,6 +1206,45 @@ router.post('/lyrics/delete', requireAdmin, (req, res) => {
   res.json({ ok: true, deleted: require('../lib/lyrics').remove((req.body || {}).sequence) });
 });
 // The merged lines, for the admin preview.
+// ---- Show display (v0.33.290-beta.6+, lib/show-display.js) ----
+function displayOut(req) {
+  const sd = require('../lib/show-display');
+  const s = sd.settings();
+  const base = sd.publicUrl(req, getConfig());
+  return { showName: getConfig().show_name || '', settings: s, url: base + '/display' + (s.keyRequired && s.key ? '?key=' + encodeURIComponent(s.key) : ''), base, hasBaseUrl: !!String(getConfig().public_base_url || '').trim(), defaults: sd.DEFAULTS };
+}
+router.get('/display', requireAdmin, (req, res) => res.json(displayOut(req)));
+router.put('/display', requireAdmin, (req, res) => {
+  require('../lib/show-display').save(req.body || {});
+  res.json(displayOut(req));
+});
+router.post('/display/key', requireAdmin, (req, res) => { require('../lib/show-display').makeKey(); res.json(displayOut(req)); });
+router.post('/display/reset', requireAdmin, (req, res) => { require('../lib/show-display').reset(); res.json(displayOut(req)); });
+router.post('/display/background', requireAdmin, express.raw({ type: () => true, limit: '9mb' }), (req, res) => {
+  const r = require('../lib/show-display').setBackground(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+  if (r.error) return res.status(400).json(r);
+  res.json(displayOut(req));
+});
+router.delete('/display/background', requireAdmin, (req, res) => { require('../lib/show-display').clearBackground(); res.json(displayOut(req)); });
+// For the admin's preview (/display?demo=1 in a frame).
+router.get('/display/demo-qr.svg', requireAdmin, async (req, res) => {
+  try {
+    const svg = await QRCode.toString(require('../lib/show-display').publicUrl(req, getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
+  } catch (e) { res.status(500).end(); }
+});
+router.get('/display/background-file', requireAdmin, (req, res) => {
+  const f = require('../lib/show-display').backgroundFile();
+  if (!f) return res.status(404).end();
+  res.sendFile(f);
+});
+router.get('/display/setup-qr.svg', requireAdmin, async (req, res) => {
+  try {
+    const svg = await QRCode.toString(displayOut(req).url, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' });
+    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
+  } catch (e) { res.status(500).json({ error: 'Could not make the QR code.' }); }
+});
+
 // Fix words (v0.33.290-beta.5+): { sequence, track, text, s?, e?, save? }.
 router.post('/lyrics/fix', requireAdmin, express.json({ limit: '1mb' }), (req, res) => {
   const b = req.body || {};

@@ -21,6 +21,7 @@
   <script src="/admin/triggers.js?v=5"></script>
   <script src="/admin/lyrics.js?v=4"></script>
   <script src="/admin/home-assistant.js?v=1"></script>
+  <script src="/admin/show-display.js?v=1"></script>
   <script src="/admin/visitors.js?v=3"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
@@ -2189,7 +2190,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.6</span>
+        <span class="app-version">v0.33.290-beta.7</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -3839,6 +3840,7 @@
             <div class="sub-tab" data-subtab="backup" onclick="switchTab('backup')">Backup &amp; Restore</div>
             <div class="sub-tab" data-subtab="cockpit" onclick="switchTab('cockpit')">Cockpit</div>
             <div class="sub-tab" data-subtab="home-assistant" onclick="switchTab('home-assistant')">Home Assistant</div>
+            <div class="sub-tab" data-subtab="show-display" onclick="switchTab('show-display')">Show Display</div>
             <div class="sub-tab" data-hosted-hide data-subtab="updates" onclick="switchTab('updates')">Updates</div>
             <div class="sub-tab" data-subtab="debug" onclick="switchTab('debug')">Debug</div>
           </div>
@@ -4833,6 +4835,8 @@
 
           <!-- Home Assistant: built by public/admin/home-assistant.js -->
           <div class="sub-tab-pane" data-subtab="home-assistant"><div id="haRoot"></div></div>
+          <!-- Show display (v0.33.290-beta.7+): built by public/admin/show-display.js -->
+          <div class="sub-tab-pane" data-subtab="show-display"><div id="sdRoot"></div></div>
 
           <!-- DEBUG — diagnostics toggles for audio sync troubleshooting (v0.33.194+) -->
           <div class="sub-tab-pane" data-subtab="debug">
@@ -8181,6 +8185,7 @@
       if (name === 'debug') { loadServerLog(); loadViewerProblems(); loadListenReports(); }
       if (name === 'show-buttons') loadShowButtons();
       if (name === 'home-assistant' && window.SPHomeAssistant) window.SPHomeAssistant.open();
+      if (name === 'show-display' && window.SPShowDisplay) window.SPShowDisplay.open();
       if (name === 'help-faq') loadHelpFaq();
       if (name === 'tools-normalizer' && window.SPNormalizer) window.SPNormalizer.open();
       if (name === 'tools-announcer' && window.SPAnnouncer) window.SPAnnouncer.open();

@@ -1,0 +1,324 @@
+// Settings → Show display (v0.33.290-beta.6+, lib/show-display.js).
+//
+// A full-screen page for a TV or monitor in the window (/display): QR code,
+// now playing, the live board, messages, a custom slide, a countdown, and
+// "someone just voted" pop-ups. This page sets it up, with a live preview
+// (/display?demo=1 in a frame, pretend data, settings sent by postMessage).
+//
+//   SPShowDisplay.open()   the page was shown
+//
+// Server: GET/PUT /api/admin/display, POST /display/key, /display/reset,
+// POST/DELETE /display/background, GET /display/setup-qr.svg.
+// Everything visible is built with textContent.
+(function () {
+  'use strict';
+  let data = null;      // { settings, url, base, hasBaseUrl, defaults }
+  let s = null;         // settings being edited
+  let dirty = false;
+  let note = null;
+  let noteTimer = null;
+  let demo = { mode: 'VOTING', off: false };
+  let built = false;
+  let showSetupQr = false;
+
+  const $ = (id) => document.getElementById(id);
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'style') e.style.cssText = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'value') e.value = v;
+      else if (k === 'checked') e.checked = !!v;
+      else if (k === 'selected') e.selected = !!v;
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.appendChild(typeof k === 'string' || typeof k === 'number' ? document.createTextNode(String(k)) : k);
+    return e;
+  }
+  async function call(path, opts) {
+    try {
+      const o = Object.assign({ credentials: 'include' }, opts || {});
+      if (o.body && typeof o.body !== 'string' && !(o.body instanceof Blob)) { o.body = JSON.stringify(o.body); o.headers = Object.assign({ 'Content-Type': 'application/json' }, o.headers || {}); }
+      const r = await fetch('/api/admin' + path, o);
+      let d = null; try { d = await r.json(); } catch (_) { d = null; }
+      return { ok: r.ok, data: d };
+    } catch (_) { return { ok: false, data: null }; }
+  }
+  function say(text, bad) {
+    note = { text, bad: !!bad };
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { note = null; renderNote(); }, bad ? 12000 : 6000);
+    renderNote();
+  }
+  function renderNote() {
+    const el = $('sdNote'); if (!el) return;
+    el.textContent = note ? note.text : '';
+    el.style.display = note ? '' : 'none';
+    el.setAttribute('data-bad', note && note.bad ? '1' : '0');
+  }
+  function css() {
+    if ($('sdStyle')) return;
+    document.head.appendChild(h('style', { id: 'sdStyle' }, `
+#sdRoot .sd-grid { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+#sdRoot .sd-col { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
+#sdRoot .sd-col > .card { margin: 0; }
+#sdRoot .sd-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+#sdRoot .sd-row:last-child { border-bottom: 0; }
+#sdRoot .sd-row .l { flex: 1 1 220px; min-width: 0; }
+#sdRoot .sd-row .l b { display: block; font-weight: 600; }
+#sdRoot .sd-help { color: var(--text-muted); font-size: 0.8rem; }
+#sdRoot .sd-row select, #sdRoot .sd-row input[type=text], #sdRoot .sd-row input[type=time] { width: auto; max-width: 100%; }
+#sdRoot .sd-pv { width: 100%; aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 10px; background: #000; outline: 5px solid #000; }
+#sdRoot .sd-pv iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
+#sdRoot .sd-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+#sdRoot .sd-chips button { padding: 0.25rem 0.7rem; font-size: 0.8rem; border-radius: 99px; }
+#sdRoot .sd-chips button[aria-pressed="true"] { background: var(--accent, #6366f1); color: #fff; border-color: transparent; }
+#sdRoot .sd-panel { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+#sdRoot .sd-panel .l { flex: 1; min-width: 0; }
+#sdRoot .sd-panel button { padding: 0.2rem 0.5rem; font-size: 0.8rem; }
+#sdRoot .sd-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.82rem; word-break: break-all; }
+#sdRoot .sd-note { padding: 0.6rem 0.8rem; border-radius: 8px; margin: 0 0 0.75rem; }
+#sdRoot .sd-note[data-bad="1"] { background: var(--status-danger-soft); color: var(--status-danger); }
+#sdRoot .sd-note[data-bad="0"] { background: var(--status-success-soft); color: var(--status-success); }
+#sdRoot .sd-pops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem 1rem; padding: 0.5rem 0; }
+#sdRoot .sd-pops label { display: flex; gap: 0.45rem; align-items: center; margin: 0; font-weight: 500; }
+#sdRoot .sd-save { position: sticky; bottom: 0; display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; padding: 0.75rem 0; background: var(--bg, transparent); }
+#sdRoot .sd-qr { background: #fff; padding: 12px; border-radius: 10px; display: inline-block; line-height: 0; }
+`));
+  }
+
+  const PANEL_INFO = {
+    qr: ['QR code', 'Big QR code for the show page, with your own line under it (like your FM station).'],
+    now: ['Now playing', 'Song, artist, cover art, progress and what’s next.'],
+    board: ['Live board', 'Follows the mode: votes in Voting, the queue in Jukebox, taps in Race.'],
+    messages: ['Message wall', 'Approved public visitor messages, without names.'],
+    custom: ['Custom slide', 'Your own words: donations, sponsors, thank-yous.'],
+    countdown: ['Countdown', 'Only between shows: time until the show starts (set the start time below).'],
+  };
+  const POP_INFO = [['votes', 'Votes'], ['requests', 'Requests'], ['race', 'Race taps (every 25)'], ['buttons', 'Show buttons and triggers'], ['messages', 'New messages on the wall'], ['song', 'A new song starts']];
+
+  function set(k, v) { s[k] = v; dirty = true; push(); renderSaveBar(); }
+  function push() {
+    const f = $('sdFrame');
+    if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, s, { hasBackground: !!s.background, bgVersion: s.background || '' }), mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
+  }
+  function fitPreview() {
+    const box = $('sdPv'), f = $('sdFrame');
+    if (!box || !f) return;
+    const k = box.clientWidth / 1920;
+    f.style.transform = 'scale(' + k + ')';
+  }
+
+  function sw(on, label, onchange, id) {
+    return h('label', { class: 'toggle-label', style: 'display:flex;gap:0.45rem;align-items:center;margin:0;font-weight:500;' },
+      h('input', { type: 'checkbox', checked: on, id: id || null, 'aria-label': label, onchange: (e) => onchange(e.target.checked) }), label);
+  }
+  function row(title, help, ctl) {
+    return h('div', { class: 'sd-row' }, h('div', { class: 'l' }, h('b', {}, title), help ? h('span', { class: 'sd-help' }, help) : null), ctl);
+  }
+  function select(value, opts, onchange, label) {
+    return h('select', { 'aria-label': label, onchange: (e) => onchange(e.target.value) }, opts.map(([v, t]) => h('option', { value: String(v), selected: String(value) === String(v) }, t)));
+  }
+  function chips(value, opts, onpick) {
+    return h('div', { class: 'sd-chips' }, opts.map(([v, t]) => h('button', { type: 'button', class: 'secondary', 'aria-pressed': value === v ? 'true' : 'false', onclick: () => onpick(v) }, t)));
+  }
+
+  function build() {
+    const root = $('sdRoot');
+    if (!root) return;
+    css();
+    root.textContent = '';
+    root.appendChild(h('div', { id: 'sdNote', class: 'sd-note', style: 'display:none' }));
+    root.appendChild(h('div', { class: 'card', style: 'margin-bottom:1rem;' },
+      h('div', { style: 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;' },
+        h('div', { style: 'flex:1 1 320px;' },
+          h('h2', { style: 'margin:0;' }, 'Show display'),
+          h('p', { class: 'muted', style: 'margin:0.35rem 0 0;font-size:0.88rem;' }, 'A full-screen page for a TV or monitor in your window: the QR code, what’s playing, live votes and “someone just voted” pop-ups. Open its address in the screen’s browser and leave it running.')),
+        sw(s.enabled, 'Show display on', (v) => set('enabled', v), 'sdEnabled'))));
+    const grid = h('div', { class: 'sd-grid' });
+    root.appendChild(grid);
+    const left = h('div', { class: 'sd-col' });
+    const right = h('div', { class: 'sd-col' });
+    grid.appendChild(left); grid.appendChild(right);
+
+    // Preview
+    left.appendChild(h('div', { class: 'card' },
+      h('div', { style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.6rem;' },
+        h('h3', { style: 'margin:0;flex:1;' }, 'Preview'),
+        h('span', { id: 'sdModeChips' }),
+        h('span', { id: 'sdOffSw' })),
+      h('div', { class: 'sd-pv', id: 'sdPv' }, h('iframe', { id: 'sdFrame', title: 'Show display preview', src: '/display?demo=1', tabindex: '-1' })),
+      h('p', { class: 'sd-help', style: 'margin:0.6rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes show here straight away; Save sends them to your screens.')));
+    left.appendChild(h('div', { class: 'card' },
+      h('h3', { style: 'margin-top:0;' }, 'Good to know'),
+      h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
+        h('li', {}, 'Works in any browser: a smart TV, a streaming stick, an old laptop or a Raspberry Pi. Make it full screen (F11 on a computer).'),
+        h('li', {}, 'Pop-ups never say who did something: no names, no visitor IDs, no message authors.'),
+        h('li', {}, 'The display isn’t counted as a viewer and can’t vote or request.'))));
+
+    right.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdLayout' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdPanels' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdPops' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdLook' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdOff' }));
+    right.appendChild(h('div', { class: 'sd-save', id: 'sdSave' }));
+
+    const f = $('sdFrame');
+    f.addEventListener('load', () => { fitPreview(); push(); });
+    if (window.ResizeObserver) new ResizeObserver(fitPreview).observe($('sdPv'));
+    if (!window.__sdMsg) { window.__sdMsg = true; window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.type === 'sp-display-ready') push(); }); }
+    built = true;
+    renderAll();
+    fitPreview();
+  }
+
+  function renderAll() {
+    const mc = $('sdModeChips'); mc.textContent = '';
+    mc.appendChild(chips(demo.mode, [['VOTING', 'Voting'], ['JUKEBOX', 'Jukebox'], ['RACE', 'Race']], (v) => { demo.mode = v; renderAll(); push(); }));
+    const os = $('sdOffSw'); os.textContent = '';
+    os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
+    const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
+    renderAddr(); renderLayout(); renderPanels(); renderPops(); renderLook(); renderOff(); renderSaveBar();
+  }
+  function card(id, title, help, ...kids) {
+    const c = $(id); c.textContent = '';
+    c.appendChild(h('h3', { style: 'margin:0 0 0.2rem;' }, title));
+    if (help) c.appendChild(h('div', { class: 'sd-help', style: 'margin-bottom:0.3rem;' }, help));
+    kids.forEach(k => k && c.appendChild(k));
+  }
+  function copy(text, btn) {
+    const done = (ok) => { btn.textContent = ok ? '✓ Copied' : 'Select it and copy'; setTimeout(() => { btn.textContent = 'Copy link'; }, 2500); };
+    const old = () => { const t = h('textarea', { style: 'position:fixed;opacity:0;' }); t.value = text; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) { /* no */ } t.remove(); done(ok); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done(true), old); else old();
+  }
+  function renderAddr() {
+    const url = data.url;
+    const cp = h('button', { type: 'button', class: 'secondary', onclick: (e) => copy(url, e.target) }, 'Copy link');
+    card('sdAddr', 'Address', null,
+      row('Display address', null, h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;' }, cp, h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'))),
+      h('div', { class: 'sd-mono', id: 'sdUrl', style: 'margin:-0.2rem 0 0.4rem;' }, url),
+      data.hasBaseUrl ? null : h('div', { class: 'sd-help', style: 'margin-bottom:0.4rem;' }, 'Tip: set your show’s public address in Settings → General so the QR codes point there.'),
+      row('Require a display key', 'Only screens with the key in their link can open the display.', sw(s.keyRequired, 'Require a display key', (v) => set('keyRequired', v))),
+      s.keyRequired ? row('Key', 'Making a new key stops screens using the old link.', h('button', { type: 'button', class: 'secondary', onclick: newKey }, 'Make a new key')) : null,
+      dirty ? h('div', { class: 'sd-help' }, 'Save to update the address.') : null,
+      row('Set up a screen', 'Scan this with the TV’s or stick’s browser instead of typing the address.', h('button', { type: 'button', class: 'secondary', onclick: () => { showSetupQr = !showSetupQr; renderAddr(); } }, showSetupQr ? 'Hide QR' : 'Show QR')),
+      showSetupQr ? h('div', { style: 'padding:0.5rem 0;' }, h('div', { class: 'sd-qr' }, h('img', { src: '/api/admin/display/setup-qr.svg?t=' + Date.now(), width: '220', height: '220', alt: 'QR code for the display address' }))) : null);
+  }
+  function renderLayout() {
+    const lay = [['cycle', 'Panels take turns', 'One big panel at a time. Easiest to read from the street.'], ['combined', 'Everything at once', 'Now playing, the live board and the QR code side by side.']];
+    card('sdLayout', 'Layout', null,
+      h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem;padding:0.5rem 0;' },
+        lay.map(([v, t, n]) => h('button', { type: 'button', class: 'secondary', 'aria-pressed': s.layout === v ? 'true' : 'false', 'data-layout': v, style: 'text-align:left;padding:0.7rem;white-space:normal;height:auto;border:2px solid ' + (s.layout === v ? 'var(--accent, #6366f1)' : 'var(--border)') + ';', onclick: () => { set('layout', v); renderLayout(); } },
+          h('div', { style: 'font-weight:600;' }, t), h('div', { class: 'sd-help' }, n)))),
+      s.layout === 'cycle' ? row('Seconds on each panel', null, h('span', { style: 'display:flex;gap:0.5rem;align-items:center;' },
+        h('input', { type: 'range', min: '4', max: '30', value: String(s.seconds), 'aria-label': 'Seconds on each panel', oninput: (e) => { $('sdSecs').textContent = e.target.value + ' s'; }, onchange: (e) => set('seconds', Number(e.target.value)) }),
+        h('span', { id: 'sdSecs', style: 'width:3rem;' }, s.seconds + ' s'))) : null,
+      s.layout === 'cycle' ? row('Change between panels with', null, select(s.transition, [['fade', 'A soft fade'], ['slide', 'A slide'], ['none', 'No animation']], (v) => set('transition', v), 'Transition')) : null,
+      row('Screen shape', 'Portrait is for a TV turned on its side.', select(s.orientation, [['landscape', 'Landscape (16:9)'], ['portrait', 'Portrait, TV turned right'], ['portrait-left', 'Portrait, TV turned left']], (v) => set('orientation', v), 'Screen shape')),
+      row('Keep away from the edges', 'For TVs that cut off the edge of the picture.', select(s.margin, [[0, 'Normal'], [1, 'A little more'], [2, 'A lot more']], (v) => set('margin', Number(v)), 'Edge margin')));
+  }
+  function renderPanels() {
+    const list = h('div');
+    s.panels.forEach((p, i) => {
+      const info = PANEL_INFO[p.id];
+      const move = (d) => { const a = s.panels.slice(); const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; set('panels', a); renderPanels(); };
+      list.appendChild(h('div', { class: 'sd-panel', 'data-panel': p.id },
+        h('input', { type: 'checkbox', checked: p.on, 'aria-label': info[0], onchange: (e) => { set('panels', s.panels.map(x => x.id === p.id ? { id: x.id, on: e.target.checked } : x)); } }),
+        h('div', { class: 'l' }, h('b', {}, info[0]), h('div', { class: 'sd-help' }, info[1])),
+        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' up', disabled: i === 0, onclick: () => move(-1) }, '↑'),
+        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' down', disabled: i === s.panels.length - 1, onclick: () => move(1) }, '↓')));
+    });
+    const txt = (k, label, ph, max) => h('div', { style: 'margin-top:0.5rem;' }, h('label', { style: 'font-size:0.82rem;font-weight:600;' }, label),
+      h('input', { type: 'text', value: s[k], maxlength: String(max), placeholder: ph, style: 'width:100%;', 'aria-label': label, oninput: (e) => { s[k] = e.target.value; dirty = true; push(); renderSaveBar(); } }));
+    card('sdPanels', 'Panels', 'What the display shows, in this order. Panels with nothing to show (no song playing, no messages) are skipped.', list,
+      txt('qrHeadline', 'QR code headline', 'Leave empty to match the mode (“Scan to vote for the next song”)', 60),
+      txt('qrLine', 'Line under the QR code', 'e.g. Sound on 98.9 FM', 60),
+      txt('customText', 'Custom slide text', 'Thanks for visiting!', 120),
+      txt('customSub', 'Custom slide second line', 'e.g. Donations go to the local food bank', 120));
+  }
+  function renderPops() {
+    const kinds = h('div', { class: 'sd-pops' }, POP_INFO.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', checked: !!s.popKinds[k], onchange: (e) => set('popKinds', Object.assign({}, s.popKinds, { [k]: e.target.checked })) }), t)));
+    card('sdPops', 'Live pop-ups', 'A short note when something happens, like “Someone just voted for Carol of the Bells”. Never says who.',
+      row('Show pop-ups', null, sw(s.popups, 'Show pop-ups', (v) => set('popups', v))),
+      kinds,
+      row('Group busy moments', '“3 people just voted” instead of three pop-ups in a row.', sw(s.popBatch, 'Group busy moments', (v) => set('popBatch', v))),
+      row('Where', null, select(s.popPos, [['bottom', 'Bottom middle'], ['top', 'Top middle'], ['corner', 'Top right corner']], (v) => set('popPos', v), 'Pop-up position')),
+      row('On screen for', null, select(s.popSeconds, [[3, '3 seconds'], [4, '4 seconds'], [5, '5 seconds'], [8, '8 seconds']], (v) => set('popSeconds', Number(v)), 'Pop-up length')));
+  }
+  function renderLook() {
+    const file = h('input', { type: 'file', id: 'sdBgFile', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadBg(f); } });
+    card('sdLook', 'Look', null,
+      row('Colors', null, select(s.look, [['night', 'Night blue'], ['dark', 'Plain dark'], ['evergreen', 'Evergreen'], ['candy', 'Candy red'], ['custom', 'From the accent color']], (v) => set('look', v), 'Colors')),
+      row('Accent color', null, h('input', { type: 'color', value: s.accent, 'aria-label': 'Accent color', style: 'width:64px;padding:2px;', oninput: (e) => { s.accent = e.target.value; dirty = true; push(); renderSaveBar(); } })),
+      row('Background picture', 'Optional. Darkened a little so the words stay readable.', h('span', { style: 'display:flex;gap:0.4rem;' }, file,
+        h('button', { type: 'button', class: 'secondary', onclick: () => file.click() }, s.background ? 'Change picture…' : 'Choose picture…'),
+        s.background ? h('button', { type: 'button', class: 'secondary', onclick: clearBg }, 'Remove') : null)),
+      row('Text size', 'Bigger for a screen people read from the street.', chips(s.textSize, [['m', 'Large'], ['l', 'Larger'], ['xl', 'Huge']], (v) => { set('textSize', v); renderLook(); })),
+      row('Show name at the top', null, sw(s.showName, 'Show name at the top', (v) => set('showName', v))),
+      row('Clock', null, sw(s.clock, 'Clock', (v) => set('clock', v))),
+      row('Small QR code on every panel', null, sw(s.cornerQr, 'Small QR code on every panel', (v) => set('cornerQr', v))));
+  }
+  function renderOff() {
+    card('sdOff', 'When the show is off', 'The show counts as off while the mode is Off, or when no song has played for 10 minutes.',
+      row('Show', null, select(s.offAction, [['countdown', 'A countdown to the next show'], ['qr', 'Just the QR code'], ['custom', 'The custom slide'], ['dim', 'The display, dimmed'], ['black', 'A black screen']], (v) => set('offAction', v), 'When the show is off')),
+      row('Show starts at', 'Nightly, in the show’s time zone. Needed for the countdown.', h('input', { type: 'time', value: s.showStart, 'aria-label': 'Show starts at', onchange: (e) => set('showStart', e.target.value) })),
+      row('Show ends at', 'Optional. Shown under the countdown.', h('input', { type: 'time', value: s.showEnd, 'aria-label': 'Show ends at', onchange: (e) => set('showEnd', e.target.value) })),
+      row('Protect the screen', 'Moves everything a few pixels now and then so nothing burns into the TV.', sw(s.burnProtect, 'Protect the screen', (v) => set('burnProtect', v))),
+      row('Reload the page every night', 'At 4 a.m., to keep a screen that runs for weeks fresh.', sw(s.nightlyReload, 'Reload the page every night', (v) => set('nightlyReload', v))));
+  }
+  function renderSaveBar() {
+    const el = $('sdSave'); if (!el) return;
+    el.textContent = '';
+    el.appendChild(h('span', { class: 'sd-help', style: 'margin-right:auto;' }, dirty ? 'Not saved yet.' : 'Saved. Open displays update within a few seconds.'));
+    el.appendChild(h('button', { type: 'button', class: 'secondary', onclick: resetAll }, 'Reset to defaults'));
+    el.appendChild(h('button', { type: 'button', id: 'sdSaveBtn', disabled: !dirty, onclick: save }, 'Save'));
+  }
+
+  async function load() {
+    const r = await call('/display');
+    if (!r.ok || !r.data) return say('Couldn’t load the show display settings. Try again.', true);
+    data = r.data;
+    s = JSON.parse(JSON.stringify(data.settings));
+    dirty = false;
+    if (!built) build(); else { renderAll(); push(); }
+  }
+  async function save() {
+    const r = await call('/display', { method: 'PUT', body: s });
+    if (!r.ok || !r.data) return say('That didn’t save. Try again.', true);
+    data = r.data; s = JSON.parse(JSON.stringify(data.settings)); dirty = false;
+    renderAll(); push();
+    say('Saved. Open displays update within a few seconds.');
+  }
+  async function newKey() {
+    if (!confirm('Make a new key? Screens using the old link stop working until you open the new one on them.')) return;
+    const r = await call('/display/key', { method: 'POST' });
+    if (!r.ok) return say('That didn’t work. Try again.', true);
+    data = r.data; s.key = data.settings.key; renderAddr();
+    say('New key made. Open the new link on your screens.');
+  }
+  async function resetAll() {
+    if (!confirm('Put every show display setting back to the default? The on/off switch, the key and the picture stay.')) return;
+    const r = await call('/display/reset', { method: 'POST' });
+    if (!r.ok) return say('That didn’t work. Try again.', true);
+    data = r.data; s = JSON.parse(JSON.stringify(data.settings)); dirty = false; renderAll(); push();
+    say('Back to the defaults.');
+  }
+  async function uploadBg(f) {
+    say('Uploading the picture…');
+    const r = await call('/display/background', { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+    if (!r.ok) return say((r.data && r.data.error) || 'That picture didn’t upload.', true);
+    data = r.data; s.background = data.settings.background; renderLook(); push();
+    say('Picture saved.');
+  }
+  async function clearBg() {
+    const r = await call('/display/background', { method: 'DELETE' });
+    if (!r.ok) return say('That didn’t work. Try again.', true);
+    data = r.data; s.background = ''; renderLook(); push();
+  }
+
+  function open() { load(); }
+  window.SPShowDisplay = { open };
+})();

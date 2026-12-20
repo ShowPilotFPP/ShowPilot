@@ -69,7 +69,7 @@ Some ideas:
 
 ## My own layout
 
-Under **Layout**, pick **My own layout** to write the display yourself in HTML and CSS. ShowPilot starts you off with an example you can change, and keeps doing the live parts: placeholders fill in and update, pop-ups appear, the page fits any screen, and **Look** (colors, background picture, text size, edge margin) still applies.
+Under **Layout**, pick **My own layout** to write the display yourself in HTML and CSS. The **Layout editor** tab at the top of the page opens, with the code on the left and the live preview beside it. ShowPilot starts you off with an example you can change, and keeps doing the live parts: placeholders fill in and update, pop-ups appear, the page fits any screen, and **Look** (colors, background picture, text size, edge margin) still applies.
 
 - **Saved layouts:** keep up to 20 (say, Christmas and Halloween) and pick which one the display shows. **+ New**, **Duplicate**, **Rename** and **Delete** are above the editor. **Start again from the example** puts the example back into the one you're editing.
 - **The screen** is 1920 × 1080 (1080 × 1920 for a TV on its side), scaled to fit. Size things in pixels for that.

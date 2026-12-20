@@ -68,6 +68,15 @@
 #sdRoot .sd-sticky { position: sticky; top: 76px; z-index: 2; }
 @media (max-width: 1100px) { #sdRoot .sd-sticky { position: static; } }
 #sdRoot .sd-hide { display: none !important; }
+#sdRoot .sd-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin: 0 0 1rem; }
+#sdRoot .sd-tab { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; padding: 0.6rem 1rem !important; color: var(--text-muted) !important; font-weight: 600; }
+#sdRoot .sd-tab[aria-selected="true"] { color: var(--text) !important; border-bottom-color: var(--accent, #6366f1) !important; }
+#sdRoot .sd-editor-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+#sdRoot .sd-editor-grid > div > .card { margin: 0; }
+#sdRoot .sd-editor-pv { position: sticky; top: 76px; }
+#sdRoot .sd-editor-pv .sd-sticky { position: static; }
+#sdRoot #sdViewEditor .sd-code { min-height: calc(100vh - 380px); }
+@media (max-width: 1100px) { #sdRoot .sd-editor-grid { grid-template-columns: 1fr; } #sdRoot .sd-editor-pv { position: static; } }
 #sdRoot .sd-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 #sdRoot .sd-row:last-child { border-bottom: 0; }
 #sdRoot .sd-row .l { flex: 1 1 220px; min-width: 0; }
@@ -152,15 +161,25 @@
           h('h2', { style: 'margin:0;' }, 'Show display'),
           h('p', { class: 'muted', style: 'margin:0.35rem 0 0;font-size:0.88rem;' }, 'A full-screen page for a TV or monitor in your window: the QR code, what’s playing, live votes and “someone just voted” pop-ups. Open its address in the screen’s browser and leave it running.')),
         sw(s.enabled, 'Show display on', (v) => set('enabled', v), 'sdEnabled'))));
+    // Two tabs (beta.23): Settings, and the Layout editor with the code and
+    // the preview side by side across the page. The preview card moves to
+    // whichever tab is open.
+    root.appendChild(h('div', { class: 'sd-tabs', role: 'tablist' },
+      [['settings', 'Settings'], ['editor', 'Layout editor']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'sd-tab', 'data-view': k, onclick: () => showView(k) }, t))));
+    const viewSettings = h('div', { id: 'sdViewSettings' });
+    const viewEditor = h('div', { id: 'sdViewEditor', class: 'sd-editor-grid' },
+      h('div', { class: 'sd-editor-code' }, h('div', { class: 'card', id: 'sdCode' })),
+      h('div', { class: 'sd-editor-pv', id: 'sdEditorPv' }));
+    root.appendChild(viewSettings); root.appendChild(viewEditor);
     const grid = h('div', { class: 'sd-grid' });
-    root.appendChild(grid);
+    viewSettings.appendChild(grid);
     const left = h('div', { class: 'sd-col' });
     const right = h('div', { class: 'sd-col' });
     grid.appendChild(left); grid.appendChild(right);
 
     // Two even columns (beta.20): the preview stays in view on the left
     // with the screen setup under it; what's shown and how on the right.
-    left.appendChild(h('div', { class: 'card sd-sticky' },
+    left.appendChild(h('div', { class: 'card sd-sticky', id: 'sdPvCard' },
       h('div', { style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.6rem;' },
         h('h3', { style: 'margin:0;flex:1;' }, 'Preview'),
         h('span', { id: 'sdModeChips' }),
@@ -180,7 +199,7 @@
     right.appendChild(h('div', { class: 'card', id: 'sdLayout' }));
     right.appendChild(h('div', { class: 'card', id: 'sdPanels' }));
     right.appendChild(h('div', { class: 'card', id: 'sdSections' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdCode' }));
+    right.appendChild(h('div', { class: 'card', id: 'sdCodeLink' }));
     right.appendChild(h('div', { class: 'card', id: 'sdPops' }));
     right.appendChild(h('div', { class: 'sd-save', id: 'sdSave' }));
 
@@ -190,7 +209,20 @@
     if (!window.__sdMsg) { window.__sdMsg = true; window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.type === 'sp-display-ready') push(); }); }
     built = true;
     renderAll();
+    showView(view);
     fitPreview();
+  }
+  let view = 'settings';
+  function showView(k) {
+    view = k === 'editor' ? 'editor' : 'settings';
+    document.querySelectorAll('#sdRoot .sd-tab').forEach(b => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
+    $('sdViewSettings').classList.toggle('sd-hide', view !== 'settings');
+    $('sdViewEditor').classList.toggle('sd-hide', view !== 'editor');
+    const pv = $('sdPvCard');
+    const home = view === 'editor' ? $('sdEditorPv') : $('sdViewSettings').querySelector('.sd-col');
+    if (pv && home && pv.parentNode !== home) { home.insertBefore(pv, home.firstChild); }
+    if (view === 'editor') renderCode();
+    setTimeout(() => { fitPreview(); push(); }, 50);
   }
 
   function renderAll() {
@@ -241,13 +273,21 @@
       choice(s.design || 'sections', [['sections', 'Built-in panels', 'Pick panels and their parts. No code.'], ['code', 'My own layout', 'Your HTML and CSS, with placeholders that fill in live.']], (v) => {
         if (v === 'code' && !(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; }
         set('design', v); renderAll();
+        if (v === 'code') showView('editor');
       }, 'data-design'),
       code ? null : choice(s.layout, [['cycle', 'Panels take turns', 'One big panel at a time. Easiest to read from the street.'], ['combined', 'Everything at once', 'Now playing, the live board and the QR code side by side.']], (v) => { set('layout', v); renderLayout(); }, 'data-layout'),
       !code && s.layout === 'cycle' ? secsRow('Seconds on each panel', null) : null,
       !code && s.layout === 'cycle' ? row('Change between panels with', null, select(s.transition, [['fade', 'A soft fade'], ['slide', 'A slide'], ['none', 'No animation']], (v) => set('transition', v), 'Transition')) : null,
       code ? secsRow('Seconds on each screen', 'For a layout whose parts take turns (data-sp-screen).') : null);
     ['sdPanels', 'sdSections'].forEach(id => { const c = $(id); if (c) c.classList.toggle('sd-hide', code); });
-    const cc = $('sdCode'); if (cc) cc.classList.toggle('sd-hide', !code);
+    const cl = $('sdCodeLink');
+    if (cl) {
+      cl.classList.toggle('sd-hide', !code);
+      const cur = curLayout();
+      card('sdCodeLink', 'My own layout', null,
+        row(cur ? 'Showing “' + cur.name + '”' : 'No layout yet', 'Write and change it in the Layout editor, with the preview beside the code.',
+          h('button', { type: 'button', onclick: () => showView('editor') }, 'Open the Layout editor')));
+    }
   }
   function renderPanels() {
     const list = h('div');
@@ -377,6 +417,12 @@ footer .sp-qr img { width: 200px; height: 200px; }
   function setLayouts(list, active) { s.layouts = list; if (active !== undefined) s.activeLayout = active; changed(); }
   function renderCode() {
     const c = $('sdCode'); if (!c) return;
+    if (s.design !== 'code') {
+      card('sdCode', 'Layout editor', 'Write the display yourself in HTML and CSS, with placeholders that fill in live. The display is using the built-in panels right now.',
+        h('div', { style: 'padding:0.6rem 0;' }, h('button', { type: 'button', onclick: () => { if (!(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; } set('design', 'code'); renderAll(); renderCode(); } }, (s.layouts && s.layouts.length) ? 'Use my own layout' : 'Start my own layout from an example')),
+        h('div', { class: 'sd-help' }, 'You can go back to the built-in panels any time under Settings → Layout.'));
+      return;
+    }
     const list = s.layouts || [];
     const cur = curLayout();
     const pick = h('select', { 'aria-label': 'Layout', style: 'min-width:200px;width:auto;', onchange: (e) => { set('activeLayout', e.target.value); renderCode(); } },

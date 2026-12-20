@@ -705,6 +705,23 @@
       dev.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.d; try { SPPrefs.set('sp_studio_preview', mode); } catch (_) {} apply(); });
       if (window.ResizeObserver) new ResizeObserver(apply).observe(box);
       apply();
+      // Hide / Show the preview so the code can use the whole width (beta.17).
+      const hideBtn = el('<button type="button" class="sps-pv-toggle" title="Hide the preview so the code editor gets the whole width">Hide preview</button>');
+      top.insertBefore(hideBtn, top.lastElementChild);
+      const showBtn = el('<button type="button" class="secondary sps-pv-show" title="Bring the preview back">Show preview</button>');
+      const tabsRow = document.querySelector('.designer-tabs');
+      if (tabsRow) tabsRow.insertBefore(showBtn, document.getElementById('tplUploadBtn') || null);
+      const setHidden = (h, save) => {
+        document.body.classList.toggle('sps-pv-hidden', h);
+        hideBtn.setAttribute('aria-expanded', h ? 'false' : 'true');
+        showBtn.setAttribute('aria-expanded', h ? 'false' : 'true');
+        if (save) { try { SPPrefs.set('sp_studio_pv_hidden', h ? '1' : '0'); } catch (_) {} }
+        if (!h) { try { if (typeof refreshPreview === 'function') refreshPreview(); } catch (_) {} setTimeout(apply, 0); }
+      };
+      hideBtn.addEventListener('click', () => setHidden(true, true));
+      showBtn.addEventListener('click', () => setHidden(false, true));
+      let startHidden = false; try { startHidden = SPPrefs.get('sp_studio_pv_hidden') === '1'; } catch (_) {}
+      setHidden(startHidden, false);
     }
   }
 

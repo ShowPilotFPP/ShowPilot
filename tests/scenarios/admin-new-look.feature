@@ -82,3 +82,14 @@ Scenario: The Dashboard, Users and Viewer page are laid out like the redesign
   And the admin sees "Insert"
   And the admin sees "Template reference"
   And the admin sees "Desktop"
+
+Scenario: The template preview can be hidden to give the editor the whole width
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the admin uses the new look
+  When the admin opens the Viewer Page page
+  And the admin clicks "Hide preview"
+  Then the admin sees "Show preview"
+  When the admin opens the Viewer Page page
+  Then the admin sees "Show preview"
+  When the admin clicks "Show preview"
+  Then the admin sees "Hide preview"

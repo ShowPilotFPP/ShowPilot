@@ -13,8 +13,8 @@
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
   <script src="/admin/ui-new.js?v=267"></script>
-  <link rel="stylesheet" href="/admin/ui-studio.css?v=8">
-  <script src="/admin/ui-studio.js?v=6"></script>
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=9">
+  <script src="/admin/ui-studio.js?v=7"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
@@ -2192,7 +2192,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.16</span>
+        <span class="app-version">v0.33.290-beta.17</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -13059,6 +13059,9 @@
     });
     function previewPaneOpen() {
       const pane = document.querySelector('.tab-pane[data-pane="viewer"]');
+      // The new look can hide the preview to give the editor the room; no
+      // point rebuilding a page nobody can see.
+      if (document.body.classList.contains('sps-pv-hidden')) return false;
       return !!(pane && pane.classList.contains('active'));
     }
     function refreshPreview(force) {

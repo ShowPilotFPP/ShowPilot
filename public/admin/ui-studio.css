@@ -283,3 +283,12 @@ body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 
 @media (min-width: 1800px) { body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 560px) !important; } }
 body.ui-studio .sps-tall { height: max(680px, calc(100vh - 300px)) !important; }
 body.ui-studio #templateList .tpl-badge { white-space: nowrap; }
+
+/* Hide / Show preview (beta.17). */
+body.ui-studio .sps-pv-show { display: none; }
+body.ui-studio.sps-pv-hidden .sps-pv-show { display: inline-flex; }
+body.ui-studio.sps-pv-hidden .sps-tpl-split { grid-template-columns: minmax(0, 1fr) !important; }
+body.ui-studio.sps-pv-hidden .sps-tpl-split > :nth-child(2) { display: none !important; }
+body.ui-studio .sps-pv-toggle { height: 30px; padding: 0 10px !important; font-size: 13px; background: transparent !important; border: 1px solid var(--border) !important; color: var(--text-muted) !important; border-radius: 8px; margin-right: 6px; }
+body.ui-studio .sps-pv-toggle:hover { color: var(--text) !important; }
+body.ui-studio.sps-pv-hidden .designer-tabs .sps-pv-show { align-items: center; align-self: center; height: 32px; margin: 0; }

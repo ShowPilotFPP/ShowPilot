@@ -403,6 +403,242 @@
     tick(); setInterval(tick, 15000);
   }
 
+
+  // ---------- Dashboard, as in the redesign ----------
+  // Now playing (with what plays next), six numbers, then Show control,
+  // the live board (request queue / live vote / tap race), Top sequences and
+  // the Viewer QR code. Same data and the page's own functions as the
+  // current layout's dashboard (#spnDash, kept hidden).
+  const fmt = (sec) => (sec == null || !isFinite(sec)) ? '--:--' : Math.floor(Math.max(0, sec) / 60) + ':' + String(Math.floor(Math.max(0, sec)) % 60).padStart(2, '0');
+  let D = { cfg: {}, stats: {}, queue: [], state: null, off: 0 };
+  function dashboard() {
+    const pane = document.querySelector('.tab-pane[data-pane="dashboard"]');
+    const old = document.getElementById('spnDash');
+    if (!pane || !old || document.getElementById('spsDash')) return;
+    old.classList.add('sps-hidden');
+    const d = el('<div id="spsDash">' +
+      '<section class="card sps-now"><div class="sps-now-main"><div class="sps-air" id="spsAir"></div><div class="sps-now-title" id="spsNowT">Nothing playing</div><div class="muted" id="spsNowA"></div>' +
+      '<div class="sps-bar" id="spsBarW" hidden><i id="spsBar"></i></div><div class="sps-times muted" id="spsTimes" hidden><span id="spsEl"></span><span id="spsLeft"></span></div></div>' +
+      '<div class="sps-now-side"><h3 id="spsSideT">Up next</h3><div id="spsSide"></div></div></section>' +
+      '<div class="sps-tiles" id="spsTiles"></div>' +
+      '<div class="sps-cols"><section class="card"><div class="sps-ch"><h2>Show control</h2></div><div id="spsCtl"></div></section>' +
+      '<section class="card"><div class="sps-ch"><h2 id="spsBoardT">Request queue</h2><span class="sps-tag" id="spsBoardN"></span></div><div id="spsBoard"></div></section>' +
+      '<section class="card"><div class="sps-ch"><h2>Top sequences (all time)</h2><label class="sps-hidepsa"><span class="muted">Hide PSAs</span><input type="checkbox" id="spsHidePsa" role="switch"></label></div><div id="spsTop"></div></section>' +
+      '<section class="card" id="spsQr"><div class="sps-ch"><h2>Viewer QR code</h2></div></section></div></div>');
+    old.parentNode.insertBefore(d, old);
+    // The page's own QR cards (they show the code, copy and download it).
+    const qr = old.querySelector('.spn-qr') || null;
+    ['qrCard', 'qrNoUrlCard'].forEach(id => { const c = document.getElementById(id); if (c) { c.classList.add('sps-qr-inner'); d.querySelector('#spsQr').appendChild(c); } });
+    if (qr) qr.remove();
+    const hide = d.querySelector('#spsHidePsa');
+    try { hide.checked = SPPrefs.get('sp_top_hide_psa') === '1'; } catch (_) {}
+    hide.addEventListener('change', () => { try { SPPrefs.set('sp_top_hide_psa', hide.checked ? '1' : '0'); } catch (_) {} if (typeof window.toggleTopHidePsa === 'function') window.toggleTopHidePsa(hide.checked); paint(); });
+    refresh(); setInterval(refresh, 4000); setInterval(tickProg, 1000);
+  }
+  const songName = (name) => {
+    const list = (typeof sequencesCache !== 'undefined' && Array.isArray(sequencesCache)) ? sequencesCache : [];
+    const x = list.find(s => s.name === name) || ((D.state && D.state.sequences) || []).find(s => s.name === name);
+    return { title: (x && x.display_name) || name || '', artist: (x && x.artist) || '' };
+  };
+  let busyD = false;
+  async function refresh() {
+    const pane = document.querySelector('.tab-pane[data-pane="dashboard"]');
+    if (busyD || !pane || !pane.classList.contains('active')) return;
+    busyD = true;
+    try {
+      const sent = Date.now();
+      const [c, st, q, vs] = await Promise.all([api('/config'), api('/stats'), api('/queue'),
+        fetch('/api/state', { credentials: 'include' }).then(async r => ({ got: Date.now(), d: r.ok ? await r.json() : null })).catch(() => null)]);
+      if (c.ok) D.cfg = c.data || {};
+      if (st.ok) D.stats = st.data || {};
+      if (q.ok) D.queue = (q.data && q.data.pending) || [];
+      if (vs && vs.d) { D.state = vs.d; if (typeof vs.d.serverNowMs === 'number') D.off = vs.d.serverNowMs - (sent + vs.got) / 2; }
+      paint();
+    } finally { busyD = false; }
+  }
+  function tickProg() {
+    const s = D.state; const st = D.stats;
+    const start = s && s.nowPlayingStartedAtIso, dur = s && s.nowPlayingDurationSeconds;
+    const w = document.getElementById('spsBarW'); if (!w) return;
+    const on = !!(st.nowPlaying && start && dur);
+    w.hidden = !on; document.getElementById('spsTimes').hidden = !on;
+    const left = on ? dur - Math.max(0, (Date.now() + D.off - Date.parse(start)) / 1000) : null;
+    if (on) {
+      const el2 = Math.min(dur, dur - left);
+      document.getElementById('spsBar').style.width = Math.min(100, el2 / dur * 100).toFixed(1) + '%';
+      document.getElementById('spsEl').textContent = fmt(el2);
+      document.getElementById('spsLeft').textContent = fmt(Math.max(0, left)) + ' left';
+    }
+    const t = document.querySelector('#spsTiles [data-k="left"]'); if (t) t.textContent = on ? fmt(Math.max(0, left)) : '—';
+  }
+  function paint() {
+    const $ = (id) => document.getElementById(id);
+    if (!$('spsDash')) return;
+    const mode = D.cfg.viewer_control_mode || 'OFF';
+    const st = D.stats;
+    const MODE = { OFF: 'Viewers off', VOTING: 'Voting', JUKEBOX: 'Jukebox', RACE: 'Race', LISTEN: 'Listen only' }[mode] || mode;
+    const air = $('spsAir');
+    air.className = 'sps-air' + (st.nowPlaying ? ' on' : '');
+    air.textContent = (st.nowPlaying ? 'ON AIR' : 'OFF AIR') + ' · ' + MODE.toUpperCase();
+    if (st.nowPlaying) { const i = songName(st.nowPlaying); $('spsNowT').textContent = i.title; $('spsNowA').textContent = [i.artist, st.nextUpSource === 'queue' ? '' : ''].filter(Boolean).join(' · '); }
+    else { $('spsNowT').textContent = 'Nothing playing'; $('spsNowA').textContent = 'The show is idle.'; }
+    // Side: what plays next.
+    const side = $('spsSide'); side.textContent = '';
+    if ((mode === 'JUKEBOX' || mode === 'LISTEN') && D.queue.length) {
+      $('spsSideT').textContent = 'Still to play from the queue';
+      D.queue.slice(0, 4).forEach((q, i) => side.appendChild(el('<div class="sps-kv"><span class="muted">' + (i + 1) + '</span><span>' + esc(q.display_name || q.sequence_name) + '</span></div>')));
+    } else {
+      $('spsSideT').textContent = 'Up next';
+      const src = st.nextUpSource === 'vote' ? 'vote leader' : st.nextUpSource === 'queue' ? 'from the queue' : 'scheduled';
+      side.appendChild(el('<div class="sps-kv"><span>' + esc(st.nextUp ? songName(st.nextUp).title : '—') + '</span>' + (st.nextUp ? '<span class="muted">' + src + '</span>' : '') + '</div>'));
+    }
+    // Numbers.
+    const plugin = (document.getElementById('headerPluginText') || {}).textContent || '';
+    const online = /online|connected/i.test(plugin) && !/never|offline|not/i.test(plugin);
+    const race = ((D.state && D.state.race && D.state.race.tapCounts) || []).reduce((n, r) => n + (r.count || 0), 0);
+    const tiles = [['Watching now', st.activeViewers ?? 0], ['Listening on phones', st.listenersNow ?? 0], ['Requests waiting', st.queueLength ?? 0],
+      mode === 'RACE' ? ['Taps this race', race] : ['Votes this round', st.totalVotes ?? 0], ['Time left in song', '—', 'left'], ['Show player', online ? 'Online' : 'Offline', 'player']];
+    $('spsTiles').innerHTML = tiles.map(([l, v, k]) => '<div class="card sps-tile"><div class="muted">' + esc(l) + '</div><div class="sps-tv' + (k === 'player' ? (online ? ' ok' : ' bad') : '') + '"' + (k ? ' data-k="' + k + '"' : '') + '>' + esc(v) + '</div></div>').join('');
+    tickProg();
+    // Show control: the actions for this mode.
+    const acts = [['resetVotes', 'Reset votes', 'Clears every vote in the current round.'], ['purgeQueue', 'Purge queue', 'Removes every waiting request.'], ['resetRace', 'Reset race', 'Ends the tap race and clears its taps.']];
+    const ctl = $('spsCtl'); ctl.textContent = '';
+    acts.forEach(([fn, label, help]) => {
+      const r = el('<div class="sps-row"><div><b>' + label + '</b><span class="muted">' + help + '</span></div><button type="button" class="secondary">' + label + '</button></div>');
+      r.querySelector('button').addEventListener('click', async () => { if (typeof window[fn] === 'function') { await window[fn](); refresh(); } });
+      ctl.appendChild(r);
+    });
+    // Live board.
+    const board = $('spsBoard'); board.textContent = '';
+    const bars = (rows) => { const max = Math.max(1, ...rows.map(r => r.n)); rows.forEach(r => board.appendChild(el('<div class="sps-bar-row"><span>' + esc(r.t) + '</span><div class="sps-bar"><i style="width:' + Math.round(r.n / max * 100) + '%"></i></div><span class="num">' + r.n + '</span></div>'))); };
+    if (mode === 'VOTING') {
+      const rows = ((D.state && D.state.voteCounts) || []).map(v => ({ t: songName(v.sequence_name).title, n: v.count })).sort((a, b) => b.n - a.n).slice(0, 8);
+      $('spsBoardT').textContent = 'Live vote'; $('spsBoardN').textContent = rows.reduce((a, r) => a + r.n, 0) + ' votes';
+      if (rows.length) bars(rows); else board.appendChild(el('<div class="muted sps-empty">No votes yet this round.</div>'));
+    } else if (mode === 'RACE') {
+      const rows = ((D.state && D.state.race && D.state.race.tapCounts) || []).map(r => ({ t: songName(r.sequence_name).title, n: r.count })).slice(0, 8);
+      $('spsBoardT').textContent = 'Tap race'; $('spsBoardN').textContent = race + ' taps';
+      if (rows.length) bars(rows); else board.appendChild(el('<div class="muted sps-empty">No taps yet.</div>'));
+    } else {
+      $('spsBoardT').textContent = 'Request queue'; $('spsBoardN').textContent = D.queue.length + ' waiting';
+      if (!D.queue.length) board.appendChild(el('<div class="muted sps-empty">' + (mode === 'OFF' ? 'Viewer control is off.' : 'The queue is empty.') + '</div>'));
+      D.queue.forEach(q => {
+        const r = el('<div class="sps-kv"><span>' + esc(q.display_name || q.sequence_name) + (q.handed_off_at ? ' <span class="muted">· sent to the show player</span>' : '') + '</span></div>');
+        if (!q.handed_off_at) { const b = el('<button type="button" class="secondary sps-q-btn">Remove</button>'); b.addEventListener('click', async () => { await window.removeQueueEntry(Number(q.id)); refresh(); }); r.appendChild(b); }
+        board.appendChild(r);
+      });
+    }
+    // Top sequences.
+    let hidePsa = false; try { hidePsa = SPPrefs.get('sp_top_hide_psa') === '1'; } catch (_) {}
+    const top = ((hidePsa ? st.topSequencesNoPsa : st.topSequences) || []).slice(0, 6);
+    const tb = $('spsTop'); tb.textContent = '';
+    const tmax = Math.max(1, ...top.map(t => t.plays));
+    if (!top.length) tb.appendChild(el('<div class="muted sps-empty">No songs played by viewers yet.</div>'));
+    top.forEach(t => tb.appendChild(el('<div class="sps-bar-row"><span>' + esc(songName(t.sequence_name).title) + '</span><div class="sps-bar"><i style="width:' + Math.round(t.plays / tmax * 100) + '%"></i></div><span class="num">' + t.plays + '</span></div>')));
+  }
+
+  // ---------- Users, as in the redesign ----------
+  // The buttons above a table of users; Change password, Add user, Edit and
+  // Reset password open as cards under it instead of pop-ups (the same
+  // forms and functions). A forced password change still covers the page.
+  function users() {
+    const pane = document.querySelector('.tab-pane[data-pane="users"]');
+    const card = pane && pane.querySelector(':scope > .card');
+    const list = document.getElementById('usersList');
+    if (!card || !list || pane.querySelector('.sps-users-bar')) return;
+    const btns = card.querySelector('.row .row');
+    if (btns) { const bar = el('<div class="sps-users-bar"></div>'); btns.querySelectorAll('button').forEach(b => { b.textContent = b.textContent.replace('🔑 ', '').replace('Change My Password', 'Change my password').replace('Add User', 'Add user'); bar.appendChild(b); }); pane.insertBefore(bar, card); }
+    card.classList.add('sps-users');
+    list.parentNode.insertBefore(el('<div class="sps-users-head"><span>Username</span><span>Last sign-in</span><span>Password</span><span></span></div>'), list);
+    const shape = () => list.querySelectorAll(':scope > .row').forEach(r => {
+      if (r.dataset.sps) return; r.dataset.sps = '1';
+      const left = r.firstElementChild, acts = r.lastElementChild;
+      if (!left || !acts || left === acts) return;
+      const name = left.firstElementChild, login = left.lastElementChild;
+      const must = name && [...name.querySelectorAll('span')].find(x => /MUST CHANGE/.test(x.textContent));
+      const pw = el('<div class="sps-u-pw"></div>');
+      if (must) { must.remove(); pw.appendChild(el('<span class="sps-tag warn">Must change at next sign-in</span>')); } else pw.textContent = 'Set';
+      if (login) login.textContent = login.textContent.replace(/^\s*Last login:\s*/, '').trim();
+      r.classList.add('sps-u-row');
+      r.textContent = '';
+      [name, login, pw, acts].forEach(x => x && r.appendChild(x));
+    });
+    new MutationObserver(shape).observe(list, { childList: true });
+    shape();
+    // The forms as cards under the table.
+    const slot = el('<div class="sps-user-forms"></div>');
+    pane.appendChild(slot);
+    ['addUserModal', 'editUserModal', 'resetPwModal', 'changePasswordModal'].forEach(id => {
+      const m = document.getElementById(id); if (!m) return;
+      const home = m.parentNode, next = m.nextSibling;
+      m.classList.add('sps-inline'); slot.appendChild(m);
+      if (id === 'changePasswordModal') {
+        // Forced at sign-in (no Cancel): back to covering the page, wherever you are.
+        new MutationObserver(() => {
+          const forced = !m.classList.contains('hidden') && (document.getElementById('cpw_cancel') || {}).style && document.getElementById('cpw_cancel').style.display === 'none';
+          if (forced && m.parentNode === slot) { m.classList.remove('sps-inline'); home.insertBefore(m, next); }
+          else if (!forced && m.classList.contains('hidden') && m.parentNode !== slot) { m.classList.add('sps-inline'); slot.appendChild(m); }
+        }).observe(m, { attributes: true, attributeFilter: ['class'] });
+      }
+      // Opening one scrolls it into view.
+      new MutationObserver(() => { if (!m.classList.contains('hidden') && m.parentNode === slot) m.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }).observe(m, { attributes: true, attributeFilter: ['class'] });
+    });
+  }
+
+  // ---------- Viewer page: one template bar, as in the redesign ----------
+  function viewerBar() {
+    const bar = document.querySelector('.sps-tplbar');
+    const wrap = document.getElementById('designerEditorWrap');
+    if (!bar || !wrap || bar.dataset.full) return;
+    bar.dataset.full = '1';
+    const editorCard = wrap.closest('.card');
+    if (!editorCard) return;
+    // The page's buttons move into the bar, in the render's order.
+    const head = editorCard.querySelector(':scope > .row');
+    const pick = (sel) => editorCard.querySelector(sel);
+    const spacer = el('<span class="sps-grow"></span>');
+    bar.appendChild(spacer);
+    const nb = pick('button[onclick^="newTemplate"]'), db = document.getElementById('tplDupBtn'), pb = document.getElementById('tplAdminPrevBtn'),
+      lb = document.getElementById('tplLockBtn'), delb = document.getElementById('tplDeleteBtn'), ab = document.getElementById('tplActivateBtn');
+    const fav = wrap.querySelector(':scope > details');
+    const favBtn = el('<button type="button" class="secondary">Favicon</button>');
+    if (fav) { fav.classList.add('sps-fav'); favBtn.addEventListener('click', () => { fav.open = !fav.open; favBtn.setAttribute('aria-expanded', fav.open ? 'true' : 'false'); }); }
+    [nb, db, pb, lb, fav ? favBtn : null, delb, ab].forEach(b => { if (b) { b.classList.add('sps-bar-btn'); bar.appendChild(b); } });
+    if (fav) bar.appendChild(fav);
+    // The name and its state, after the picker.
+    const name = document.getElementById('tplName'), badge = document.getElementById('tplDraftBadge');
+    const nameRow = name && name.parentNode;
+    if (name) { const n = el('<label class="sps-tplname"><span class="muted">Name</span></label>'); n.appendChild(name); bar.insertBefore(n, bar.querySelector('#spsTplTags').nextSibling); }
+    if (badge) bar.insertBefore(badge, spacer);
+    if (nameRow) nameRow.classList.add('sps-hidden');
+    // The bar is a card of its own above the editor; the old heading row and
+    // the long placeholder text go (Template reference is in the editor's tabs).
+    const barCard = el('<div class="card sps-barcard"></div>');
+    barCard.appendChild(bar);
+    editorCard.parentNode.insertBefore(barCard, editorCard);
+    if (head) head.classList.add('sps-hidden');
+    const desc = editorCard.querySelector(':scope > p.muted'); if (desc) desc.classList.add('sps-hidden');
+    // Phone / Desktop for the live preview.
+    const frame = document.getElementById('designerPreview');
+    const box = frame && frame.parentNode;
+    const top = box && box.previousElementSibling;
+    if (frame && box && top) {
+      const dev = el('<div class="sps-dev" role="group" aria-label="Preview size"><button type="button" data-d="phone">Phone</button><button type="button" data-d="desktop">Desktop</button></div>');
+      top.insertBefore(dev, top.lastElementChild);
+      let mode = 'phone'; try { mode = SPPrefs.get('sp_studio_preview') || 'phone'; } catch (_) {}
+      const apply = () => {
+        dev.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === mode ? 'true' : 'false'));
+        if (mode === 'desktop') {
+          const k = box.clientWidth / 1280;
+          frame.style.cssText = 'width:1280px;height:' + Math.round(box.clientHeight / (k || 1)) + 'px;border:0;background:#fff;transform:scale(' + k + ');transform-origin:0 0;';
+        } else frame.style.cssText = 'width:390px;max-width:100%;height:100%;border:0;background:#fff;display:block;margin:0 auto;';
+      };
+      dev.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.d; try { SPPrefs.set('sp_studio_preview', mode); } catch (_) {} apply(); });
+      if (window.ResizeObserver) new ResizeObserver(apply).observe(box);
+      apply();
+    }
+  }
+
   // ---------- Notice ----------
   function notice(me) {
     let seen = false;
@@ -426,6 +662,9 @@
       templateBar();
       sequences();
       pages();
+      dashboard();
+      users();
+      viewerBar();
       menuLabels();
       followTitle();
       notice(me);

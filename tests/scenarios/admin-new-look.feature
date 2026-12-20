@@ -60,3 +60,23 @@ Scenario: Pages have the redesign's tabs
   Then the admin page has the tabs "Templates & editor", "Help & FAQ", "Page effects", "Phone player", "Scheduled switches", "Global CSS" and "Translation"
   When the admin opens the Settings page
   Then the admin page has the tabs "General", "Jukebox", "Voting", "Race", "Show buttons", "Phone audio", "Safeguards", "Public access", "Install as app", "ShowPilot app", "Home Assistant", "Cockpit", "Show display", "Backup & restore", "Updates" and "Debug"
+
+Scenario: The Dashboard, Users and Viewer page are laid out like the redesign
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the admin uses the new look
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  And phone 1 requests "Charlie"
+  When the admin opens the Dashboard page
+  Then the admin sees "ON AIR · JUKEBOX"
+  And the admin sees "STILL TO PLAY FROM THE QUEUE"
+  And the admin sees "Requests waiting"
+  And the admin sees "Show control"
+  And the admin sees "1 waiting"
+  When the admin opens the Users page
+  And the admin clicks "+ Add user"
+  Then the admin sees "Last sign-in"
+  And the admin sees "Force password change on first login"
+  When the admin opens the Viewer Page page
+  Then the admin sees "Favicon"
+  And the admin sees "Desktop"

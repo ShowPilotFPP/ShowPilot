@@ -356,13 +356,13 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
   // ---- Sections (beta.19+): the parts of each panel, their order and words ----
   const SEC_NAMES = {
     qr: { code: ['QR code', ''], headline: ['Headline', 'Leave empty to match the mode (“Scan to vote for the next song”).'], address: ['Show address', 'The address under the code, for people who’d rather type it.'], line: ['Line under it', 'e.g. Sound on 98.9 FM'] },
-    now: { cover: ['Cover art', 'Beside the words; move it below them to put it on the right.'], kicker: ['Label', ''], title: ['Song title', ''], artist: ['Artist', ''], progress: ['Progress bar', ''], upnext: ['Up next', 'Hidden when nothing is up next.'] },
+    now: { cover: ['Cover art', 'Beside the words; move it below them to put it on the right.'], kicker: ['Label', ''], title: ['Song title', ''], artist: ['Artist', ''], progress: ['Progress bar', ''], lyrics: ['Live lyrics', 'The line being sung, with the next one under it, when the song has lyrics and they’re on (Lyrics page).'], upnext: ['Up next', 'Hidden when nothing is up next.'] },
     board: { title: ['Heading', 'Leave empty for “Live vote”, “Coming up” or “Tap race”.'], sub: ['Second line', 'Leave empty for the vote or request count.'], rows: ['The board', 'Votes, the queue or race taps, by mode.'] },
     messages: { title: ['Heading', ''], cards: ['Messages', 'The three newest approved ones, without names.'] },
     custom: { text: ['Big text', 'e.g. Thanks for visiting!'], sub: ['Second line', 'e.g. Donations go to the local food bank'] },
     countdown: { lead: ['Line above', ''], count: ['The countdown', 'Needs Show times (on the left).'], hours: ['Line under', ''] },
   };
-  const PLACEHOLDERS = ['{SHOW_NAME}', '{NOW_PLAYING}', '{NOW_PLAYING_ARTIST}', '{NOW_PLAYING_TIMER}', '{NEXT_PLAYLIST}', '{MODE}', '{VIEWER_LINK}', '{WATCHING}', '{LISTENING}', '{VOTES_TOTAL}', '{QUEUE_SIZE}', '{SHOW_HOURS}', '{SHOW_START}', '{COUNTDOWN}', '{CLOCK}'];
+  const PLACEHOLDERS = ['{SHOW_NAME}', '{NOW_PLAYING}', '{NOW_PLAYING_ARTIST}', '{NOW_PLAYING_TIMER}', '{NEXT_PLAYLIST}', '{MODE}', '{VIEWER_LINK}', '{WATCHING}', '{LISTENING}', '{VOTES_TOTAL}', '{QUEUE_SIZE}', '{SHOW_HOURS}', '{SHOW_START}', '{COUNTDOWN}', '{CLOCK}', '{LYRICS_LINE}', '{LYRICS_NEXT}'];
   let secPanel = 'now';
   let lastText = null;   // the text box a placeholder chip types into
   function renderSections() {

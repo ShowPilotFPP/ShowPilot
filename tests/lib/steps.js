@@ -1196,6 +1196,21 @@ const STEPS = [
       secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6), on: true, text, size: 'm' }]);
       await adminOk(ctx, 'PUT', '/display', { sections: secs });
     } },
+  { doc: 'the show display\'s "now" panel shows its "lyrics" part   (Sections: tick a built-in part)',
+    re: new RegExp(`^the show display's ${q} panel shows its ${q} part$`, 'i'),
+    fn: async (ctx, panel, id) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      secs[panel] = secs[panel].map(x => x.id === id ? { ...x, on: true } : x);
+      assert(secs[panel].some(x => x.id === id && x.on), `no "${id}" part on the "${panel}" panel`);
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the screen shows the lyric line "text" with "next line" under it',
+    re: new RegExp(`^the screen shows the lyric line ${q} with ${q} under it$`, 'i'),
+    fn: async (ctx, line, next) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('.panel.on [data-lyr], [data-lyr]'); return e ? [e.querySelector('.lyr-cur').textContent, e.querySelector('.lyr-next').textContent, getComputedStyle(e).visibility] : null; });
+      assert(t && t[0] === line && t[1] === next && t[2] === 'visible', `the lyrics part shows ${JSON.stringify(t)}`);
+    }, { timeout: 15000 }) },
   // My own layout (v0.33.290-beta.20+)
   { doc: 'the show display uses its own layout "HTML"   (saved as the only layout and picked)',
     re: new RegExp(`^the show display uses its own layout ${q}$`, 'i'),

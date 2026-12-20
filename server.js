@@ -245,6 +245,8 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
   r.get('/state', (req, res) => res.json(sd.state(req, req.query.since, req.sdScreen)));
   // The owner's own layout (beta.20+), fetched when state's layoutRev changes.
   r.get('/layout', (req, res) => res.json(sd.layout(req.sdScreen)));
+  // The playing song's lyric lines (beta.38), fetched when its version changes.
+  r.get('/lyrics', (req, res) => { const d = sd.lyricLines(req.query.name); if (!d) return res.status(404).json({ error: 'No lyrics.' }); res.json(d); });
   r.get('/qr.svg', async (req, res) => {
     try {
       const svg = await QRCode.toString(sd.publicUrl(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });

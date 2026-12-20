@@ -39,6 +39,9 @@
   .huge { font-size: var(--f-huge); font-weight: 800; line-height: 1.03; letter-spacing: -.02em; }
   .big { font-size: var(--f-big); }
   .soft { opacity: .8; }
+  .lyrics { margin: 18px 0 6px; }
+  .lyrics .lyr-cur { font-size: var(--f-big); font-weight: 800; line-height: 1.15; min-height: 1.15em; }
+  .lyrics .lyr-next { font-size: var(--f-label); opacity: .6; line-height: 1.3; margin-top: 8px; min-height: 1.3em; }
   .qrbox { background: #fff; border-radius: 36px; padding: 30px; flex: none; line-height: 0; }
   .qrbox img { display: block; }
   .bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.16); overflow: hidden; }
@@ -169,6 +172,7 @@
     version = d.version || version;
     prev = st; st = d;
     loadLayout();
+    loadLyrics();
     if (d.events) for (const e of d.events) { if (e.id > lastEvent && S().popKinds && S().popKinds.buttons && prev) pop(e.text); }
     lastEvent = Math.max(lastEvent, d.lastEventId || 0);
     if (prev) diff(prev, d);
@@ -254,6 +258,57 @@
   function mmss(sec) { sec = Math.max(0, Math.round(sec)); const hh = Math.floor(sec / 3600); sec -= hh * 3600; const mm = Math.floor(sec / 60); const ss = sec % 60; return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0'); }
   // The next show's start, worked out by the server from the week and special dates (beta.26+).
   function startText() { return (st && st.startText) || ''; }
+  // ---- Live lyrics (beta.38) ----
+  // The playing song's lines, fetched when the song or its lyrics change;
+  // where the show is comes with every state (posMs at serverNowMs) and is
+  // moved on between polls by the clock.
+  let lyr = { key: '', lines: null };
+  async function loadLyrics() {
+    const L = st && st.nowPlaying && st.nowPlaying.lyrics;
+    const k = L ? st.nowPlaying.name + '|' + L.version : '';
+    if (k === lyr.key) return;
+    lyr = { key: k, lines: null };
+    if (!L) return;
+    if (DEMO) { lyr.lines = DEMO_LYRICS; return; }
+    try {
+      const r = await fetch('/api/display/lyrics?name=' + encodeURIComponent(st.nowPlaying.name) + (KEY ? '&key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      if (lyr.key === k) lyr.lines = d && Array.isArray(d.lines) ? d.lines : [];
+    } catch (_) { if (lyr.key === k) lyr.key = ''; }
+  }
+  const DEMO_LYRICS = [[2000, 'Your song’s lyrics show here'], [5500, 'one line at a time, in time with the show'], [9000, 'and the next line waits underneath'], [12500, 'Turn them on under Sections']].map(([t, text], i, a) => ({ s: t, e: (a[i + 1] ? a[i + 1][0] : t + 3500) - 300, text }));
+  // { line, next }: the line being sung ('' between lines) and the one after.
+  function lyricNow() {
+    const L = st && st.nowPlaying && st.nowPlaying.lyrics;
+    if (!L || !lyr.lines || !lyr.lines.length) return { line: '', next: '' };
+    let pos = L.posMs + (now() - (st.serverNowMs || now()));
+    if (DEMO) pos = pos % 16000;
+    let i = -1;
+    for (let j = 0; j < lyr.lines.length; j++) { if (lyr.lines[j].s <= pos) i = j; else break; }
+    const cur = i >= 0 ? lyr.lines[i] : null;
+    // A line stays up a little after it ends, unless the next one is close.
+    const on = cur && pos <= cur.e + 1200;
+    const nx = lyr.lines[i + 1];
+    return { line: on ? cur.text : '', next: nx && nx.s - pos < 15000 ? nx.text : '' };
+  }
+  // Every 150 ms: the lyric parts and any text with a {LYRICS_…} placeholder.
+  function lyricTick() {
+    if (!st) return;
+    const v = lyricNow();
+    frame.querySelectorAll('[data-lyr]').forEach(e => {
+      const cur = e.querySelector('.lyr-cur'), nx = e.querySelector('.lyr-next');
+      if (cur && cur.textContent !== v.line) cur.textContent = v.line || '\u00a0';
+      if (nx && nx.textContent !== v.next) nx.textContent = v.next || '\u00a0';
+      e.style.visibility = v.line || v.next ? 'visible' : 'hidden';
+    });
+    frame.querySelectorAll('[data-tpl*="{LYRICS_"]').forEach(e => {
+      const f = fill(e.dataset.tpl);
+      if (f === null || f === '') { if (e.style.visibility !== 'hidden') e.style.visibility = 'hidden'; }
+      else { e.style.visibility = ''; e.style.display = ''; if (e.textContent !== f) e.textContent = f; }
+    });
+  }
+  setInterval(lyricTick, 150);
+
   // Each placeholder's value right now ('' = nothing to show).
   function values() {
     const t = now();
@@ -275,6 +330,8 @@
       SHOW_START: startText(),
       COUNTDOWN: st && st.nextStartMs ? mmss((st.nextStartMs - t) / 1000) : '',
       CLOCK: clockText(t),
+      LYRICS_LINE: lyricNow().line,
+      LYRICS_NEXT: lyricNow().next,
     };
   }
   // Fill a text's {PLACEHOLDERS}. A line that needs something there isn't
@@ -376,6 +433,12 @@
       if (id === 'title') return h('div', 'huge', np.title);
       if (id === 'artist') return np.artist ? h('div', 'big soft', np.artist) : null;
       if (id === 'progress') { if (!np.durationSeconds) return null; const b = progressEl(); b.style.margin = '24px 0'; return b; }
+      if (id === 'lyrics') {
+        if (!np.lyrics) return null;
+        const w = h('div', 'lyrics'); w.dataset.lyr = '1';
+        w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0'));
+        return w;
+      }
       if (id === 'upnext') { if (!x.text) return null; const n = textEl('div', 'soft', x.text); n.style.fontSize = 'var(--f-label)'; n.style.marginTop = '14px'; return n; }
       return null;
     }, 'cover', p, 16);
@@ -495,6 +558,7 @@
       case 'on': return !!on;
       case 'off': return !on;
       case 'playing': return !!(st && st.nowPlaying);
+      case 'lyrics': return !!(st && st.nowPlaying && st.nowPlaying.lyrics);
       case 'next': return !!(st && st.upNext && st.upNext.title);
       case 'messages': return !!(st && st.messages && st.messages.length);
       case 'countdown': return !on && !!(st && st.nextStartMs);
@@ -665,6 +729,7 @@
       i.style.width = (f * 100).toFixed(1) + '%';
     });
     frame.querySelectorAll('[data-tpl]').forEach(e => {
+      if (e.dataset.tpl.includes('{LYRICS_')) return;
       const f = fill(e.dataset.tpl);
       if (f === null || f === '') e.style.display = 'none';
       else { e.style.display = ''; if (e.textContent !== f) e.textContent = f; }
@@ -695,7 +760,7 @@
         : m === 'JUKEBOX' ? { kind: 'queue', rows: queue.slice(-5).map(q => ({ key: 'q' + q.id, id: q.id, title: q.t })), total: queue.length }
         : { kind: 'race', rows: Object.keys(votes).sort((a, b) => votes[b] - votes[a]).map(k => ({ key: k, title: k, n: votes[k] * 6 })), total: 0 };
       return { version: 'demo', serverNowMs: Date.now(), settings: demo.settings, showName: demo.showName, url: demo.url, mode: m, showOn: !demo.off,
-        nowPlaying: demo.off ? null : { name: 'A Holly Jolly Christmas', title: 'A Holly Jolly Christmas', artist: 'Burl Ives', cover: null, startedAt: start, durationSeconds: 133 },
+        nowPlaying: demo.off ? null : { name: 'A Holly Jolly Christmas', title: 'A Holly Jolly Christmas', artist: 'Burl Ives', cover: null, startedAt: start, durationSeconds: 133, lyrics: { version: 'demo', posMs: Date.now() - start } },
         upNext: demo.off ? null : { title: 'Wizards in Winter' }, board: demo.off ? { kind: 'none', rows: [] } : board,
         messages: [{ id: 1, text: 'Best display in town. The snow machine is a hit!' }, { id: 2, text: 'Merry Christmas from all of us!' }, { id: 3, text: 'My kids made us drive by three times.' }],
         watching: 23, listening: 9,

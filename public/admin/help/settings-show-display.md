@@ -25,7 +25,7 @@ Everything else (panels, look, pop-ups, show times, the picture) is shared. **Ma
 **Panels take turns** shows one big panel at a time; **Everything at once** puts now playing, the live board and the QR code side by side, with messages along the bottom.
 
 - **QR code**: your show page, with a headline that follows the mode and your own line under it (like your FM station).
-- **Now playing**: song, artist, cover art, progress and what's next.
+- **Now playing**: song, artist, cover art, progress and what's next. Tick **Live lyrics** under its Sections to show the line being sung, big, with the next line under it, for songs that have lyrics (Lyrics page) while lyrics are on. In your own layout, use `{LYRICS_LINE}` and `{LYRICS_NEXT}`.
 - **Live board**: the vote standings in Voting, the request queue in Jukebox, the taps in Race.
 - **Message wall**: approved public visitor messages, without names.
 - **Custom slide**: your own words.
@@ -61,6 +61,8 @@ Any text in a section can use placeholders. They're filled in live on the displa
 | `{VIEWER_LINK}` | Your show page's address, without https:// |
 | `{WATCHING}` | How many people have the show page open |
 | `{LISTENING}` | How many are listening on their phones |
+| `{LYRICS_LINE}` | The lyric line being sung right now (empty between lines) |
+| `{LYRICS_NEXT}` | The next lyric line |
 | `{VOTES_TOTAL}` | Votes this round (taps in a race) |
 | `{QUEUE_SIZE}` | Songs waiting in the request queue |
 | `{SHOW_HOURS}` | The hours of the show on now or the next one: "Tonight 5:30 PM – 10 PM", "Friday 5:30 PM – 11 PM", or "Nightly 5:30 PM – 10 PM" when every day is the same |

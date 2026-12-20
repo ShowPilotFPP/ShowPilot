@@ -216,3 +216,23 @@ Scenario: The owner adds a screen on the settings page
   And the admin opens the "Show Display" tab
   Then the admin sees "More screens"
   Then the admin adds a screen on the Show Display page and it gets its own link
+
+Scenario: Live lyrics on the screen follow the show
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  And lyrics are on
+  And the mode is Voting
+  And the show player plays "Lyrics Test"
+  And the show display is on without a key with panels "now"
+  And the show display's "now" panel shows its "lyrics" part
+  And the show display uses its own layout "<h2>Sung: {LYRICS_LINE}</h2>"
+  And the show display has a screen "Garage" showing "Test"
+  And the show player switches the show display to "built-in panels"
+  When the screen opens the show display
+  And the "Garage" screen opens the show display
+  And the show player reports "Lyrics Test" at 1 seconds
+  Then the screen shows the lyric line "Jingle bells & snow" with "Sing it loud tonight" under it
+  And the "Garage" screen shows "Sung: Jingle bells & snow"
+  When the show player reports "Lyrics Test" at 5.5 seconds
+  Then the screen shows the lyric line "Sing it loud tonight" with "Here comes the big finish" under it
+  And the "Garage" screen shows "Sung: Sing it loud tonight"

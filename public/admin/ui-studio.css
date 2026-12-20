@@ -228,3 +228,42 @@ body.ui-studio details.sps-fav > summary { display: none; }
 body.ui-studio .sps-dev { display: flex; padding: 2px; border-radius: 8px; background: var(--bg-tertiary); margin-left: auto; margin-right: 6px; }
 body.ui-studio .sps-dev button { height: 26px; min-height: 0; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 12.5px; cursor: pointer; }
 body.ui-studio .sps-dev button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+
+/* ---------- Viewer page, closer to the redesign (beta.14) ---------- */
+body.ui-studio .sps-tag.ok { background: var(--status-success-soft); color: var(--status-success); }
+body.ui-studio .sps-tag.plain { background: var(--bg-tertiary); color: var(--text-muted); }
+body.ui-studio .sps-barcard .sps-tplbar { flex-wrap: wrap; gap: 8px; }
+body.ui-studio .sps-barcard .sps-tplbar select { min-width: 220px; height: 34px; font-weight: 600; }
+body.ui-studio .sps-bar-btn { height: 30px !important; padding: 0 10px !important; font-size: 13px !important; }
+body.ui-studio details.sps-fav { display: block; padding: 10px 0 0 !important; border: 0 !important; border-top: 1px solid var(--border) !important; border-radius: 0 !important; background: transparent !important; }
+body.ui-studio .sps-tplname { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; font-weight: 500; }
+body.ui-studio .sps-tplname input { width: 260px; max-width: 100%; margin: 0; height: 32px; }
+body.ui-studio .designer-tabs { align-items: center; gap: 4px !important; border-bottom: 1px solid var(--border) !important; padding-bottom: 0; }
+body.ui-studio .designer-tab { height: 38px; padding: 0 13px !important; font-weight: 500; color: var(--text-muted); outline: none !important; box-shadow: none !important; }
+body.ui-studio .designer-tab:focus-visible { outline: 2px solid var(--accent) !important; }
+body.ui-studio .designer-tab.active { color: var(--text) !important; }
+body.ui-studio .designer-tabs > button.secondary { background: transparent; border-color: transparent; color: var(--text); font-size: 13px; height: 32px; padding: 0 10px !important; }
+body.ui-studio .designer-tabs #tplDraftBadge { margin: 0 4px; }
+body.ui-studio .sps-insert { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+body.ui-studio .sps-insert > .muted { font-size: 12px; margin-right: 4px; }
+body.ui-studio .sps-chip { height: 26px; padding: 0 10px !important; border-radius: 13px !important; border: 1px solid var(--border-hover) !important; background: transparent !important; color: var(--text-muted) !important; font: 500 12px/1 var(--font-mono, ui-monospace, monospace) !important; cursor: pointer; }
+body.ui-studio .sps-chip:hover { color: var(--text) !important; border-color: var(--text-muted) !important; }
+body.ui-studio .sps-insert .tpl-ref-link { font-size: 13px; color: var(--text-muted); text-decoration: none; }
+body.ui-studio .sps-codefoot { font-size: 12px; margin-top: 6px; }
+body.ui-studio .sps-pvlabel { text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; font-weight: 600; color: var(--text) !important; }
+/* Dashboard: Hide PSAs as a switch. */
+body.ui-studio .sps-hidepsa input { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--border-hover); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+body.ui-studio .sps-hidepsa input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+body.ui-studio .sps-hidepsa input:checked { background: var(--accent); }
+body.ui-studio .sps-hidepsa input:checked::after { transform: translateX(16px); }
+body.ui-studio .sps-barcard .sps-tplbar { flex-wrap: nowrap; }
+body.ui-studio .sps-barcard .sps-tplbar select { min-width: 180px; max-width: 260px; text-overflow: ellipsis; }
+body.ui-studio .sps-barcard .sps-tplbar .sps-bar-btn { white-space: nowrap; flex: none; }
+@media (max-width: 1250px) { body.ui-studio .sps-barcard .sps-tplbar { flex-wrap: wrap; } }
+body.ui-studio .sps-chip { min-height: 0 !important; height: 24px !important; line-height: 22px !important; padding: 0 9px !important; margin: 0 !important; }
+body.ui-studio .sps-insert .sps-grow { flex: 1; }
+body.ui-studio .sps-insert { flex-wrap: nowrap; align-items: flex-start; }
+body.ui-studio .sps-insert > .muted { line-height: 24px; }
+body.ui-studio .sps-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+body.ui-studio .sps-insert .tpl-ref-link { white-space: nowrap; line-height: 24px; }
+body.ui-studio .sps-insert .tpl-ref-link { align-self: flex-start; margin-left: 12px; }

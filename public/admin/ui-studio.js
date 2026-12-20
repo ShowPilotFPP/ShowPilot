@@ -605,12 +605,69 @@
     if (fav) { fav.classList.add('sps-fav'); favBtn.addEventListener('click', () => { fav.open = !fav.open; favBtn.setAttribute('aria-expanded', fav.open ? 'true' : 'false'); }); }
     [nb, db, pb, lb, fav ? favBtn : null, delb, ab].forEach(b => { if (b) { b.classList.add('sps-bar-btn'); bar.appendChild(b); } });
     if (fav) bar.appendChild(fav);
-    // The name and its state, after the picker.
+    // One line as in the redesign: the name goes in the Favicon box (renaming
+    // is rare), and the Saved state next to Save changes in the editor.
     const name = document.getElementById('tplName'), badge = document.getElementById('tplDraftBadge');
     const nameRow = name && name.parentNode;
-    if (name) { const n = el('<label class="sps-tplname"><span class="muted">Name</span></label>'); n.appendChild(name); bar.insertBefore(n, bar.querySelector('#spsTplTags').nextSibling); }
-    if (badge) bar.insertBefore(badge, spacer);
-    if (nameRow) nameRow.classList.add('sps-hidden');
+    if (name && fav) { const n = el('<label class="sps-tplname"><span>Template name</span></label>'); n.appendChild(name); fav.insertBefore(n, fav.querySelector('summary').nextSibling); }
+    const tabsRow = document.querySelector('.designer-tabs');
+    if (badge && tabsRow) tabsRow.insertBefore(badge, document.getElementById('tplDiscardBtn') || null);
+    if (nameRow && name.parentNode !== nameRow) nameRow.classList.add('sps-hidden');
+    // Plain words on the editor's tabs and buttons (no icons), as in the redesign.
+    const words = { code: 'Code', blocks: 'Blocks', sections: 'Sections · Beta', settings: 'Settings' };
+    if (tabsRow) {
+      Object.entries(words).forEach(([k, w]) => { const b = tabsRow.querySelector('[data-designer-tab="' + k + '"]'); if (b) b.textContent = w; });
+      const up = document.getElementById('tplUploadBtn'); if (up) up.textContent = 'Load from file…';
+      const sv = document.getElementById('tplSaveFileBtn'); if (sv) sv.textContent = 'Save to file…';
+      const ref = tabsRow.querySelector('.tpl-ref-link'); if (ref) ref.textContent = 'Template reference';
+      const dis = document.getElementById('tplDiscardBtn'); if (dis) dis.textContent = 'Discard';
+      // The file buttons and Saved/Discard/Save changes sit together on the right.
+      const grow = tabsRow.querySelector(':scope > span[style*="flex: 1"]');
+      if (grow && up) tabsRow.insertBefore(grow, up);
+      if (ref) { ref.classList.add('sps-ref'); }
+    }
+    // Insert: the placeholders a page uses most, typed in at the cursor.
+    const codePane = document.getElementById('designerPaneCode');
+    if (codePane && !document.getElementById('spsInsert')) {
+      const row = el('<div class="sps-insert" id="spsInsert"><span class="muted">Insert</span><span class="sps-chips"></span></div>');
+      const chips = row.querySelector('.sps-chips');
+      ['{NOW_PLAYING}', '{NEXT_PLAYLIST}', '{PLAYLISTS}', '{JUKEBOX_QUEUE}', '{LISTEN_BUTTON}', '{HELP_BUTTON}'].forEach(ph => {
+        const b = el('<button type="button" class="sps-chip">' + ph + '</button>');
+        b.addEventListener('click', () => {
+          const ed = (typeof monacoEditor !== 'undefined') ? monacoEditor : null;
+          if (!ed) return;
+          const sel = ed.getSelection();
+          ed.executeEdits('sps-insert', [{ range: sel, text: ph, forceMoveMarkers: true }]);
+          ed.focus();
+        });
+        chips.appendChild(b);
+      });
+      const ref = tabsRow && tabsRow.querySelector('.tpl-ref-link');
+      if (ref) row.appendChild(ref);
+      codePane.insertBefore(row, codePane.firstChild);
+      // How long the page is, under the editor.
+      const foot = el('<div class="sps-codefoot muted" id="spsCodeFoot"></div>');
+      codePane.appendChild(foot);
+      const count = () => { const ed = (typeof monacoEditor !== 'undefined') ? monacoEditor : null; if (!ed) return; foot.textContent = ed.getModel().getLineCount() + ' lines · HTML with ShowPilot placeholders'; };
+      let tries = 0;
+      const hook = setInterval(() => { const ed = (typeof monacoEditor !== 'undefined') ? monacoEditor : null; if (ed) { clearInterval(hook); ed.onDidChangeModelContent(count); count(); } else if (++tries > 60) clearInterval(hook); }, 500);
+    }
+    // The tags as in the redesign: Live (green), Admin preview, Locked, Built-in.
+    const tagsEl = document.getElementById('spsTplTags');
+    if (tagsEl) {
+      const fixTags = () => tagsEl.querySelectorAll('.sps-tag').forEach(t => {
+        const w = t.textContent.trim().toLowerCase();
+        if (w === 'active') { t.textContent = 'Live'; t.className = 'sps-tag ok'; }
+        else if (w === 'preview') { t.textContent = 'Admin preview'; t.className = 'sps-tag'; }
+        else if (w === 'built-in') { t.textContent = 'Built-in'; t.className = 'sps-tag plain'; }
+        else if (w.includes('🔒')) { t.textContent = 'Locked'; t.className = 'sps-tag warn'; }
+      });
+      new MutationObserver(fixTags).observe(tagsEl, { childList: true });
+      fixTags();
+    }
+    // "Preview", not "LIVE PREVIEW".
+    const pvLabel = [...document.querySelectorAll('#designerEditorWrap span')].find(x => /^Live Preview$/i.test(x.textContent.trim()));
+    if (pvLabel) { pvLabel.textContent = 'Preview'; pvLabel.classList.add('sps-pvlabel'); }
     // The bar is a card of its own above the editor; the old heading row and
     // the long placeholder text go (Template reference is in the editor's tabs).
     const barCard = el('<div class="card sps-barcard"></div>');

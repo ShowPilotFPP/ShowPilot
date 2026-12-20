@@ -79,4 +79,6 @@ Scenario: The Dashboard, Users and Viewer page are laid out like the redesign
   And the admin sees "Force password change on first login"
   When the admin opens the Viewer Page page
   Then the admin sees "Favicon"
+  And the admin sees "Insert"
+  And the admin sees "Template reference"
   And the admin sees "Desktop"

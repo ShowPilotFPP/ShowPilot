@@ -120,6 +120,10 @@ Give elements `data-sp-screen` and they take turns, one at a time, for **Seconds
 <section data-sp-screen>{QR_CODE} Scan to vote</section>
 ```
 
+### Switching layouts from a schedule
+
+The FPP plugin (0.14.47+) has a command, **ShowPilot - Set Show Display Layout**: pick one of your layouts, or **Built-in panels**, and the display switches within a couple of seconds. Put it in a playlist or a scheduled command preset to show, say, an intermission layout between shows and your main one while the show runs.
+
 ## Pop-ups
 
 Pick what gets a pop-up: votes, requests, race taps (every 25), show buttons and triggers, new messages on the wall, and a new song. **Group busy moments** turns three votes in a row into "3 people just voted". Pop-ups never say who did something.

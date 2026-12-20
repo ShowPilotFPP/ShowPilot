@@ -127,3 +127,17 @@ Scenario: The owner starts a layout of their own on the settings page
   Then the admin sees "Start again from the example"
   And the admin sees "{LIVE_BOARD}"
   And the admin does not see "Panels take turns"
+
+Scenario: A show player command switches the display between a layout and the built-in panels
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key with panels "qr"
+  And the show display uses its own layout "<h2>Our own layout: {NOW_PLAYING}</h2>"
+  Then the show player's list of show display layouts is "Built-in panels" and "Test"
+  When the screen opens the show display
+  Then the screen shows "Our own layout: Alpha"
+  When the show player switches the show display to "built-in panels"
+  Then the screen shows "Scan to vote for the next song"
+  When the show player switches the show display to "test"
+  Then the screen shows "Our own layout: Alpha"

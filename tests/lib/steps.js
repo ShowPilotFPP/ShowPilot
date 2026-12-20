@@ -946,6 +946,34 @@ const STEPS = [
   { doc: 'lyrics are on | off   (Lyrics page)',
     re: /^lyrics are (on|off)$/i,
     fn: async (ctx, on) => { await adminOk(ctx, 'PUT', '/config', { lyrics_enabled: on.toLowerCase() === 'on' ? 1 : 0 }); } },
+  // Automatic timing (v0.33.290-beta.25+). The real engine is 650 MB, so a
+  // test server gets a stand-in: a marker that says it's installed, and the
+  // song's cache already holding its vocals (silence) and the words Whisper
+  // "heard", so the worker does the matching and saving for real.
+  { doc: 'the automatic timing engine has heard "Song" as "Jingle@1000 bells@1500 …"   (word@ms; needs the song\'s audio shared first)',
+    re: new RegExp(`^the automatic timing engine has heard ${q} as ${q}$`, 'i'),
+    fn: async (ctx, song, heardText) => {
+      const fs = require('fs'), path = require('path');
+      const row = ctx.sp.db.prepare('SELECT audio_hash FROM sequences WHERE name = ?').get(song);
+      assert(row && row.audio_hash, `"${song}" has no audio yet (share it first)`);
+      const dir = path.join(ctx.sp.app, 'data', 'auto-lyrics');
+      fs.mkdirSync(path.join(dir, 'cache'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'test-engine.json'), '{}');
+      fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.vocals16k.f32'), Buffer.alloc(16000 * 4 * 10));
+      const heard = heardText.trim().split(/\s+/).map((t) => { const [w, ms] = t.split('@'); return [Number(ms), Number(ms) + 350, w]; });
+      const { WHISPER } = require(path.join(ctx.sp.app, 'lib', 'auto-lyrics.js'));
+      fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.' + WHISPER.model.replace(/\W/g, '_') + '.' + WHISPER.dtype + '.heard.json'), JSON.stringify(heard));
+    } },
+  { doc: 'the admin auto-times "Song" with the lyrics "line one / line two"   (Lyrics page: Auto-time, paste, Time these lyrics, wait for the result)',
+    re: new RegExp(`^the admin auto-times ${q} with the lyrics ${q}$`, 'i'),
+    fn: async (ctx, song, lyrics) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator(`#lyrBody tr[data-song="${song}"] button`, { hasText: 'Auto-time' }).click();
+      await p.waitForSelector('#lyrAutoText', { timeout: 10000 });
+      await p.fill('#lyrAutoText', lyrics.split(/\s*\/\s*/).join('\n'));
+      await p.locator('#lyrAuto button', { hasText: 'Time these lyrics' }).click();
+      await p.waitForSelector('#lyrAuto .lyr-auto-lines', { timeout: 30000 });
+    } },
   // Audio preview on the Lyrics page (v0.33.290-beta.22+)
   { doc: 'the show player shares N seconds of audio for "Song"   (a real, silent WAV, so a browser can play it)',
     re: new RegExp(`^the show player shares (\\d+) seconds of audio for ${q}$`, 'i'),
@@ -1094,6 +1122,16 @@ const STEPS = [
       const r = await pageOf(ctx, 'screen').evaluate(() => { const c = document.querySelector('.sp-custom'); return c ? { scripts: c.querySelectorAll('script').length, on: [...c.querySelectorAll('*')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name))).length, hacked: document.title === 'hacked' || !!window.__h } : null; });
       assert(r, 'no layout on the screen');
       assert(!r.scripts && !r.on && !r.hacked, `left in: ${JSON.stringify(r)}`);
+    } },
+  { doc: 'the show player switches the show display to "Layout name"   (the FPP command; "Built-in panels" for the panels)',
+    re: new RegExp(`^the show player switches the show display to ${q}$`, 'i'),
+    fn: async (ctx, name) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', { name }); } },
+  { doc: 'the show player\'s list of show display layouts is "A", "B"   (what the FPP command offers)',
+    re: new RegExp(`^the show player's list of show display layouts is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const r = await ctx.player.call('GET', '/display-layouts');
+      const got = (r.layouts || []).map(l => l.name);
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the list is ${JSON.stringify(got)}`);
     } },
   { doc: 'the admin picks the show display design "sections" | "code"   (Settings → Show Display → Layout)',
     re: new RegExp(`^the admin picks the show display design ${q}$`, 'i'),

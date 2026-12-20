@@ -1285,6 +1285,22 @@ router.get('/lyrics/audio', requireAdmin, (req, res) => {
   r.on('error', () => { if (!res.headersSent) res.status(503).json({ error: 'Couldn’t reach the show player for the audio.' }); });
   r.setTimeout(8000, () => { r.destroy(); if (!res.headersSent) res.status(503).json({ error: 'The show player took too long to send the audio.' }); });
 });
+// Automatic lyric timing (beta.25+, lib/auto-lyrics.js): an add-on that
+// downloads its engine when asked, then times pasted lyrics to the song.
+router.get('/lyrics/auto', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').status()));
+router.post('/lyrics/auto/install', requireAdmin, async (req, res) => res.json(await require('../lib/auto-lyrics').installEngine()));
+router.post('/lyrics/auto/remove', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').removeEngine(); res.status(r.error ? 409 : 200).json(r); });
+router.post('/lyrics/auto/start', requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  const r = await require('../lib/auto-lyrics').start(String(b.sequence || ''), String(b.text || '').slice(0, 40000));
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.post('/lyrics/auto/cancel', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').cancel()));
+router.post('/lyrics/auto/save', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/auto-lyrics').save(String(b.id || ''), Array.isArray(b.edits) ? b.edits.slice(0, 500) : null);
+  res.status(r.error ? 400 : 200).json(r);
+});
 router.get('/lyrics/lines', requireAdmin, (req, res) => {
   res.json(require('../lib/lyrics').linesFor(String(req.query.sequence || '')) || { lines: [] });
 });

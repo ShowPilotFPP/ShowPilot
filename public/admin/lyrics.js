@@ -99,6 +99,19 @@
 #lyrRoot .lyr-preview > div.cur { background: var(--accent-soft, rgba(99,102,241,.12)); }
 #lyrRoot .lyr-preview .w.sung { color: var(--accent, #6366f1); }
 #lyrRoot .lyr-preview > div.cur .w:not(.sung) { opacity: 0.75; }
+#lyrRoot .lyr-auto textarea { width: 100%; min-height: 220px; font-family: inherit; }
+#lyrRoot .lyr-step { padding: 0.6rem 0; display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+#lyrRoot .lyr-warn { padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--status-warning-soft, rgba(234,179,8,.15)); color: var(--status-warning, #b45309); font-size: 0.85rem; }
+#lyrRoot .lyr-bar { height: 8px; border-radius: 4px; background: var(--bg-tertiary); overflow: hidden; max-width: 520px; }
+#lyrRoot .lyr-bar > i { display: block; height: 100%; background: var(--accent, #6366f1); border-radius: 4px; transition: width .6s; }
+#lyrRoot .lyr-bar.busy > i { width: 30%; animation: lyrBusy 1.4s ease-in-out infinite; }
+@keyframes lyrBusy { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+#lyrRoot .lyr-auto-lines { max-height: 460px; }
+#lyrRoot .lyr-auto-lines > div[data-i] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
+#lyrRoot .lyr-auto-lines > div.unsure { box-shadow: inset 3px 0 0 var(--status-warning, #b45309); }
+#lyrRoot .lyr-auto-lines > div.dropped { opacity: 0.4; text-decoration: line-through; }
+#lyrRoot .lyr-line-tools { margin-left: auto; display: inline-flex; gap: 0.25rem; align-items: center; }
+#lyrRoot .lyr-line-tools button { padding: 0.1rem 0.45rem; font-size: 0.72rem; min-height: 0; height: auto; }
 #lyrRoot .lyr-player { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0; flex-wrap: wrap; }
 #lyrRoot .lyr-player .lyr-play { width: 2.4rem; height: 2.4rem; border-radius: 50%; padding: 0; font-size: 1rem; flex: none; }
 #lyrRoot .lyr-player input[type=range] { flex: 1 1 200px; min-width: 120px; }
@@ -145,7 +158,7 @@
         h('input', { type: 'checkbox', id: 'lyrEnabled', onchange: (e) => saveCfg('lyrics_enabled', e.target.checked ? 1 : 0) }),
         'Show lyrics on the viewer page')),
       h('div', { class: 'lyr-help', style: 'margin:0 0 1rem;' },
-        'Visitors open them with the microphone button in the Listen on Phone player. Song lyrics are copyrighted. Showing them is your call; check you’re allowed to where you are.')));
+        'Visitors open them with the Aa button in the Listen on Phone player. Song lyrics are copyrighted. Showing them is your call; check you’re allowed to where you are.')));
 
     root.appendChild(h('div', { class: 'card' },
       h('h2', { style: 'margin-top:0;' }, 'Songs'),
@@ -188,10 +201,12 @@
         h('td', {}, has ? h('span', { class: 'lyr-tag yes' }, L.lines + ' lines') : h('span', { class: 'lyr-tag no' }, L ? 'No track picked' : 'None')),
         h('td', {}, h('div', { class: 'lyr-first', title: has ? L.first : '' }, has ? L.first : '')),
         h('td', {}, h('div', { class: 'lyr-btns' },
-          L ? h('button', { type: 'button', class: 'secondary', disabled: busy, onclick: () => toggleRow(s.name) }, isOpen ? 'Close' : 'Tracks & preview') : null,
+          L ? h('button', { type: 'button', class: 'secondary', disabled: busy, onclick: () => toggleRow(s.name) }, isOpen && !auto ? 'Close' : 'Tracks & preview') : null,
+          h('button', { type: 'button', class: 'secondary', disabled: busy, title: 'Paste the lyrics and let ShowPilot time them to the song (experimental)', onclick: () => openAuto(s) }, auto && auto.sequence === s.name ? 'Close' : 'Auto-time'),
           h('button', { type: 'button', class: 'secondary', disabled: busy, onclick: () => { const f = $('lyrRowFile'); f.setAttribute('data-seq', s.name); f.click(); } }, L ? 'Replace' : 'Upload'),
           L ? h('button', { type: 'button', class: 'danger', disabled: busy, onclick: () => remove(s) }, 'Remove') : null))));
-      if (isOpen && L) body.appendChild(detailRow(s));
+      if (auto && auto.sequence === s.name) body.appendChild(autoRow(s));
+      else if (isOpen && L) body.appendChild(detailRow(s));
     }
   }
   function fmt(ms) {
@@ -412,7 +427,128 @@
     return { bar, seek, stop };
   })();
 
+  // ---- Automatic timing (beta.25+, experimental) ----
+  // Paste the lyrics; ShowPilot separates the vocals, listens for the words
+  // and times each one. The engine is an add-on downloaded on first use.
+  let auto = null;   // { sequence, text, st (status), edits: {i: {shift, drop}}, timer }
+  const AUTO_STAGES = { audio: 'Getting the song’s audio', vocals: 'Separating the vocals from the music', model: 'Getting the speech model (first time only)', hear: 'Listening for the words', match: 'Matching your lyrics', done: 'Done' };
+  async function openAuto(s) {
+    player.stop();
+    if (auto && auto.sequence === s.name) { stopAutoPoll(); auto = null; openRow = null; return renderTable(); }
+    stopAutoPoll();
+    fix = null; preview = null;
+    openRow = s.name;
+    auto = { sequence: s.name, text: '', st: null, edits: {} };
+    renderTable();
+    await pollAuto();
+  }
+  function stopAutoPoll() { if (auto && auto.timer) { clearTimeout(auto.timer); auto.timer = null; } }
+  async function pollAuto() {
+    if (!auto) return;
+    const r = await call('/lyrics/auto');
+    if (!auto) return;
+    auto.st = r.ok ? r.data : { error: 'Couldn’t reach ShowPilot.' };
+    const st = auto.st;
+    const running = st && ((st.install && st.install.running) || (st.job && !st.job.finishedAt && st.job.sequence === auto.sequence));
+    renderTable();
+    stopAutoPoll();
+    if (running) auto.timer = setTimeout(pollAuto, 1500);
+  }
+  function autoRow(s) {
+    const st = auto.st;
+    const td = h('td', { colspan: '4' });
+    const box = h('div', { class: 'lyr-auto', id: 'lyrAuto' });
+    td.appendChild(box);
+    box.appendChild(h('div', { style: 'font-weight:600;' }, 'Time pasted lyrics automatically ', h('span', { class: 'lyr-tag' }, 'Experimental')));
+    box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0.2rem 0 0.6rem;' },
+      'Paste the words of “' + s.displayName + '”, one sung line per line. ShowPilot separates the singing from the music, listens for the words and times each one. It takes a few minutes per song; you can leave this page while it works.'));
+    if (!st) { box.appendChild(h('div', { class: 'muted' }, 'Loading…')); return h('tr', { class: 'lyr-detail' }, td); }
+    if (st.blocker) { box.appendChild(h('div', { class: 'lyr-warn' }, st.blocker)); return h('tr', { class: 'lyr-detail' }, td); }
+    const job = st.job && st.job.sequence === auto.sequence ? st.job : null;
+    const other = st.job && !st.job.finishedAt && st.job.sequence !== auto.sequence ? st.job : null;
+    // 1. The engine
+    if (!st.installed) {
+      const inst = st.install || {};
+      box.appendChild(h('div', { class: 'lyr-step' },
+        h('b', {}, 'First, download the engine'), h('div', { class: 'lyr-help' }, 'A one-time download of ' + st.sizeNote + ' into ShowPilot’s data folder: the vocal separator and the speech recogniser. Nothing leaves your server; the songs are processed right here.'),
+        inst.running ? progressBar(inst.stage === 'packages' ? 'Installing the engine (this can take a few minutes)…' : 'Downloading the vocal model…', inst.progress)
+          : h('button', { type: 'button', onclick: async () => { const r = await call('/lyrics/auto/install', { method: 'POST' }); if (r.data && r.data.error) say(r.data.error, true); pollAuto(); } }, 'Download the engine'),
+        inst.error ? h('div', { class: 'lyr-warn', style: 'margin-top:0.4rem;' }, inst.error) : null));
+      return h('tr', { class: 'lyr-detail' }, td);
+    }
+    // 2. Working
+    if (job && !job.finishedAt) {
+      box.appendChild(progressBar((AUTO_STAGES[job.stage] || 'Working') + '…', job.progress));
+      box.appendChild(h('div', { style: 'margin-top:0.5rem;' }, h('button', { type: 'button', class: 'secondary', onclick: async () => { await call('/lyrics/auto/cancel', { method: 'POST' }); pollAuto(); } }, 'Stop')));
+      return h('tr', { class: 'lyr-detail' }, td);
+    }
+    // 3. The result, to check and save
+    if (job && job.result) {
+      const res = job.result;
+      const notHeard = res.lines.filter(l => l.heard < Math.max(1, l.words / 2)).length;
+      box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0 0 0.4rem;' },
+        'Heard ' + res.matched + ' of your ' + res.total + ' words. ' + (notHeard ? notHeard + (notHeard === 1 ? ' line wasn’t' : ' lines weren’t') + ' heard clearly (marked below): check them, nudge them, or leave them out if the song doesn’t sing them. ' : '') +
+        'Play it to check, click a line to hear it, then save.'));
+      box.appendChild(player.bar(auto.sequence));
+      const pv = h('div', { class: 'lyr-preview lyr-auto-lines', id: 'lyrPreview' });
+      res.lines.forEach((l, i) => {
+        const ed = auto.edits[i] || { shift: 0, drop: false };
+        const sh = ed.shift || 0;
+        const unsure = l.heard < Math.max(1, l.words / 2);
+        const words = [];
+        l.w.forEach((w, j) => { if (j) words.push(' '); words.push(h('span', { class: 'w', 'data-s': String(w[0] + sh), 'data-e': String(w[1] + sh) }, w[2])); });
+        const nudge = (d) => { auto.edits[i] = Object.assign({}, ed, { shift: sh + d }); renderTable(); };
+        pv.appendChild(h('div', { 'data-i': String(i), 'data-s': String(l.s + sh), class: (unsure ? 'unsure ' : '') + (ed.drop ? 'dropped' : ''), onclick: (e) => { if (!e.target.closest('button')) player.seek(l.s + sh, true); } },
+          h('span', { class: 't' }, fmt(l.s + sh)), ...words,
+          h('span', { class: 'lyr-line-tools' },
+            unsure ? h('span', { class: 'lyr-tag no', title: 'Few of this line’s words were heard, so its timing is a guess' }, 'Not heard') : null,
+            h('button', { type: 'button', class: 'secondary', title: 'A tenth of a second earlier', onclick: () => nudge(-100) }, '−0.1'),
+            h('button', { type: 'button', class: 'secondary', title: 'A tenth of a second later', onclick: () => nudge(100) }, '+0.1'),
+            h('button', { type: 'button', class: 'secondary', title: ed.drop ? 'Put this line back' : 'Leave this line out', onclick: () => { auto.edits[i] = Object.assign({}, ed, { drop: !ed.drop }); renderTable(); } }, ed.drop ? 'Put back' : 'Leave out'))));
+      });
+      box.appendChild(pv);
+      box.appendChild(h('div', { style: 'display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem;' },
+        h('button', { type: 'button', onclick: async () => {
+          const edits = Object.entries(auto.edits).map(([i, e]) => ({ i: Number(i), shift: e.shift || 0, drop: !!e.drop }));
+          const r = await call('/lyrics/auto/save', { method: 'POST', body: { id: job.id, edits } });
+          if (!r.ok) return say((r.data && r.data.error) || 'That didn’t save. Try again.', true);
+          say('Saved as the “Auto-timed” track for ' + s.displayName + '.');
+          const name = auto.sequence; stopAutoPoll(); auto = null; player.stop(); openRow = null;
+          await load(); toggleRow(name);
+        } }, 'Save these lyrics'),
+        h('button', { type: 'button', class: 'secondary', onclick: () => { auto.text = auto.text || job.text || ''; auto.st.job = null; auto.edits = {}; player.stop(); renderTable(); } }, 'Change the words and try again')));
+      return h('tr', { class: 'lyr-detail' }, td);
+    }
+    // 4. Paste and start
+    if (job && job.error) box.appendChild(h('div', { class: 'lyr-warn', style: 'margin-bottom:0.5rem;' }, job.error));
+    if (other) box.appendChild(h('div', { class: 'lyr-help' }, 'Another song is being timed right now; start this one when it’s done.'));
+    const ta = h('textarea', { id: 'lyrAutoText', placeholder: 'Paste the lyrics here, one line per line', oninput: (e) => { auto.text = e.target.value; } });
+    ta.value = auto.text || (job && job.text) || '';
+    box.appendChild(ta);
+    box.appendChild(h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-top:0.5rem;' },
+      h('button', { type: 'button', disabled: !!other, onclick: async () => {
+        const text = ($('lyrAutoText') || {}).value || '';
+        auto.text = text;
+        const r = await call('/lyrics/auto/start', { method: 'POST', body: { sequence: auto.sequence, text } });
+        if (!r.ok) return say((r.data && r.data.error) || 'That didn’t start. Try again.', true);
+        auto.edits = {};
+        pollAuto();
+      } }, 'Time these lyrics'),
+      h('span', { class: 'lyr-help', style: 'margin:0;' }, 'Engine on this server: ' + Math.round((st.diskBytes || 0) / 1048576) + ' MB. '),
+      h('button', { type: 'button', class: 'secondary', disabled: !!other, onclick: async () => {
+        if (!confirm('Remove the automatic timing engine and its saved work (' + Math.round((st.diskBytes || 0) / 1048576) + ' MB)? Lyrics you saved stay.')) return;
+        const r = await call('/lyrics/auto/remove', { method: 'POST' }); if (!r.ok) say((r.data && r.data.error) || 'That didn’t work.', true); pollAuto();
+      } }, 'Remove the engine')));
+    return h('tr', { class: 'lyr-detail' }, td);
+  }
+  function progressBar(label, frac) {
+    const pct = frac == null ? null : Math.max(0, Math.min(100, Math.round(frac * 100)));
+    return h('div', { class: 'lyr-progress' }, h('div', { class: 'lyr-help', style: 'margin:0 0 0.3rem;' }, label + (pct == null ? '' : ' ' + pct + '%')),
+      h('div', { class: 'lyr-bar' + (pct == null ? ' busy' : '') }, h('i', { style: pct == null ? '' : 'width:' + pct + '%' })));
+  }
+
   async function toggleRow(name) {
+    if (auto) { stopAutoPoll(); auto = null; }
     fix = null;
     player.stop();
     if (openRow === name) { openRow = null; preview = null; return renderTable(); }
@@ -486,7 +622,7 @@
   }
 
   function open() { build(); load(); }
-  function close() { player.stop(); openRow = null; preview = null; fix = null; }
+  function close() { player.stop(); stopAutoPoll(); auto = null; openRow = null; preview = null; fix = null; }
 
   window.SPLyrics = { open, close };
 })();

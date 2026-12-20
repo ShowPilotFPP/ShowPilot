@@ -143,3 +143,17 @@ Scenario: The Lyrics page plays the song and the lyrics follow along
   And the admin opens Tracks & preview for "Lyrics Test"
   And the admin plays the lyrics preview from the line "Here comes the big finish"
   Then the lyrics preview is playing, on the line "Here comes the big finish"
+
+Scenario: Pasted lyrics are timed automatically, a line nobody sings is flagged, and it saves as a track
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 30 seconds of audio for "Lyrics Test"
+  And the automatic timing engine has heard "Lyrics Test" as "ooh@400 Jingle@1000 bells@1500 snow@2500 sing@5000 it@5400 loud@6000 tonight@6500"
+  When the admin opens the Lyrics page
+  And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Sing it loud tonight / A line nobody sings"
+  Then the admin sees "Heard 7 of your 12 words"
+  And the admin sees "Not heard"
+  When the admin clicks "Save these lyrics"
+  Then the lyrics of "Lyrics Test" show "Sing it loud tonight" once
+  And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms
+  And the lyrics of "Lyrics Test" have the word "Jingle" from 1000 ms
+  And the admin sees "Auto-timed"

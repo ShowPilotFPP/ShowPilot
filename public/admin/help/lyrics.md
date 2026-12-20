@@ -73,3 +73,24 @@ Template authors can also show the lyrics right inside the page, or open them fr
 Open **Tracks & preview** for a song and press ▶ above **What viewers see**. The song plays and the lyrics follow along: the line being sung is highlighted and its words light up as they're sung, the way phones show them. Click any line to play from just before it, or drag the bar to move around the song.
 
 The sound is ShowPilot's own copy of the song (the one Listen on Phone uses). If ShowPilot doesn't have it yet, it asks the show player for it; a song neither has can't be played here.
+
+## Time pasted lyrics automatically (experimental)
+
+No xLights lyric track for a song? Press **Auto-time** on its row, paste the words (one sung line per line) and press **Time these lyrics**. ShowPilot separates the singing from the music, listens for the words and times every one of them. On a typical home server it takes a few minutes per song, and you can leave the page while it works.
+
+When it's done you see the lines with their times. Press ▶ to play the song and check them:
+
+- Lines marked **Not heard** had few of their words recognised, so their timing is a guess. That often means the song doesn't actually sing that line (say, a chorus you pasted three times that's only sung twice): use **Leave out**. Otherwise nudge them.
+- **−0.1** / **+0.1** move a whole line a tenth of a second earlier or later.
+- **Save these lyrics** saves them as the song's **Auto-timed** track, the only one ticked. Your xLights tracks stay; tick them again under **Tracks & preview** any time.
+- **Change the words and try again** goes back to the words. Timing the same song again is quick, because the separated vocals and what was heard are kept.
+
+**The engine** is an add-on: the first time, **Download the engine** fetches about 650 MB into ShowPilot's data folder (the vocal separator and a speech recogniser). Everything runs on your server; songs aren't sent anywhere. **Remove the engine** deletes it and its saved work; lyrics you saved stay.
+
+What it needs:
+
+- The song's audio in ShowPilot (as for Listen on Phone), or reachable on the show player.
+- **ffmpeg** on the ShowPilot server.
+- A regular 64-bit Linux, macOS or Windows install. ShowPilot's Docker image is built on Alpine Linux, which the speech engine doesn't support yet, so there it says so instead.
+
+How well it does depends on the song: a clear lead voice times well (in tests, most words within a third of a second of hand-made timing); choirs, heavy effects and fast rap are harder. It's English only for now.

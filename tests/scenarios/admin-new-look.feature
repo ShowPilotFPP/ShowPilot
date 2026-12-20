@@ -41,3 +41,22 @@ Scenario: Sequences show one Song column with the artist under the name
   When the admin opens the Sequences page
   Then the Sequences list shows "Alpha" with "The Testers" and "Alpha" under it
   And the admin page doesn't scroll sideways
+
+Scenario: Pages have the redesign's tabs
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the admin uses the new look
+  When the admin opens the Sequences page
+  Then the admin page has the tabs "Sequences", "Categories & labels" and "Snapshots"
+  And the admin sees the card "Sequences" and not "Categories"
+  When the admin opens the "Snapshots" page tab
+  Then the admin sees the card "Sequence Snapshots" and not "Add a sequence"
+  When the admin opens the Messages page
+  Then the admin page has the tabs "Inbox", "Message box" and "Message wall"
+  When the admin opens the Visitors page
+  Then the admin page has the tabs "Visitors", "Blocked" and "Spam guard"
+  When the admin opens the Tools page
+  Then the admin page has the tabs "Audio normalizer", "Announcements" and "Speak live"
+  When the admin opens the Viewer Page page
+  Then the admin page has the tabs "Templates & editor", "Help & FAQ", "Page effects", "Phone player", "Scheduled switches", "Global CSS" and "Translation"
+  When the admin opens the Settings page
+  Then the admin page has the tabs "General", "Jukebox", "Voting", "Race", "Show buttons", "Phone audio", "Safeguards", "Public access", "Install as app", "ShowPilot app", "Home Assistant", "Cockpit", "Show display", "Backup & restore", "Updates" and "Debug"

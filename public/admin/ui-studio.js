@@ -226,6 +226,183 @@
     if (typeof window.setSeqFlagIcons === 'function') { window.setSeqFlagIcons(true); const c = document.getElementById('seqFlagIcons'); if (c) c.checked = true; }
   }
 
+  // ---------- Page tabs, as in the redesign ----------
+  // Tabs over cards a page already has: each tab shows the cards whose
+  // heading starts with one of its names. The cards stay where they are (the
+  // page's scripts keep filling them); the others are hidden. Pages built by
+  // a script re-check whenever their content changes.
+  const heading = (card) => { const h = card.querySelector(':scope h2'); return h ? h.textContent.trim().toLowerCase() : ''; };
+  function pageTabs(pane, root, tabs, opts) {
+    if (!pane || !root || pane.querySelector(':scope > .sps-pagetabs')) return;
+    opts = opts || {};
+    const key = 'sp_studio_tab_' + pane.dataset.pane;
+    let cur = 0;
+    try { cur = Math.min(tabs.length - 1, Math.max(0, Number(SPPrefs.get(key)) || 0)); } catch (_) { cur = 0; }
+    const bar = el('<div class="sub-tabs sps-pagetabs" role="tablist"></div>');
+    const which = (card) => {
+      const t = heading(card);
+      const i = tabs.findIndex(tab => tab.match.some(m => t.startsWith(m)));
+      return i < 0 ? (opts.rest !== undefined ? opts.rest : 0) : i;
+    };
+    const apply = () => {
+      [...root.children].forEach(c => { if (c.classList.contains('card') || c.dataset.spsTab) c.classList.toggle('sps-off', which(c) !== cur); });
+      bar.querySelectorAll('.sub-tab').forEach((b, i) => { b.classList.toggle('active', i === cur); b.setAttribute('aria-selected', i === cur ? 'true' : 'false'); });
+    };
+    tabs.forEach((tab, i) => {
+      const b = el('<div class="sub-tab" role="tab" tabindex="0">' + esc(tab.label) + '</div>');
+      const go = () => { cur = i; try { SPPrefs.set(key, String(i)); } catch (_) {} apply(); };
+      b.addEventListener('click', go);
+      b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+      bar.appendChild(b);
+    });
+    pane.insertBefore(bar, pane.firstChild);
+    new MutationObserver(apply).observe(root, { childList: true });
+    apply();
+  }
+  // Renamed sub-pages; the page title (from the current layout) follows.
+  const renamed = new Map();
+  function relabel(map) {
+    Object.entries(map).forEach(([id, label]) => {
+      document.querySelectorAll('.sub-tab[data-subtab="' + id + '"]').forEach(t => {
+        const old = t.textContent.trim();
+        if (old && old !== label) renamed.set(old, label);
+        t.textContent = label;
+      });
+    });
+  }
+  function followTitle() {
+    const title = document.getElementById('spnTitle');
+    if (!title) return;
+    const fix = () => { const n = renamed.get(title.textContent.trim()); if (n) title.textContent = n; };
+    new MutationObserver(fix).observe(title, { childList: true, characterData: true, subtree: true });
+    fix();
+  }
+  function pages() {
+    const pane = (n) => document.querySelector('.tab-pane[data-pane="' + n + '"]');
+    // Sequences: Sequences | Categories & labels | Snapshots; "Add a sequence" as its own card.
+    const sq = pane('sequences');
+    if (sq) {
+      const first = sq.querySelector(':scope > .card');
+      const add = first && [...first.querySelectorAll(':scope > h3')].find(h => /add sequence/i.test(h.textContent));
+      if (add && add.nextElementSibling) {
+        const card = el('<div class="card"><h2>Add a sequence</h2></div>');
+        const row = add.nextElementSibling;
+        add.remove(); card.appendChild(row);
+        first.parentNode.insertBefore(card, first.nextSibling);
+      }
+      pageTabs(sq, sq, [
+        { label: 'Sequences', match: ['sequences', 'add a sequence'] },
+        { label: 'Categories & labels', match: ['categories'] },
+        { label: 'Snapshots', match: ['sequence snapshots', 'snapshots'] },
+      ]);
+    }
+    // Messages: Inbox | Message box | Message wall
+    const ms = pane('messages');
+    if (ms) pageTabs(ms, ms, [
+      { label: 'Inbox', match: ['visitor messages'] },
+      { label: 'Message box', match: ['settings'] },
+      { label: 'Message wall', match: ['message wall'] },
+    ]);
+    // Visitors: Visitors | Blocked | Spam guard (visitors.js builds the cards)
+    const vs = pane('visitors'), vr = document.getElementById('visRoot');
+    if (vs && vr) pageTabs(vs, vr, [
+      { label: 'Visitors', match: ['visitors'] },
+      { label: 'Blocked', match: ['blocked', 'block '] },
+      { label: 'Spam guard', match: ['spam guard'] },
+    ]);
+    // Tools: Audio normalizer | Announcements | Speak live (its own tab here)
+    const live = document.getElementById('spLiveRoot');
+    const annTab = document.querySelector('.sub-tab[data-subtab="tools-announcer"]');
+    const annPane = document.querySelector('.sub-tab-pane[data-subtab="tools-announcer"]');
+    if (live && annTab && annPane && !document.querySelector('[data-subtab="tools-speak"]')) {
+      const t = el('<div class="sub-tab" data-subtab="tools-speak">Speak live</div>');
+      t.addEventListener('click', () => { window.switchTab('tools-speak'); if (window.SPLive) window.SPLive.open(); });
+      annTab.parentNode.insertBefore(t, annTab.nextSibling);
+      const p = el('<div class="sub-tab-pane" data-subtab="tools-speak"></div>');
+      p.appendChild(live);
+      annPane.parentNode.insertBefore(p, annPane.nextSibling);
+    }
+    relabel({ 'tools-normalizer': 'Audio normalizer' });
+    // Viewer page: the render's names; the editor's tabs Code, Blocks, Sections, Settings.
+    relabel({ 'viewer-editor': 'Templates & editor', 'viewer-effects': 'Page effects', 'viewer-phone': 'Phone player', 'viewer-schedule': 'Scheduled switches' });
+    const dt = document.querySelector('.designer-tabs');
+    if (dt) ['code', 'blocks', 'sections', 'settings'].reverse().forEach(k => { const b = dt.querySelector('[data-designer-tab="' + k + '"]'); if (b) dt.insertBefore(b, dt.firstChild); });
+    // Settings: the render's order and names; each part of a section is its own card.
+    const ORDER = [['general', 'General'], ['jukebox', 'Jukebox'], ['voting', 'Voting'], ['race', 'Race'], ['show-buttons', 'Show buttons'], ['audio', 'Phone audio'],
+      ['safeguards', 'Safeguards'], ['public-access', 'Public access'], ['app', 'Install as app'], ['showpilot-app', 'ShowPilot app'], ['home-assistant', 'Home Assistant'],
+      ['cockpit', 'Cockpit'], ['show-display', 'Show display'], ['backup', 'Backup & restore'], ['updates', 'Updates'], ['debug', 'Debug']];
+    const st = pane('settings');
+    const bar = st && st.querySelector('.sub-tabs');
+    if (bar) {
+      ORDER.forEach(([id]) => { const t = bar.querySelector('[data-subtab="' + id + '"]'); if (t) bar.appendChild(t); });
+      relabel(Object.fromEntries(ORDER));
+      // Anything not in the list (added later) stays, after these.
+      [...bar.children].filter(t => !ORDER.some(([id]) => id === t.dataset.subtab)).forEach(t => bar.appendChild(t));
+      st.querySelectorAll('.sub-tab-pane').forEach(p => splitCards(p));
+    }
+    // Stats, Queue and Users: one long card each in the other layouts; here
+    // a card per part, as in the redesign (the outer card loses its frame).
+    [['stats', null], ['queue', null], ['users', null]].forEach(([n, t]) => {
+      const c = pane(n) && pane(n).querySelector(':scope > .card');
+      if (!c) return;
+      splitCards(c, t);
+      if (c.dataset.spsCards) c.classList.add('sps-bare');
+    });
+  }
+  // A settings section's parts as cards: a new card at each sub-heading (h3).
+  const FIRST = { general: 'Show', jukebox: 'Requests', voting: 'Voting', race: 'Race', 'show-buttons': 'Show buttons', audio: 'Phone audio', safeguards: 'Location check',
+    'public-access': 'Public access', app: 'Install as app', 'showpilot-app': 'Show in the ShowPilot app', backup: 'Backup & restore', updates: 'Updates', debug: 'Debug', cockpit: 'Cockpit' };
+  function splitCards(p, firstTitle) {
+    // A part starts at a sub-heading, or at a block that opens with one.
+    // (one or two levels down: Stats wraps its headings in a row).
+    const opener = (n) => {
+      if (n.nodeType !== 1) return null;
+      if (n.tagName === 'H3') return n;
+      const a = n.firstElementChild;
+      if (a && a.tagName === 'H3') return a;
+      const b = a && a.firstElementChild;
+      if (b && b.tagName === 'H3' && a.tagName === 'DIV') return b;
+      return null;
+    };
+    if (p.dataset.spsCards || ![...p.children].some(opener)) return;
+    p.dataset.spsCards = '1';
+    const kids = [...p.childNodes];
+    let card = null;
+    const start = (title, h3) => {
+      card = el('<section class="sps-card"></section>');
+      if (h3) { const h = el('<h2></h2>'); h.textContent = h3.textContent; card.appendChild(h); h3.classList.add('sps-hidden'); card.appendChild(h3); }
+      else if (title) { const h = el('<h2></h2>'); h.textContent = title; card.appendChild(h); }
+      p.appendChild(card);
+    };
+    kids.forEach(n => {
+      if (n.nodeType === 1 && n.classList.contains('song-req-card')) { start('Songs'); card.appendChild(n); return; }
+      const h3 = opener(n);
+      if (h3 && n === h3) { start(null, n); return; }
+      if (h3) { start(null, null); const h = el('<h2></h2>'); h.textContent = h3.textContent; card.appendChild(h); h3.classList.add('sps-hidden'); card.appendChild(n); return; }
+      if (!card) { if (n.nodeType === 8 || (n.nodeType === 3 && !n.textContent.trim())) return; start(firstTitle || FIRST[p.dataset.subtab] || ''); }
+      card.appendChild(n);
+    });
+  }
+
+  // ---------- Menu labels and counts, as in the redesign ----------
+  function menuLabels() {
+    const set = (tab, label) => { const b = document.querySelector('.spn-rail .spn-item[data-tab="' + tab + '"] .spn-label'); if (b) b.textContent = label; };
+    set('viewer', 'Viewer page'); set('plugin', 'FPP plugin');
+    // Requests waiting, next to Queue (Messages already has its unread count).
+    const q = document.querySelector('.spn-rail .spn-item[data-tab="queue"]');
+    if (!q) return;
+    const badge = el('<span class="sps-count" hidden></span>');
+    q.appendChild(badge);
+    const tick = async () => {
+      try {
+        const r = await api('/stats');
+        const n = r && r.ok && r.data ? Number(r.data.queueLength) || 0 : 0;
+        badge.textContent = String(n); badge.hidden = !n;
+      } catch (_) { /* next time */ }
+    };
+    tick(); setInterval(tick, 15000);
+  }
+
   // ---------- Notice ----------
   function notice(me) {
     let seen = false;
@@ -248,6 +425,9 @@
       modeButtons();
       templateBar();
       sequences();
+      pages();
+      menuLabels();
+      followTitle();
       notice(me);
     },
     // For the current layout's menu: "Try the new look".

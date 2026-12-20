@@ -96,7 +96,7 @@ The bottom of the menu shows **plugin online** or **plugin offline** for your sh
 
 - the menu is always open and grouped into **Show**, **Audience**, **Look** and **System**,
 - the top bar has the **Viewers on/off** switch and **Off / Voting / Jukebox / Race / Listen only** buttons on every page,
-- pages with sub-pages show them as tabs on the page; **Settings** lists its sections down the left,
+- pages show their parts as tabs: **Sequences** (Sequences, Categories & labels, Snapshots), **Messages** (Inbox, Message box, Message wall), **Visitors** (Visitors, Blocked, Spam guard), **Tools** (Audio normalizer, Announcements, Speak live) and **Viewer page**; **Settings** lists its sections down the left, each part in its own card,
 - **Viewer Page** picks the template from a bar at the top and opens on **Code**,
 - **Sequences** fits the page without scrolling sideways.
 

@@ -191,7 +191,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -1445,7 +1445,7 @@ const STEPS = [
       });
     } },
   { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Lyrics | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users|messages|plugin) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin uses the new look | the current layout | the classic layout   (their layout choice)',
@@ -1482,6 +1482,47 @@ const STEPS = [
       assert(r.sub.includes(artist) && r.sub.includes(file), `under the name: "${r.sub}"`);
       assert(!r.artistCol, 'the Artist column still shows');
       assert(/^Song/i.test(r.head), `heading "${r.head}"`);
+    }) },
+  { doc: 'the admin page\'s outline is saved as "name"   (tests/out/outline-name.json: each card\'s heading, for building layouts)',
+    re: new RegExp(`^the admin page's outline is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => {
+      await pageOf(ctx, 'admin').waitForTimeout(1500);
+      const o = await pageOf(ctx, 'admin').evaluate(() => {
+        const pane = document.querySelector('.tab-pane.active');
+        const walk = (root) => [...root.querySelectorAll(':scope > *')].map(e => {
+          const h = e.querySelector('h2, h3');
+          return { tag: e.tagName.toLowerCase(), id: e.id || '', cls: (e.className && e.className.baseVal === undefined ? e.className : '').slice(0, 60), sub: e.dataset && e.dataset.subtab || '', heading: h ? h.textContent.trim().slice(0, 60) : '', heads: [...e.querySelectorAll('h2,h3')].map(x => x.textContent.trim().slice(0, 50)).slice(0, 14) };
+        });
+        return { pane: pane && pane.dataset.pane, children: pane ? walk(pane) : [] };
+      });
+      require('fs').writeFileSync(require('path').join(__dirname, '..', 'out', 'outline-' + name + '.json'), JSON.stringify(o, null, 1));
+    } },
+  { doc: 'the admin page has the tabs "A", "B" and "C"   (the page\'s own tabs, left to right)',
+    re: new RegExp(`^the admin page has the tabs ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate(() => {
+        const pane = document.querySelector('.tab-pane.active');
+        const bar = [...pane.querySelectorAll('.sub-tabs')].find(b => b.getClientRects().length);
+        return bar ? [...bar.querySelectorAll('.sub-tab')].filter(t => t.getClientRects().length).map(t => t.textContent.replace(/\s+/g, ' ').trim()) : [];
+      });
+      const want = names(list);
+      assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
+    }) },
+  { doc: 'the admin opens the "Snapshots" page tab   (a tab on the page, by its label)',
+    re: new RegExp(`^the admin opens the ${q} page tab$`, 'i'),
+    browser: true,
+    fn: async (ctx, label) => {
+      const p = pageOf(ctx, 'admin');
+      const ok = await p.evaluate((label) => { const t = [...document.querySelectorAll('.tab-pane.active .sub-tab')].find(x => x.getClientRects().length && x.textContent.trim() === label); if (!t) return false; t.click(); return true; }, label);
+      assert(ok, `no "${label}" tab`);
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'the admin sees the card "Heading" and not "Other"   (visible cards on the page)',
+    re: new RegExp(`^the admin sees the card ${q} and not ${q}$`, 'i'),
+    fn: async (ctx, yes, no) => eventually(async () => {
+      const hs = await pageOf(ctx, 'admin').evaluate(() => [...document.querySelectorAll('.tab-pane.active h2')].filter(h => h.getClientRects().length).map(h => h.textContent.trim()));
+      assert(hs.some(h => h.startsWith(yes)), `cards: ${hs.join(' | ')}`);
+      assert(!hs.some(h => h.startsWith(no)), `"${no}" still shows`);
     }) },
   { doc: 'the admin page doesn\'t scroll sideways',
     re: /^the admin page doesn't scroll sideways$/i,

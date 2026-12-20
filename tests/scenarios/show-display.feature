@@ -141,3 +141,21 @@ Scenario: A show player command switches the display between a layout and the bu
   Then the screen shows "Scan to vote for the next song"
   When the show player switches the show display to "test"
   Then the screen shows "Our own layout: Alpha"
+
+Scenario: Show times differ by day: the countdown and the hours follow the next show
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Off
+  And the show display is on without a key
+  And the show display has a show only tomorrow, from "17:30" to "23:00"
+  When the screen opens the show display
+  Then the screen shows "The show starts in"
+  And the screen shows "Tomorrow 5:30 PM – 11 PM"
+
+Scenario: The owner sets show times for each day and a special date
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  Then the admin sees "Show times"
+  And the admin sees "Same times every day"
+  When the admin clicks "+ Add a date"
+  Then the admin sees "Every year"

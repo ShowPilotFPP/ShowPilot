@@ -19,7 +19,7 @@ With **Require a display key** on, only a link with the key opens the display. *
 - **Live board**: the vote standings in Voting, the request queue in Jukebox, the taps in Race.
 - **Message wall**: approved public visitor messages, without names.
 - **Custom slide**: your own words.
-- **Countdown**: between shows only, the time until the show starts (set **Show starts at**).
+- **Countdown**: between shows only, the time until the next show starts (set **Show times**).
 
 Turn panels on or off and put them in the order you like. A panel with nothing to show is skipped.
 
@@ -53,12 +53,12 @@ Any text in a section can use placeholders. They're filled in live on the displa
 | `{LISTENING}` | How many are listening on their phones |
 | `{VOTES_TOTAL}` | Votes this round (taps in a race) |
 | `{QUEUE_SIZE}` | Songs waiting in the request queue |
-| `{SHOW_HOURS}` | Like "Nightly 5:30 PM – 10 PM", from Show starts / ends at |
-| `{SHOW_START}` | Like "5:30 PM" |
+| `{SHOW_HOURS}` | The hours of the show on now or the next one: "Tonight 5:30 PM – 10 PM", "Friday 5:30 PM – 11 PM", or "Nightly 5:30 PM – 10 PM" when every day is the same |
+| `{SHOW_START}` | When the next show starts, like "5:30 PM" |
 | `{COUNTDOWN}` | Time until the next show starts, like 42:15 |
 | `{CLOCK}` | The time now |
 
-A line whose placeholder has nothing to show right now is hidden instead of showing a gap: "Up next: {NEXT_PLAYLIST}" disappears when nothing is up next, and a line with `{COUNTDOWN}` only shows when **Show starts at** is set. Counts are only numbers: the display never shows who is watching or listening.
+A line whose placeholder has nothing to show right now is hidden instead of showing a gap: "Up next: {NEXT_PLAYLIST}" disappears when nothing is up next, and a line with `{COUNTDOWN}` only shows when there's a show coming up in **Show times**. Counts are only numbers: the display never shows who is watching or listening.
 
 Some ideas:
 
@@ -106,7 +106,7 @@ Add `data-sp-when` to any element to show it only while something is true. List 
 | `playing` | A song is playing |
 | `next` | Something is up next |
 | `messages` | There are wall messages to show |
-| `countdown` | The show is off and **Show starts at** is set |
+| `countdown` | The show is off and a show is coming up in **Show times** |
 | `voting` / `jukebox` / `race` / `listen` | The show is on in that mode |
 
 For example `<div data-sp-when="!playing">` shows between songs, and `<aside data-sp-when="voting,jukebox">` only in Voting or Jukebox.
@@ -131,6 +131,14 @@ Pick what gets a pop-up: votes, requests, race taps (every 25), show buttons and
 ## Look and screen
 
 Pick colors, an accent color, an optional background picture and the text size. **Screen shape** handles a TV turned on its side, and **Keep away from the edges** helps TVs that cut off the edge of the picture.
+
+## Show times
+
+Set the times for each day of the week: tick the days there's a show and give each a start and an end. **Same times every day** copies one day's times to the rest. Times are in the show's time zone (Settings → General).
+
+**Special dates** override their weekday: a later show on Christmas Eve, an early one, or no show at all (untick **Show**). Tick **Every year** for a date that repeats; leave it unticked for this year only.
+
+The countdown counts down to the next show from these, and `{SHOW_HOURS}` and `{SHOW_START}` show the hours of the show that's on or coming next.
 
 ## When the show is off
 

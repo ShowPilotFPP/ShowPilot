@@ -95,6 +95,20 @@
 #sdRoot .sd-codetab { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; padding: 0.45rem 0.8rem !important; color: var(--text-muted) !important; font-weight: 600; }
 #sdRoot .sd-codetab[aria-selected="true"] { color: var(--text) !important; border-bottom-color: var(--accent, #6366f1) !important; }
 #sdRoot .sd-code { width: 100%; min-height: 460px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.5; tab-size: 2; white-space: pre; overflow: auto; resize: vertical; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0.7rem; box-sizing: border-box; }
+#sdRoot .sd-times { display: grid; gap: 0.25rem; padding: 0.4rem 0; }
+#sdRoot .sd-times-head, #sdRoot .sd-times-row { display: grid; grid-template-columns: 7rem 3.5rem minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; align-items: center; }
+#sdRoot .sd-times-head { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+#sdRoot .sd-times-row input[type=time] { width: 100%; min-width: 0; margin: 0; }
+#sdRoot .sd-date-row input { margin: 0; }
+#sdRoot .sd-times-row input:disabled { opacity: 0.4; }
+#sdRoot .sd-date-row { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+#sdRoot .sd-date-line { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+#sdRoot .sd-date-row input[type=date] { width: 10.5rem; flex: none; }
+#sdRoot .sd-date-row input[type=time] { width: 8.5rem; flex: none; }
+#sdRoot .sd-date-line > button { margin-left: auto; }
+#sdRoot input[type=time], #sdRoot input[type=date] { color-scheme: dark; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0.35rem 0.5rem; }
+body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=date] { color-scheme: light; }
+#sdRoot .sd-inline { display: inline-flex; gap: 0.3rem; align-items: center; margin: 0; font-weight: 500; white-space: nowrap; font-size: 0.85rem; }
 #sdRoot .sd-ph { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem !important; }
 #sdRoot .sd-chips button[aria-pressed="true"] { background: var(--accent, #6366f1); color: #fff; border-color: transparent; }
 #sdRoot .sd-panel { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
@@ -191,6 +205,7 @@
     left.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
     left.appendChild(h('div', { class: 'card', id: 'sdLook' }));
     left.appendChild(h('div', { class: 'card', id: 'sdOff' }));
+    left.appendChild(h('div', { class: 'card', id: 'sdTimes' }));
     left.appendChild(h('div', { class: 'card' },
       h('h3', { style: 'margin-top:0;' }, 'Good to know'),
       h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
@@ -234,7 +249,7 @@
     const os = $('sdOffSw'); os.textContent = '';
     os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
     const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
-    renderAddr(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderSaveBar();
+    renderAddr(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderTimes(); renderSaveBar();
   }
   function card(id, title, help, ...kids) {
     const c = $(id); c.textContent = '';
@@ -313,7 +328,7 @@
     board: { title: ['Heading', 'Leave empty for “Live vote”, “Coming up” or “Tap race”.'], sub: ['Second line', 'Leave empty for the vote or request count.'], rows: ['The board', 'Votes, the queue or race taps, by mode.'] },
     messages: { title: ['Heading', ''], cards: ['Messages', 'The three newest approved ones, without names.'] },
     custom: { text: ['Big text', 'e.g. Thanks for visiting!'], sub: ['Second line', 'e.g. Donations go to the local food bank'] },
-    countdown: { lead: ['Line above', ''], count: ['The countdown', 'Needs “Show starts at” below.'], hours: ['Line under', ''] },
+    countdown: { lead: ['Line above', ''], count: ['The countdown', 'Needs Show times (on the left).'], hours: ['Line under', ''] },
   };
   const PLACEHOLDERS = ['{SHOW_NAME}', '{NOW_PLAYING}', '{NOW_PLAYING_ARTIST}', '{NOW_PLAYING_TIMER}', '{NEXT_PLAYLIST}', '{MODE}', '{VIEWER_LINK}', '{WATCHING}', '{LISTENING}', '{VOTES_TOTAL}', '{QUEUE_SIZE}', '{SHOW_HOURS}', '{SHOW_START}', '{COUNTDOWN}', '{CLOCK}'];
   let secPanel = 'now';
@@ -497,10 +512,54 @@ footer .sp-qr img { width: 200px; height: 200px; }
   function renderOff() {
     card('sdOff', 'When the show is off', 'The show counts as off while the mode is Off, or when no song has played for 10 minutes.',
       row('Show', null, select(s.offAction, [['countdown', 'A countdown to the next show'], ['qr', 'Just the QR code'], ['custom', 'The custom slide'], ['dim', 'The display, dimmed'], ['black', 'A black screen']], (v) => set('offAction', v), 'When the show is off')),
-      row('Show starts at', 'Nightly, in the show’s time zone. Needed for the countdown.', h('input', { type: 'time', value: s.showStart, 'aria-label': 'Show starts at', onchange: (e) => set('showStart', e.target.value) })),
-      row('Show ends at', 'Optional. Shown under the countdown.', h('input', { type: 'time', value: s.showEnd, 'aria-label': 'Show ends at', onchange: (e) => set('showEnd', e.target.value) })),
       row('Protect the screen', 'Moves everything a few pixels now and then so nothing burns into the TV.', sw(s.burnProtect, 'Protect the screen', (v) => set('burnProtect', v))),
       row('Reload the page every night', 'At 4 a.m., to keep a screen that runs for weeks fresh.', sw(s.nightlyReload, 'Reload the page every night', (v) => set('nightlyReload', v))));
+  }
+  // ---- Show times (beta.26+): each day of the week, and special dates ----
+  const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function renderTimes() {
+    if (!$('sdTimes')) return;
+    const week = (s.week && s.week.length === 7) ? s.week.map(d => Object.assign({}, d)) : DAYS.map(() => ({ on: false, start: '', end: '' }));
+    const putWeek = (w) => { s.week = w; changed(); };
+    const tbl = h('div', { class: 'sd-times' },
+      h('div', { class: 'sd-times-head' }, h('span', {}, 'Day'), h('span', {}, 'Show'), h('span', {}, 'Starts'), h('span', {}, 'Ends')),
+      week.map((d, i) => h('div', { class: 'sd-times-row', 'data-day': String(i) },
+        h('span', {}, DAYS[i]),
+        h('input', { type: 'checkbox', checked: d.on, 'aria-label': 'Show on ' + DAYS[i], onchange: (e) => { week[i].on = e.target.checked; if (e.target.checked && !week[i].start) { const ref = week.find(x => x.on && x.start); if (ref) { week[i].start = ref.start; week[i].end = ref.end; } } putWeek(week); renderTimes(); } }),
+        h('input', { type: 'time', value: d.start, disabled: !d.on, 'aria-label': DAYS[i] + ' start', onchange: (e) => { week[i].start = e.target.value; putWeek(week); } }),
+        h('input', { type: 'time', value: d.end, disabled: !d.on, 'aria-label': DAYS[i] + ' end', onchange: (e) => { week[i].end = e.target.value; putWeek(week); } }))));
+    const sameBtn = h('button', { type: 'button', class: 'secondary', onclick: () => {
+      const ref = week.find(x => x.on && x.start); if (!ref) return say('Set one day’s times first.', true);
+      putWeek(week.map(() => ({ on: true, start: ref.start, end: ref.end }))); renderTimes();
+    } }, 'Same times every day');
+    const dates = (s.dates || []).map(d => Object.assign({}, d));
+    const putDates = (a) => { s.dates = a; changed(); };
+    const yr = new Date().getFullYear();
+    const toInput = (d) => d.length === 5 ? yr + '-' + d : d;
+    const dateRows = dates.map((d, i) => {
+      const every = d.date.length === 5;
+      return h('div', { class: 'sd-date-row', 'data-date': d.date },
+        h('div', { class: 'sd-date-line' },
+          h('input', { type: 'date', value: toInput(d.date), 'aria-label': 'Date', onchange: (e) => { const v = e.target.value; if (!v) return; dates[i].date = every ? v.slice(5) : v; putDates(dates); renderTimes(); } }),
+          h('label', { class: 'sd-inline' }, h('input', { type: 'checkbox', checked: every, onchange: (e) => { const full = toInput(dates[i].date); dates[i].date = e.target.checked ? full.slice(5) : full; putDates(dates); renderTimes(); } }), 'Every year'),
+          h('button', { type: 'button', class: 'secondary', 'aria-label': 'Remove this date', onclick: () => { putDates(dates.filter((_, j) => j !== i)); renderTimes(); } }, 'Remove')),
+        h('div', { class: 'sd-date-line' },
+          h('label', { class: 'sd-inline' }, h('input', { type: 'checkbox', checked: d.on, onchange: (e) => { dates[i].on = e.target.checked; putDates(dates); renderTimes(); } }), d.on ? 'Show' : 'No show'),
+          d.on ? h('input', { type: 'time', value: d.start, 'aria-label': 'Start', onchange: (e) => { dates[i].start = e.target.value; putDates(dates); } }) : null,
+          d.on ? h('span', { class: 'sd-help' }, 'to') : null,
+          d.on ? h('input', { type: 'time', value: d.end, 'aria-label': 'End', onchange: (e) => { dates[i].end = e.target.value; putDates(dates); } }) : null));
+    });
+    const addDate = h('button', { type: 'button', class: 'secondary', disabled: dates.length >= 40, onclick: () => {
+      const ref = week.find(x => x.on && x.start) || { start: '17:30', end: '22:00' };
+      let md = '12-24'; for (let k = 0; dates.some(d => d.date === md) && k < 31; k++) md = '12-' + String(25 + k > 31 ? 1 : 25 + k).padStart(2, '0');
+      putDates(dates.concat([{ date: md, on: true, start: ref.start, end: ref.end }])); renderTimes();
+    } }, '+ Add a date');
+    card('sdTimes', 'Show times', 'In the show’s time zone. The countdown counts down to the next show, and {SHOW_HOURS} and {SHOW_START} follow the day.',
+      tbl, h('div', { style: 'padding:0.5rem 0;' }, sameBtn),
+      h('h4', { style: 'margin:0.8rem 0 0.1rem;' }, 'Special dates'),
+      h('div', { class: 'sd-help', style: 'margin-bottom:0.3rem;' }, 'A night that’s different from its weekday: a later show on Christmas Eve, or no show at all. Tick Every year for a date that repeats.'),
+      h('div', { class: 'sd-dates' }, dateRows.length ? dateRows : h('div', { class: 'sd-help' }, 'None.')),
+      h('div', { style: 'padding:0.5rem 0;' }, addDate));
   }
   function renderSaveBar() {
     const el = $('sdSave'); if (!el) return;

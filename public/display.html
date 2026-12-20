@@ -252,7 +252,8 @@
   const MODE_NAMES = { VOTING: 'Voting', JUKEBOX: 'Jukebox', RACE: 'Tap race', OFF: 'Off', LISTEN: 'Listen only', LISTEN_ONLY: 'Listen only' };
   function clockText(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function mmss(sec) { sec = Math.max(0, Math.round(sec)); const hh = Math.floor(sec / 3600); sec -= hh * 3600; const mm = Math.floor(sec / 60); const ss = sec % 60; return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0'); }
-  function startText() { const v = S().showStart; if (!v) return ''; const [hh, mi] = v.split(':').map(Number); return (hh % 12 || 12) + (mi ? ':' + String(mi).padStart(2, '0') : '') + ' ' + (hh >= 12 ? 'PM' : 'AM'); }
+  // The next show's start, worked out by the server from the week and special dates (beta.26+).
+  function startText() { return (st && st.startText) || ''; }
   // Each placeholder's value right now ('' = nothing to show).
   function values() {
     const t = now();
@@ -695,7 +696,7 @@
         upNext: demo.off ? null : { title: 'Wizards in Winter' }, board: demo.off ? { kind: 'none', rows: [] } : board,
         messages: [{ id: 1, text: 'Best display in town. The snow machine is a hit!' }, { id: 2, text: 'Merry Christmas from all of us!' }, { id: 3, text: 'My kids made us drive by three times.' }],
         watching: 23, listening: 9,
-        nextStartMs: Date.now() + 42 * 60000 + 15000, hours: demo.settings.showStart ? 'Nightly from ' + demo.settings.showStart : 'Nightly 5:30 – 10 PM', events: [], lastEventId: 0 };
+        nextStartMs: Date.now() + 42 * 60000 + 15000, hours: 'Tonight 5:30 PM – 10 PM', startText: '5:30 PM', events: [], lastEventId: 0 };
     };
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'sp-display-demo') return;

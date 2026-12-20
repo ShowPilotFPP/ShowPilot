@@ -1070,6 +1070,13 @@ const STEPS = [
   { doc: 'the show display shows "X" when the show is off, and the show starts at "17:30"',
     re: new RegExp(`^the show display shows (countdown|qr|custom|dim|black) when the show is off, and the show starts at ${q}$`, 'i'),
     fn: async (ctx, action, at) => { await adminOk(ctx, 'PUT', '/display', { offAction: action.toLowerCase(), showStart: at }); } },
+  { doc: 'the show display has a show only tomorrow, from "17:30" to "22:00"   (Show times: every other day off; the test server\'s time zone)',
+    re: new RegExp(`^the show display has a show only tomorrow, from ${q} to ${q}$`, 'i'),
+    fn: async (ctx, start, end) => {
+      const tomorrow = new Date(Date.now() + 86400000).getDay();
+      const week = [0, 1, 2, 3, 4, 5, 6].map((i) => (i === tomorrow ? { on: true, start, end } : { on: false, start: '', end: '' }));
+      await adminOk(ctx, 'PUT', '/display', { offAction: 'countdown', week, dates: [] });
+    } },
   { doc: 'the screen opens the show display [with its key | without the key]',
     re: /^the screen opens the show display(?: (with its key|without the key))?$/i,
     browser: true,

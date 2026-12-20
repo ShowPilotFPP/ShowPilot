@@ -67,3 +67,9 @@ Template authors can also show the lyrics right inside the page, or open them fr
 - The lyrics are only as accurate as the timing track in xLights.
 - PSAs aren't listed here.
 - Removing a song's lyrics only removes them from ShowPilot, not from your sequence.
+
+## Hear it with the lyrics
+
+Open **Tracks & preview** for a song and press ▶ above **What viewers see**. The song plays and the lyrics follow along: the line being sung is highlighted and its words light up as they're sung, the way phones show them. Click any line to play from just before it, or drag the bar to move around the song.
+
+The sound is ShowPilot's own copy of the song (the one Listen on Phone uses). If ShowPilot doesn't have it yet, it asks the show player for it; a song neither has can't be played here.

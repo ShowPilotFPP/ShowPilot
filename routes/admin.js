@@ -1263,6 +1263,28 @@ router.get('/lyrics/track', requireAdmin, (req, res) => {
   if (!r) return res.status(404).json({ error: 'Not found.' });
   res.json(r);
 });
+// The song's audio for the Lyrics page's preview (beta.22+): ShowPilot's
+// own copy (the Listen on Phone cache, with seeking), else straight from the
+// show player's audio daemon.
+router.get('/lyrics/audio', requireAdmin, (req, res) => {
+  const name = String(req.query.sequence || '');
+  const seq = db.prepare('SELECT name, media_name FROM sequences WHERE name = ? COLLATE NOCASE LIMIT 1').get(name);
+  if (!seq) return res.status(404).json({ error: 'No such song.' });
+  res.set('Cache-Control', 'private, no-store');
+  let f = null;
+  try { f = require('../lib/audio-cache').getCachedFileForSequence(seq.name); } catch (_) { f = null; }
+  if (f && f.path) { res.type(f.mimeType || 'audio/mpeg'); return res.sendFile(f.path); }
+  const cfg = getConfig();
+  if (!seq.media_name || !cfg.plugin_fpp_host) return res.status(404).json({ error: 'ShowPilot doesn’t have this song’s audio yet. It gets it when the show player shares audio for Listen on Phone.' });
+  const r = require('http').get({ hostname: cfg.plugin_fpp_host, port: cfg.audio_daemon_port || 8090, path: '/audio/' + encodeURIComponent(seq.media_name) }, (up) => {
+    if (up.statusCode !== 200) { up.resume(); if (!res.headersSent) res.status(404).json({ error: 'The show player didn’t send this song’s audio.' }); return; }
+    res.type(up.headers['content-type'] || 'audio/mpeg');
+    up.pipe(res);
+    res.on('close', () => up.destroy());
+  });
+  r.on('error', () => { if (!res.headersSent) res.status(503).json({ error: 'Couldn’t reach the show player for the audio.' }); });
+  r.setTimeout(8000, () => { r.destroy(); if (!res.headersSent) res.status(503).json({ error: 'The show player took too long to send the audio.' }); });
+});
 router.get('/lyrics/lines', requireAdmin, (req, res) => {
   res.json(require('../lib/lyrics').linesFor(String(req.query.sequence || '')) || { lines: [] });
 });

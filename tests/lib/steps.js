@@ -946,6 +946,39 @@ const STEPS = [
   { doc: 'lyrics are on | off   (Lyrics page)',
     re: /^lyrics are (on|off)$/i,
     fn: async (ctx, on) => { await adminOk(ctx, 'PUT', '/config', { lyrics_enabled: on.toLowerCase() === 'on' ? 1 : 0 }); } },
+  // Audio preview on the Lyrics page (v0.33.290-beta.22+)
+  { doc: 'the show player shares N seconds of audio for "Song"   (a real, silent WAV, so a browser can play it)',
+    re: new RegExp(`^the show player shares (\\d+) seconds of audio for ${q}$`, 'i'),
+    fn: async (ctx, secs, name) => {
+      const songs = ctx.player.playlist;
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: songs.map((n, i) => ({ name: n, mediaName: n + '.wav', playlistIndex: i + 1, durationSeconds: Number(secs) })) });
+      const rate = 8000, n = rate * Number(secs);
+      const b = Buffer.alloc(44 + n * 2);
+      b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16);
+      b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+      b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+      const hash = require('crypto').createHash('sha256').update(b).digest('hex');
+      const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(name + '.wav')}&mimeType=audio%2Fwav`, {
+        method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: b,
+      });
+      assert(up.status < 400, `audio upload → HTTP ${up.status}: ${(await up.text()).slice(0, 200)}`);
+    } },
+  { doc: 'the admin plays the lyrics preview from the line "words"   (clicks that line)',
+    re: new RegExp(`^the admin plays the lyrics preview from the line ${q}$`, 'i'),
+    fn: async (ctx, words) => {
+      const p = pageOf(ctx, 'admin');
+      const row = p.locator('#lyrPreview > div[data-i]', { hasText: words }).first();
+      await row.click();
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the lyrics preview is playing, on the line "words"',
+    re: new RegExp(`^the lyrics preview is playing, on the line ${q}$`, 'i'),
+    fn: async (ctx, words) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => ({ btn: (document.querySelector('.lyr-play') || {}).textContent, cur: (document.querySelector('#lyrPreview > div.cur') || { innerText: '' }).innerText, sung: document.querySelectorAll('#lyrPreview .w.sung').length, time: (document.querySelector('.lyr-time') || {}).textContent, err: (document.querySelector('.lyr-player .lyr-help[style*="danger"]') || {}).textContent }));
+      assert(r.btn === '❚❚', `not playing (${JSON.stringify(r)})`);
+      assert(r.cur.includes(words), `the line lit up is "${r.cur}" (${JSON.stringify(r)})`);
+      assert(r.sung > 0, 'no words lit up');
+    }, { timeout: 8000 }) },
   { doc: 'the admin replaces the lyrics of "Song" with "comma-test.xsq" on the Lyrics page   (its Replace button, as a person would)',
     re: new RegExp(`^the admin replaces the lyrics of ${q} with ${q} on the Lyrics page$`, 'i'),
     fn: async (ctx, song, file) => {

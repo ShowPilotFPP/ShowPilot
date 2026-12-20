@@ -94,6 +94,15 @@
 #lyrRoot .lyr-preview { max-height: 320px; overflow-y: auto; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; }
 #lyrRoot .lyr-preview .t { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text-muted); margin-right: 0.6rem; font-size: 0.78rem; }
 #lyrRoot .lyr-preview .backup { font-style: italic; opacity: 0.8; }
+#lyrRoot .lyr-preview > div[data-i] { padding: 2px 4px; border-radius: 6px; cursor: pointer; }
+#lyrRoot .lyr-preview > div[data-i]:hover { background: var(--bg-tertiary); }
+#lyrRoot .lyr-preview > div.cur { background: var(--accent-soft, rgba(99,102,241,.12)); }
+#lyrRoot .lyr-preview .w.sung { color: var(--accent, #6366f1); }
+#lyrRoot .lyr-preview > div.cur .w:not(.sung) { opacity: 0.75; }
+#lyrRoot .lyr-player { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0; flex-wrap: wrap; }
+#lyrRoot .lyr-player .lyr-play { width: 2.4rem; height: 2.4rem; border-radius: 50%; padding: 0; font-size: 1rem; flex: none; }
+#lyrRoot .lyr-player input[type=range] { flex: 1 1 200px; min-width: 120px; }
+#lyrRoot .lyr-player .lyr-time { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; color: var(--text-muted); min-width: 6.5rem; }
 #lyrRoot .lyr-fix { border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem; margin: 0.25rem 0 0.75rem; background: var(--bg-card, transparent); }
 #lyrRoot .lyr-fix textarea { width: 100%; min-height: 9rem; font-size: 0.9rem; box-sizing: border-box; }
 #lyrRoot .lyr-fix-row { display: grid; grid-template-columns: 3.2rem 1fr 1fr; gap: 0.6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; align-items: baseline; }
@@ -212,9 +221,15 @@
     const pv = h('div', { class: 'lyr-preview', id: 'lyrPreview' });
     if (preview && preview.sequence === s.name) {
       if (!preview.lines.length) pv.appendChild(h('div', { class: 'muted' }, 'Nothing to show: tick a track above.'));
-      for (const l of preview.lines) pv.appendChild(h('div', { class: '' }, h('span', { class: 't' }, fmt(l.s)), l.w.map(w => w[2]).join(' ')));
+      // Each word its own span, so the audio preview can light them up.
+      preview.lines.forEach((l, i) => {
+        const words = [];
+        l.w.forEach((w, j) => { if (j) words.push(' '); words.push(h('span', { class: 'w', 'data-s': String(w[0]), 'data-e': String(w[1]) }, w[2])); });
+        pv.appendChild(h('div', { 'data-i': String(i), 'data-s': String(l.s), title: 'Play from here', onclick: () => player.seek(l.s, true) }, h('span', { class: 't' }, fmt(l.s)), ...words));
+      });
     } else pv.appendChild(h('div', { class: 'muted' }, 'Loading…'));
     td.appendChild(h('div', { style: 'font-weight:600;margin:0.5rem 0 0.25rem;' }, 'What viewers see'));
+    if (preview && preview.sequence === s.name && preview.lines.length) td.appendChild(player.bar(s.name));
     td.appendChild(pv);
     return h('tr', { class: 'lyr-detail' }, td);
   }
@@ -322,8 +337,84 @@
     say('Put back the original words.');
   }
 
+  // ---- Audio preview (beta.22+): play the song, the lyrics follow ----
+  // One <audio> for the page; its bar is rebuilt with the table, so the
+  // element and its place in the song survive a re-render.
+  const player = (() => {
+    let audio = null, seq = null, raf = 0, err = '';
+    const ui = {};
+    function ensure(name) {
+      if (audio && seq === name) return audio;
+      stop();
+      seq = name; err = '';
+      audio = new Audio();
+      audio.preload = 'metadata';
+      audio.src = '/api/admin/lyrics/audio?sequence=' + encodeURIComponent(name);
+      audio.addEventListener('play', () => { paint(); loop(); });
+      audio.addEventListener('pause', paint);
+      audio.addEventListener('ended', paint);
+      audio.addEventListener('loadedmetadata', paint);
+      audio.addEventListener('error', async () => {
+        let msg = 'Couldn’t play this song’s audio.';
+        try { const r = await fetch(audio.src, { credentials: 'include' }); const d = await r.json(); if (d && d.error) msg = d.error; } catch (_) { /* keep the plain message */ }
+        err = msg; paint();
+      });
+      return audio;
+    }
+    function stop() { cancelAnimationFrame(raf); if (audio) { audio.pause(); audio.removeAttribute('src'); try { audio.load(); } catch (_) {} } audio = null; seq = null; }
+    function loop() { cancelAnimationFrame(raf); follow(); if (audio && !audio.paused) raf = requestAnimationFrame(loop); }
+    function ms() { return audio ? audio.currentTime * 1000 : 0; }
+    function follow() {
+      const pv = $('lyrPreview'); if (!pv || !audio) return paintTime();
+      const t = ms();
+      let cur = null;
+      pv.querySelectorAll('[data-i]').forEach(row => {
+        const ws = row.querySelectorAll('.w');
+        const s0 = Number(row.dataset.s), e0 = ws.length ? Number(ws[ws.length - 1].dataset.e) : s0;
+        const on = t >= s0 && t < e0 + 400;
+        row.classList.toggle('cur', on);
+        if (on) cur = row;
+        ws.forEach(w => w.classList.toggle('sung', t >= Number(w.dataset.s) && (on || t >= Number(w.dataset.e))));
+      });
+      if (cur && !audio.paused && follow.last !== cur) {
+        follow.last = cur;
+        const top = cur.offsetTop - pv.offsetTop - pv.clientHeight / 3;
+        pv.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+      paintTime();
+    }
+    function paintTime() {
+      if (ui.time && audio) ui.time.textContent = fmt(ms()) + ' / ' + (isFinite(audio.duration) ? fmt(audio.duration * 1000) : '–:––');
+      if (ui.seek && audio && isFinite(audio.duration) && document.activeElement !== ui.seek) { ui.seek.max = String(Math.round(audio.duration * 1000)); ui.seek.value = String(Math.round(ms())); }
+    }
+    function paint() {
+      if (ui.btn) { const playing = audio && !audio.paused; ui.btn.textContent = playing ? '❚❚' : '▶'; ui.btn.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
+      if (ui.err) { ui.err.textContent = err; ui.err.style.display = err ? '' : 'none'; }
+      follow();
+    }
+    function bar(name) {
+      ui.btn = h('button', { type: 'button', class: 'lyr-play', 'aria-label': 'Play', title: 'Play the song with the lyrics', onclick: () => { const a = ensure(name); if (a.paused) a.play().catch(() => {}); else a.pause(); } }, '▶');
+      ui.seek = h('input', { type: 'range', min: '0', max: '1', value: '0', step: '100', 'aria-label': 'Place in the song', oninput: (e) => { seek(Number(e.target.value), false); } });
+      ui.time = h('span', { class: 'lyr-time' }, '0:00 / –:––');
+      ui.err = h('div', { class: 'lyr-help', style: 'display:none;color:var(--status-danger);flex-basis:100%;' });
+      const box = h('div', { class: 'lyr-player' }, ui.btn, ui.seek, ui.time,
+        h('span', { class: 'lyr-help', style: 'margin:0;' }, 'Click a line to play from there.'), ui.err);
+      if (seq !== name) stop();
+      setTimeout(paint, 0);
+      return box;
+    }
+    function seek(msTo, play) {
+      if (!openRow) return;
+      const a = ensure(openRow);
+      const go = () => { a.currentTime = Math.max(0, msTo / 1000 - (play ? 0.4 : 0)); follow(); if (play) a.play().catch(() => {}); };
+      if (a.readyState >= 1) go(); else a.addEventListener('loadedmetadata', go, { once: true });
+    }
+    return { bar, seek, stop };
+  })();
+
   async function toggleRow(name) {
     fix = null;
+    player.stop();
     if (openRow === name) { openRow = null; preview = null; return renderTable(); }
     openRow = name;
     preview = null;
@@ -395,7 +486,7 @@
   }
 
   function open() { build(); load(); }
-  function close() { openRow = null; preview = null; fix = null; }
+  function close() { player.stop(); openRow = null; preview = null; fix = null; }
 
   window.SPLyrics = { open, close };
 })();

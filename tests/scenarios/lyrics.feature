@@ -134,3 +134,12 @@ Scenario: An open Tracks & preview window shows the new lyrics after a new file 
   When the admin replaces the lyrics of "Lyrics Test" with "comma-test.xsq" on the Lyrics page
   Then the admin sees "lights are glowing on the ground"
   And the admin does not see "Here comes the big finish"
+
+Scenario: The Lyrics page plays the song and the lyrics follow along
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 60 seconds of audio for "Lyrics Test"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  When the admin opens the Lyrics page
+  And the admin opens Tracks & preview for "Lyrics Test"
+  And the admin plays the lyrics preview from the line "Here comes the big finish"
+  Then the lyrics preview is playing, on the line "Here comes the big finish"

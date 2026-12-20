@@ -116,3 +116,11 @@ Scenario: Two sung lines joined by a comma show as two lines
   And "Comma Test" has 2 lines of lyrics
   And the lyrics of "Comma Test" show "Snow is falling all around," once
   And the lyrics of "Comma Test" show "lights are glowing on the ground" once
+
+Scenario: A short word at the start isn't swallowed by the word after it
+  Given the show has songs "Fix Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "fix-test.xsq"
+  When the admin fixes the words of the track "Lyrics" in "Fix Test" with "I'll have a red sled without you"
+  Then the lyrics of "Fix Test" show "I'll have a red sled without you" once
+  And the lyrics of "Fix Test" have the word "I'll" from 1000 ms
+  And the lyrics of "Fix Test" have the word "without" from 3500 ms

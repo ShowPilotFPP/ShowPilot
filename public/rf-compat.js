@@ -11,6 +11,49 @@
   'use strict';
 
   const boot = window.__SHOWPILOT__ || {};
+
+  // ---- Viewer problems (v0.33.287-master.19) ----
+  // Short, anonymous reports of things that went wrong on this phone, so
+  // the show owner sees them in the server log and in Send to support:
+  // audio that didn't start, wouldn't load, stopped by itself, stayed out
+  // of sync, a failed clock sync, page errors. Kind, song and a short
+  // detail only; the server adds the phone type from the browser. At most
+  // 3 of the same kind per page, 15 in all.
+  const spProblemCounts = {};
+  let spProblemTotal = 0;
+  function spReportProblem(kind, song, detail) {
+    try {
+      if (spProblemTotal >= 15) return;
+      const n = (spProblemCounts[kind] || 0) + 1;
+      if (n > 3) return;
+      spProblemCounts[kind] = n;
+      spProblemTotal++;
+      const body = JSON.stringify({
+        kind: String(kind).slice(0, 40),
+        song: song ? String(song).slice(0, 120) : '',
+        detail: detail ? String(detail).slice(0, 200) : '',
+        hidden: document.hidden ? 1 : 0,
+      });
+      if (navigator.sendBeacon && navigator.sendBeacon('/api/viewer-problem', new Blob([body], { type: 'application/json' }))) return;
+      fetch('/api/viewer-problem', { method: 'POST', credentials: 'include', keepalive: true,
+        headers: { 'Content-Type': 'application/json' }, body }).catch(() => {});
+    } catch (_) { /* never let reporting break the page */ }
+  }
+  window.__spReportProblem = spReportProblem;
+  // Page errors (a broken custom template, a script that failed). Only the
+  // message, file name and line: no page contents.
+  window.addEventListener('error', (ev) => {
+    if (!ev || !ev.message || ev.message === 'Script error.') return;
+    const file = String(ev.filename || '').split('?')[0].split('/').pop() || 'page';
+    spReportProblem('page-error', '', ev.message + ' (' + file + ':' + (ev.lineno || 0) + ')');
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const r = ev && ev.reason;
+    const msg = r && (r.message || (typeof r === 'string' ? r : ''));
+    if (!msg || /abort|NotAllowedError|play\(\) request was interrupted/i.test(msg)) return;
+    spReportProblem('page-error', '', 'unhandled: ' + msg);
+  });
+
   let cachedLocation = null;
   let hasVoted = false;
   // Vote shifting (v0.32.6+): when allowVoteChange is true, a user who has
@@ -5969,6 +6012,7 @@
     let useRelay = false;  // true when audio is coming from the live relay stream
     let fppStatus = null;  // latest FPP position from daemon WebSocket
     let smoothedDriftMs = 0; // exponentially smoothed drift for stable correction
+    let spOffSyncSince = 0, spOffSyncReported = null; // viewer problems: out-of-sync tracking
     let calibrationSamples = []; // collect drift samples for auto-calibration
     let deviceOffset = 0; // per-device learned offset stored in localStorage
 
@@ -7153,6 +7197,19 @@
         spDuck.gain.value = 1;
         gainNode.connect(spDuck);
         spDuck.connect(audioCtx.destination);
+        // The phone stopped the sound while a song was playing (screen off,
+        // a call, another app took the audio): report it (viewer problems).
+        try {
+          const ctxForWatch = audioCtx;
+          ctxForWatch.addEventListener('statechange', () => {
+            if (ctxForWatch !== audioCtx || userPaused || !currentSource) return;
+            if (ctxForWatch.state === 'suspended' || ctxForWatch.state === 'interrupted') {
+              const mins = audioStartedAtMs ? Math.round((Date.now() - audioStartedAtMs) / 60000) : 0;
+              spReportProblem('audio-stopped', currentSequence, 'the phone paused the audio (' + ctxForWatch.state + ')'
+                + (document.hidden ? ', screen off or app in background' : '') + (mins ? ', ' + mins + ' min into the song' : ''));
+            }
+          });
+        } catch (_) {}
         // Android Chrome stops the speaker stream after a few seconds of
         // silence (the gap between songs) and restarts it when sound comes
         // back. A restarted stream plays late by an amount Chrome doesn't
@@ -7698,15 +7755,17 @@
         bindClockSocket();
         return lockClock();
       }
+      let clockOk = 0, clockErr = '';
       for (let i = 0; i < burstSize; i++) {
         const t0 = spNow();
         try {
           const r = await fetch('/api/time', { credentials: 'include', cache: 'no-store' });
           const t1 = spNow(); // headers in, before parsing
           const data = await r.json();
-          if (typeof data.t === 'number') clockAddSample(t1 - t0, data.t + (t1 - t0) / 2 - t1);
-        } catch (e) {}
+          if (typeof data.t === 'number') { clockAddSample(t1 - t0, data.t + (t1 - t0) / 2 - t1); clockOk++; }
+        } catch (e) { clockErr = (e && e.message) || String(e); }
       }
+      if (!clockOk) spReportProblem('clock-sync-failed', currentSequence, clockErr || 'no answer from the server');
     }
 
     async function syncOnce() {
@@ -7932,6 +7991,12 @@
       stopAudio();
       const myTrackToken = ++trackChangeToken;
       trackChangeAt = Date.now();
+      // Still loading 15 s later (same song, nothing ready): report it once.
+      setTimeout(() => {
+        if (myTrackToken === trackChangeToken && !currentBuffer && audioCtx && pollTimer) {
+          spReportProblem('audio-slow-load', data.sequenceName, 'still loading after 15 s');
+        }
+      }, 15000);
 
       // ---- Web Audio API BufferSource playback ----
       // Fetch the full audio file as ArrayBuffer, decode to PCM, then play
@@ -8325,6 +8390,8 @@
         // Player closed mid-load: nothing to report.
         if (!audioCtx || !pollTimer) return;
         const suspended = !!(err && err.spSuspended);
+        spReportProblem(suspended ? 'audio-paused-by-device' : 'audio-load-failed', data.sequenceName,
+          (err && (err.name && err.name !== 'Error' ? err.name + ': ' : '') + (err.message || err)) || '');
         statusEl.textContent = suspended
           ? _pt('Tap to resume audio')
           : 'Load failed: ' + (err.message || err);
@@ -8648,6 +8715,15 @@
         // correction after estimates return.
         if (loopEst) smoothedDriftMs = smoothedDriftMs * 0.4 + driftMs * 0.6;
         const correctionDriftMs = Math.round(smoothedDriftMs);
+        // Out of sync by more than 0.4 s for 30 s straight: report it once
+        // per song (the corrections aren't catching up on this phone).
+        if (loopEst && Math.abs(correctionDriftMs) > 400) {
+          if (!spOffSyncSince) spOffSyncSince = Date.now();
+          else if (Date.now() - spOffSyncSince > 30000 && spOffSyncReported !== currentSequence) {
+            spOffSyncReported = currentSequence;
+            spReportProblem('out-of-sync', currentSequence, 'about ' + Math.round(correctionDriftMs) + ' ms off for 30 s');
+          }
+        } else spOffSyncSince = 0;
         if (loopEst) {
           try {
             spListenReport({

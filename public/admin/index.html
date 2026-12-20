@@ -2188,7 +2188,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.288-beta.24</span>
+        <span class="app-version">v0.33.289-master.1</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2815,7 +2815,14 @@
             <div>
               <label for="cfg_visitor_messages_wall_count">How many to show</label>
               <input type="number" id="cfg_visitor_messages_wall_count" min="1" max="30" onchange="saveSetting('visitor_messages_wall_count', this.value)" />
-              <p class="muted" style="font-size: 0.78rem; margin: 0.3rem 0 0;">Newest first.</p>
+            </div>
+            <div>
+              <label for="cfg_visitor_messages_wall_order">Which messages</label>
+              <select id="cfg_visitor_messages_wall_order" onchange="saveSetting('visitor_messages_wall_order', this.value)">
+                <option value="newest">The newest, newest first</option>
+                <option value="random">A random mix</option>
+              </select>
+              <p class="muted" style="font-size: 0.78rem; margin: 0.3rem 0 0;">A random mix picks from every message on the wall and changes every 5 minutes, so a new one may take a while to come up.</p>
             </div>
           </div>
           <p class="muted" style="font-size: 0.78rem; margin: 0;">The preview above shows the wall in the layout you pick, with sample messages.</p>
@@ -4831,7 +4838,7 @@
 
             <h3 style="margin: 0 0 0.25rem;">Viewer problems</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.75rem;">
-              Problems listeners' phones reported from the ShowPilot app (audio that wouldn't load, stopped or stayed out of sync), by phone type,
+              Problems viewers' phones ran into (audio that didn't start, wouldn't load, stopped or stayed out of sync, page errors), by phone type,
               and requests and votes that were turned down, by reason. No IP addresses or viewer details are kept. Also included in Send to support.
             </p>
             <div class="row" style="gap: 0.5rem; align-items: center; margin-bottom: 0.5rem;">
@@ -4859,7 +4866,7 @@
             <div id="supportStatus" style="font-size: 0.85rem; margin-bottom: 0.5rem;"></div>
             <pre id="supportPreview" hidden style="max-height: 420px; overflow: auto; font-size: 12px; line-height: 1.45; padding: 0.75rem; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 0 0 1.5rem;"></pre>
 
-            <h3 style="margin: 0 0 0.25rem;">Server log</h3>
+            <h3 style="margin: 1rem 0 0.25rem;">Server log</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.75rem;">
               What ShowPilot has been doing: what the show player was told to play, what it reported playing, requests, votes, errors.
               When something goes wrong, <b>Download log</b> and send the file with your report. Times are UTC.
@@ -7315,8 +7322,9 @@
     async function loadAll() {
       // Populate version from server so we never have to edit two files per release
       fetch('/health').then(r => r.json()).then(d => {
-        const el = document.querySelector('.app-version');
-        if (el && d.version) el.textContent = 'v' + d.version;
+        // Also the new sidebar's label (.spn-brand-version), which ui-new.js
+        // copies from the page's built-in label before this answer arrives.
+        if (d.version) document.querySelectorAll('.app-version, .spn-brand-version').forEach((el) => { el.textContent = 'v' + d.version; });
       }).catch(() => {});
 
       await Promise.all([
@@ -7479,6 +7487,7 @@
       msgPreviewWallStyle = ['cards', 'bubbles', 'ticker'].includes(c.visitor_messages_wall_style) ? c.visitor_messages_wall_style : 'cards';
       setVal('cfg_visitor_messages_wall_style', msgPreviewWallStyle);
       setVal('cfg_visitor_messages_wall_count', c.visitor_messages_wall_count || 8);
+      setVal('cfg_visitor_messages_wall_order', c.visitor_messages_wall_order === 'random' ? 'random' : 'newest');
       setChk('cfg_visitor_messages_filter_enabled', c.visitor_messages_filter_enabled !== 0);
       msgPreviewAccent = /^#[0-9a-f]{6}$/i.test(c.visitor_messages_accent || '') ? c.visitor_messages_accent : '';
       setVal('cfg_visitor_messages_accent', msgPreviewAccent || '#e11d48');

@@ -7,6 +7,34 @@
 const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
+
+// ---- Viewer problems (v0.33.287-master.19, lib/viewer-problems.js) ----
+// Requests and votes turned down are counted by reason (the message the
+// viewer was shown), for Settings → Debug and Send to support.
+router.use(['/vote', '/jukebox/add'], (req, res, next) => {
+  if (req.method !== 'POST') return next();
+  const json = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      if (res.statusCode >= 400 && body && body.error) {
+        require('../lib/viewer-problems').recordRefusal(req.path === '/vote' ? 'vote' : 'request', body.error, req.get('user-agent'));
+      }
+    } catch (_) { /* never block the answer */ }
+    return json(body);
+  };
+  next();
+});
+// Problems the viewer page ran into (rf-compat.js spReportProblem).
+router.post('/viewer-problem', (req, res) => {
+  res.status(204).end();
+  try {
+    const b = req.body || {};
+    require('../lib/viewer-problems').recordProblem(
+      { kind: b.kind, song: b.song, detail: b.detail, hidden: b.hidden },
+      { userAgent: req.get('user-agent'), viewerKey: req.cookies[config.sessionCookieName + '_viewer'] || null },
+    );
+  } catch (e) { /* ignore */ }
+});
 const config = require('../lib/config-loader');
 const { getNextStartAt } = require('../lib/next-start');
 const { db, getConfig, getNowPlaying, getActiveViewerCount, getSequenceByName, getSequenceLabel, listDisplayMode, castTiebreakVote, logVote, logVoteChange, getNextUp,

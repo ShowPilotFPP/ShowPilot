@@ -56,6 +56,25 @@ Directory admin page (`/admin`): add a user on the server, in this folder:
 characters). `node admin-user.js list` and `node admin-user.js remove <name>`
 manage users. The page and its API stay off (404) until a user exists.
 
+## Support reports (logs.showpilot.dev)
+
+"Send to support" in ShowPilot (Settings → Debug) and the FPP plugin posts a
+report here. The report is built and cleaned on the sender's own server
+(tokens, passwords, IP addresses, web addresses, the show's name and location
+are taken out, and the owner can read it before sending). This app stores it
+as received, with the time and no IP address, until an admin deletes it.
+Read, download and delete them in the **Support reports** section of
+`/admin`.
+
+Setup: in the Cloudflare tunnel, add a public hostname `logs.showpilot.dev`
+→ `http://localhost:3040` (same app). On that hostname only
+`POST /api/support` answers; everything else is a 404. Use another name with
+`SUPPORT_HOST=...`.
+
+Limits: 2 MB per report, 5 reports an hour per sender (a hash of the
+Cloudflare client IP, kept in memory for an hour, never stored), 120 an hour
+in total.
+
 ## Endpoints
 
 | Path | What |
@@ -72,6 +91,8 @@ manage users. The page and its API stay off (404) until a user exists.
 | `POST /api/admin/login` `logout` `password`, `GET /api/admin/me` | Admin sign-in |
 | `GET /api/admin/directory` | Admin: every show, refused check-ins, blocked shows |
 | `POST /api/admin/directory/check` `remove` `block` `unblock` `dismiss` | Admin actions, body `{ "idHash": "…" }` (`block` also takes `reason`) |
+| `POST /api/support` | Support report from ShowPilot or the plugin: `{ product, version, email?, message, bundle }` → `{ ok, ref }` |
+| `GET /api/admin/support`, `GET /api/admin/support/:ref`, `GET /api/admin/support/:ref/download`, `POST /api/admin/support/delete` | Admin: list, read (marks read), download, delete (`{ "ref": "SP-…" }`) |
 
 "Running" means checked in within the last 30 days. Daily totals are saved
 for the trend line (all installs, and since v0.33.287-master.13 those on

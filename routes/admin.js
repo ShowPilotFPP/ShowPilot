@@ -436,6 +436,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'visitor_messages_wall_approve',
     'visitor_messages_wall_style',
     'visitor_messages_wall_count',
+    'visitor_messages_wall_order',
     'show_buttons_enabled',
     'show_buttons_when',
     'show_buttons_viewer_gap_seconds',

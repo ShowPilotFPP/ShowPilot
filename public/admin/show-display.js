@@ -71,11 +71,13 @@
 #sdRoot .sd-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin: 0 0 1rem; }
 #sdRoot .sd-tab { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; padding: 0.6rem 1rem !important; color: var(--text-muted) !important; font-weight: 600; }
 #sdRoot .sd-tab[aria-selected="true"] { color: var(--text) !important; border-bottom-color: var(--accent, #6366f1) !important; }
-#sdRoot .sd-editor-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+#sdRoot .sd-editor-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(380px, 1fr); gap: 1rem; align-items: start; }
 #sdRoot .sd-editor-grid > div > .card { margin: 0; }
 #sdRoot .sd-editor-pv { position: sticky; top: 76px; }
 #sdRoot .sd-editor-pv .sd-sticky { position: static; }
-#sdRoot #sdViewEditor .sd-code { min-height: calc(100vh - 380px); }
+#sdRoot #sdViewEditor .sd-code { min-height: max(520px, calc(100vh - 330px)); }
+/* The page heading and on/off card shrink to one line while editing. */
+#sdRoot.sd-editing #sdHead p { display: none; }
 @media (max-width: 1100px) { #sdRoot .sd-editor-grid { grid-template-columns: 1fr; } #sdRoot .sd-editor-pv { position: static; } }
 #sdRoot .sd-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 #sdRoot .sd-row:last-child { border-bottom: 0; }
@@ -155,7 +157,7 @@
     css();
     root.textContent = '';
     root.appendChild(h('div', { id: 'sdNote', class: 'sd-note', style: 'display:none' }));
-    root.appendChild(h('div', { class: 'card', style: 'margin-bottom:1rem;' },
+    root.appendChild(h('div', { class: 'card', id: 'sdHead', style: 'margin-bottom:1rem;' },
       h('div', { style: 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;' },
         h('div', { style: 'flex:1 1 320px;' },
           h('h2', { style: 'margin:0;' }, 'Show display'),
@@ -218,6 +220,7 @@
     document.querySelectorAll('#sdRoot .sd-tab').forEach(b => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
     $('sdViewSettings').classList.toggle('sd-hide', view !== 'settings');
     $('sdViewEditor').classList.toggle('sd-hide', view !== 'editor');
+    $('sdRoot').classList.toggle('sd-editing', view === 'editor');
     const pv = $('sdPvCard');
     const home = view === 'editor' ? $('sdEditorPv') : $('sdViewSettings').querySelector('.sd-col');
     if (pv && home && pv.parentNode !== home) { home.insertBefore(pv, home.firstChild); }

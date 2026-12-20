@@ -295,3 +295,9 @@ body.ui-studio.sps-pv-hidden .designer-tabs .sps-pv-show { align-items: center; 
 /* Show preview stands out, so it's easy to find again (beta.18). */
 body.ui-studio.sps-pv-hidden .designer-tabs > button.sps-pv-show { border: 1px solid var(--accent) !important; color: var(--accent) !important; background: var(--accent-soft, transparent) !important; border-radius: 8px; font-weight: 600; padding: 0 12px !important; margin-right: 8px; }
 body.ui-studio.sps-pv-hidden .designer-tabs > button.sps-pv-show::before { content: '◧'; margin-right: 6px; font-weight: 400; }
+/* Show Display → Layout editor uses the whole window (beta.24): no width
+   cap, and the Settings list steps aside while you write. */
+body.ui-studio main:has(#sdViewEditor:not(.sd-hide)) { max-width: none; }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) { grid-template-columns: minmax(0, 1fr); }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) > .sub-tabs { display: none !important; }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) > :not(h2):not(.sub-tabs) { grid-column: 1; }

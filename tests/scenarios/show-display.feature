@@ -269,3 +269,16 @@ Scenario: Placeholders for when the show ends and the time left
   When the show display has a show only tomorrow, from "17:30" to "23:00"
   Then the screen shows "Ends at 11"
   And the screen does not show "Left 2:0"
+
+Scenario: Own lines come in five sizes
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show display is on without a key with panels "qr"
+  And the show display's "qr" panel gets the line "Medium words" in Medium
+  And the show display's "qr" panel gets the line "Large words" in Large
+  And the show display's "qr" panel gets the line "Extra large words" in Extra large
+  And the show display's "qr" panel gets the line "Huge words" in Huge
+  When the screen opens the show display
+  Then the screen shows "Large words" bigger than "Medium words"
+  And the screen shows "Extra large words" bigger than "Large words"
+  And the screen shows "Huge words" bigger than "Extra large words"

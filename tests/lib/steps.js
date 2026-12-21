@@ -1243,14 +1243,24 @@ const STEPS = [
       assert(!t.includes(text), `the screen shows "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
     } },
   // Sections (v0.33.290-beta.19+)
-  { doc: 'the show display\'s "now" panel gets the line "text"   (a line of the owner\'s own, at the end)',
-    re: new RegExp(`^the show display's ${q} panel gets the line ${q}$`, 'i'),
-    fn: async (ctx, panel, text) => {
+  { doc: 'the show display\'s "now" panel gets the line "text" [in Large]   (a line of the owner\'s own, at the end; Small | Medium | Large | Extra large | Huge)',
+    re: new RegExp(`^the show display's ${q} panel gets the line ${q}(?: in (Small|Medium|Large|Extra large|Huge))?$`, 'i'),
+    fn: async (ctx, panel, text, size) => {
       const d = await adminOk(ctx, 'GET', '/display');
       const secs = d.settings.sections;
-      secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6), on: true, text, size: 'm' }]);
+      const key = { small: 's', medium: 'm', large: 'ml', 'extra large': 'mxl', huge: 'l' }[String(size || 'medium').toLowerCase()];
+      secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6) + Math.random().toString(36).slice(2, 5), on: true, text, size: key }]);
       await adminOk(ctx, 'PUT', '/display', { sections: secs });
     } },
+  { doc: 'the screen shows "A" bigger than "B"   (text size on the screen)',
+    re: new RegExp(`^the screen shows ${q} bigger than ${q}$`, 'i'),
+    fn: async (ctx, a, b) => eventually(async () => {
+      const sz = await pageOf(ctx, 'screen').evaluate(([a, b]) => {
+        const f = (t) => { const e = [...document.querySelectorAll('.panel.on div, .panel div')].find(x => x.children.length === 0 && x.textContent.trim() === t); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
+        return [f(a), f(b)];
+      }, [a, b]);
+      assert(sz[0] && sz[1] && sz[0] > sz[1], `"${a}" is ${sz[0]}px and "${b}" is ${sz[1]}px`);
+    }) },
   { doc: 'the show display\'s "qr" panel shows only "headline", "code" and "line"   (Sections: these parts on, in this order; the rest off)',
     re: new RegExp(`^the show display's ${q} panel shows only ${LIST}$`, 'i'),
     fn: async (ctx, panel, list) => {

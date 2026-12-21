@@ -385,7 +385,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
         h('input', { type: 'checkbox', checked: x.on, 'aria-label': 'Show ' + name[0], style: 'margin-top:0.25rem;', onchange: (e) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { on: e.target.checked }); put(a); } }),
         h('div', { class: 'l' }, h('b', {}, name[0]), !hasText && name[1] ? h('div', { class: 'sd-help' }, name[1]) : null, input,
           isLine ? h('div', { style: 'display:flex;gap:0.5rem;align-items:center;margin-top:0.3rem;' }, h('span', { class: 'sd-help' }, 'Size'),
-            select(x.size || 'm', [['s', 'Small'], ['m', 'Medium'], ['l', 'Big']], (v) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { size: v }); put(a); }, 'Line size'),
+            select(x.size || 'm', [['s', 'Small'], ['m', 'Medium'], ['ml', 'Large'], ['mxl', 'Extra large'], ['l', 'Huge']], (v) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { size: v }); put(a); }, 'Line size'),
             h('button', { type: 'button', class: 'secondary', onclick: () => { put(list.filter((_, j) => j !== i)); renderSections(); } }, 'Remove')) : null),
         h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + name[0] + ' up', disabled: i === 0, onclick: () => move(-1) }, '↑'),
         h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + name[0] + ' down', disabled: i === list.length - 1, onclick: () => move(1) }, '↓')));

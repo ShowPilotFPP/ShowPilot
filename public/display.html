@@ -357,10 +357,14 @@
     if (f === null || f === '') e.style.display = 'none'; else e.textContent = f;
     return e;
   }
+  // Own line sizes: Small, Medium, Large, Extra large (beta.44: the step
+  // from Medium to Huge was too big), Huge.
   function lineEl(x) {
     const cls = x.size === 'l' ? 'huge' : x.size === 's' ? 'soft' : 'big';
     const e = textEl('div', cls, x.text || '');
     if (x.size === 's') e.style.fontSize = 'var(--f-label)';
+    if (x.size === 'ml') { e.style.fontSize = 'calc(var(--f-big) * 1.35)'; e.style.fontWeight = '800'; e.style.lineHeight = '1.1'; }
+    if (x.size === 'mxl') { e.style.fontSize = 'calc(var(--f-big) * 1.7)'; e.style.fontWeight = '800'; e.style.lineHeight = '1.05'; }
     return e;
   }
   // Put a panel's text parts in a column, in order, with a little space.

@@ -40,7 +40,7 @@ Each panel is made of parts, its **sections**. Under **Sections**, pick a panel,
 - **Tick or untick** a part to show or hide it (say, hide the artist or the progress bar).
 - **Move it** with the arrows. On the QR code and Now playing panels the code and the cover sit beside the words: put them first to have them on the left, last to have them on the right.
 - **Change the words**: the labels ("Now playing", "Up next: …", "The show starts in") are yours to rewrite. Leave the QR headline or the board heading empty and they follow the mode.
-- **+ Add a line**: up to four lines of your own per panel, small, medium or big. Handy for "Tune to 98.9 FM", a donation note or a sponsor.
+- **+ Add a line**: up to four lines of your own per panel, from Small to Huge (Small, Medium, Large, Extra large, Huge). Handy for "Tune to 98.9 FM", a donation note or a sponsor.
 - **Put this panel back** returns that panel to how it came.
 
 **Everything at once** uses the same choices for what's shown and the words, in its own fixed layout. For a layout of your own, see **My own layout** below.

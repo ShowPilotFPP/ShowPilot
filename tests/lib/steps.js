@@ -1794,11 +1794,15 @@ const STEPS = [
         playlists: ['Christmas', 'Halloween'], presets: ['Flood On', 'Fog'],
         results: (ctx.last.fppCommands || []).map(c => ({ id: c.id, ok: true, message: '' })),
       };
+      if (ctx.playerSysName) body.systemName = ctx.playerSysName;
       const r = await ctx.player.call('POST', '/fpp-status', body);
       assert(r && Array.isArray(r.commands), `bad answer: ${JSON.stringify(r)}`);
       ctx.last.fppCommands = r.commands;
       ctx.last.fppAnswer = r;
     } },
+  { doc: 'the show player calls itself "SPP"   (systemName in its status reports)',
+    re: new RegExp(`^the show player calls itself ${q}$`, 'i'),
+    fn: async (ctx, name) => { ctx.playerSysName = name; } },
   { doc: 'the heartbeat asks the show player for FPP status',
     re: /^the heartbeat asks the show player for FPP status$/i,
     fn: async (ctx) => {

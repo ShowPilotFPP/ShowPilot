@@ -94,3 +94,17 @@ Scenario: FPP not sending MultiSync packets is flagged while phone audio is on
   When phone audio is turned off in Settings
   And the show player reports FPP idle, the CPU at 50°C, with MultiSync packets off
   Then the FPP health is ok
+
+Scenario: A show player with its own name is called that all over the admin page
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player calls itself "SPP"
+  When the show player reports FPP idle
+  And the admin opens the Dashboard page
+  Then the admin sees "SPP Monitor"
+  When the admin opens the Plugin page
+  Then the admin sees "SPP"
+  And the admin does not see "FPP"
+  When the admin opens the Triggers page
+  Then the admin does not see "FPP"
+  When the admin opens the Settings page
+  Then the admin does not see "FPP"

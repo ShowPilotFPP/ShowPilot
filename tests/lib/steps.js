@@ -1382,6 +1382,23 @@ const STEPS = [
       for (const sc of d.settings.screens) ctx.screenKeys[sc.name] = sc.key;
       assert(ctx.screenKeys[name], 'the screen wasn\'t saved');
     } },
+  { doc: 'the "Garage" screen gets its own look on the Show Display page, turned for a portrait screen   (admin page: Its own look, then Portrait, turned right)',
+    re: new RegExp(`^the ${q} screen gets its own look on the Show Display page, turned for a portrait screen$`, 'i'),
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin');
+      const box = p.locator(`#sdScreens .sd-screen[data-screen="${name}"]`);
+      await box.locator(`select[aria-label="Look for ${name}"]`).selectOption('own');
+      await p.locator(`#sdScreens select[aria-label="Screen shape for ${name}"]`).selectOption('portrait');
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the "Garage" screen is portrait | landscape   (the page as that screen sees it)',
+    re: new RegExp(`^(?:the ${q} screen|the screen) is (portrait|landscape)$`, 'i'),
+    fn: async (ctx, name, shape) => eventually(async () => {
+      const page = pageOf(ctx, name ? 'screen ' + name : 'screen');
+      await page.reload(); await page.waitForTimeout(1200);
+      const pt = await page.evaluate(() => document.getElementById('stage').classList.contains('portrait'));
+      assert(pt === (shape.toLowerCase() === 'portrait'), `it is ${pt ? 'portrait' : 'landscape'}`);
+    }, { timeout: 15000 }) },
   { doc: 'the "Garage" screen opens the show display   (with that screen\'s key)',
     re: new RegExp(`^the ${q} screen opens the show display$`, 'i'),
     browser: true,
@@ -1479,6 +1496,9 @@ const STEPS = [
       const t = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('#sp-pop.show'); return p ? p.innerText : ''; });
       assert(t.includes(text), `no "${text}" pop-up (showing: "${t}")`);
     }, { timeout: 12000 }) },
+  { doc: 'the admin scrolls to "#sdScreens"   (a CSS selector; for photos)',
+    re: new RegExp(`^the admin scrolls to ${q}$`, 'i'),
+    fn: async (ctx, sel) => { await pageOf(ctx, 'admin').locator(sel).first().scrollIntoViewIfNeeded(); await pageOf(ctx, 'admin').waitForTimeout(300); } },
   { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
     re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },

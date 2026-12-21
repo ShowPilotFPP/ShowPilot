@@ -316,3 +316,16 @@ Scenario: Sections parts are moved by dragging their handle, or with the arrow k
   Then the show display's "now" panel parts are in the order "title", "cover", "artist", "kicker", "progress", "lyrics" and "upnext"
   When the admin drags the "Now playing" panel above "QR code" in Panels
   Then the show display's panels are in the order "now" and "qr"
+
+Scenario: A screen can have its own look
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show display is on without a key with panels "qr"
+  And the show display has a screen "Garage" showing the main screen's layout
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  And the "Garage" screen gets its own look on the Show Display page, turned for a portrait screen
+  And the "Garage" screen opens the show display
+  And the screen opens the show display
+  Then the "Garage" screen is portrait
+  And the screen is landscape

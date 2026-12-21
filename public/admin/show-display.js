@@ -112,6 +112,8 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
 #sdRoot .sd-ph { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem !important; }
 #sdRoot .sd-chips button[aria-pressed="true"] { background: var(--accent, #6366f1); color: #fff; border-color: transparent; }
 #sdRoot .sd-panel { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+#sdRoot #sdScreens select { width: auto; max-width: 100%; }
+#sdRoot #sdScreens .sd-screen input[type=text] { flex: 1 1 100% !important; }
 #sdRoot .sd-grip { flex-shrink: 0; width: 2.2rem; min-height: 2.4rem; height: auto; padding: 0; border: 0; background: transparent; color: var(--text-muted); cursor: grab; touch-action: none; font-size: 1rem; letter-spacing: -0.15em; border-radius: 6px; }
 #sdRoot .sd-grip:hover { color: var(--text); background: var(--bg-input, rgba(127,127,127,.12)); }
 #sdRoot .sd-grip:focus-visible { outline: 2px solid var(--accent, #6366f1); outline-offset: 1px; }
@@ -292,7 +294,15 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
       return h('div', { class: 'sd-screen', 'data-screen': sc.name, style: 'border:1px solid var(--border);border-radius:10px;padding:0.6rem 0.7rem;margin:0.5rem 0;display:grid;gap:0.45rem;' },
         h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;' },
           h('input', { type: 'text', value: sc.name, maxlength: '40', 'aria-label': 'Screen name', style: 'flex:1 1 140px;min-width:0;', oninput: (e) => upd('name', e.target.value) }),
-          select(sc.layout || 'main', layoutOpts, (v) => upd('layout', v), 'Layout for ' + sc.name)),
+          h('span', { class: 'sd-help', style: 'margin:0;' }, 'Layout'),
+          select(sc.layout || 'main', layoutOpts, (v) => upd('layout', v), 'Layout for ' + sc.name),
+          h('span', { class: 'sd-help', style: 'margin:0;' }, 'Look'),
+          // Its own look (beta.47), starting from the main screen's.
+          select(sc.look ? 'own' : 'main', [['main', 'Same as the main screen'], ['own', 'Its own']], (v) => {
+            s.screens = list.map(x => x.id === sc.id ? (v === 'own' ? { ...x, look: { look: s.look, accent: s.accent, orientation: s.orientation, margin: s.margin, textSize: s.textSize, showName: s.showName, clock: s.clock, cornerQr: s.cornerQr } } : (({ look, ...rest }) => rest)(x)) : x);
+            changed(); renderScreens();
+          }, 'Look for ' + sc.name)),
+        sc.look ? screenLook(sc, list) : null,
         url ? h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;' },
           h('button', { type: 'button', class: 'secondary', onclick: (e) => copy(url, e.target) }, 'Copy link'),
           h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'),
@@ -301,9 +311,21 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
           : h('div', { class: 'sd-help' }, 'Saving… its link appears in a moment.'),
         url ? h('div', { class: 'sd-mono', style: 'font-size:0.78rem;' }, url) : null);
     });
-    card('sdScreens', 'More screens', 'Another TV or monitor with its own layout. Every screen uses the same display address with its own key; the rest of these settings are shared. A show player’s “Set Show Display Layout” changes the main screen, and screens set to “Same as the main screen”.',
+    card('sdScreens', 'More screens', 'Another TV or monitor with its own layout, and if you like its own look (colors, screen shape, text size). Every screen uses the same display address with its own key; everything else on this page is shared. A show player’s “Set Show Display Layout” changes the main screen, and screens set to “Same as the main screen”.',
       ...rows,
       list.length < (data.maxScreens || 10) ? h('button', { type: 'button', class: 'secondary', id: 'sdAddScreen', onclick: () => { s.screens = list.concat([{ id: newId(), name: 'Screen ' + (list.length + 2), layout: 'main' }]); changed(); renderScreens(); } }, 'Add a screen') : null);
+  }
+  function screenLook(sc, list) {
+    const L = sc.look;
+    const updL = (k, v) => { s.screens = list.map(x => x.id === sc.id ? { ...x, look: { ...x.look, [k]: v } } : x); sc.look = { ...sc.look, [k]: v }; changed(); };
+    const tick = (k, t) => h('label', { style: 'display:inline-flex;gap:0.35rem;align-items:center;font-size:0.85rem;' }, h('input', { type: 'checkbox', checked: !!L[k], onchange: (e) => updL(k, e.target.checked) }), t);
+    return h('div', { class: 'sd-screen-look', style: 'display:flex;gap:0.5rem 0.9rem;flex-wrap:wrap;align-items:center;padding:0.45rem 0.55rem;border-radius:8px;background:var(--bg-input, rgba(127,127,127,.08));' },
+      select(L.look, [['night', 'Night blue'], ['dark', 'Plain dark'], ['evergreen', 'Evergreen'], ['candy', 'Candy red'], ['custom', 'From the accent color']], (v) => updL('look', v), 'Colors for ' + sc.name),
+      h('input', { type: 'color', value: L.accent, 'aria-label': 'Accent color for ' + sc.name, style: 'width:52px;padding:2px;', oninput: (e) => updL('accent', e.target.value) }),
+      select(L.orientation, [['landscape', 'Landscape'], ['portrait', 'Portrait, turned right'], ['portrait-left', 'Portrait, turned left']], (v) => updL('orientation', v), 'Screen shape for ' + sc.name),
+      select(L.textSize, [['m', 'Text: Large'], ['l', 'Text: Larger'], ['xl', 'Text: Huge']], (v) => updL('textSize', v), 'Text size for ' + sc.name),
+      select(L.margin, [[0, 'Edges: Normal'], [1, 'Edges: a little more'], [2, 'Edges: a lot more']], (v) => updL('margin', Number(v)), 'Edge margin for ' + sc.name),
+      tick('showName', 'Show name'), tick('clock', 'Clock'), tick('cornerQr', 'Small QR code'));
   }
   async function screenKey(sc) {
     if (!confirm('Make a new key for “' + sc.name + '”? It stops working until you open its new link on it.')) return;
@@ -700,7 +722,7 @@ footer .sp-qr img { width: 200px; height: 200px; }
     if (wasOn !== data.settings.enabled || keyWas !== data.url) renderAddr();
     // New screens get their key (and link) from this save.
     const urlsWere = JSON.stringify(Object.keys(urlsBefore || {}).sort());
-    s.screens = (s.screens || []).map(x => { const y = (data.settings.screens || []).find(z => z.id === x.id); return y ? { ...x, key: y.key, layout: y.layout } : x; });
+    s.screens = (s.screens || []).map(x => { const y = (data.settings.screens || []).find(z => z.id === x.id); return y ? { ...x, key: y.key, layout: y.layout, ...(y.look ? { look: y.look } : {}) } : x; });
     if (urlsWere !== JSON.stringify(Object.keys(data.screenUrls || {}).sort())) renderScreens();
     if (wasOn !== data.settings.enabled) say(data.settings.enabled ? 'The show display is on. Open its address on your screen.' : 'The show display is off. Screens show a note saying so.');
   }

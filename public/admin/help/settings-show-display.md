@@ -18,7 +18,7 @@ For a second TV or monitor that should show something different, use **Add a scr
 - **Built-in panels**: the panels and sections set on this page.
 - One of your own layouts.
 
-Everything else (panels, look, pop-ups, show times, the picture) is shared. **Make a new key** on a screen stops only that screen's old link; **Remove** stops it altogether. A screen's link works even with **Require a display key** off. Up to 10 extra screens.
+A screen can also have **its own look**: its colors and accent color, screen shape (landscape or portrait), text size, edge margin, and whether the show name, clock and small QR code show. It starts from the main screen's look. Everything else (panels and their parts, pop-ups, show times, the background picture) is shared. **Make a new key** on a screen stops only that screen's old link; **Remove** stops it altogether. A screen's link works even with **Require a display key** off. Up to 10 extra screens.
 
 ## What it shows
 

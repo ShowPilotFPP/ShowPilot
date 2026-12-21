@@ -394,20 +394,34 @@
   // element (or null); `side` names a part that sits beside the others
   // (the QR code, the cover) instead of in the column; before or after
   // the column by its place in the list.
+  // A panel's parts in the owner's order. The picture part (the QR code or
+  // the cover) sits beside the text when it's first or last on a landscape
+  // screen; anywhere else, or on a portrait screen, everything is one
+  // column in exactly the owner's order (beta.42: it used to be moved to
+  // the end, which on a portrait screen put it at the bottom).
   function fromSections(panel, make, side, p, gap) {
-    let sideEl = null, sideFirst = true, seenText = false;
-    const parts = [];
+    const items = [];
     for (const x of secs(panel)) {
       if (!x.on) continue;
-      if (/^line-/.test(x.id)) { parts.push(lineEl(x)); seenText = true; continue; }
-      const el = make(x.id, x);
-      if (!el) continue;
-      if (x.id === side) { sideEl = el; sideFirst = !seenText; continue; }
-      parts.push(el); seenText = true;
+      const el = /^line-/.test(x.id) ? lineEl(x) : make(x.id, x);
+      if (el) items.push({ el, side: !!side && x.id === side });
     }
-    if (sideEl && sideFirst) p.appendChild(sideEl);
-    if (parts.length) p.appendChild(column(parts, gap));
-    if (sideEl && !sideFirst) p.appendChild(sideEl);
+    const si = items.findIndex(i => i.side);
+    const besides = si >= 0 && items.length > 1 && !portraitMode().portrait && (si === 0 || si === items.length - 1);
+    if (!besides) {
+      if (si >= 0) {
+        // One column, centred, the picture in its place.
+        const c = column(items.map(i => i.el), gap);
+        c.style.alignItems = 'center'; c.style.textAlign = 'center'; c.style.flex = '0 1 auto';
+        p.style.justifyContent = 'center';
+        p.appendChild(c);
+      } else if (items.length) p.appendChild(column(items.map(i => i.el), gap));
+      return p;
+    }
+    const text = items.filter(i => !i.side).map(i => i.el);
+    if (si === 0) p.appendChild(items[0].el);
+    if (text.length) p.appendChild(column(text, gap));
+    if (si !== 0) p.appendChild(items[si].el);
     return p;
   }
   function panelQr() {
@@ -497,13 +511,18 @@
     const g = h('div', 'combined');
     const a = h('div');
     if (st.nowPlaying) {
-      const k = sec('now', 'kicker');
-      if (secOn('now', 'kicker') && k && k.text) a.appendChild(textEl('div', 'kicker', k.text));
-      if (secOn('now', 'title')) { const t = h('div', 'huge', st.nowPlaying.title); t.style.marginTop = '16px'; a.appendChild(t); }
-      if (secOn('now', 'artist') && st.nowPlaying.artist) { const x = h('div', 'soft', st.nowPlaying.artist); x.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(x); }
-      if (secOn('now', 'progress') && st.nowPlaying.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
-      const u = sec('now', 'upnext');
-      if (secOn('now', 'upnext') && u && u.text) { const n = textEl('div', 'soft', u.text); n.style.cssText += 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
+      // In the owner's order (beta.42).
+      const np = st.nowPlaying;
+      for (const x of secs('now')) {
+        if (!x.on) continue;
+        if (/^line-/.test(x.id)) { a.appendChild(lineEl(x)); continue; }
+        if (x.id === 'kicker' && x.text) a.appendChild(textEl('div', 'kicker', x.text));
+        if (x.id === 'title') { const t = h('div', 'huge', np.title); t.style.marginTop = '16px'; a.appendChild(t); }
+        if (x.id === 'artist' && np.artist) { const e = h('div', 'soft', np.artist); e.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(e); }
+        if (x.id === 'progress' && np.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
+        if (x.id === 'lyrics' && np.lyrics) { const w = h('div', 'lyrics'); w.dataset.lyr = '1'; w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0')); a.appendChild(w); }
+        if (x.id === 'upnext' && x.text) { const n = textEl('div', 'soft', x.text); n.style.cssText += 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
+      }
     } else { const t = h('div', 'huge', st.showName || 'Welcome'); a.appendChild(t); }
     g.appendChild(a);
     const b = h('div');
@@ -515,11 +534,14 @@
     }
     g.appendChild(b);
     const c = h('div'); c.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center';
-    if (secOn('qr', 'code')) { const box = h('div', 'qrbox'); box.style.padding = '22px'; box.style.borderRadius = '24px'; box.appendChild(qrImg(300)); c.appendChild(box); }
-    const hd = sec('qr', 'headline');
-    if (secOn('qr', 'headline')) { const hl = hd && hd.text ? textEl('div', '', hd.text) : h('div', '', qrHeadline()); hl.style.cssText += 'font-size:calc(var(--f-label)*.95);font-weight:700'; c.appendChild(hl); }
-    const ln = sec('qr', 'line');
-    if (secOn('qr', 'line') && ln && ln.text) { const l = textEl('div', 'soft', ln.text); l.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(l); }
+    for (const x of secs('qr')) {
+      if (!x.on) continue;
+      if (/^line-/.test(x.id)) { const l = lineEl(x); l.style.fontSize = 'calc(var(--f-label)*.85)'; c.appendChild(l); continue; }
+      if (x.id === 'code') { const box = h('div', 'qrbox'); box.style.padding = '22px'; box.style.borderRadius = '24px'; box.appendChild(qrImg(300)); c.appendChild(box); }
+      if (x.id === 'headline') { const hl = x.text ? textEl('div', '', x.text) : h('div', '', qrHeadline()); hl.style.cssText += 'font-size:calc(var(--f-label)*.95);font-weight:700'; c.appendChild(hl); }
+      if (x.id === 'address') { const u = host(); if (u) { const e = h('div', 'soft', u); e.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(e); } }
+      if (x.id === 'line' && x.text) { const l = textEl('div', 'soft', x.text); l.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(l); }
+    }
     g.appendChild(c);
     return g;
   }

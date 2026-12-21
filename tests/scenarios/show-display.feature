@@ -236,3 +236,23 @@ Scenario: Live lyrics on the screen follow the show
   When the show player reports "Lyrics Test" at 5.5 seconds
   Then the screen shows the lyric line "Sing it loud tonight" with "Here comes the big finish" under it
   And the "Garage" screen shows "Sung: Sing it loud tonight"
+
+Scenario: The QR panel's parts stay in the owner's order, and a part turned off stays off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show display is on without a key with panels "qr"
+  And the show display's "qr" panel shows only "headline", "code" and "address"
+  When the screen opens the show display
+  Then the screen shows, top to bottom, "Scan to vote for the next song", the QR code, "127.0.0.1"
+  When the show display's "qr" panel shows only "code" and "headline"
+  Then the screen shows "Scan to vote for the next song"
+  And the screen does not show "127.0.0.1"
+
+Scenario: On a portrait screen the QR code stays in its place too
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show display is on without a key with panels "qr"
+  And the show display's "qr" panel shows only "headline", "code" and "address"
+  And the show display is turned for a portrait screen
+  When the screen opens the show display
+  Then the screen shows, top to bottom, "Scan to vote for the next song", the QR code, "127.0.0.1"

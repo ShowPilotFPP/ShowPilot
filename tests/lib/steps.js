@@ -1244,6 +1244,44 @@ const STEPS = [
       secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6), on: true, text, size: 'm' }]);
       await adminOk(ctx, 'PUT', '/display', { sections: secs });
     } },
+  { doc: 'the show display\'s "qr" panel shows only "headline", "code" and "line"   (Sections: these parts on, in this order; the rest off)',
+    re: new RegExp(`^the show display's ${q} panel shows only ${LIST}$`, 'i'),
+    fn: async (ctx, panel, list) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      const want = names(list);
+      const byId = new Map(secs[panel].map(x => [x.id, x]));
+      want.forEach(id => assert(byId.has(id), `no "${id}" part on the "${panel}" panel`));
+      secs[panel] = want.map(id => ({ ...byId.get(id), on: true })).concat(secs[panel].filter(x => !want.includes(x.id)).map(x => ({ ...x, on: false })));
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the show display is turned for a portrait screen',
+    re: /^the show display is turned for a portrait screen$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'PUT', '/display', { orientation: 'portrait' }); } },
+  { doc: 'the screen shows, top to bottom, "text", the QR code, "text"   (the panel on screen; "the QR code" and "the cover" stand for pictures)',
+    re: /^the screen shows, top to bottom, (.+)$/i,
+    fn: async (ctx, spec) => eventually(async () => {
+      const want = [...spec.matchAll(/"([^"]*)"|the (QR code|cover)/gi)].map(m => m[1] !== undefined ? m[1] : '[' + m[2].toLowerCase() + ']');
+      const got = await pageOf(ctx, 'screen').evaluate(() => {
+        const p = document.querySelector('.panel.on') || document.querySelector('.panel');
+        if (!p) return null;
+        const out = [];
+        const walk = (e) => {
+          if (e.classList && e.classList.contains('qrbox')) { out.push({ y: e.getBoundingClientRect(), t: '[qr code]' }); return; }
+          if (e.classList && e.classList.contains('cover')) { out.push({ y: e.getBoundingClientRect(), t: '[cover]' }); return; }
+          if (e.children.length === 0 || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) { const t = e.innerText.trim(); if (t) out.push({ y: e.getBoundingClientRect(), t }); return; }
+          [...e.children].forEach(walk);
+        };
+        walk(p);
+        // In the screen's own up-down direction: a turned screen's "down" is sideways on the page.
+        const st = document.querySelector('#stage') || document.body;
+        const m = (getComputedStyle(st).transform || '').match(/matrix\(([^)]+)\)/);
+        const rot = m ? Math.round(Math.atan2(Number(m[1].split(',')[1]), Number(m[1].split(',')[0])) * 180 / Math.PI) : 0;
+        const key = (r) => rot === 90 ? -r.left : rot === -90 ? r.left : r.top;
+        return out.map(o => ({ k: key(o.y), t: o.t.replace(/^(127\.0\.0\.1|localhost):\d+$/, '$1') })).sort((a, b) => a.k - b.k).map(o => o.t);
+      });
+      assert(got && JSON.stringify(got) === JSON.stringify(want), `the screen shows ${JSON.stringify(got)}`);
+    }) },
   { doc: 'the show display\'s "now" panel shows its "lyrics" part   (Sections: tick a built-in part)',
     re: new RegExp(`^the show display's ${q} panel shows its ${q} part$`, 'i'),
     fn: async (ctx, panel, id) => {

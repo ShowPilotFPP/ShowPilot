@@ -295,7 +295,7 @@ const STEPS = [
       const page = await openAdmin(ctx, 'sequences');
       await eventually(async () => {
         const v = await page.evaluate((n) => {
-          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code') || {}).textContent === n);
+          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code, code.sps-file') || {}).textContent === n);
           const b = row && row.querySelector('.seq-lyr');
           return b && b.offsetParent ? b.dataset.lyrics : null;
         }, name);
@@ -2109,7 +2109,7 @@ const STEPS = [
     re: new RegExp(`^the sequences list shows ${q} with ${q} and ${q} under it$`, 'i'),
     fn: async (ctx, name, artist, file) => eventually(async () => {
       const r = await pageOf(ctx, 'admin').evaluate((name) => {
-        const tr = [...document.querySelectorAll('#sequencesBody tr')].find(t => (t.querySelector('.sps-song-top') || { innerText: '' }).innerText.trim() === name);
+        const tr = [...document.querySelectorAll('#sequencesBody tr')].find(t => (t.querySelector('.sps-song-top .editable') || { innerText: '' }).innerText.trim() === name);
         if (!tr) return null;
         const vis = (e) => !!e && e.getClientRects().length > 0;
         return { sub: tr.querySelector('.sps-song-sub').innerText.replace(/\s+/g, ' ').trim(), artistCol: vis(tr.querySelector('td.col-artist')), head: document.querySelector('#sequencesTable thead th.col-display').innerText.trim() };

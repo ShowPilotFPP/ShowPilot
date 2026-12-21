@@ -102,3 +102,10 @@ Scenario: The Settings side list stays in view while a long settings page scroll
   When the admin opens the Settings page
   And the admin opens the "Debug" tab
   Then the Settings side list stays in view when the page scrolls down
+
+Scenario: The new look's Sequences page shows which songs have lyrics
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uses the new look
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  Then the Sequences page marks "Lyrics Test" as having lyrics
+  And the Sequences page marks "Bravo" as having no lyrics

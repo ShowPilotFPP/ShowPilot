@@ -210,6 +210,9 @@
       const dot = tr.querySelector(':scope > td.col-status .seq-dot');
       if (dot) top.appendChild(dot);
       if (name) top.appendChild(name);
+      // The Aa lyrics mark (beta.36) sits after the name in this look too (beta.58).
+      const lyr = disp.querySelector('.seq-lyr');
+      if (lyr) top.appendChild(lyr);
       const sub = el('<div class="sps-song-sub"></div>');
       const artist = tr.querySelector(':scope > td.col-artist .editable');
       if (artist) { artist.classList.add('sps-artist'); artist.setAttribute('data-placeholder', 'Add artist'); sub.appendChild(artist); }

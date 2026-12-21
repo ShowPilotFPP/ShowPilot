@@ -251,3 +251,19 @@ Scenario: The words for one song are found online for the paste box
   When the admin opens Auto-time for "Charlie"
   And the admin clicks "Find the words online"
   Then the admin sees "Not in the lyrics database"
+
+Scenario: Automatic timing says how long it took, and can listen faster
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 30 seconds of audio for "Lyrics Test"
+  And the automatic timing engine has heard "Lyrics Test" as "Jingle@1000 bells@1500 snow@2500 sing@5000 it@5400 loud@6000 tonight@6500"
+  And the show player shares 20 seconds of audio for "Bravo"
+  When the admin opens the Lyrics page
+  And the admin opens Auto-time for "Bravo"
+  Then the admin sees "to work with"
+  When the admin picks Faster listening for automatic timing
+  Then automatic timing uses faster listening
+  When the admin picks More accurate listening for automatic timing
+  Then automatic timing uses more accurate listening
+  When the admin opens the Lyrics page
+  And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Sing it loud tonight"
+  Then the admin sees "Took 0:0"

@@ -1006,6 +1006,19 @@ const STEPS = [
       t.lyricsDb[song] = { text: text.split(/\s*\/\s*/).join('\n'), anchors: times ? times.split(/\s*(?:,|and)\s*/).filter(Boolean).map(Number) : null };
       fs.writeFileSync(f, JSON.stringify(t));
     } },
+  { doc: 'the admin picks Faster listening for automatic timing   (Lyrics page, the Auto-time box)',
+    re: /^the admin picks (faster|more accurate) listening for automatic timing$/i,
+    fn: async (ctx, which) => {
+      const p = pageOf(ctx, 'admin');
+      await p.selectOption('#lyrSpeed', /faster/i.test(which) ? 'fast' : 'accurate');
+      await p.waitForTimeout(1200);
+    } },
+  { doc: 'automatic timing uses faster | more accurate listening   (saved on the server)',
+    re: /^automatic timing uses (faster|more accurate) listening$/i,
+    fn: async (ctx, which) => eventually(async () => {
+      const st = await adminOk(ctx, 'GET', '/lyrics/auto');
+      assert(st.speed === (/faster/i.test(which) ? 'fast' : 'accurate'), `it's set to ${st.speed}`);
+    }) },
   { doc: 'the admin waits for the lyrics batch to finish',
     re: /^the admin waits for the lyrics batch to finish$/i,
     fn: async (ctx) => {

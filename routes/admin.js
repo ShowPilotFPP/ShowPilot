@@ -1322,6 +1322,7 @@ router.post('/lyrics/auto/find', requireAdmin, async (req, res) => {
   const r = await require('../lib/auto-lyrics').findWords(String((req.body || {}).sequence || ''));
   res.status(r.error ? 400 : 200).json(r);
 });
+router.post('/lyrics/auto/speed', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').setSpeed(String((req.body || {}).speed || '')); res.status(r.error ? 400 : 200).json(r); });
 router.get('/lyrics/auto/batch', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').batchStatus()));
 router.post('/lyrics/auto/batch', requireAdmin, (req, res) => {
   const b = req.body || {};

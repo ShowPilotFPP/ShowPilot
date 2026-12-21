@@ -532,6 +532,14 @@
   // Paste the lyrics; ShowPilot separates the vocals, listens for the words
   // and times each one. The engine is an add-on downloaded on first use.
   let auto = null;   // { sequence, text, st (status), edits: {i: {shift, drop}}, timer }
+  function mmssLong(ms) { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+  // "Took 4:12: separating the vocals 1:30, listening 2:20, …"
+  function tookText(job) {
+    if (!job || !job.finishedAt || !job.startedAt) return '';
+    const T = job.timing || {}, names = { audio: 'getting the audio', vocals: 'separating the vocals', model: 'loading the speech model', hear: 'listening', again: 'listening again', match: 'matching' };
+    const parts = Object.keys(names).filter(k => T[k] >= 1000).map(k => names[k] + ' ' + mmssLong(T[k]));
+    return 'Took ' + mmssLong(job.finishedAt - job.startedAt) + (parts.length ? ': ' + parts.join(', ') : '') + '.';
+  }
   const AUTO_STAGES = { audio: 'Getting the song’s audio', vocals: 'Separating the vocals from the music', model: 'Getting the speech model (first time only)', hear: 'Listening for the words', again: 'Listening again where it heard nothing', match: 'Matching your lyrics', done: 'Done' };
   async function openAuto(s) {
     player.stop();
@@ -587,12 +595,16 @@
         (!inst.running && st.space) ? h('div', { class: 'lyr-warn', style: 'margin-bottom:0.4rem;' }, st.space) : null,
         inst.running ? progressBar(inst.stage === 'packages' ? 'Installing the engine (this can take a few minutes)…' : inst.stage === 'speech model' ? 'Downloading the speech model…' : 'Downloading the vocal model…', inst.progress)
           : h('button', { type: 'button', disabled: !!st.space, onclick: async () => { const r = await call('/lyrics/auto/install', { method: 'POST' }); if (r.data && r.data.error) say(r.data.error, true); pollAuto(); } }, 'Download the engine'),
-        inst.error ? h('div', { class: 'lyr-warn', style: 'margin-top:0.4rem;' }, inst.error) : null));
+        inst.error ? h('div', { class: 'lyr-warn', style: 'margin-top:0.4rem;' }, inst.error) : null,
+        // Picked Faster listening but its model isn't here yet: going back needs no download.
+        (!inst.running && st.speed === 'fast' && st.canAccurate) ? h('div', { class: 'lyr-help', style: 'margin-top:0.5rem;' }, 'This downloads the faster speech model (about 85 MB). ', h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await call('/lyrics/auto/speed', { method: 'POST', body: { speed: 'accurate' } }); pollAuto(); } }, 'Go back to More accurate')) : null));
       return h('tr', { class: 'lyr-detail' }, td);
     }
     // 2. Working
     if (job && !job.finishedAt) {
-      box.appendChild(progressBar((AUTO_STAGES[job.stage] || 'Working') + '…', job.progress));
+      // How long so far (beta.52), so a slow server is easy to tell apart from a stuck one.
+      const sofar = job.startedAt ? ' (' + mmssLong(Date.now() - job.startedAt) + ' so far)' : '';
+      box.appendChild(progressBar((AUTO_STAGES[job.stage] || 'Working') + '…' + sofar, job.progress));
       box.appendChild(h('div', { style: 'margin-top:0.5rem;' }, h('button', { type: 'button', class: 'secondary', onclick: async () => { await call('/lyrics/auto/cancel', { method: 'POST' }); pollAuto(); } }, 'Stop')));
       return h('tr', { class: 'lyr-detail' }, td);
     }
@@ -601,7 +613,7 @@
       const res = job.result;
       const notHeard = res.lines.filter(l => l.heard < Math.max(1, l.words / 2)).length;
       box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0 0 0.4rem;' },
-        'Heard ' + res.matched + ' of your ' + res.total + ' words. ' + (notHeard ? notHeard + (notHeard === 1 ? ' line wasn’t' : ' lines weren’t') + ' heard clearly (marked below): check them, nudge them, or leave them out if the song doesn’t sing them. ' : '') +
+        (tookText(job) ? tookText(job) + ' ' : '') + 'Heard ' + res.matched + ' of your ' + res.total + ' words. ' + (notHeard ? notHeard + (notHeard === 1 ? ' line wasn’t' : ' lines weren’t') + ' heard clearly (marked below): check them, nudge them, or leave them out if the song doesn’t sing them. ' : '') +
         'Play it to check, click a line to hear it, then save.'));
       box.appendChild(player.bar(auto.sequence));
       const pv = h('div', { class: 'lyr-preview lyr-auto-lines', id: 'lyrPreview' });
@@ -689,7 +701,12 @@
         auto.edits = {};
         pollAuto();
       } }, 'Time these lyrics'),
-      h('span', { class: 'lyr-help', style: 'margin:0;' }, 'Engine on this server: ' + Math.round((st.diskBytes || 0) / 1048576) + ' MB. ' + (st.listening === 'light' ? 'This server has ' + (Math.round((st.memoryMb || 0) / 102.4) / 10) + ' GB of memory, so it uses the lighter speech model; with 3 GB or more the timing is more accurate. ' : '')),
+      h('span', { class: 'lyr-help', style: 'margin:0;' }, 'Engine on this server: ' + Math.round((st.diskBytes || 0) / 1048576) + ' MB. ' + (st.cpus ? st.cpus + (st.cpus === 1 ? ' CPU' : ' CPUs') + ' to work with' + (st.cpus <= 2 ? ': timing is slow here, a few minutes or more per song' : '') + '. ' : '') + (!st.canAccurate ? 'This server has ' + (Math.round((st.memoryMb || 0) / 102.4) / 10) + ' GB of memory, so it uses the lighter speech model; with 3 GB or more the timing is more accurate. ' : '')),
+      // Faster or more accurate listening (beta.52).
+      st.canAccurate ? h('label', { class: 'lyr-help', style: 'margin:0;display:inline-flex;gap:0.4rem;align-items:center;' }, 'Listening:',
+        h('select', { id: 'lyrSpeed', 'aria-label': 'Listening: more accurate or faster', style: 'width:auto;', onchange: async (e) => { const r = await call('/lyrics/auto/speed', { method: 'POST', body: { speed: e.target.value } }); if (!r.ok) say((r.data && r.data.error) || 'That didn’t work.', true); pollAuto(); } },
+          h('option', { value: 'accurate', selected: st.speed !== 'fast' }, 'More accurate (slower)'),
+          h('option', { value: 'fast', selected: st.speed === 'fast' }, 'Faster (listening takes half the time, less accurate)'))) : null,
       h('button', { type: 'button', class: 'secondary', disabled: !!other, onclick: async () => {
         if (!confirm('Remove the automatic timing engine and its saved work (' + Math.round((st.diskBytes || 0) / 1048576) + ' MB)? Lyrics you saved stay.')) return;
         const r = await call('/lyrics/auto/remove', { method: 'POST' }); if (!r.ok) say((r.data && r.data.error) || 'That didn’t work.', true); pollAuto();

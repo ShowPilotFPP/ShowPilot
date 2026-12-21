@@ -37,6 +37,15 @@
   }
 
   // ---------- Menu ----------
+  // The top bar's height as --sps-topbar (beta.53), for parts that stay put
+  // under it while the page scrolls (Settings' side list). It can wrap.
+  function trackTopbar() {
+    const top = document.querySelector('.spn-top');
+    if (!top) return;
+    const put = () => document.body.style.setProperty('--sps-topbar', Math.round(top.getBoundingClientRect().height) + 'px');
+    put();
+    if (window.ResizeObserver) new ResizeObserver(put).observe(top);
+  }
   function groupRail() {
     const nav = document.querySelector('.spn-rail .spn-nav');
     if (!nav) return;
@@ -744,6 +753,7 @@
       document.body.classList.add('ui-studio');
       document.querySelectorAll('.spn-notice').forEach(n => n.remove());   // the current layout's own notice
       groupRail();
+      trackTopbar();
       modeButtons();
       templateBar();
       sequences();

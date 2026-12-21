@@ -75,9 +75,11 @@ body.ui-studio .sub-tab.active { color: var(--text); border-bottom-color: var(--
 
 /* Settings: a side list of sections. */
 @media (min-width: 900px) {
-  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 26px; align-items: start; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 26px; align-items: start; overflow: visible; }
   body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > h2 { grid-column: 1 / -1; }
-  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs { grid-column: 1; grid-row: 1 / span 999; flex-direction: column; flex-wrap: nowrap; gap: 1px; border: 0; margin: 0; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs { grid-column: 1; grid-row: 1 / span 999; flex-direction: column; flex-wrap: nowrap; gap: 1px; border: 0; margin: 0;
+    /* beta.53: the side list stays put under the top bar while the page scrolls (scrolls itself if taller than the window). */
+    position: sticky; top: calc(var(--sps-topbar, 60px) + 12px); align-self: start; max-height: calc(100vh - var(--sps-topbar, 60px) - 24px); overflow-y: auto; overscroll-behavior: contain; }
   body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs .sub-tab { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; margin: 0; }
   body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs .sub-tab.active { background: var(--bg-tertiary); box-shadow: inset 2px 0 0 var(--accent); }
   body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > :not(h2):not(.sub-tabs) { grid-column: 2; min-width: 0; }

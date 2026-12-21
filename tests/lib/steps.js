@@ -1530,6 +1530,23 @@ const STEPS = [
         assert(r.pv <= r.next + 1, `the preview reaches ${Math.round(r.pv - r.next)}px over the card under it`);
       }
     } },
+  { doc: 'the Settings side list stays in view when the page scrolls down   (the new look)',
+    re: /^the settings side list stays in view when the page scrolls down$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(async () => {
+        const list = document.querySelector('.tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs');
+        if (!list) return null;
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        document.querySelectorAll('*').forEach(e => { if (e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e !== list) e.scrollTop = e.scrollHeight; });
+        await new Promise(r => setTimeout(r, 400));
+        const b = list.getBoundingClientRect(), top = (document.querySelector('.spn-top') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect();
+        const anc = []; for (let e = list.parentElement; e && e !== document.documentElement; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.contain !== 'none') anc.push((e.className || e.tagName) + ':' + cs.overflowX + '/' + cs.overflowY + '/' + cs.contain); }
+        return { top: Math.round(b.top), bottom: Math.round(b.bottom), bar: Math.round(top.bottom), vh: innerHeight, scrolled: Math.round(scrollY), pos: getComputedStyle(list).position, anc: anc.join(' | ') };
+      });
+      assert(r, 'no side list');
+      assert(r.top >= r.bar - 1 && r.top < r.vh / 2, `the side list's top is at ${r.top}px (top bar ends at ${r.bar}px, page scrolled ${r.scrolled}px; ${r.pos}; ${r.anc})`);
+    } },
   { doc: 'the admin scrolls to "#sdScreens"   (a CSS selector; for photos)',
     re: new RegExp(`^the admin scrolls to ${q}$`, 'i'),
     fn: async (ctx, sel) => { await pageOf(ctx, 'admin').locator(sel).first().scrollIntoViewIfNeeded(); await pageOf(ctx, 'admin').waitForTimeout(300); } },

@@ -96,3 +96,9 @@ Scenario: The template preview can be hidden to give the editor the whole width
   Then the admin sees "Show preview"
   When the admin clicks "Show preview"
   Then the admin sees "Hide preview"
+
+Scenario: The Settings side list stays in view while a long settings page scrolls
+  Given the admin uses the new look
+  When the admin opens the Settings page
+  And the admin opens the "Debug" tab
+  Then the Settings side list stays in view when the page scrolls down

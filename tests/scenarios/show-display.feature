@@ -329,3 +329,12 @@ Scenario: A screen can have its own look
   And the screen opens the show display
   Then the "Garage" screen is portrait
   And the screen is landscape
+
+Scenario: The preview shows a portrait screen upright
+  Given the show display is on without a key with panels "qr"
+  And the show display is turned for a portrait screen
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  Then the show display preview is upright and portrait
+  When the admin opens the show display's Layout editor
+  Then the show display preview is upright and portrait

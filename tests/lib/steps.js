@@ -1496,6 +1496,16 @@ const STEPS = [
       const t = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('#sp-pop.show'); return p ? p.innerText : ''; });
       assert(t.includes(text), `no "${text}" pop-up (showing: "${t}")`);
     }, { timeout: 12000 }) },
+  { doc: 'the show display preview is upright and portrait | landscape   (Show Display page: the box\'s shape, and the screen not turned inside it)',
+    re: /^the show display preview is upright and (portrait|landscape)$/i,
+    fn: async (ctx, shape) => eventually(async () => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(() => { const b = document.getElementById('sdPv'); const f = document.getElementById('sdFrame'); if (!b || !f || !f.contentDocument) return null; const st = f.contentDocument.getElementById('stage'); return { w: b.clientWidth, h: b.clientHeight, t: st ? st.style.transform || '' : '?' }; });
+      assert(r && r.w > 50, 'no preview');
+      const tall = r.h > r.w;
+      assert(tall === (shape.toLowerCase() === 'portrait'), `the preview is ${r.w}×${r.h}`);
+      assert(!/rotate/.test(r.t), `the screen inside is turned: ${r.t}`);
+    }, { timeout: 15000 }) },
   { doc: 'the admin scrolls to "#sdScreens"   (a CSS selector; for photos)',
     re: new RegExp(`^the admin scrolls to ${q}$`, 'i'),
     fn: async (ctx, sel) => { await pageOf(ctx, 'admin').locator(sel).first().scrollIntoViewIfNeeded(); await pageOf(ctx, 'admin').waitForTimeout(300); } },

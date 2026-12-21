@@ -86,6 +86,7 @@
 #sdRoot .sd-help { color: var(--text-muted); font-size: 0.8rem; }
 #sdRoot .sd-row select, #sdRoot .sd-row input[type=text], #sdRoot .sd-row input[type=time] { width: auto; max-width: 100%; }
 #sdRoot .sd-pv { width: 100%; aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 10px; background: #000; outline: 5px solid #000; }
+#sdRoot .sd-pv.sd-pv-tall { aspect-ratio: 9 / 16; width: min(100%, calc(70vh * 9 / 16)); margin: 0 auto; }
 #sdRoot .sd-pv iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; }
 #sdRoot .sd-chips { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 #sdRoot .sd-chips button { padding: 0.25rem 0.7rem; font-size: 0.8rem; border-radius: 99px; }
@@ -151,11 +152,16 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     const f = $('sdFrame');
     if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, s, { hasBackground: !!s.background, bgVersion: s.background || '', layouts: undefined }), custom: s.design === 'code' ? curLayout() : null, mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
   }
+  // The preview takes the screen's shape (beta.48): a portrait screen shows
+  // upright in a tall box instead of turned on its side in a wide one.
   function fitPreview() {
     const box = $('sdPv'), f = $('sdFrame');
     if (!box || !f) return;
-    const k = box.clientWidth / 1920;
-    f.style.transform = 'scale(' + k + ')';
+    const tall = s && s.orientation && s.orientation !== 'landscape';
+    box.classList.toggle('sd-pv-tall', !!tall);
+    const W = tall ? 1080 : 1920, H = tall ? 1920 : 1080;
+    if (f.style.width !== W + 'px') { f.style.width = W + 'px'; f.style.height = H + 'px'; }
+    f.style.transform = 'scale(' + (box.clientWidth / W) + ')';
   }
 
   function sw(on, label, onchange, id) {
@@ -633,7 +639,7 @@ footer .sp-qr img { width: 200px; height: 200px; }
       row('Background picture', 'Optional. Darkened a little so the words stay readable.', h('span', { style: 'display:flex;gap:0.4rem;' }, file,
         h('button', { type: 'button', class: 'secondary', onclick: () => file.click() }, s.background ? 'Change picture…' : 'Choose picture…'),
         s.background ? h('button', { type: 'button', class: 'secondary', onclick: clearBg }, 'Remove') : null)),
-      row('Screen shape', 'Portrait is for a TV turned on its side.', select(s.orientation, [['landscape', 'Landscape (16:9)'], ['portrait', 'Portrait, TV turned right'], ['portrait-left', 'Portrait, TV turned left']], (v) => set('orientation', v), 'Screen shape')),
+      row('Screen shape', 'Portrait is for a TV turned on its side.', select(s.orientation, [['landscape', 'Landscape (16:9)'], ['portrait', 'Portrait, TV turned right'], ['portrait-left', 'Portrait, TV turned left']], (v) => { set('orientation', v); fitPreview(); }, 'Screen shape')),
       row('Keep away from the edges', 'For TVs that cut off the edge of the picture.', select(s.margin, [[0, 'Normal'], [1, 'A little more'], [2, 'A lot more']], (v) => set('margin', Number(v)), 'Edge margin')),
       row('Text size', 'Bigger for a screen people read from the street.', chips(s.textSize, [['m', 'Large'], ['l', 'Larger'], ['xl', 'Huge']], (v) => { set('textSize', v); renderLook(); })),
       row('Show name at the top', null, sw(s.showName, 'Show name at the top', (v) => set('showName', v))),

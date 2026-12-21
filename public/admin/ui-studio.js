@@ -124,7 +124,21 @@
     const modeLabel = vc.querySelector('.spn-vc-mode'); if (modeLabel) modeLabel.classList.add('sps-hidden');
     const sep = vc.querySelector('.spn-vc-sep'); if (sep) sep.classList.add('sps-hidden');
     const show = document.querySelector('.spn-top .header-show-btn');
-    if (show) show.textContent = 'Open viewer page ↗';
+    if (show) { show.textContent = 'Open viewer page ↗'; show.setAttribute('aria-label', 'Open the viewer page'); }
+    // Phones (beta.59): the mode buttons don't fit, so the mode is one
+    // drop-down on a second, slim row with the viewer count; help moves into
+    // the top row instead of floating over the page. Hidden on wider screens.
+    const pick = el('<select class="sps-modepick" aria-label="Viewer mode"></select>');
+    MODES.forEach(([v, label]) => pick.appendChild(el('<option value="' + v + '">' + label + '</option>')));
+    pick.addEventListener('change', () => { const b = seg.querySelector('button[data-mode="' + pick.value + '"]'); if (b) b.click(); });
+    const syncPick = () => { pick.value = current(); };
+    syncPick();
+    new MutationObserver(syncPick).observe(pill, { attributes: true, attributeFilter: ['class'] });
+    seg.parentNode.insertBefore(el('<span class="sps-break" aria-hidden="true"></span>'), seg.nextSibling);
+    seg.parentNode.insertBefore(pick, seg.nextSibling.nextSibling);
+    const help = el('<button type="button" class="sps-help" aria-label="Help for this page" title="Help">?</button>');
+    help.addEventListener('click', () => { const f = document.querySelector('.sph-fab'); if (f) f.click(); });
+    vc.parentNode.insertBefore(help, vc);
   }
 
   // ---------- Viewer Page ----------
@@ -218,6 +232,12 @@
       if (artist) { artist.classList.add('sps-artist'); artist.setAttribute('data-placeholder', 'Add artist'); sub.appendChild(artist); }
       const file = tr.querySelector(':scope > td.col-seqname code');
       if (file) { file.classList.add('sps-file'); sub.appendChild(file); }
+      // Phones (beta.59): each song is a card; this opens its category,
+      // label, cooldown and buttons. Hidden on wider screens.
+      const open = el('<button type="button" class="sps-open" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>');
+      open.setAttribute('aria-label', 'More for ' + (name ? name.textContent : 'this song'));
+      open.addEventListener('click', () => { const on = tr.classList.toggle('sps-expanded'); open.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+      top.appendChild(open);
       disp.textContent = '';
       disp.appendChild(top); disp.appendChild(sub);
     };
@@ -237,6 +257,24 @@
     const all = () => body.querySelectorAll(':scope > tr').forEach(shape);
     new MutationObserver(all).observe(body, { childList: true });
     all();
+    // Phones (beta.59): the list's buttons (Fetch covers, Sort, Import, …)
+    // go behind a ⋯ button next to the search, and a round + jumps to Add.
+    const card = t.closest('.card');
+    const btnRow = card && card.querySelector(':scope > .row:first-child > .row');
+    const search = document.getElementById('seqSearch');
+    if (card && btnRow && search && !card.querySelector('.sps-more')) {
+      btnRow.classList.add('sps-seq-actions');
+      const more = el('<button type="button" class="secondary sps-more" aria-label="More for the list" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>');
+      more.addEventListener('click', () => { const on = card.classList.toggle('sps-more-open'); more.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+      search.parentNode.insertBefore(more, search.nextSibling);
+    }
+    const name = document.getElementById('newSeqName');
+    if (name && !document.querySelector('.sps-add-fab')) {
+      const add = el('<button type="button" class="sps-add-fab" aria-label="Add a sequence"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>');
+      add.addEventListener('click', () => { name.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => name.focus(), 350); });
+      const pane = t.closest('.tab-pane');
+      (pane || document.body).appendChild(add);
+    }
   }
   function sequences() {
     songColumn();
@@ -744,7 +782,7 @@
     if (seen) return;
     const main = document.querySelector('main');
     if (!main) return;
-    const n = el('<div class="sps-notice" role="status"><p><strong>You’re trying the new look.</strong> Every page and setting is the same as before, just organized differently. Go back any time with <em>Layout</em> at the bottom of the menu.</p><button type="button">Got it</button></div>');
+    const n = el('<div class="sps-notice" role="status"><p><span class="sps-long"><strong>You’re trying the new look.</strong> Every page and setting is the same as before, just organized differently. Go back any time with <em>Layout</em> at the bottom of the menu.</span><span class="sps-short">Trying the new look. Switch back any time under <em>Layout</em> in the menu.</span></p><button type="button">Got it</button></div>');
     n.querySelector('button').addEventListener('click', () => { n.remove(); try { SPPrefs.set('sp_studio_notice', '1'); } catch (_) {} });
     main.parentNode.insertBefore(n, main);
   }

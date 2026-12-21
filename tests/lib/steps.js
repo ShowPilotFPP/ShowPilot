@@ -1601,6 +1601,9 @@ const STEPS = [
   { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
     re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'a full-length photo of the admin page is saved as "name"   (the whole page, scrolled)',
+    re: new RegExp(`^a full-length photo of the admin page is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ fullPage: true, path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
   { doc: 'a photo of the screen is saved as "name"   (tests/out/screen-name.png, to look at)',
     re: new RegExp(`^a photo of the screen is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'screen').screenshot({ path: require('path').join(__dirname, '..', 'out', 'screen-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
@@ -2084,6 +2087,64 @@ const STEPS = [
     re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users|messages|plugin|show display) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
+  { doc: 'the admin is on a phone   (the admin page at 390×844)',
+    re: /^the admin is on a phone$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').setViewportSize({ width: 390, height: 844 }); } },
+  { doc: 'the admin page fits a phone: a short top bar, help in it, no floating help button   (new look, at phone width)',
+    re: /^the admin page fits a phone: a short top bar, help in it, no floating help button$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => {
+        const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+        const top = document.querySelector('.spn-top');
+        return { h: top ? top.getBoundingClientRect().height : 0, help: vis(document.querySelector('.spn-top .sps-help')), fab: vis(document.querySelector('.sph-fab')),
+          pick: vis(document.querySelector('.sps-modepick')), seg: vis(document.querySelector('.sps-seg')), wide: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      assert(r.h > 0 && r.h <= 124, `the top bar is ${r.h}px tall`);
+      assert(r.help && !r.fab, `help in the top bar: ${r.help}, floating help button: ${r.fab}`);
+      assert(r.pick && !r.seg, `mode menu showing: ${r.pick}, mode buttons showing: ${r.seg}`);
+      assert(r.wide <= 0, `the page scrolls sideways by ${r.wide}px`);
+    }) },
+  { doc: 'the admin picks "Jukebox" in the phone\'s mode menu',
+    re: new RegExp(`^the admin picks ${q} in the phone's mode menu$`, 'i'),
+    fn: async (ctx, label) => { await pageOf(ctx, 'admin').locator('.sps-modepick').selectOption({ label }); } },
+  { doc: 'the songs show as cards with tappable switches   (new look, at phone width)',
+    re: /^the songs show as cards with tappable switches$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => {
+        const tr = document.querySelector('#sequencesBody tr');
+        if (!tr) return null;
+        const ico = [...tr.querySelectorAll('.seq-flag-ico')].map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
+        const name = tr.querySelector('.sps-song-top .editable').getBoundingClientRect();
+        return { display: getComputedStyle(tr).display, ico, nameW: Math.round(name.width), thead: getComputedStyle(document.querySelector('#sequencesTable thead')).display, cat: tr.querySelector('td.col-category').getClientRects().length };
+      });
+      assert(r, 'no songs');
+      assert(r.display === 'grid' && r.thead === 'none', `the list is a ${r.display} with its heading ${r.thead}`);
+      assert(r.ico.length === 4 && r.ico.every(([w, h]) => w >= 60 && h >= 40), `switch sizes ${JSON.stringify(r.ico)}`);
+      assert(r.nameW >= 30, `the song name is ${r.nameW}px wide`);
+      assert(r.cat === 0, 'the category shows before the card is opened');
+    }) },
+  { doc: 'the admin opens the first song card, and its category shows',
+    re: /^the admin opens the first song card, and its category shows$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sequencesBody tr .sps-open').first().click();
+      await eventually(async () => {
+        const n = await p.evaluate(() => document.querySelector('#sequencesBody tr td.col-category select').getBoundingClientRect().width);
+        assert(n >= 100, `the category menu is ${n}px wide`);
+      });
+    } },
+  { doc: 'the admin taps the first song\'s "Vote" switch, and it is saved off',
+    re: /^the admin taps the first song's "Vote" switch, and it is saved off$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const name = await p.evaluate(() => document.querySelector('#sequencesBody tr').dataset.seqName);
+      await p.locator('#sequencesBody tr').first().locator('.seq-flag-vote .seq-flag-ico').click();
+      await eventually(async () => {
+        const d = await adminOk(ctx, 'GET', '/sequences');
+        const row = (d.sequences || d).find(x => x.name === name);
+        assert(row && !row.votable, `"${name}" votable is ${row && row.votable}`);
+      });
+    } },
   { doc: 'the admin uses the new look | the current layout | the classic layout   (their layout choice)',
     re: /^the admin uses the (new look|current layout|classic layout)$/i,
     fn: async (ctx, which) => {

@@ -109,3 +109,21 @@ Scenario: The new look's Sequences page shows which songs have lyrics
   And the admin uploads the lyrics file "lyrics-test.xsq"
   Then the Sequences page marks "Lyrics Test" as having lyrics
   And the Sequences page marks "Bravo" as having no lyrics
+
+Scenario: The new look works on a phone
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the admin uses the new look
+  When the admin opens the Dashboard page
+  And the admin is on a phone
+  And the admin opens the Dashboard page
+  Then the admin page fits a phone: a short top bar, help in it, no floating help button
+  When the admin picks "Jukebox" in the phone's mode menu
+  Then the mode is now Jukebox
+  When the admin opens the Sequences page
+  Then the admin page fits a phone: a short top bar, help in it, no floating help button
+  And the songs show as cards with tappable switches
+  When the admin opens the first song card, and its category shows
+  And the admin taps the first song's "Vote" switch, and it is saved off
+  When the admin opens the Settings page
+  Then the admin page fits a phone: a short top bar, help in it, no floating help button
+  And a photo of the admin page is saved as "phone-settings"

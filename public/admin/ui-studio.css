@@ -130,11 +130,92 @@ body.ui-studio .seq-filterbar { flex-wrap: wrap; row-gap: 8px; }
 body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child { flex-wrap: wrap; gap: 10px; }
 body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child > .row { flex-wrap: wrap; }
 
-/* Phones: the menu slides out as before; the top bar wraps. */
+/* Phone-only parts (beta.59), hidden on wider screens. */
+body.ui-studio .sps-modepick, body.ui-studio .sps-break, body.ui-studio .sps-help, body.ui-studio .sps-open, body.ui-studio .sps-more, body.ui-studio .sps-add-fab, body.ui-studio .sps-short { display: none; }
+
+/* Phones (beta.59): the menu slides out as before. The top bar is one row
+   (menu, page name, help, viewers on/off) and one slim row (mode, counts,
+   viewer page); tabs are one row you swipe; Sequences are cards. */
 @media (max-width: 760px) {
-  body.ui-studio .spn-top { padding: 10px 14px; }
-  body.ui-studio main { padding: 8px 12px 40px !important; }
-  body.ui-studio .sps-seg { overflow-x: auto; max-width: 100%; }
+  body.ui-studio main { padding: 10px 12px 96px !important; }
+  body.ui-studio .spn-top { padding: 4px 8px 6px; gap: 2px 4px; flex-wrap: wrap; margin-bottom: 0; }
+  body.ui-studio .spn-top > div:has(#spnTitle) { flex: 1; min-width: 0; }
+  body.ui-studio .spn-top h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.ui-studio .spn-top .spn-crumb, body.ui-studio .spn-top .spn-spacer, body.ui-studio .sps-seg { display: none !important; }
+  body.ui-studio .spn-menu-btn { width: 44px; height: 44px; }
+  body.ui-studio .sps-help { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: 700 17px/1 var(--font-body); box-shadow: none; }
+  body.ui-studio .sph-fab { display: none !important; }
+  body.ui-studio .spn-top .spn-vc { padding: 0; background: transparent; min-height: 44px; }
+  body.ui-studio .spn-top .spn-vc-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  body.ui-studio .spn-top .spn-vc-switch { height: 44px; padding: 0 8px; }
+  body.ui-studio .spn-top .spn-vc-knob { width: 40px; height: 23px; border-radius: 12px; }
+  body.ui-studio .sps-break { display: block; order: 19; flex-basis: 100%; height: 0; }
+  body.ui-studio .sps-modepick { display: block; order: 20; width: auto; height: 36px; min-height: 36px; padding: 0 30px 0 12px; border-radius: 18px; font-size: 14px; font-weight: 600; margin: 0; }
+  body.ui-studio .spn-top .spn-chip { order: 21; flex: 1; min-width: 0; background: transparent; border: 0; padding: 0 6px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+  body.ui-studio .spn-top .header-show-btn { order: 22; width: 40px; min-width: 40px; height: 36px; min-height: 36px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
+  body.ui-studio .spn-top .header-show-btn::before { content: '↗'; font-size: 17px; }
+  body.ui-studio .sps-notice { margin: 10px 12px 0; padding: 8px 10px; gap: 10px; }
+  body.ui-studio .sps-notice p { font-size: 13px; }
+  body.ui-studio .sps-long { display: none; }
+  body.ui-studio .sps-short { display: inline; }
+  body.ui-studio .card { padding: 14px 12px; border-radius: 14px; }
+
+  /* Tabs: one row you swipe sideways, as chips. */
+  body.ui-studio .sub-tabs, body.ui-studio .designer-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: 6px; border-bottom: 0 !important; margin: 0 -12px 12px; padding: 2px 12px; }
+  body.ui-studio .sub-tabs::-webkit-scrollbar, body.ui-studio .designer-tabs::-webkit-scrollbar { display: none; }
+  body.ui-studio .sub-tab { flex: none; height: 36px; padding: 0 14px; margin: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--bg-elevated); white-space: nowrap; }
+  body.ui-studio .sub-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Sequences: buttons behind ⋯, search full width, songs as cards. */
+  body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child { padding: 12px 10px; }
+  body.ui-studio .sps-seq-actions { display: none !important; }
+  body.ui-studio .card.sps-more-open .sps-seq-actions { display: flex !important; flex-direction: column; align-items: stretch; width: 100%; gap: 6px; margin-top: 10px !important; }
+  body.ui-studio .card.sps-more-open .sps-seq-actions > button, body.ui-studio .card.sps-more-open .sps-seq-actions summary { width: 100%; min-height: 44px; text-align: left; box-sizing: border-box; }
+  body.ui-studio .sps-more { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0; flex: none; }
+  body.ui-studio .seq-filterbar { gap: 8px; }
+  body.ui-studio .seq-filterbar #seqSearch { flex: 1 1 calc(100% - 60px); min-width: 0; height: 44px; font-size: 16px; margin: 0; }
+  body.ui-studio .seq-filterbar > span[style*="flex:1"], body.ui-studio .seq-filterbar > label, body.ui-studio #seqColumnsMenu { display: none !important; }
+  body.ui-studio .seq-filterbar .seq-pill { min-height: 34px; }
+  body.ui-studio #sequencesTable, body.ui-studio #sequencesTable tbody { display: block; }
+  body.ui-studio #sequencesTable thead { display: none; }
+  body.ui-studio #sequencesTable tbody tr { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px 6px; align-items: center; padding: 10px; margin: 0 0 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-elevated); }
+  body.ui-studio #sequencesTable tbody td { display: none; padding: 0 !important; border: 0 !important; min-width: 0; width: auto !important; max-width: none !important; }
+  body.ui-studio #sequencesTable tbody td.col-art { display: block; grid-row: 1; grid-column: 1 / span 2; }
+  body.ui-studio #sequencesTable tbody td.col-display { display: block; grid-row: 1; grid-column: 3 / -1; }
+  body.ui-studio #sequencesTable.hide-art tbody td.col-display { grid-column: 1 / -1; }
+  body.ui-studio #sequencesTable tbody td.col-flag { display: block; grid-row: 2; grid-column: span 3; }
+  body.ui-studio #sequencesTable .art-thumb, body.ui-studio #sequencesTable .art-placeholder { width: 48px; height: 48px; border-radius: 9px; }
+  body.ui-studio .sps-song-top .editable { font-size: 15px; font-weight: 700; }
+  body.ui-studio .sps-song-sub { font-size: 13px; padding-left: 16px; }
+  body.ui-studio .sps-song-sub .sps-file { display: none; }
+  body.ui-studio .sps-song-sub .sps-artist { max-width: 100%; }
+  body.ui-studio .sps-open { display: inline-flex; align-items: center; justify-content: center; flex: none; margin-left: auto; width: 40px; height: 40px; min-height: 0; padding: 0; border: 0; background: transparent; color: var(--text-muted); box-shadow: none; }
+  body.ui-studio tr.sps-expanded .sps-open svg { transform: rotate(180deg); }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-category { display: block; grid-row: 3; grid-column: 1 / span 6; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-badge { display: block; grid-row: 3; grid-column: 7 / span 6; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown { display: block; grid-row: 4; grid-column: 1 / span 4; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions { display: flex; gap: 6px; justify-content: flex-end; grid-row: 4; grid-column: 5 / -1; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded :is(td.col-category, td.col-badge) select, body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown input { width: 100% !important; height: 40px; font-size: 15px !important; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions .seq-icon-btn { width: 44px; height: 40px; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-category::before { content: 'Category'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-badge::before { content: 'Label'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown::before { content: 'Cooldown (min)'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  /* The four switches as labeled buttons that light up when on. */
+  body.ui-studio #sequencesTable .seq-flag { transform: none !important; display: flex !important; width: 100% !important; height: 40px !important; margin: 0; cursor: pointer; }
+  body.ui-studio #sequencesTable .seq-flag .slider { display: none !important; }
+  body.ui-studio #sequencesTable .seq-flag .seq-flag-ico { display: flex !important; align-items: center; justify-content: center; gap: 5px; width: 100% !important; height: 40px !important; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); opacity: .7; font-size: 12px; font-weight: 650; }
+  body.ui-studio #sequencesTable .seq-flag-visible .seq-flag-ico::after { content: 'Visible'; }
+  body.ui-studio #sequencesTable .seq-flag-vote .seq-flag-ico::after { content: 'Vote'; }
+  body.ui-studio #sequencesTable .seq-flag-jukebox .seq-flag-ico::after { content: 'Jukebox'; }
+  body.ui-studio #sequencesTable .seq-flag-psa .seq-flag-ico::after { content: 'PSA'; }
+  body.ui-studio #sequencesTable .seq-flag input:checked ~ .seq-flag-ico { opacity: 1; color: var(--status-success, #22c55e); border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.12); }
+  body.ui-studio #sequencesTable .seq-flag-psa input:checked ~ .seq-flag-ico { color: #f59e0b; border-color: rgba(245,158,11,.5); background: rgba(245,158,11,.13); }
+  body.ui-studio #sequencesTable .seq-flag input:focus-visible ~ .seq-flag-ico { outline: 2px solid var(--accent); outline-offset: 1px; }
+  body.ui-studio .row:has(> #newSeqName) { flex-direction: column; align-items: stretch; gap: 8px; }
+  body.ui-studio .row:has(> #newSeqName) > * { width: 100%; min-height: 44px; font-size: 16px; }
+  body.ui-studio #sequencesTable .seq-flag .seq-flag-ico { gap: 4px; }
+  body.ui-studio .sps-add-fab { display: inline-flex; align-items: center; justify-content: center; position: fixed; right: 18px; bottom: 22px; z-index: 40; width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 28px !important; background: var(--accent); color: #fff; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+  body.ui-studio .tab-pane:not(.active) .sps-add-fab { display: none; }
 }
 
 /* ---------- Page tabs (beta.12) ---------- */

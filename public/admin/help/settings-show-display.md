@@ -68,6 +68,8 @@ Any text in a section can use placeholders. They're filled in live on the displa
 | `{SHOW_HOURS}` | The hours of the show on now or the next one: "Tonight 5:30 PM – 10 PM", "Friday 5:30 PM – 11 PM", or "Nightly 5:30 PM – 10 PM" when every day is the same |
 | `{SHOW_START}` | When the next show starts, like "5:30 PM" |
 | `{COUNTDOWN}` | Time until the next show starts, like 42:15 |
+| `{SHOW_END}` | When the show ends: tonight's show while it's on, else the next one (empty when no end time is set) |
+| `{COUNTDOWN_END}` | Time left until tonight's show ends, while it's on |
 | `{CLOCK}` | The time now |
 
 A line whose placeholder has nothing to show right now is hidden instead of showing a gap: "Up next: {NEXT_PLAYLIST}" disappears when nothing is up next, and a line with `{COUNTDOWN}` only shows when there's a show coming up in **Show times**. Counts are only numbers: the display never shows who is watching or listening.

@@ -1197,6 +1197,13 @@ const STEPS = [
   { doc: 'the show display shows "X" when the show is off, and the show starts at "17:30"',
     re: new RegExp(`^the show display shows (countdown|qr|custom|dim|black) when the show is off, and the show starts at ${q}$`, 'i'),
     fn: async (ctx, action, at) => { await adminOk(ctx, 'PUT', '/display', { offAction: action.toLowerCase(), showStart: at }); } },
+  { doc: 'the show display has a show every night that\'s on now and ends in N hours',
+    re: /^the show display has a show every night that's on now and ends in (\d+) hours?$/i,
+    fn: async (ctx, n) => {
+      const hm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+      const start = hm(Date.now() - 3600000), end = hm(Date.now() + Number(n) * 3600000 + 60000);
+      await adminOk(ctx, 'PUT', '/display', { week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ on: true, start, end })), dates: [] });
+    } },
   { doc: 'the show display has a show only tomorrow, from "17:30" to "22:00"   (Show times: every other day off; the test server\'s time zone)',
     re: new RegExp(`^the show display has a show only tomorrow, from ${q} to ${q}$`, 'i'),
     fn: async (ctx, start, end) => {

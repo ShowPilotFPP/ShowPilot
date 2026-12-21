@@ -362,7 +362,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     custom: { text: ['Big text', 'e.g. Thanks for visiting!'], sub: ['Second line', 'e.g. Donations go to the local food bank'] },
     countdown: { lead: ['Line above', ''], count: ['The countdown', 'Needs Show times (on the left).'], hours: ['Line under', ''] },
   };
-  const PLACEHOLDERS = ['{SHOW_NAME}', '{NOW_PLAYING}', '{NOW_PLAYING_ARTIST}', '{NOW_PLAYING_TIMER}', '{NEXT_PLAYLIST}', '{MODE}', '{VIEWER_LINK}', '{WATCHING}', '{LISTENING}', '{VOTES_TOTAL}', '{QUEUE_SIZE}', '{SHOW_HOURS}', '{SHOW_START}', '{COUNTDOWN}', '{CLOCK}', '{LYRICS_LINE}', '{LYRICS_NEXT}'];
+  const PLACEHOLDERS = ['{SHOW_NAME}', '{NOW_PLAYING}', '{NOW_PLAYING_ARTIST}', '{NOW_PLAYING_TIMER}', '{NEXT_PLAYLIST}', '{MODE}', '{VIEWER_LINK}', '{WATCHING}', '{LISTENING}', '{VOTES_TOTAL}', '{QUEUE_SIZE}', '{SHOW_HOURS}', '{SHOW_START}', '{COUNTDOWN}', '{SHOW_END}', '{COUNTDOWN_END}', '{CLOCK}', '{LYRICS_LINE}', '{LYRICS_NEXT}'];
   let secPanel = 'now';
   let lastText = null;   // the text box a placeholder chip types into
   function renderSections() {

@@ -329,6 +329,8 @@
       SHOW_HOURS: (st && st.hours) || '',
       SHOW_START: startText(),
       COUNTDOWN: st && st.nextStartMs ? mmss((st.nextStartMs - t) / 1000) : '',
+      SHOW_END: (st && st.endText) || '',
+      COUNTDOWN_END: st && st.endMs && st.endMs > t ? mmss((st.endMs - t) / 1000) : '',
       CLOCK: clockText(t),
       LYRICS_LINE: lyricNow().line,
       LYRICS_NEXT: lyricNow().next,
@@ -786,7 +788,7 @@
         upNext: demo.off ? null : { title: 'Wizards in Winter' }, board: demo.off ? { kind: 'none', rows: [] } : board,
         messages: [{ id: 1, text: 'Best display in town. The snow machine is a hit!' }, { id: 2, text: 'Merry Christmas from all of us!' }, { id: 3, text: 'My kids made us drive by three times.' }],
         watching: 23, listening: 9,
-        nextStartMs: Date.now() + 42 * 60000 + 15000, hours: 'Tonight 5:30 PM – 10 PM', startText: '5:30 PM', events: [], lastEventId: 0 };
+        nextStartMs: Date.now() + 42 * 60000 + 15000, hours: 'Tonight 5:30 PM – 10 PM', startText: '5:30 PM', endText: '10:00 PM', endMs: Date.now() + 2 * 3600000 + 14 * 60000, events: [], lastEventId: 0 };
     };
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.type !== 'sp-display-demo') return;

@@ -256,3 +256,16 @@ Scenario: On a portrait screen the QR code stays in its place too
   And the show display is turned for a portrait screen
   When the screen opens the show display
   Then the screen shows, top to bottom, "Scan to vote for the next song", the QR code, "127.0.0.1"
+
+Scenario: Placeholders for when the show ends and the time left
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show display is on without a key
+  And the show display has a show every night that's on now and ends in 2 hours
+  And the show display uses its own layout "<p>Left {COUNTDOWN_END}</p><p>Ends at {SHOW_END}</p>"
+  When the screen opens the show display
+  Then the screen shows "Left 2:0"
+  And the screen shows "Ends at "
+  When the show display has a show only tomorrow, from "17:30" to "23:00"
+  Then the screen shows "Ends at 11"
+  And the screen does not show "Left 2:0"

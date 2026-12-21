@@ -1363,6 +1363,44 @@ const STEPS = [
       assert(secs[panel].some(x => x.id === id && x.on), `no "${id}" part on the "${panel}" panel`);
       await adminOk(ctx, 'PUT', '/display', { sections: secs });
     } },
+  { doc: 'the admin ticks the word highlight on the Live lyrics part   (Show Display → Sections → Now playing; saves by itself)',
+    re: /^the admin ticks the word highlight on the Live lyrics part$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const box = p.locator('#sdSections [data-lyrics-highlight]').first();
+      await box.waitFor({ timeout: 8000 });
+      await box.scrollIntoViewIfNeeded();
+      await box.check();
+      await eventually(async () => {
+        const d = await adminOk(ctx, 'GET', '/display');
+        const x = d.settings.sections.now.find(y => y.id === 'lyrics');
+        assert(x && x.highlight === true, `the lyrics part saved ${JSON.stringify(x)}`);
+      });
+    } },
+  { doc: 'the screen lights up "A" as sung and "B" as being sung   (the word highlight on the live lyrics)',
+    re: new RegExp(`^the screen lights up ${q} as sung and ${q} as being sung$`, 'i'),
+    fn: async (ctx, a, b) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => {
+        const e = document.querySelector('.panel.on [data-lyr] .lyr-cur, [data-lyr] .lyr-cur');
+        if (!e) return null;
+        const ws = [...e.querySelectorAll('.lyr-w')];
+        const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || getComputedStyle(e.closest('[data-lyr]')).getPropertyValue('--accent').trim();
+        return { sung: ws.filter(w => w.classList.contains('sung')).map(w => w.textContent), now: ws.filter(w => w.classList.contains('now')).map(w => w.textContent),
+          rest: ws.filter(w => !w.classList.contains('sung') && !w.classList.contains('now')).map(w => w.textContent),
+          colorNow: ws.find(w => w.classList.contains('now')) ? getComputedStyle(ws.find(w => w.classList.contains('now'))).color : '',
+          colorRest: ws.find(w => !w.classList.contains('sung') && !w.classList.contains('now')) ? getComputedStyle(ws.find(w => !w.classList.contains('sung') && !w.classList.contains('now'))).color : '' };
+      });
+      assert(r, 'no lyrics on the screen');
+      assert(r.sung.includes(a) && r.now.includes(b), `sung ${JSON.stringify(r.sung)}, being sung ${JSON.stringify(r.now)}`);
+      assert(r.rest.length > 0 && r.colorNow !== r.colorRest, `the lit word isn't a different color (${r.colorNow} vs ${r.colorRest})`);
+    }, { timeout: 15000 }) },
+  { doc: 'the screen shows the lyric line "text" as plain text   (no word highlight)',
+    re: new RegExp(`^the screen shows the lyric line ${q} as plain text$`, 'i'),
+    fn: async (ctx, line) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('[data-lyr] .lyr-cur'); return e ? [e.textContent, e.querySelectorAll('.lyr-w').length] : null; });
+      assert(r && r[0] === line, `the lyric line is ${JSON.stringify(r && r[0])}`);
+      assert(r[1] === 0, `the line is split into ${r[1]} highlighted words`);
+    }, { timeout: 15000 }) },
   { doc: 'the screen shows the lyric line "text" with "next line" under it',
     re: new RegExp(`^the screen shows the lyric line ${q} with ${q} under it$`, 'i'),
     fn: async (ctx, line, next) => eventually(async () => {

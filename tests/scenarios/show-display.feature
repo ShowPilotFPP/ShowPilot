@@ -232,6 +232,23 @@ Scenario: Live lyrics on the screen follow the show
   Then the screen shows the lyric line "Sing it loud tonight" with "Here comes the big finish" under it
   And the "Garage" screen shows "Sung: Sing it loud tonight"
 
+Scenario: The live lyrics on the screen can light up each word as it's sung
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  And lyrics are on
+  And the mode is Voting
+  And the show player plays "Lyrics Test"
+  And the show display is on without a key with panels "now"
+  And the show display's "now" panel shows its "lyrics" part
+  When the screen opens the show display
+  And the show player reports "Lyrics Test" at 31 seconds
+  Then the screen shows the lyric line "Here comes the big finish" as plain text
+  When the admin opens the Show Display page
+  And the admin ticks the word highlight on the Live lyrics part
+  And the show player reports "Lyrics Test" at 31 seconds
+  Then the screen lights up "Here" as sung and "comes" as being sung
+  And a photo of the screen is saved as "lyrics-highlight"
+
 Scenario: The QR panel's parts stay in the owner's order, and a part turned off stays off
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the mode is Voting

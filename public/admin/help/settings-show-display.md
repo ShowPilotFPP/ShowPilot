@@ -25,7 +25,7 @@ A screen can also have **its own look**: its colors and accent color, screen sha
 **Panels take turns** shows one big panel at a time; **Everything at once** puts now playing, the live board and the QR code side by side, with messages along the bottom.
 
 - **QR code**: your show page, with a headline that follows the mode and your own line under it (like your FM station).
-- **Now playing**: song, artist, cover art, progress and what's next. Tick **Live lyrics** under its Sections to show the line being sung, big, with the next line under it, for songs that have lyrics (Lyrics page) while lyrics are on. In your own layout, use `{LYRICS_LINE}` and `{LYRICS_NEXT}`.
+- **Now playing**: song, artist, cover art, progress and what's next. Tick **Live lyrics** under its Sections to show the line being sung, big, with the next line under it, for songs that have lyrics (Lyrics page) while lyrics are on. Tick **Highlight each word as it's sung** under it to light up each word in the accent color as it's sung, like the phone does. In your own layout, use `{LYRICS_LINE}` and `{LYRICS_NEXT}`.
 - **Live board**: the vote standings in Voting, the request queue in Jukebox, the taps in Race.
 - **Message wall**: approved public visitor messages, without names.
 - **Custom slide**: your own words.

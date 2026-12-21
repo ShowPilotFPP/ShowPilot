@@ -41,6 +41,9 @@
   .soft { opacity: .8; }
   .lyrics { margin: 18px 0 6px; }
   .lyrics .lyr-cur { font-size: var(--f-big); font-weight: 800; line-height: 1.15; min-height: 1.15em; }
+  .lyrics .lyr-w { transition: color .12s, text-shadow .12s; }
+  .lyrics .lyr-w.sung { color: var(--accent); }
+  .lyrics .lyr-w.now { color: var(--accent); text-shadow: 0 0 .35em color-mix(in srgb, var(--accent) 60%, transparent); }
   .lyrics .lyr-next { font-size: var(--f-label); opacity: .6; line-height: 1.3; margin-top: 8px; min-height: 1.3em; }
   .qrbox { background: #fff; border-radius: 36px; padding: 30px; flex: none; line-height: 0; }
   .qrbox img { display: block; }
@@ -276,7 +279,10 @@
       if (lyr.key === k) lyr.lines = d && Array.isArray(d.lines) ? d.lines : [];
     } catch (_) { if (lyr.key === k) lyr.key = ''; }
   }
-  const DEMO_LYRICS = [[2000, 'Your song’s lyrics show here'], [5500, 'one line at a time, in time with the show'], [9000, 'and the next line waits underneath'], [12500, 'Turn them on under Sections']].map(([t, text], i, a) => ({ s: t, e: (a[i + 1] ? a[i + 1][0] : t + 3500) - 300, text }));
+  const DEMO_LYRICS = [[2000, 'Your song’s lyrics show here'], [5500, 'one line at a time, in time with the show'], [9000, 'and the next line waits underneath'], [12500, 'Turn them on under Sections']].map(([t, text], i, a) => {
+    const e = (a[i + 1] ? a[i + 1][0] : t + 3500) - 300, ws = text.split(' '), step = (e - t - 400) / ws.length;
+    return { s: t, e, text, w: ws.map((x, j) => [Math.round(t + j * step), Math.round(t + (j + 1) * step), x]) };
+  });
   // { line, next }: the line being sung ('' between lines) and the one after.
   function lyricNow() {
     const L = st && st.nowPlaying && st.nowPlaying.lyrics;
@@ -289,7 +295,7 @@
     // A line stays up a little after it ends, unless the next one is close.
     const on = cur && pos <= cur.e + 1200;
     const nx = lyr.lines[i + 1];
-    return { line: on ? cur.text : '', next: nx && nx.s - pos < 15000 ? nx.text : '' };
+    return { line: on ? cur.text : '', next: nx && nx.s - pos < 15000 ? nx.text : '', cur: on ? cur : null, pos };
   }
   // Every 150 ms: the lyric parts and any text with a {LYRICS_…} placeholder.
   function lyricTick() {
@@ -297,7 +303,24 @@
     const v = lyricNow();
     frame.querySelectorAll('[data-lyr]').forEach(e => {
       const cur = e.querySelector('.lyr-cur'), nx = e.querySelector('.lyr-next');
-      if (cur && cur.textContent !== v.line) cur.textContent = v.line || '\u00a0';
+      if (cur) {
+        // Highlight (beta.57): the line as words, each lit once it's sung.
+        const words = e.dataset.hl === '1' && v.cur && Array.isArray(v.cur.w) && v.cur.w.length ? v.cur.w : null;
+        if (words) {
+          if (cur._hlLine !== v.cur) {
+            cur._hlLine = v.cur; cur.textContent = '';
+            words.forEach((w, j) => { if (j) cur.appendChild(document.createTextNode(' ')); const sp = document.createElement('span'); sp.className = 'lyr-w'; sp.textContent = w[2]; cur.appendChild(sp); });
+          }
+          const ws = cur.children;
+          for (let j = 0; j < words.length && ws[j]; j++) {
+            ws[j].classList.toggle('sung', v.pos >= words[j][1]);
+            ws[j].classList.toggle('now', v.pos >= words[j][0] && v.pos < words[j][1]);
+          }
+        } else {
+          cur._hlLine = null;
+          if (cur.textContent !== v.line) cur.textContent = v.line || '\u00a0';
+        }
+      }
       if (nx && nx.textContent !== v.next) nx.textContent = v.next || '\u00a0';
       e.style.visibility = v.line || v.next ? 'visible' : 'hidden';
     });
@@ -455,7 +478,7 @@
       if (id === 'progress') { if (!np.durationSeconds) return null; const b = progressEl(); b.style.margin = '24px 0'; return b; }
       if (id === 'lyrics') {
         if (!np.lyrics) return null;
-        const w = h('div', 'lyrics'); w.dataset.lyr = '1';
+        const w = h('div', 'lyrics'); w.dataset.lyr = '1'; if (x.highlight) w.dataset.hl = '1';
         w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0'));
         return w;
       }
@@ -526,7 +549,7 @@
         if (x.id === 'title') { const t = h('div', 'huge', np.title); t.style.marginTop = '16px'; a.appendChild(t); }
         if (x.id === 'artist' && np.artist) { const e = h('div', 'soft', np.artist); e.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(e); }
         if (x.id === 'progress' && np.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
-        if (x.id === 'lyrics' && np.lyrics) { const w = h('div', 'lyrics'); w.dataset.lyr = '1'; w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0')); a.appendChild(w); }
+        if (x.id === 'lyrics' && np.lyrics) { const w = h('div', 'lyrics'); w.dataset.lyr = '1'; if (x.highlight) w.dataset.hl = '1'; w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0')); a.appendChild(w); }
         if (x.id === 'upnext' && x.text) { const n = textEl('div', 'soft', x.text); n.style.cssText += 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
       }
     } else { const t = h('div', 'huge', st.showName || 'Welcome'); a.appendChild(t); }

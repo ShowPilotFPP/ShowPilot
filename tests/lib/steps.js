@@ -191,7 +191,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin', 'show display': 'display' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -1512,6 +1512,9 @@ const STEPS = [
   { doc: 'a photo of phone 1 is saved as "name"   (tests/out/phone-name.png, to look at)',
     re: new RegExp(`^a photo of phone (\\w+) is saved as ${q}$`, 'i'),
     fn: async (ctx, phone, name) => { await pageOf(ctx, 'phone ' + phone).screenshot({ path: require('path').join(__dirname, '..', 'out', 'phone-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'the admin points at the menu   (opens the sidebar that opens on hover; for photos)',
+    re: /^the admin points at the menu$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.mouse.move(30, 450); await p.waitForTimeout(700); } },
   { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
     re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
@@ -1959,7 +1962,7 @@ const STEPS = [
       });
     } },
   { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Lyrics | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users|messages|plugin) page$/i,
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users|messages|plugin|show display) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
   { doc: 'the admin uses the new look | the current layout | the classic layout   (their layout choice)',
@@ -2023,6 +2026,16 @@ const STEPS = [
       assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
     }) },
   // Show display layout files (v0.33.290-beta.45+)
+  { doc: 'the admin opens the old Show Display link   (Settings → Show Display, from before it had its own page)',
+    re: /^the admin opens the old show display link$/i,
+    fn: async (ctx) => { const page = await openAdmin(ctx, 'dashboard'); await page.goto(ctx.sp.base + '/admin/?section=settings&sub=show-display'); await page.waitForTimeout(1500); } },
+  { doc: 'the Show Display page is showing   (its own page in the menu)',
+    re: /^the show display page is showing$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => { const p = document.querySelector('.tab-pane[data-pane="display"]'); const item = [...document.querySelectorAll('.spn-rail .spn-item[data-tab="display"], .tab-btn[data-tab="display"]')].find(e => e.getClientRects().length); return { on: !!(p && p.classList.contains('active')), filled: !!(p && p.querySelector('#sdRoot .card')), menu: !!item }; });
+      assert(r.on && r.filled, `the page ${r.on ? 'is open but empty' : 'isn\'t open'}`);
+      assert(r.menu, 'no Show Display item in the menu');
+    }) },
   { doc: 'the admin opens the show display\'s Layout editor',
     re: /^the admin opens the show display's Layout editor$/i,
     fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="editor"]').click(); await p.waitForSelector('#sdCode button', { timeout: 10000 }); } },

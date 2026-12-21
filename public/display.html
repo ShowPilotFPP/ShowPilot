@@ -159,7 +159,7 @@
     try {
       const r = await fetch('/api/display/state?since=' + lastEvent + (KEY ? '&key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
       const d = await r.json().catch(() => null);
-      if (!r.ok) { showError(d && d.error ? d.error + (d.off ? ' Turn it on in ShowPilot → Settings → Show display.' : '') : 'Can’t reach the show right now.'); return setTimeout(poll, 10000); }
+      if (!r.ok) { showError(d && d.error ? d.error + (d.off ? ' Turn it on in ShowPilot → Show Display.' : '') : 'Can’t reach the show right now.'); return setTimeout(poll, 10000); }
       take(d);
     } catch (_) { showError('Can’t reach the show right now. Trying again…'); return setTimeout(poll, 10000); }
     setTimeout(poll, 2000);

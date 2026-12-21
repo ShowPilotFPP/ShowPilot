@@ -1,4 +1,4 @@
-// Settings → Show display (v0.33.290-beta.6+, lib/show-display.js).
+// The Show Display page (v0.33.290-beta.6+, lib/show-display.js; under Settings until beta.50).
 //
 // A full-screen page for a TV or monitor in the window (/display): QR code,
 // now playing, the live board, messages, a custom slide, a countdown, and

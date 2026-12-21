@@ -18,6 +18,9 @@ Scenario: Every page fits without scrolling sideways
   And the admin page doesn't scroll sideways
   When the admin opens the Viewer Page page
   Then the admin sees "Template"
+  When the admin opens the Show Display page
+  Then the Show Display page is showing
+  And the admin page doesn't scroll sideways
   When the admin opens the Queue page
   And the admin opens the PSAs page
   And the admin opens the Triggers page
@@ -59,7 +62,7 @@ Scenario: Pages have the redesign's tabs
   When the admin opens the Viewer Page page
   Then the admin page has the tabs "Templates & editor", "Help & FAQ", "Page effects", "Phone player", "Scheduled switches", "Global CSS" and "Translation"
   When the admin opens the Settings page
-  Then the admin page has the tabs "General", "Jukebox", "Voting", "Race", "Show buttons", "Phone audio", "Safeguards", "Public access", "Install as app", "ShowPilot app", "Home Assistant", "Cockpit", "Show display", "Backup & restore", "Updates" and "Debug"
+  Then the admin page has the tabs "General", "Jukebox", "Voting", "Race", "Show buttons", "Phone audio", "Safeguards", "Public access", "Install as app", "ShowPilot app", "Home Assistant", "Cockpit", "Backup & restore", "Updates" and "Debug"
 
 Scenario: The Dashboard, Users and Viewer page are laid out like the redesign
   Given the show has songs "Alpha", "Bravo" and "Charlie"

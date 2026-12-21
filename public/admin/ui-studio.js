@@ -24,7 +24,7 @@
   const GROUPS = [
     ['Show', ['dashboard', 'fpp', 'sequences', 'queue', 'psas', 'triggers', 'lyrics']],
     ['Audience', ['messages', 'visitors', 'stats']],
-    ['Look', ['viewer']],
+    ['Look', ['viewer', 'display']],
     ['System', ['settings', 'plugin', 'tools', 'users']],
   ];
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -342,7 +342,7 @@
     // Settings: the render's order and names; each part of a section is its own card.
     const ORDER = [['general', 'General'], ['jukebox', 'Jukebox'], ['voting', 'Voting'], ['race', 'Race'], ['show-buttons', 'Show buttons'], ['audio', 'Phone audio'],
       ['safeguards', 'Safeguards'], ['public-access', 'Public access'], ['app', 'Install as app'], ['showpilot-app', 'ShowPilot app'], ['home-assistant', 'Home Assistant'],
-      ['cockpit', 'Cockpit'], ['show-display', 'Show display'], ['backup', 'Backup & restore'], ['updates', 'Updates'], ['debug', 'Debug']];
+      ['cockpit', 'Cockpit'], ['backup', 'Backup & restore'], ['updates', 'Updates'], ['debug', 'Debug']];
     const st = pane('settings');
     const bar = st && st.querySelector('.sub-tabs');
     if (bar) {
@@ -399,7 +399,7 @@
   // ---------- Menu labels and counts, as in the redesign ----------
   function menuLabels() {
     const set = (tab, label) => { const b = document.querySelector('.spn-rail .spn-item[data-tab="' + tab + '"] .spn-label'); if (b) b.textContent = label; };
-    set('viewer', 'Viewer page'); set('plugin', 'FPP plugin');
+    set('viewer', 'Viewer page'); set('display', 'Show display'); set('plugin', 'FPP plugin');
     // Requests waiting, next to Queue (Messages already has its unread count).
     const q = document.querySelector('.spn-rail .spn-item[data-tab="queue"]');
     if (!q) return;

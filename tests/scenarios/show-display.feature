@@ -57,8 +57,7 @@ Scenario: Between shows it counts down to the next show
 
 Scenario: The owner sets it up on the Show Display settings page
   Given the show has songs "Alpha", "Bravo" and "Charlie"
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   Then the admin sees "Display address"
   And the admin sees "Live pop-ups"
   And the admin sees "Panels take turns"
@@ -94,8 +93,7 @@ Scenario: The owner's sections: a part hidden and a line of their own with place
 
 Scenario: The owner edits sections on the Show Display settings page
   Given the show has songs "Alpha", "Bravo" and "Charlie"
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   Then the admin sees "Sections"
   And the admin sees "+ Add a line"
   And the admin sees "{NEXT_PLAYLIST}"
@@ -121,8 +119,7 @@ Scenario: The owner's own layout: placeholders, parts shown only sometimes, the 
 
 Scenario: The owner starts a layout of their own on the settings page
   Given the show has songs "Alpha", "Bravo" and "Charlie"
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   And the admin picks the show display design "code"
   Then the admin sees "Start again from the example"
   And the admin sees "{LIVE_BOARD}"
@@ -153,8 +150,7 @@ Scenario: Show times differ by day: the countdown and the hours follow the next 
 
 Scenario: The owner sets show times for each day and a special date
   Given the show has songs "Alpha", "Bravo" and "Charlie"
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   Then the admin sees "Show times"
   And the admin sees "Same times every day"
   When the admin clicks "+ Add a date"
@@ -212,8 +208,7 @@ Scenario: More screens share the address, each with its own key and layout
 
 Scenario: The owner adds a screen on the settings page
   Given the show display is on
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   Then the admin sees "More screens"
   Then the admin adds a screen on the Show Display page and it gets its own link
 
@@ -287,8 +282,7 @@ Scenario: A layout is saved to a file and loaded back as a new layout
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the show display is on without a key
   And the show display uses its own layout "<h2 class='t'>{NOW_PLAYING}</h2>"
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   And the admin opens the show display's Layout editor
   And the admin saves the layout to a file
   Then the layout file is named like "Test " and holds "<h2 class='t'>{NOW_PLAYING}</h2>"
@@ -300,16 +294,14 @@ Scenario: A layout is saved to a file and loaded back as a new layout
 Scenario: A layout file is loaded while the display uses the built-in panels
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the show display is on without a key
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   And the admin opens the show display's Layout editor
   And the admin loads the layout file "Porch.html" holding "<p>{CLOCK}</p>"
   Then the show display uses the layout "Porch"
 
 Scenario: Sections parts are moved by dragging their handle, or with the arrow keys
   Given the show display is on
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   And the admin drags the "Song title" part above "Cover art" in Sections
   Then the show display's "now" panel parts are in the order "title", "cover", "kicker", "artist", "progress", "lyrics" and "upnext"
   When the admin moves the "Artist" part up with the keyboard
@@ -322,8 +314,7 @@ Scenario: A screen can have its own look
   And the mode is Voting
   And the show display is on without a key with panels "qr"
   And the show display has a screen "Garage" showing the main screen's layout
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   And the "Garage" screen gets its own look on the Show Display page, turned for a portrait screen
   And the "Garage" screen opens the show display
   And the screen opens the show display
@@ -333,8 +324,14 @@ Scenario: A screen can have its own look
 Scenario: The preview shows a portrait screen upright
   Given the show display is on without a key with panels "qr"
   And the show display is turned for a portrait screen
-  When the admin opens the Settings page
-  And the admin opens the "Show Display" tab
+  When the admin opens the Show Display page
   Then the show display preview is upright and portrait
   When the admin opens the show display's Layout editor
   Then the show display preview is upright and portrait
+
+Scenario: Show Display has its own page in the menu, and the old Settings link goes there
+  Given the show display is on
+  When the admin opens the Show Display page
+  Then the Show Display page is showing
+  When the admin opens the old Show Display link
+  Then the Show Display page is showing

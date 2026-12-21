@@ -1,6 +1,6 @@
 # Show Display
 
-The show display is a full-screen page for a TV or monitor in your window. People on the sidewalk see the QR code, what's playing, the live votes or requests, and short pop-ups like "Someone just voted for Carol of the Bells".
+The show display is a full-screen page for a TV or monitor in your window. Its settings have their own page in the menu, **Show Display**, next to Viewer Page (until v0.33.290-beta.50 they were under Settings). People on the sidewalk see the QR code, what's playing, the live votes or requests, and short pop-ups like "Someone just voted for Carol of the Bells".
 
 ## Setting up a screen
 

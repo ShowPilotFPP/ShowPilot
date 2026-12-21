@@ -83,6 +83,8 @@ Some ideas:
 
 ## My own layout
 
+**Save to file…** downloads the layout as one .html file (its CSS in a `<style>` block at the top), for a backup or to share. **Load from file…** adds a .html file as a new layout, so nothing you have is overwritten; a .css file replaces the CSS of the layout you have open.
+
 Under **Layout**, pick **My own layout** to write the display yourself in HTML and CSS. The **Layout editor** tab at the top of the page opens, with the code on the left and the live preview beside it. ShowPilot starts you off with an example you can change, and keeps doing the live parts: placeholders fill in and update, pop-ups appear, the page fits any screen, and **Look** (colors, background picture, text size, edge margin) still applies.
 
 - **Saved layouts:** keep up to 20 (say, Christmas and Halloween) and pick which one the display shows. **+ New**, **Duplicate**, **Rename** and **Delete** are above the editor. **Start again from the example** puts the example back into the one you're editing.

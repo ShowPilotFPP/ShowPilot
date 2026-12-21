@@ -1921,6 +1921,47 @@ const STEPS = [
       const want = names(list);
       assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
     }) },
+  // Show display layout files (v0.33.290-beta.45+)
+  { doc: 'the admin opens the show display\'s Layout editor',
+    re: /^the admin opens the show display's Layout editor$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="editor"]').click(); await p.waitForSelector('#sdCode button', { timeout: 10000 }); } },
+  { doc: 'the show display uses the layout "Name"   (its own layout, picked)',
+    re: new RegExp(`^the show display uses the layout ${q}$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const l = (d.settings.layouts || []).find(x => x.id === d.settings.activeLayout);
+      assert(d.settings.design === 'code' && l && l.name === name, `design ${d.settings.design}, layout ${l && l.name}`);
+    }) },
+  { doc: 'the admin saves the layout to a file   (Save to file…; the file is kept for the next steps)',
+    re: /^the admin saves the layout to a file$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), p.locator('#sdCode button', { hasText: 'Save to file' }).click()]);
+      const fp = await dl.path();
+      ctx.layoutFile = { name: dl.suggestedFilename(), text: require('fs').readFileSync(fp, 'utf8') };
+    } },
+  { doc: 'the layout file is named like "Test …html" and holds "text"',
+    re: new RegExp(`^the layout file is named like ${q} and holds ${q}$`, 'i'),
+    fn: async (ctx, start, text) => {
+      assert(ctx.layoutFile, 'no file was saved');
+      assert(ctx.layoutFile.name.startsWith(start) && /\.html$/.test(ctx.layoutFile.name), `the file is named "${ctx.layoutFile.name}"`);
+      assert(ctx.layoutFile.text.includes(text), `the file holds ${JSON.stringify(ctx.layoutFile.text.slice(0, 300))}`);
+    } },
+  { doc: 'the admin loads the layout file "name.html" holding "text"   (Load from file…; without "holding", the file saved before)',
+    re: new RegExp(`^the admin loads the layout file ${q}(?: holding ${q})?$`, 'i'),
+    fn: async (ctx, name, text) => {
+      const p = pageOf(ctx, 'admin');
+      const body = text !== undefined ? text.replace(/\\n/g, '\n') : ctx.layoutFile.text;
+      await p.setInputFiles('#sdLayoutFile', { name, mimeType: /\.css$/.test(name) ? 'text/css' : 'text/html', buffer: Buffer.from(body) });
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the show display has a layout "Name" with the HTML "a" and the CSS "b"   (saved; each part as written, trimmed)',
+    re: new RegExp(`^the show display has a layout ${q} with the HTML ${q} and the CSS ${q}$`, 'i'),
+    fn: async (ctx, name, html, css) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const l = (d.settings.layouts || []).filter(x => x.name === name);
+      assert(l.some(x => x.html.trim() === html && x.css.trim() === css), `layouts named "${name}": ${JSON.stringify(l.map(x => ({ html: x.html, css: x.css })))}`);
+    }) },
   { doc: 'the admin opens the "Snapshots" page tab   (a tab on the page, by its label)',
     re: new RegExp(`^the admin opens the ${q} page tab$`, 'i'),
     browser: true,

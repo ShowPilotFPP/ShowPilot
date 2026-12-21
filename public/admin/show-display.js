@@ -469,7 +469,9 @@ footer .sp-qr img { width: 200px; height: 200px; }
     const c = $('sdCode'); if (!c) return;
     if (s.design !== 'code') {
       card('sdCode', 'Layout editor', 'Write the display yourself in HTML and CSS, with placeholders that fill in live. The display is using the built-in panels right now.',
-        h('div', { style: 'padding:0.6rem 0;' }, h('button', { type: 'button', onclick: () => { if (!(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; } set('design', 'code'); renderAll(); renderCode(); } }, (s.layouts && s.layouts.length) ? 'Use my own layout' : 'Start my own layout from an example')),
+        h('div', { style: 'padding:0.6rem 0;display:flex;gap:0.5rem;flex-wrap:wrap;' }, h('button', { type: 'button', onclick: () => { if (!(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; } set('design', 'code'); renderAll(); renderCode(); } }, (s.layouts && s.layouts.length) ? 'Use my own layout' : 'Start my own layout from an example'),
+          h('input', { type: 'file', id: 'sdLayoutFile', accept: '.html,.htm,text/html', style: 'display:none', onchange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (await loadLayoutFile(f)) { set('design', 'code'); renderAll(); renderCode(); } } }),
+          h('button', { type: 'button', class: 'secondary', onclick: () => $('sdLayoutFile').click() }, 'Load from file…')),
         h('div', { class: 'sd-help' }, 'You can go back to the built-in panels any time under Settings → Layout.'));
       return;
     }
@@ -483,7 +485,13 @@ footer .sp-qr img { width: 200px; height: 200px; }
       btn('+ New', () => { const n = example('Layout ' + (list.length + 1)); setLayouts(list.concat([n]), n.id); renderCode(); }, list.length >= 20),
       btn('Duplicate', () => { const n = { id: newId(), name: (cur.name + ' copy').slice(0, 60), html: cur.html, css: cur.css }; setLayouts(list.concat([n]), n.id); renderCode(); }, !cur || list.length >= 20),
       btn('Rename', () => { const v = prompt('Name for this layout', cur.name); if (v === null || !v.trim()) return; setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { name: v.trim().slice(0, 60) }) : l)); renderCode(); }, !cur),
-      btn('Delete', () => { if (!confirm('Delete the layout “' + cur.name + '”? This can’t be undone.')) return; const rest = list.filter(l => l.id !== cur.id); if (!rest.length) s.design = 'sections'; setLayouts(rest, rest[0] ? rest[0].id : ''); renderAll(); }, !cur));
+      btn('Delete', () => { if (!confirm('Delete the layout “' + cur.name + '”? This can’t be undone.')) return; const rest = list.filter(l => l.id !== cur.id); if (!rest.length) s.design = 'sections'; setLayouts(rest, rest[0] ? rest[0].id : ''); renderAll(); }, !cur),
+      // Files (beta.45): one .html file holds both parts, the CSS in a
+      // <style> block at the top. Loading one makes a new layout, so nothing
+      // is overwritten; a .css file replaces this layout's CSS.
+      h('input', { type: 'file', id: 'sdLayoutFile', accept: '.html,.htm,.css,text/html,text/css', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadLayoutFile(f); } }),
+      btn('Load from file…', () => $('sdLayoutFile').click(), list.length >= 20 && !cur),
+      btn('Save to file…', () => saveLayoutFile(cur), !cur));
     const tabs = h('div', { class: 'sd-codetabs', role: 'tablist' },
       [['html', 'HTML'], ['css', 'CSS']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': codeTab === k ? 'true' : 'false', class: 'sd-codetab', onclick: () => { codeTab = k; renderCode(); } }, t)),
       h('span', { style: 'flex:1' }),
@@ -506,6 +514,37 @@ footer .sp-qr img { width: 200px; height: 200px; }
           'Show a part only sometimes with ', h('code', {}, 'data-sp-when="playing"'), ' (or on, off, next, messages, countdown, voting, jukebox, race, listen; ', h('code', {}, '!playing'), ' means “not playing”). Parts with ', h('code', {}, 'data-sp-screen'), ' take turns. ',
           h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (window.SPHelp && SPHelp.open) SPHelp.open({ doc: 'settings-show-display', anchor: 'my-own-layout' }); } }, 'Everything in the help'))) : null);
     countLines();
+  }
+  function stamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + p(d.getMinutes()); }
+  function saveLayoutFile(cur) {
+    if (!cur) return;
+    const text = '<!-- ShowPilot show display layout: ' + cur.name.replace(/--/g, '-') + ' -->\n' + (cur.css && cur.css.trim() ? '<style>\n' + cur.css.replace(/<\/style/gi, '<\\/style') + '\n</style>\n' : '') + (cur.html || '');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
+    a.download = (cur.name.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'Layout') + ' ' + stamp() + '.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  async function loadLayoutFile(f) {
+    if (f.size > 300000) return say('That file is too big for a layout (300 KB at most).', true);
+    const text = await f.text();
+    const list = s.layouts || [];
+    if (/\.css$/i.test(f.name)) {
+      const cur = curLayout();
+      if (!cur) return say('Make or pick a layout first; a .css file replaces its CSS.', true);
+      if (!confirm('Replace the CSS of “' + cur.name + '” with ' + f.name + '?')) return;
+      setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { css: text }) : l), cur.id);
+      codeTab = 'css'; renderCode(); return say('Loaded the CSS from ' + f.name + '.');
+    }
+    if (list.length >= 20) return say('There are already 20 layouts. Delete one first.', true);
+    let css = '';
+    const html = text.replace(/^\s*<!--\s*ShowPilot show display layout:[\s\S]*?-->\s*/i, '').replace(/<style[^>]*>([\s\S]*?)<\/style>\s*/gi, (m, c) => { css += (css ? '\n' : '') + c.trim(); return ''; }).trim();
+    const name = (text.match(/^\s*<!--\s*ShowPilot show display layout:\s*([\s\S]*?)\s*-->/i) || [])[1] || f.name.replace(/\.html?$/i, '').replace(/ \d{4}-\d\d-\d\d \d{4}$/, '');
+    const n = { id: newId(), name: name.slice(0, 60) || 'Loaded layout', html, css };
+    setLayouts(list.concat([n]), n.id);
+    codeTab = 'html'; renderCode();
+    setTimeout(() => say('Loaded “' + n.name + '” as a new layout' + (s.design === 'code' ? '; the screen shows it now (pick another in the list to switch back).' : '.')), 0);
+    return true;
   }
   function countLines() { const f = $('sdCodeFoot'), a = $('sdCodeArea'); if (f && a) f.textContent = a.value.split('\n').length + ' lines · ' + (codeTab === 'html' ? 'HTML with placeholders' : 'CSS') + ' · saves by itself'; }
   function insertAt(el, t) {

@@ -282,3 +282,26 @@ Scenario: Own lines come in five sizes
   Then the screen shows "Large words" bigger than "Medium words"
   And the screen shows "Extra large words" bigger than "Large words"
   And the screen shows "Huge words" bigger than "Extra large words"
+
+Scenario: A layout is saved to a file and loaded back as a new layout
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show display is on without a key
+  And the show display uses its own layout "<h2 class='t'>{NOW_PLAYING}</h2>"
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  And the admin opens the show display's Layout editor
+  And the admin saves the layout to a file
+  Then the layout file is named like "Test " and holds "<h2 class='t'>{NOW_PLAYING}</h2>"
+  When the admin loads the layout file "Garage TV.html" holding "<style>.big { color: red; }</style>\n<p class='big'>{CLOCK}</p>"
+  Then the show display has a layout "Garage TV" with the HTML "<p class='big'>{CLOCK}</p>" and the CSS ".big { color: red; }"
+  When the admin loads the layout file "Test 2026-12-20 2100.html"
+  Then the show display has a layout "Test" with the HTML "<h2 class='t'>{NOW_PLAYING}</h2>" and the CSS ".sp-custom h2 { font-size: 90px; margin: 120px; }"
+
+Scenario: A layout file is loaded while the display uses the built-in panels
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show display is on without a key
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  And the admin opens the show display's Layout editor
+  And the admin loads the layout file "Porch.html" holding "<p>{CLOCK}</p>"
+  Then the show display uses the layout "Porch"

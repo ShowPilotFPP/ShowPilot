@@ -255,3 +255,20 @@ Scenario: The owner can keep the phone player big
   Then phone 1's player is big
   When phone 1 shrinks the player
   Then phone 1's player is small
+  When phone 1 swipes the player up
+  Then phone 1's player is big
+  When phone 1 swipes the player down
+  Then phone 1's player is small
+
+Scenario: A change to the audio timing is heard at once, without reloading
+  Given the show has songs "Halloween Lights" and "Alpha"
+  And the setting "audio_gate_enabled" is off
+  And the show player shares 90 seconds of audio for "Halloween Lights"
+  And the mode is Jukebox
+  And the show player plays "Halloween Lights"
+  When phone 1 opens the viewer page
+  And phone 1 opens Listen on Phone
+  And 4 seconds pass
+  And phone 1 opens Audio timing
+  And phone 1 nudges the timing "earlier"
+  Then phone 1's player logs "listener timing applied now: moved"

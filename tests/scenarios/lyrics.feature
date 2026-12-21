@@ -267,3 +267,19 @@ Scenario: Automatic timing says how long it took, and can listen faster
   When the admin opens the Lyrics page
   And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Sing it loud tonight"
   Then the admin sees "Took 0:0"
+
+Scenario: Opening the lyrics on a phone shrinks the big player so they fit
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the admin uploads the lyrics file "lyrics-test.xsq"
+  And lyrics are on
+  And the setting "player_auto_shrink" is off
+  And the setting "audio_gate_enabled" is off
+  And the mode is Jukebox
+  And the show player plays "Lyrics Test"
+  And "Lyrics Test" has been playing for 25 seconds
+  When phone 1 opens the viewer page
+  And phone 1 opens Listen on Phone
+  Then phone 1's player is big
+  When phone 1 opens the lyrics from the player
+  Then phone 1's player is small
+  And the lyrics fit on phone 1's screen above its player

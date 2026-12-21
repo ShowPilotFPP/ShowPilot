@@ -1109,7 +1109,7 @@
   //     reference).
   const LYRICS_CSS = `
 .sp-lyrics-backdrop{position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,.45)}
-.sp-lyrics-sheet{position:fixed;left:0;right:0;bottom:var(--sp-lyrics-sheet-bottom,0px);z-index:10003;box-sizing:border-box;max-width:640px;height:min(72vh,620px);margin:0 auto;display:flex;flex-direction:column;border-radius:18px 18px 0 0;background:var(--sp-lyrics-bg,#0b0d16);color:var(--sp-lyrics-color,#9ca3af);font-family:var(--sp-lyrics-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:0 -10px 30px rgba(0,0,0,.4);padding-bottom:env(safe-area-inset-bottom,0px)}
+.sp-lyrics-sheet{position:fixed;left:0;right:0;bottom:var(--sp-lyrics-sheet-bottom,0px);z-index:10003;box-sizing:border-box;max-width:640px;height:min(72vh,620px,calc(100vh - var(--sp-lyrics-sheet-bottom,0px) - 16px));margin:0 auto;display:flex;flex-direction:column;border-radius:18px 18px 0 0;background:var(--sp-lyrics-bg,#0b0d16);color:var(--sp-lyrics-color,#9ca3af);font-family:var(--sp-lyrics-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:0 -10px 30px rgba(0,0,0,.4);padding-bottom:env(safe-area-inset-bottom,0px)}
 .sp-lyrics-sheet__head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
 .sp-lyrics-sheet__title{flex:1;min-width:0;color:var(--sp-lyrics-title-color,#fff);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-lyrics-sheet__artist{font-weight:400;opacity:.7;font-size:13px}
@@ -1239,6 +1239,8 @@
     document.documentElement.style.setProperty('--sp-lyrics-lift', lift + 'px');
     document.documentElement.style.setProperty('--sp-lyrics-sheet-bottom', (lift > 16 ? lift - 12 : 0) + 'px');
   }
+  // The phone player grew or shrank (beta.54): keep the lyrics just above it.
+  window.addEventListener('showpilot:player-size', () => { try { lyricsLift(); } catch (_) {} });
   function lyricsUpdateUi() {
     if (!document.body) return;
     const has = !!(lyricsState.on && lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length);
@@ -4595,13 +4597,33 @@
       const reset = ltSheet.querySelector('.sp-lt-reset');
       reset.disabled = ms === 0;
     }
+    // The timing change is heard at once (beta.54). It used to wait for the
+    // drift loop to see it, which needs the show player's live position; on a
+    // server that doesn't get it (or between readings) nothing moved until
+    // the page was reloaded. Now playback jumps by the change itself (a short
+    // crossfade), a quarter second after the slider stops, and the loop
+    // fine-tunes from there.
+    let ltAppliedSec = listenerOffsetSec, ltApplyTimer = null;
+    function ltApplyToPlayback() {
+      ltApplyTimer = null;
+      const d = listenerOffsetSec - ltAppliedSec;
+      if (Math.abs(d) < 0.005) return;
+      let moved = false;
+      try {
+        if (htmlAudio && htmlAudio._isWebAudio) moved = crossfadeTo(htmlAudio.currentTime + d);
+        else if (htmlAudio && !htmlAudio.paused) { htmlAudio.currentTime = htmlAudio.currentTime + d; moved = true; }
+      } catch (_) {}
+      // Not playing (or nothing to move): the next start uses the new timing.
+      ltAppliedSec = listenerOffsetSec;
+      if (moved) { try { smoothedDriftMs = 0; lastAppliedRate = 1.0; } catch (_) {} console.log('[ShowPilot] listener timing applied now: moved ' + Math.round(d * 1000) + ' ms'); }
+    }
     function setListenerOffsetMs(ms) {
       ms = clampOffsetMs(ms);
       const prevSec = listenerOffsetSec;
       listenerOffsetSec = ms / 1000;
       try { if (ms) localStorage.setItem(LT_KEY, String(ms)); else localStorage.removeItem(LT_KEY); } catch (_) {}
       ltUpdateUi();
-      if (Math.round(prevSec * 1000) !== ms) requestQuickResync('timing ' + ms + ' ms');
+      if (Math.round(prevSec * 1000) !== ms) { clearTimeout(ltApplyTimer); ltApplyTimer = setTimeout(ltApplyToPlayback, 250); requestQuickResync('timing ' + ms + ' ms'); }
       try { ltSpkOnManualChange(); } catch (_) {}
       console.log('[ShowPilot] listener audio timing: ' + ms + ' ms');
     }
@@ -5773,7 +5795,7 @@
         st.textContent =
           '#sp-player-grab,#sp-player-extra,.sp-pl-kicker{display:none}' +
           '@media ' + TALL_QUERY + '{' +
-            P + '{padding:4px 12px calc(10px + env(safe-area-inset-bottom,0px)) !important;border-radius:18px 18px 0 0;touch-action:pan-y}' +
+            P + '{padding:4px 12px calc(10px + env(safe-area-inset-bottom,0px)) !important;border-radius:18px 18px 0 0;touch-action:none;overscroll-behavior:contain}' +
             P + ' #sp-player-grab{display:flex;align-items:center;justify-content:center;width:88px;height:22px;margin:0 auto 2px;padding:0;border:0;background:transparent;cursor:pointer}' +
             P + ' #sp-player-grab span{display:block;width:40px;height:5px;border-radius:3px;background:currentColor;opacity:.35}' +
             P + ' #of-listen-min,' + P + ' #sp-lt-btn{display:none !important}' +
@@ -5844,15 +5866,31 @@
       if (row && row.parentNode) row.parentNode.insertBefore(extra, row.nextSibling);
       // Small bar: the cover or the song opens it big.
       [coverEl, textCol].forEach(el => el && el.addEventListener('click', () => { if (!spBig && isTallPlayer()) spSetBig(true, true); }));
-      // Swipe: down shrinks, up opens.
-      panel.addEventListener('touchstart', (e) => { spTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
-      panel.addEventListener('touchend', (e) => {
-        const t = e.changedTouches && e.changedTouches[0];
-        if (spTouchY == null || !t || !isTallPlayer()) return;
-        const dy = t.clientY - spTouchY; spTouchY = null;
-        if (spBig && dy > 40) spSetBig(false, true);
-        else if (!spBig && dy < -30) spSetBig(true, true);
-      }, { passive: true });
+      // Swipe: down shrinks, up opens (beta.54: the player follows the finger,
+      // and the swipe no longer scrolls or pull-to-refreshes the page).
+      let spDrag = 0;
+      panel.addEventListener('touchstart', (e) => { spTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; spDrag = 0; }, { passive: true });
+      panel.addEventListener('touchmove', (e) => {
+        if (spTouchY == null || !isTallPlayer() || !e.touches || !e.touches[0]) return;
+        const dy = e.touches[0].clientY - spTouchY;
+        if (Math.abs(dy) > 6 && e.cancelable) e.preventDefault();
+        spDrag = dy;
+        // Follow the finger: down when big, a little up when small.
+        const off = spBig ? Math.max(0, dy) : Math.max(-40, Math.min(0, dy)) / 2;
+        panel.style.transition = 'none';
+        panel.style.transform = 'translateY(' + off + 'px)';
+      }, { passive: false });
+      const spTouchEnd = () => {
+        if (spTouchY == null) return;
+        const dy = spDrag; spTouchY = null; spDrag = 0;
+        panel.style.transition = '';
+        panel.style.transform = 'translateY(0)';
+        if (!isTallPlayer()) return;
+        if (spBig && dy > 50) spSetBig(false, true);
+        else if (!spBig && dy < -25) spSetBig(true, true);
+      };
+      panel.addEventListener('touchend', spTouchEnd, { passive: true });
+      panel.addEventListener('touchcancel', spTouchEnd, { passive: true });
       // Scrolling the page shrinks it.
       spScrollY = window.scrollY || 0;
       window.addEventListener('scroll', () => {
@@ -5879,7 +5917,10 @@
       if (spBig) { spScrollY = window.scrollY || 0; spArm(); } else clearTimeout(spShrinkTimer);
       try { window.dispatchEvent(new CustomEvent('showpilot:player-size', { detail: { big: spBig, byHand: !!byHand } })); } catch (_) {}
     }
-    ['#of-listen-playpause', '#of-listen-mute', '#sp-lyrics-player-btn'].forEach(sel => { const b = panel.querySelector(sel); if (b) b.addEventListener('click', () => spHoldBig()); });
+    ['#of-listen-playpause', '#of-listen-mute'].forEach(sel => { const b = panel.querySelector(sel); if (b) b.addEventListener('click', () => spHoldBig()); });
+    // The lyrics need the room (beta.54): Aa on a phone shrinks the player
+    // first (this runs before the lyrics open, so they sit above the small bar).
+    { const ab = panel.querySelector('#sp-lyrics-player-btn'); if (ab) ab.addEventListener('click', () => { if (spBig && isTallPlayer()) spSetBig(false, true); }); }
     // What's up next (from the state poll) and the status line.
     window.addEventListener('showpilot:next-up', (e) => {
       const el = document.getElementById('sp-player-next');

@@ -148,6 +148,10 @@ async function openPhone(ctx, phone, how = '') {
   if (adminPhones(ctx).has(String(phone))) await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
   const page = await c.newPage();
   page.on('pageerror', e => ctx.pageErrors.push(`phone ${phone}: ${e.message}`));
+  // What the page logs, for steps that check the player did something.
+  ctx.phoneLogs = ctx.phoneLogs || {};
+  ctx.phoneLogs[phone] = [];
+  page.on('console', m => { const a = ctx.phoneLogs[phone]; a.push(m.text()); if (a.length > 500) a.shift(); });
   ctx.pages.set('phone ' + phone, page);
   // A page whose script hangs never finishes loading; later steps say
   // whether that was expected ("... is frozen") or not ("... responds").
@@ -1897,6 +1901,38 @@ const STEPS = [
       assert(r && r.shown, 'the player isn\'t open');
       assert(r.big === (size.toLowerCase() === 'big'), `the player is ${r.big ? 'big' : 'small'} (${r.h}px tall)`);
     }, { timeout: 15000 }) },
+  { doc: 'phone 1 swipes the player down | up   (a finger drag on the player; the page mustn\'t scroll or refresh)',
+    re: /^phone (\w+) swipes the player (down|up)$/i,
+    fn: async (ctx, phone, dir) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const r = await p.evaluate(async (down) => {
+        const el = document.getElementById('of-listen-panel');
+        const b = el.getBoundingClientRect();
+        const x = b.left + b.width / 2, y0 = b.top + 30;
+        const mk = (y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+        el.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(y0)], changedTouches: [mk(y0)], bubbles: true, cancelable: true }));
+        let prevented = false;
+        for (let k = 1; k <= 6; k++) { const y = y0 + (down ? 20 : -15) * k; const ev = new TouchEvent('touchmove', { touches: [mk(y)], changedTouches: [mk(y)], bubbles: true, cancelable: true }); el.dispatchEvent(ev); prevented = prevented || ev.defaultPrevented; await new Promise(r => setTimeout(r, 16)); }
+        const yEnd = y0 + (down ? 120 : -90);
+        el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(yEnd)], bubbles: true, cancelable: true }));
+        return { prevented, touchAction: getComputedStyle(el).touchAction };
+      }, dir.toLowerCase() === 'down');
+      assert(r.prevented && r.touchAction === 'none', `the swipe would move the page too (${JSON.stringify(r)})`);
+      await p.waitForTimeout(500);
+    } },
+  { doc: 'the lyrics fit on phone 1\'s screen above its player',
+    re: /^the lyrics fit on phone (\w+)'s screen above its player$/i,
+    fn: async (ctx, phone) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const s = document.querySelector('.sp-lyrics-sheet'), pl = document.getElementById('of-listen-panel'); if (!s) return null; const a = s.getBoundingClientRect(), b = pl.getBoundingClientRect(); return { top: Math.round(a.top), bottom: Math.round(a.bottom), player: Math.round(b.top) }; });
+      assert(r, 'no lyrics open');
+      assert(r.top >= 0 && r.bottom <= r.player + 1, `the lyrics run from ${r.top}px to ${r.bottom}px; the player starts at ${r.player}px`);
+    }) },
+  { doc: 'phone 1\'s player logs "text"   (its console, within a few seconds)',
+    re: new RegExp(`^phone (\\w+)'s player logs ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const a = (ctx.phoneLogs || {})[phone] || [];
+      assert(a.some(l => l.includes(text)), `nothing like "${text}" in the last lines: ${JSON.stringify(a.filter(l => /ShowPilot/.test(l)).slice(-6))}`);
+    }, { timeout: 8000 }) },
   { doc: 'phone 1 scrolls the page',
     re: /^phone (\w+) scrolls the page$/i,
     fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollBy(0, 300); }); await p.waitForTimeout(500); } },

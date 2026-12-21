@@ -180,6 +180,22 @@ Scenario: Heard words out of order or twice still give lines in order, and Start
   And the lyrics of "Lyrics Test" show "Sing it loud tonight" once
   And the lyrics of "Lyrics Test" show "The last line" once
 
+Scenario: Pasted lines a shorter recording skips are left out, and a repeated chorus lands on the one it sings
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player shares 30 seconds of audio for "Lyrics Test"
+  And the automatic timing engine has heard "Lyrics Test" as "Jingle@1000 bells@1500 and@1900 snow@2400 Ring@5000 the@5400 bells@5800 tonight@6300 Merry@9000 merry@9400 all@9800"
+  When the admin opens the Lyrics page
+  And the admin auto-times "Lyrics Test" with the lyrics "Jingle bells and snow / Ring the bells tonight / Run run reindeer / Run run reindeer go / Out in the cold and the snow / Ring the bells tonight / Merry merry all"
+  Then the admin sees "Heard 11 of your 29 words. 4 lines"
+  And the admin sees "seem to be in this recording"
+  And the admin sees "Not in this recording?"
+  When the admin clicks "Save these lyrics"
+  Then the lyrics of "Lyrics Test" show "Ring the bells tonight" once
+  And the lyrics of "Lyrics Test" show "Run run reindeer" nowhere
+  And the lyrics of "Lyrics Test" have the line "Ring the bells tonight" starting between 4800 and 5300 ms
+  And the lyrics of "Lyrics Test" have the word "Merry" from 9000 ms
+  And the lyrics of "Lyrics Test" are in time order
+
 Scenario: Automatic timing checks there's disk space before it starts
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
   And the show player shares 30 seconds of audio for "Lyrics Test"

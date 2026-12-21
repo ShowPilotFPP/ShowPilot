@@ -611,16 +611,19 @@
     // 3. The result, to check and save
     if (job && job.result && !job.saved) {
       const res = job.result;
-      const notHeard = res.lines.filter(l => l.heard < Math.max(1, l.words / 2)).length;
+      const cutN = res.lines.filter(l => l.cut).length;
+      const notHeard = res.lines.filter(l => !l.cut && l.heard < Math.max(1, l.words / 2)).length;
       box.appendChild(h('div', { class: 'lyr-help', style: 'margin:0 0 0.4rem;' },
-        (tookText(job) ? tookText(job) + ' ' : '') + 'Heard ' + res.matched + ' of your ' + res.total + ' words. ' + (notHeard ? notHeard + (notHeard === 1 ? ' line wasn’t' : ' lines weren’t') + ' heard clearly (marked below): check them, nudge them, or leave them out if the song doesn’t sing them. ' : '') +
+        (tookText(job) ? tookText(job) + ' ' : '') + 'Heard ' + res.matched + ' of your ' + res.total + ' words. ' +
+        (cutN ? cutN + (cutN === 1 ? ' line doesn’t seem' : ' lines don’t seem') + ' to be in this recording (a shorter version of the song, maybe), so ' + (cutN === 1 ? 'it’s' : 'they’re') + ' left out: Put back any it does sing. ' : '') +
+        (notHeard ? notHeard + (notHeard === 1 ? ' line wasn’t' : ' lines weren’t') + ' heard clearly (marked below): check them, nudge them, or leave them out if the song doesn’t sing them. ' : '') +
         'Play it to check, click a line to hear it, then save.'));
       box.appendChild(player.bar(auto.sequence));
       const pv = h('div', { class: 'lyr-preview lyr-auto-lines', id: 'lyrPreview' });
       res.lines.forEach((l, i) => {
-        const ed = auto.edits[i] || { shift: 0, drop: false };
+        const ed = auto.edits[i] || { shift: 0, drop: !!l.cut };
         const sh = ed.shift || 0;
-        const unsure = l.heard < Math.max(1, l.words / 2);
+        const unsure = !l.cut && l.heard < Math.max(1, l.words / 2);
         const words = [];
         l.w.forEach((w, j) => { if (j) words.push(' '); words.push(h('span', { class: 'w', 'data-s': String(w[0] + sh), 'data-e': String(w[1] + sh) }, w[2])); });
         const nudge = (d) => { auto.edits[i] = Object.assign({}, ed, { shift: sh + d }); renderTable(); };
@@ -647,6 +650,7 @@
           h('span', { class: 't' }, fmt(l.s + sh)), ...words,
           h('span', { class: 'lyr-line-tools' },
             unsure ? h('span', { class: 'lyr-tag no', title: 'Few of this line’s words were heard, so its timing is a guess' }, 'Not heard') : null,
+            l.cut ? h('span', { class: 'lyr-tag no', title: 'None of this line was heard and there’s no room for it between the lines that were, so this recording probably skips it' }, 'Not in this recording?') : null,
             h('button', { type: 'button', class: 'secondary lyr-here', title: 'Move this line to where the song is playing now (play the song and press it as the line starts)', onclick: startsHere }, 'Starts here'),
             h('button', { type: 'button', class: 'secondary', title: 'A tenth of a second earlier', onclick: () => nudge(-100) }, '−0.1'),
             h('button', { type: 'button', class: 'secondary', title: 'A tenth of a second later', onclick: () => nudge(100) }, '+0.1'),

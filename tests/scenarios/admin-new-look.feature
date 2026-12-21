@@ -124,6 +124,8 @@ Scenario: The new look works on a phone
   And the songs show as cards with tappable switches
   When the admin opens the first song card, and its category shows
   And the admin taps the first song's "Vote" switch, and it is saved off
-  When the admin opens the Settings page
+  When the admin taps "Settings" in the phone menu, and the "General" page shows
   Then the admin page fits a phone: a short top bar, help in it, no floating help button
   And a photo of the admin page is saved as "phone-settings"
+  When the admin taps "Sequences" in the phone menu, and the "Sequences" page shows
+  And the admin taps "Dashboard" in the phone menu, and the "Dashboard" page shows

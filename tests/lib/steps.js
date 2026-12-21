@@ -2090,6 +2090,20 @@ const STEPS = [
   { doc: 'the admin is on a phone   (the admin page at 390×844)',
     re: /^the admin is on a phone$/i,
     fn: async (ctx) => { await pageOf(ctx, 'admin').setViewportSize({ width: 390, height: 844 }); } },
+  { doc: 'the admin taps "Settings" in the phone menu, and the Settings page shows   (the slide-out menu)',
+    re: new RegExp(`^the admin taps ${q} in the phone menu, and the ${q} page shows$`, 'i'),
+    fn: async (ctx, label, title) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#spnMenuBtn').click();
+      const item = p.locator('.spn-rail .spn-item[data-tab]', { hasText: label }).first();
+      await item.waitFor({ state: 'visible', timeout: 5000 });
+      await item.tap().catch(() => item.click());
+      await eventually(async () => {
+        const r = await p.evaluate(() => ({ title: (document.getElementById('spnTitle') || {}).textContent, open: document.body.classList.contains('spn-drawer-open'), pane: (document.querySelector('.tab-pane.active') || {}).dataset }));
+        assert(!r.open, 'the menu is still open');
+        assert(r.pane && r.pane.pane === label.toLowerCase().replace(/ /g, '-') || r.title === title, `the page is ${JSON.stringify(r)}`);
+      });
+    } },
   { doc: 'the admin page fits a phone: a short top bar, help in it, no floating help button   (new look, at phone width)',
     re: /^the admin page fits a phone: a short top bar, help in it, no floating help button$/i,
     fn: async (ctx) => eventually(async () => {

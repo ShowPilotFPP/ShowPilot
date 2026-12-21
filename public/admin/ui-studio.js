@@ -71,6 +71,17 @@
     nav.querySelectorAll('.spn-item[data-tab]').forEach(b => {
       b.removeAttribute('aria-expanded');
       const chev = b.querySelector('.spn-chev'); if (chev) chev.remove();
+      // In the slide-out menu (phones, touch screens) the current layout opens
+      // a section's sub-page list instead of the page, and those lists aren't
+      // used here, so Settings, Sequences and the rest did nothing (beta.60).
+      // Go to the page (it shows its own tabs) and close the menu.
+      b.addEventListener('click', (e) => {
+        if (!document.body.classList.contains('spn-drawer')) return;
+        e.stopImmediatePropagation();
+        if (typeof window.switchMainTab === 'function') window.switchMainTab(b.dataset.tab);
+        document.body.classList.remove('spn-drawer-open');
+        const mb = document.getElementById('spnMenuBtn'); if (mb) mb.setAttribute('aria-expanded', 'false');
+      }, true);
     });
     const foot = document.querySelector('.spn-rail .spn-foot');
     if (foot) {

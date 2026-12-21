@@ -27,9 +27,11 @@ The **Preview** shows how the bar will look. **Reset to default** goes back to t
 
 Lets the decorations move. On by default. Turn it off if you want the decorations to stay still.
 
-### Larger two-row player on phones
+### Shrink the phone player automatically
 
-On phones, the player uses two rows: the full song title and artist on top, with bigger, spread-out controls below. It's easier to tap but covers a little more of the page. Tablets and computers keep the single row. Off by default. Takes effect when viewers reload the page.
+On phones the player opens big: the song title and artist in large type, a progress bar with the time left, what's up next, large play, mute and lyrics buttons, and a **Sound out of time? Adjust** button for the audio timing. With this on, it shrinks to a small bar (cover, title, play/pause, lyrics and close) after 8 seconds or as soon as the visitor scrolls the page. They tap the bar, or swipe it up, to open it big again; the handle at the top, or a swipe down, shrinks it. Off: it stays big until the visitor shrinks it. On by default. Tablets and computers keep the one-row player. Takes effect when viewers reload the page.
+
+(This replaces the old **Larger two-row player on phones** option.)
 
 ## Audio Sync Help
 

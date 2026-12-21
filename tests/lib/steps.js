@@ -1509,6 +1509,9 @@ const STEPS = [
   { doc: 'the admin scrolls to "#sdScreens"   (a CSS selector; for photos)',
     re: new RegExp(`^the admin scrolls to ${q}$`, 'i'),
     fn: async (ctx, sel) => { await pageOf(ctx, 'admin').locator(sel).first().scrollIntoViewIfNeeded(); await pageOf(ctx, 'admin').waitForTimeout(300); } },
+  { doc: 'a photo of phone 1 is saved as "name"   (tests/out/phone-name.png, to look at)',
+    re: new RegExp(`^a photo of phone (\\w+) is saved as ${q}$`, 'i'),
+    fn: async (ctx, phone, name) => { await pageOf(ctx, 'phone ' + phone).screenshot({ path: require('path').join(__dirname, '..', 'out', 'phone-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
   { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
     re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
@@ -1834,7 +1837,37 @@ const STEPS = [
     }) },
   { doc: 'phone 1 opens Audio timing   (the timing button on the player)',
     re: /^phone (\w+) opens audio timing$/i,
-    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.click('#sp-lt-btn'); await p.waitForTimeout(600); } },
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      // On a phone the big player's labelled button (beta.49), else the icon.
+      const big = await p.$('#sp-player-adjust');
+      if (big && await big.isVisible()) await big.click();
+      else { if (await p.$('#of-listen-panel.sp-player-small')) await p.click('#sp-player-grab'); await p.click(await p.isVisible('#sp-player-adjust') ? '#sp-player-adjust' : '#sp-lt-btn'); }
+      await p.waitForTimeout(600);
+    } },
+  // Phone player, big then small (v0.33.290-beta.49, #139)
+  { doc: 'phone 1\'s player is big | small',
+    re: /^phone (\w+)'s player is (big|small)$/i,
+    fn: async (ctx, phone, size) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const p = document.getElementById('of-listen-panel'); return p ? { big: p.classList.contains('sp-player-big'), h: Math.round(p.getBoundingClientRect().height), shown: getComputedStyle(p).display !== 'none' } : null; });
+      assert(r && r.shown, 'the player isn\'t open');
+      assert(r.big === (size.toLowerCase() === 'big'), `the player is ${r.big ? 'big' : 'small'} (${r.h}px tall)`);
+    }, { timeout: 15000 }) },
+  { doc: 'phone 1 scrolls the page',
+    re: /^phone (\w+) scrolls the page$/i,
+    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollBy(0, 300); }); await p.waitForTimeout(500); } },
+  { doc: 'phone 1 taps the small player   (its song title: opens it big)',
+    re: /^phone (\w+) taps the small player$/i,
+    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.click('#of-listen-panel .of-listen-text'); await p.waitForTimeout(400); } },
+  { doc: 'phone 1 shrinks the player   (the handle at its top)',
+    re: /^phone (\w+) shrinks the player$/i,
+    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.click('#sp-player-grab'); await p.waitForTimeout(400); } },
+  { doc: 'phone 1\'s player shows "text"   (anywhere in it, visible)',
+    re: new RegExp(`^phone (\\w+)'s player shows ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => (document.getElementById('of-listen-panel') || { innerText: '' }).innerText);
+      assert(t.includes(text), `the player shows ${JSON.stringify(t.replace(/\s+/g, ' ').slice(0, 200))}`);
+    }) },
   { doc: 'phone 1 nudges the timing "later" | "earlier"   (one tap in the Audio timing sheet)',
     re: new RegExp(`^phone (\\w+) nudges the timing ${q}$`, 'i'),
     fn: async (ctx, phone, dir) => {

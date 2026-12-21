@@ -398,6 +398,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'listener_timing_tip',
     'listener_beep_calibration',
     'player_tall_layout',
+    'player_auto_shrink',
     'debug_sync_probe',
     'debug_mic_measure',
     'debug_output_delay_comp',

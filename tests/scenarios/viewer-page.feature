@@ -222,3 +222,36 @@ Scenario: Coming back from the ShowPilot app sets the timing and saves the speak
   When phone 1 opens Listen on Phone
   And phone 1 opens Audio timing
   Then phone 1 sees "Android Auto +450 ms"
+
+Scenario: On a phone the player opens big, then shrinks after 8 seconds, and opens again with a tap (#139)
+  Given the show has songs "Halloween Lights" and "Alpha"
+  And the setting "audio_gate_enabled" is off
+  And the mode is Jukebox
+  And the show player plays "Halloween Lights"
+  And phone 2 requests "Alpha"
+  When phone 1 opens the viewer page
+  And phone 1 opens Listen on Phone
+  Then phone 1's player is big
+  And phone 1's player shows "Sound out of time? Adjust"
+  And phone 1's player shows "Up next: Alpha"
+  When 9 seconds pass
+  Then phone 1's player is small
+  When the show player plays "Halloween Lights"
+  And 2 seconds pass
+  And phone 1 taps the small player
+  Then phone 1's player is big
+  When phone 1 scrolls the page
+  Then phone 1's player is small
+
+Scenario: The owner can keep the phone player big
+  Given the show has songs "Halloween Lights" and "Alpha"
+  And the setting "audio_gate_enabled" is off
+  And the setting "player_auto_shrink" is off
+  And the mode is Jukebox
+  And the show player plays "Halloween Lights"
+  When phone 1 opens the viewer page
+  And phone 1 opens Listen on Phone
+  And 9 seconds pass
+  Then phone 1's player is big
+  When phone 1 shrinks the player
+  Then phone 1's player is small

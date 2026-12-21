@@ -2005,6 +2005,11 @@
     // inside the jukebox container (e.g. as the jukebox "Up Next" display) get
     // every copy updated — querySelector would silently skip the second one.
     const nextEls = document.querySelectorAll('[data-showpilot-next], [data-openfalcon-next]');
+    // For the phone player's "Up next" line (beta.49).
+    {
+      const nx = data.nextScheduled ? data.nextScheduledDisplayName || (data.sequences || []).find(s => s.name === data.nextScheduled)?.display_name || data.nextScheduled : '';
+      if (nx !== window.__spNextUp) { window.__spNextUp = nx; try { window.dispatchEvent(new CustomEvent('showpilot:next-up', { detail: { title: nx } })); } catch (_) {} }
+    }
     if (nextEls.length) {
       const nextDisplay = data.nextScheduled
         ? data.nextScheduledDisplayName || (data.sequences || []).find(s => s.name === data.nextScheduled)?.display_name || data.nextScheduled
@@ -4502,48 +4507,19 @@
       document.body.appendChild(cb);
     }
 
-    // ---- Larger two-row player on phones (v0.33.215+) ----
-    // Admin setting player_tall_layout (boot.playerTallLayout), off by default.
-    // On screens <= 600px wide the player becomes two rows: cover + full-width
-    // title/artist, then the controls spread across a second row with a larger
-    // play/pause. Pure CSS on the existing elements (same buttons, handlers and
-    // ids); tablets/desktop keep the single row. Same query as isTallPlayer().
+    // ---- Phone player: big, then shrinks itself (v0.33.290-beta.49, #139) ----
+    // Replaces the optional two-row phone player (v0.33.215, setting
+    // player_tall_layout, now unused). On screens <= 600px wide the player
+    // opens big (readable title and artist, a "Now playing" label, progress,
+    // what's next, large buttons and a labelled audio timing button), then
+    // shrinks to a small bar (cover, title, play/pause, Aa, close) after 8 s
+    // or when the visitor scrolls, unless the owner turned that off
+    // (player_auto_shrink, boot.playerAutoShrink). Tap or swipe the bar up to
+    // open it big again; drag the handle or swipe down to shrink it. Same
+    // buttons, ids and handlers as before: only classes and a few added parts.
     const TALL_QUERY = '(max-width: 600px)';
-    // Always on inside the ShowPilot phone app (app bridge, master.18): every
-    // viewer there is on a phone, and the one-row bar leaves the song title
-    // too little room next to the controls.
-    const playerTallEnabled = !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.playerTallLayout)
-      || !!(window.ShowPilotApp && typeof window.ShowPilotApp.send === 'function');
     function isTallPlayer() {
-      if (!playerTallEnabled) return false;
       try { return window.matchMedia(TALL_QUERY).matches; } catch (_) { return false; }
-    }
-    if (playerTallEnabled) {
-      panel.classList.add('sp-player-tall');
-      if (!document.getElementById('sp-player-tall-styles')) {
-        const st = document.createElement('style');
-        st.id = 'sp-player-tall-styles';
-        st.textContent =
-          '@media ' + TALL_QUERY + '{' +
-            '#of-listen-panel.sp-player-tall{padding-top:14px !important;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)) !important}' +
-            '#of-listen-panel.sp-player-tall .of-listen-row{display:grid !important;grid-template-columns:48px minmax(0,1fr);column-gap:12px;row-gap:10px}' +
-            '#of-listen-panel.sp-player-tall #of-listen-cover{grid-column:1;grid-row:1}' +
-            '#of-listen-panel.sp-player-tall .of-listen-text{grid-column:2;grid-row:1}' +
-            '#of-listen-panel.sp-player-tall #of-listen-title{font-size:16px}' +
-            '#of-listen-panel.sp-player-tall #of-listen-artist{font-size:13px !important}' +
-            '#of-listen-panel.sp-player-tall .of-listen-controls{display:flex !important;grid-column:1 / -1;grid-row:2;align-items:center;justify-content:space-between;padding:0 4px}' +
-            '#of-listen-panel.sp-player-tall .of-listen-controls > button{min-width:44px;min-height:44px}' +
-            '#of-listen-panel.sp-player-tall #sp-lt-btn{order:1}' +
-            '#of-listen-panel.sp-player-tall #sp-lyrics-player-btn{order:2}' +
-            '#of-listen-panel.sp-player-tall #of-listen-mute{order:2}' +
-            '#of-listen-panel.sp-player-tall #of-listen-playpause{order:3;width:52px !important;height:52px !important}' +
-            '#of-listen-panel.sp-player-tall #of-listen-min{order:4}' +
-            '#of-listen-panel.sp-player-tall #of-listen-close{order:5}' +
-            '#of-listen-panel.sp-player-tall #of-listen-not-playing{order:4;flex:1}' +
-            '#of-listen-panel.sp-player-tall.sp-not-playing .of-listen-row{row-gap:0}' +
-          '}';
-        document.head.appendChild(st);
-      }
     }
 
     // ---- Listener audio timing (v0.33.213+) ----
@@ -5784,6 +5760,141 @@
     notPlayingMsg.textContent = _pt("Show isn't playing right now");
     // Insert before the close button so the close stays at the right edge.
     closeBtn.parentElement.insertBefore(notPlayingMsg, closeBtn);
+
+    // ---- Phone player parts and behaviour (beta.49, see isTallPlayer) ----
+    const spAutoShrink = !(window.__SHOWPILOT__ && window.__SHOWPILOT__.playerAutoShrink === false);
+    let spBig = true, spShrinkTimer = null, spTouchY = null, spScrollY = 0;
+    panel.classList.add('sp-phone-player', 'sp-player-big');
+    (function spPhoneParts() {
+      if (!document.getElementById('sp-phone-player-styles')) {
+        const st = document.createElement('style');
+        st.id = 'sp-phone-player-styles';
+        const P = '#of-listen-panel.sp-phone-player';
+        st.textContent =
+          '#sp-player-grab,#sp-player-extra,.sp-pl-kicker{display:none}' +
+          '@media ' + TALL_QUERY + '{' +
+            P + '{padding:4px 12px calc(10px + env(safe-area-inset-bottom,0px)) !important;border-radius:18px 18px 0 0;touch-action:pan-y}' +
+            P + ' #sp-player-grab{display:flex;align-items:center;justify-content:center;width:88px;height:22px;margin:0 auto 2px;padding:0;border:0;background:transparent;cursor:pointer}' +
+            P + ' #sp-player-grab span{display:block;width:40px;height:5px;border-radius:3px;background:currentColor;opacity:.35}' +
+            P + ' #of-listen-min,' + P + ' #sp-lt-btn{display:none !important}' +
+            // Big
+            P + '.sp-player-big .of-listen-row{display:grid !important;grid-template-columns:64px minmax(0,1fr) 44px;column-gap:14px;row-gap:14px;align-items:center}' +
+            P + '.sp-player-big #of-listen-cover{grid-column:1;grid-row:1;width:64px !important;height:64px !important;border-radius:10px !important}' +
+            P + '.sp-player-big .of-listen-text{grid-column:2;grid-row:1}' +
+            P + '.sp-player-big .sp-pl-kicker{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.75}' +
+            P + '.sp-player-big #of-listen-title-wrap,' + P + '.sp-player-big #of-listen-artist-wrap{white-space:normal !important}' +
+            P + '.sp-player-big #of-listen-title{font-size:20px;line-height:1.2;white-space:normal !important;animation:none !important}' +
+            P + '.sp-player-big #of-listen-artist{font-size:15px !important;white-space:normal !important;animation:none !important}' +
+            P + '.sp-player-big .of-listen-controls{display:flex !important;grid-column:1 / -1;grid-row:2;align-items:center;justify-content:center;gap:26px}' +
+            P + '.sp-player-big #of-listen-close{grid-column:3;grid-row:1;align-self:start;order:9}' +
+            P + '.sp-player-big .of-listen-controls > #of-listen-close{position:absolute;top:2px;right:0}' +
+            P + '.sp-player-big #sp-lyrics-player-btn{order:1;width:56px;height:56px;border-radius:28px !important;border:1px solid rgba(255,255,255,.16) !important;background:rgba(255,255,255,.07) !important}' +
+            P + '.sp-player-big #of-listen-playpause{order:2;width:72px !important;height:72px !important}' +
+            P + '.sp-player-big #of-listen-playpause svg{width:28px;height:28px}' +
+            P + '.sp-player-big #of-listen-mute{order:3;width:56px;height:56px;border-radius:28px !important;border:1px solid rgba(255,255,255,.16) !important;background:rgba(255,255,255,.07) !important}' +
+            P + '.sp-player-big #sp-player-extra{display:flex;flex-direction:column;gap:12px;margin-top:12px}' +
+            P + '.sp-player-big.sp-not-playing #sp-player-extra,' + P + '.sp-not-playing .sp-pl-kicker{display:none !important}' +
+            P + ' .sp-pl-progress{display:flex;flex-direction:column;gap:4px}' +
+            P + ' .sp-pl-progress .sp-progress-track{height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}' +
+            P + ' .sp-pl-progress .sp-progress-fill{height:100%;width:0;background:var(--sp-progress-color,currentColor);opacity:.9}' +
+            P + ' .sp-pl-progress.sp-progress--idle{display:none}' +
+            P + ' .sp-pl-meta{display:flex;justify-content:space-between;font-size:12px;opacity:.75}' +
+            P + ' #sp-player-next{font-size:14px;opacity:.8}' +
+            P + ' #sp-player-next b{opacity:1}' +
+            P + ' #sp-player-adjust{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:transparent;color:inherit;font:600 15px system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}' +
+            // Small
+            P + '.sp-player-small .of-listen-row{display:flex !important;gap:6px;align-items:center}' +
+            P + '.sp-player-small #of-listen-cover{width:40px !important;height:40px !important;cursor:pointer}' +
+            P + '.sp-player-small .of-listen-text{cursor:pointer}' +
+            P + '.sp-player-small #of-listen-artist-wrap,' + P + '.sp-player-small #of-listen-mute{display:none !important}' +
+            P + '.sp-player-small .of-listen-controls > button{min-width:44px;min-height:44px}' +
+            P + '.sp-player-small #of-listen-playpause{order:1}' +
+            P + '.sp-player-small #sp-lyrics-player-btn{order:2}' +
+            P + '.sp-player-small #of-listen-close{order:3}' +
+          '}' +
+          '@media (prefers-reduced-motion: reduce){#of-listen-panel{transition:none !important}}';
+        document.head.appendChild(st);
+      }
+      const grab = document.createElement('button');
+      grab.type = 'button'; grab.id = 'sp-player-grab';
+      grab.setAttribute('aria-label', _pt('Make the player bigger or smaller'));
+      grab.innerHTML = '<span aria-hidden="true"></span>';
+      grab.addEventListener('click', () => spSetBig(!spBig, true));
+      panel.insertBefore(grab, panel.firstChild);
+      const kicker = document.createElement('div');
+      kicker.className = 'sp-pl-kicker';
+      kicker.textContent = _pt('Now playing');
+      const tw = panel.querySelector('#of-listen-title-wrap');
+      if (tw && tw.parentNode) tw.parentNode.insertBefore(kicker, tw);
+      const extra = document.createElement('div');
+      extra.id = 'sp-player-extra';
+      extra.innerHTML =
+        '<div class="sp-pl-progress" data-showpilot-progress><div class="sp-progress-track"><div class="sp-progress-fill"></div></div>' +
+        '<div class="sp-pl-meta"><span class="sp-pl-status"></span><span><span data-showpilot-progress-time>--:--</span> ' + escapeHtml(_pt('left')) + '</span></div></div>' +
+        '<div id="sp-player-next" style="display:none"></div>';
+      if (listenerTimingEnabled) {
+        const adj = document.createElement('button');
+        adj.type = 'button'; adj.id = 'sp-player-adjust';
+        adj.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>';
+        adj.appendChild(document.createTextNode(_pt('Sound out of time? Adjust')));
+        adj.addEventListener('click', () => { spHoldBig(); ltOpen(); });
+        extra.appendChild(adj);
+      }
+      const row = panel.querySelector('.of-listen-row');
+      if (row && row.parentNode) row.parentNode.insertBefore(extra, row.nextSibling);
+      // Small bar: the cover or the song opens it big.
+      [coverEl, textCol].forEach(el => el && el.addEventListener('click', () => { if (!spBig && isTallPlayer()) spSetBig(true, true); }));
+      // Swipe: down shrinks, up opens.
+      panel.addEventListener('touchstart', (e) => { spTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; }, { passive: true });
+      panel.addEventListener('touchend', (e) => {
+        const t = e.changedTouches && e.changedTouches[0];
+        if (spTouchY == null || !t || !isTallPlayer()) return;
+        const dy = t.clientY - spTouchY; spTouchY = null;
+        if (spBig && dy > 40) spSetBig(false, true);
+        else if (!spBig && dy < -30) spSetBig(true, true);
+      }, { passive: true });
+      // Scrolling the page shrinks it.
+      spScrollY = window.scrollY || 0;
+      window.addEventListener('scroll', () => {
+        const y = window.scrollY || 0;
+        if (spBig && spAutoShrink && isTallPlayer() && panel.style.display !== 'none' && Math.abs(y - spScrollY) > 40 && !(ltSheet && ltSheet.isConnected)) spSetBig(false, false);
+        if (!spBig || Math.abs(y - spScrollY) > 40) spScrollY = y;
+      }, { passive: true });
+      // Opening the player opens it big.
+      window.addEventListener('showpilot:player-mode', (e) => { if (e.detail && e.detail.mode === 'open') { spSetBig(true, false); } });
+    })();
+    function spArm() {
+      clearTimeout(spShrinkTimer);
+      if (!spAutoShrink || !spBig) return;
+      spShrinkTimer = setTimeout(() => { if (ltSheet && ltSheet.isConnected) return spArm(); spSetBig(false, false); }, 8000);
+    }
+    // The visitor is using the big player: start the 8 s again.
+    function spHoldBig() { if (spBig) spArm(); }
+    function spSetBig(big, byHand) {
+      spBig = !!big;
+      panel.classList.toggle('sp-player-big', spBig);
+      panel.classList.toggle('sp-player-small', !spBig);
+      const g = document.getElementById('sp-player-grab');
+      if (g) g.setAttribute('aria-expanded', spBig ? 'true' : 'false');
+      if (spBig) { spScrollY = window.scrollY || 0; spArm(); } else clearTimeout(spShrinkTimer);
+      try { window.dispatchEvent(new CustomEvent('showpilot:player-size', { detail: { big: spBig, byHand: !!byHand } })); } catch (_) {}
+    }
+    ['#of-listen-playpause', '#of-listen-mute', '#sp-lyrics-player-btn'].forEach(sel => { const b = panel.querySelector(sel); if (b) b.addEventListener('click', () => spHoldBig()); });
+    // What's up next (from the state poll) and the status line.
+    window.addEventListener('showpilot:next-up', (e) => {
+      const el = document.getElementById('sp-player-next');
+      if (!el) return;
+      const t = e.detail && e.detail.title;
+      el.style.display = t ? '' : 'none';
+      el.textContent = '';
+      if (t) { el.appendChild(document.createTextNode(_pt('Up next') + ': ')); const b = document.createElement('b'); b.textContent = t; el.appendChild(b); }
+    });
+    if (window.__spNextUp) { try { window.dispatchEvent(new CustomEvent('showpilot:next-up', { detail: { title: window.__spNextUp } })); } catch (_) {} }
+    setInterval(() => {
+      const st = panel.querySelector('.sp-pl-status');
+      const src = statusEl && statusEl.textContent;
+      if (st && st.textContent !== (src || '')) st.textContent = src || '';
+    }, 1000);
 
     let _showNotPlaying = false;
 
@@ -9333,7 +9444,8 @@
     let currentDecoClearance = 0;
     // Room the page keeps free at the bottom while the player is open.
     function playerBodyPad() {
-      return ((isTallPlayer() ? 150 : 88) + currentDecoClearance) + 'px';
+      // The phone player's small bar (beta.49); the big one sits over the page for a few seconds.
+      return ((isTallPlayer() ? 96 : 88) + currentDecoClearance) + 'px';
     }
     let currentDecoration = null;
     let currentDecorationAnimated = null;

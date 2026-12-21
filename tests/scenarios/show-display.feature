@@ -333,5 +333,6 @@ Scenario: Show Display has its own page in the menu, and the old Settings link g
   Given the show display is on
   When the admin opens the Show Display page
   Then the Show Display page is showing
+  And the show display preview doesn't cover the cards under it when the page scrolls
   When the admin opens the old Show Display link
   Then the Show Display page is showing

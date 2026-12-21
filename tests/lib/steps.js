@@ -1506,6 +1506,17 @@ const STEPS = [
       assert(tall === (shape.toLowerCase() === 'portrait'), `the preview is ${r.w}×${r.h}`);
       assert(!/rotate/.test(r.t), `the screen inside is turned: ${r.t}`);
     }, { timeout: 15000 }) },
+  { doc: 'the show display preview doesn\'t cover the cards under it when the page scrolls',
+    re: /^the show display preview doesn't cover the cards under it when the page scrolls$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      for (const sel of ['#sdScreens', '#sdOff', '#sdTimes']) {
+        await p.locator(sel).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+        const r = await p.evaluate(() => { const pv = document.getElementById('sdPvCard'); const next = pv && pv.nextElementSibling; if (!pv || !next) return null; return { pv: pv.getBoundingClientRect().bottom, next: next.getBoundingClientRect().top }; });
+        assert(r, 'no preview card');
+        assert(r.pv <= r.next + 1, `the preview reaches ${Math.round(r.pv - r.next)}px over the card under it`);
+      }
+    } },
   { doc: 'the admin scrolls to "#sdScreens"   (a CSS selector; for photos)',
     re: new RegExp(`^the admin scrolls to ${q}$`, 'i'),
     fn: async (ctx, sel) => { await pageOf(ctx, 'admin').locator(sel).first().scrollIntoViewIfNeeded(); await pageOf(ctx, 'admin').waitForTimeout(300); } },

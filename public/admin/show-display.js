@@ -65,7 +65,8 @@
 #sdRoot .sd-grid { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
 #sdRoot .sd-col { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
 #sdRoot .sd-col > .card { margin: 0; }
-#sdRoot .sd-sticky { position: sticky; top: 76px; z-index: 2; }
+/* beta.51: the preview no longer sticks while scrolling: it slid over the cards under it in its column. */
+#sdRoot .sd-sticky { position: static; }
 @media (max-width: 1100px) { #sdRoot .sd-sticky { position: static; } }
 #sdRoot .sd-hide { display: none !important; }
 #sdRoot .sd-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin: 0 0 1rem; }
@@ -206,8 +207,8 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     const right = h('div', { class: 'sd-col' });
     grid.appendChild(left); grid.appendChild(right);
 
-    // Two even columns (beta.20): the preview stays in view on the left
-    // with the screen setup under it; what's shown and how on the right.
+    // Two even columns (beta.20): the preview on the left with the screen
+    // setup under it; what's shown and how on the right.
     left.appendChild(h('div', { class: 'card sd-sticky', id: 'sdPvCard' },
       h('div', { style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.6rem;' },
         h('h3', { style: 'margin:0;flex:1;' }, 'Preview'),

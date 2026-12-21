@@ -112,6 +112,11 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
 #sdRoot .sd-ph { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem !important; }
 #sdRoot .sd-chips button[aria-pressed="true"] { background: var(--accent, #6366f1); color: #fff; border-color: transparent; }
 #sdRoot .sd-panel { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+#sdRoot .sd-grip { flex-shrink: 0; width: 2.2rem; min-height: 2.4rem; height: auto; padding: 0; border: 0; background: transparent; color: var(--text-muted); cursor: grab; touch-action: none; font-size: 1rem; letter-spacing: -0.15em; border-radius: 6px; }
+#sdRoot .sd-grip:hover { color: var(--text); background: var(--bg-input, rgba(127,127,127,.12)); }
+#sdRoot .sd-grip:focus-visible { outline: 2px solid var(--accent, #6366f1); outline-offset: 1px; }
+#sdRoot .sd-panel.sd-dragging { position: relative; z-index: 5; background: var(--bg-card, var(--bg)); box-shadow: 0 6px 20px rgba(0,0,0,.3); border-radius: 8px; cursor: grabbing; }
+#sdRoot .sd-panel.sd-dragging .sd-grip { cursor: grabbing; }
 #sdRoot .sd-panel .l { flex: 1; min-width: 0; }
 #sdRoot .sd-panel button { padding: 0.2rem 0.5rem; font-size: 0.8rem; }
 #sdRoot .sd-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.82rem; word-break: break-all; }
@@ -347,16 +352,19 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
       list.appendChild(h('div', { class: 'sd-panel', 'data-panel': p.id },
         h('input', { type: 'checkbox', checked: p.on, 'aria-label': info[0], onchange: (e) => { set('panels', s.panels.map(x => x.id === p.id ? { id: x.id, on: e.target.checked } : x)); } }),
         h('div', { class: 'l' }, h('b', {}, info[0]), h('div', { class: 'sd-help' }, info[1])),
-        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' up', disabled: i === 0, onclick: () => move(-1) }, '↑'),
-        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + info[0] + ' down', disabled: i === s.panels.length - 1, onclick: () => move(1) }, '↓')));
+        h('button', { type: 'button', class: 'sd-grip', title: 'Drag to move (or use the arrow keys)', 'aria-label': 'Move ' + info[0] + ': drag, or press the up and down arrow keys', 'aria-roledescription': 'drag handle',
+          onpointerdown: (e) => dragSection(e, list, s.panels, (a) => { set('panels', a); renderPanels(); }),
+          onkeydown: (e) => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); const d = e.key === 'ArrowUp' ? -1 : 1; if (i + d < 0 || i + d >= s.panels.length) return; move(d); const g = $('sdPanels').querySelectorAll('.sd-grip')[i + d]; if (g) g.focus(); } },
+          h('span', { 'aria-hidden': 'true' }, '⋮⋮'))));
+      list.lastChild.dataset.idx = String(i);
     });
     card('sdPanels', 'Panels', 'What the display shows, in this order. Panels with nothing to show (no song playing, no messages) are skipped. Change what’s on each one under Sections.', list);
   }
 
   // ---- Sections (beta.19+): the parts of each panel, their order and words ----
   const SEC_NAMES = {
-    qr: { code: ['QR code', ''], headline: ['Headline', 'Leave empty to match the mode (“Scan to vote for the next song”).'], address: ['Show address', 'The address under the code, for people who’d rather type it.'], line: ['Line under it', 'e.g. Sound on 98.9 FM'] },
-    now: { cover: ['Cover art', 'Beside the words; move it below them to put it on the right.'], kicker: ['Label', ''], title: ['Song title', ''], artist: ['Artist', ''], progress: ['Progress bar', ''], lyrics: ['Live lyrics', 'The line being sung, with the next one under it, when the song has lyrics and they’re on (Lyrics page).'], upnext: ['Up next', 'Hidden when nothing is up next.'] },
+    qr: { code: ['QR code', 'First: left of the words; last: right of them. Anywhere else, or on a portrait screen, it sits in its place in the column.'], headline: ['Headline', 'Leave empty to match the mode (“Scan to vote for the next song”).'], address: ['Show address', 'The show page’s address, for people who’d rather type it.'], line: ['Line under it', 'e.g. Sound on 98.9 FM'] },
+    now: { cover: ['Cover art', 'First: left of the words; last: right of them. Anywhere else, or on a portrait screen, it sits in its place in the column.'], kicker: ['Label', ''], title: ['Song title', ''], artist: ['Artist', ''], progress: ['Progress bar', ''], lyrics: ['Live lyrics', 'The line being sung, with the next one under it, when the song has lyrics and they’re on (Lyrics page).'], upnext: ['Up next', 'Hidden when nothing is up next.'] },
     board: { title: ['Heading', 'Leave empty for “Live vote”, “Coming up” or “Tap race”.'], sub: ['Second line', 'Leave empty for the vote or request count.'], rows: ['The board', 'Votes, the queue or race taps, by mode.'] },
     messages: { title: ['Heading', ''], cards: ['Messages', 'The three newest approved ones, without names.'] },
     custom: { text: ['Big text', 'e.g. Thanks for visiting!'], sub: ['Second line', 'e.g. Donations go to the local food bank'] },
@@ -387,8 +395,11 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
           isLine ? h('div', { style: 'display:flex;gap:0.5rem;align-items:center;margin-top:0.3rem;' }, h('span', { class: 'sd-help' }, 'Size'),
             select(x.size || 'm', [['s', 'Small'], ['m', 'Medium'], ['ml', 'Large'], ['mxl', 'Extra large'], ['l', 'Huge']], (v) => { const a = list.slice(); a[i] = Object.assign({}, a[i], { size: v }); put(a); }, 'Line size'),
             h('button', { type: 'button', class: 'secondary', onclick: () => { put(list.filter((_, j) => j !== i)); renderSections(); } }, 'Remove')) : null),
-        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + name[0] + ' up', disabled: i === 0, onclick: () => move(-1) }, '↑'),
-        h('button', { type: 'button', class: 'secondary', 'aria-label': 'Move ' + name[0] + ' down', disabled: i === list.length - 1, onclick: () => move(1) }, '↓')));
+        h('button', { type: 'button', class: 'sd-grip', title: 'Drag to move (or use the arrow keys)', 'aria-label': 'Move ' + name[0] + ': drag, or press the up and down arrow keys', 'aria-roledescription': 'drag handle',
+          onpointerdown: (e) => dragSection(e, rows, list, (a) => { put(a); renderSections(); }),
+          onkeydown: (e) => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); const d = e.key === 'ArrowUp' ? -1 : 1; if (i + d < 0 || i + d >= list.length) return; move(d); const g = $('sdSections').querySelectorAll('.sd-grip')[i + d]; if (g) g.focus(); } },
+          h('span', { 'aria-hidden': 'true' }, '⋮⋮'))));
+      rows.lastChild.dataset.idx = String(i);
     });
     const lines = list.filter(x => /^line-/.test(x.id)).length;
     const add = h('button', { type: 'button', class: 'secondary', disabled: lines >= 4, onclick: () => { put(list.concat([{ id: 'line-' + Date.now().toString(36), on: true, text: '', size: 'm' }])); renderSections(); const ins = $('sdSections').querySelectorAll('input[type=text]'); const last = ins[ins.length - 1]; if (last) last.focus(); } }, lines >= 4 ? 'Up to 4 lines' : '+ Add a line');
@@ -402,10 +413,37 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
       el.dispatchEvent(new Event('input'));
       el.focus();
     } }, t)));
-    card('sdSections', 'Sections', 'The parts of each panel: tick to show, arrows to move, and your own words. Text can use {placeholders} that fill in live.',
+    card('sdSections', 'Sections', 'The parts of each panel: tick to show, drag ⋮⋮ to move, and your own words. Text can use {placeholders} that fill in live.',
       h('div', { style: 'padding:0.4rem 0;' }, tabs), rows,
       h('div', { style: 'display:flex;gap:0.5rem;flex-wrap:wrap;padding:0.6rem 0 0.2rem;' }, add, resetBtn),
       h('div', { style: 'margin-top:0.6rem;' }, h('b', { style: 'font-size:0.85rem;' }, 'Placeholders'), h('div', { class: 'sd-help' }, 'Click a text box above, then a placeholder to put it there. A line whose placeholder has nothing to show right now (no song playing) is hidden. ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (window.SPHelp && SPHelp.open) SPHelp.open({ doc: 'settings-show-display', anchor: 'placeholders' }); } }, 'What each one shows')), ph));
+  }
+  // Drag a part by its handle (beta.46: replaces the ↑ ↓ buttons). Pointer
+  // events, so it works with a mouse, a finger or a pen; the row follows the
+  // pointer and the others make way; the new order saves on release.
+  function dragSection(e, rows, list, apply) {
+    if (e.button !== undefined && e.button !== 0) return;
+    const row = e.currentTarget.closest('.sd-panel');
+    if (!row) return;
+    e.preventDefault();
+    const grip = e.currentTarget;
+    try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+    let lastY = e.clientY, offset = 0;
+    row.classList.add('sd-dragging');
+    const onMove = (ev) => {
+      offset += ev.clientY - lastY; lastY = ev.clientY;
+      const prev = row.previousElementSibling, next = row.nextElementSibling;
+      if (prev && offset < 0 && ev.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) { const h0 = prev.offsetHeight; rows.insertBefore(row, prev); offset += h0; }
+      else if (next && offset > 0 && ev.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) { const h0 = next.offsetHeight; rows.insertBefore(next, row); offset -= h0; }
+      row.style.transform = 'translateY(' + offset + 'px)';
+    };
+    const onUp = () => {
+      grip.removeEventListener('pointermove', onMove); grip.removeEventListener('pointerup', onUp); grip.removeEventListener('pointercancel', onUp);
+      row.classList.remove('sd-dragging'); row.style.transform = '';
+      const order = [...rows.children].map(r => Number(r.dataset.idx));
+      if (order.some((n, k) => n !== k)) apply(order.map(n => list[n]));
+    };
+    grip.addEventListener('pointermove', onMove); grip.addEventListener('pointerup', onUp); grip.addEventListener('pointercancel', onUp);
   }
   // ---- My own layout (beta.20+): HTML + CSS with placeholders ----
   const PICTURE_PH = ['{QR_CODE}', '{NOW_PLAYING_IMAGE}', '{NOW_PLAYING_PROGRESS}', '{LIVE_BOARD}', '{VOTE_BOARD}', '{JUKEBOX_QUEUE}', '{RACE_BOARD}', '{MESSAGES}', '{POPUP_AREA}'];

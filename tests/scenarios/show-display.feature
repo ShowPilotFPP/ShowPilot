@@ -305,3 +305,14 @@ Scenario: A layout file is loaded while the display uses the built-in panels
   And the admin opens the show display's Layout editor
   And the admin loads the layout file "Porch.html" holding "<p>{CLOCK}</p>"
   Then the show display uses the layout "Porch"
+
+Scenario: Sections parts are moved by dragging their handle, or with the arrow keys
+  Given the show display is on
+  When the admin opens the Settings page
+  And the admin opens the "Show Display" tab
+  And the admin drags the "Song title" part above "Cover art" in Sections
+  Then the show display's "now" panel parts are in the order "title", "cover", "kicker", "artist", "progress", "lyrics" and "upnext"
+  When the admin moves the "Artist" part up with the keyboard
+  Then the show display's "now" panel parts are in the order "title", "cover", "artist", "kicker", "progress", "lyrics" and "upnext"
+  When the admin drags the "Now playing" panel above "QR code" in Panels
+  Then the show display's panels are in the order "now" and "qr"

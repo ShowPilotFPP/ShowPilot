@@ -1261,6 +1261,44 @@ const STEPS = [
       }, [a, b]);
       assert(sz[0] && sz[1] && sz[0] > sz[1], `"${a}" is ${sz[0]}px and "${b}" is ${sz[1]}px`);
     }) },
+  { doc: 'the admin drags the "Cover art" part above "Title" in Sections | the "Now playing" panel … in Panels   (by its handle, with the mouse)',
+    re: new RegExp(`^the admin drags the ${q} (?:part|panel) (above|below) ${q} in (Sections|Panels)$`, 'i'),
+    fn: async (ctx, a, where, b, card) => {
+      const p = pageOf(ctx, 'admin');
+      const row = (t) => p.locator((/panels/i.test(card) ? '#sdPanels' : '#sdSections') + ' .sd-panel', { has: p.locator('b', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
+      await row(b).scrollIntoViewIfNeeded(); await row(a).scrollIntoViewIfNeeded();
+      const g = await row(a).locator('.sd-grip').boundingBox();
+      const t = await row(b).boundingBox();
+      assert(g && t, 'no such parts');
+      await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+      await p.mouse.down();
+      const y = where.toLowerCase() === 'above' ? t.y + 4 : t.y + t.height - 4;
+      for (let k = 1; k <= 12; k++) await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + (y - g.y - g.height / 2) * k / 12);
+      await p.mouse.up();
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the show display\'s panels are in the order "now", "qr", …   (saved)',
+    re: new RegExp(`^the show display's panels are in the order ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const got = d.settings.panels.map(x => x.id).slice(0, names(list).length);
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the panels start ${JSON.stringify(d.settings.panels.map(x => x.id))}`);
+    }) },
+  { doc: 'the admin moves the "Artist" part up with the keyboard   (Sections: focus its handle, press the up arrow)',
+    re: new RegExp(`^the admin moves the ${q} part (up|down) with the keyboard$`, 'i'),
+    fn: async (ctx, a, dir) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sdSections .sd-panel', { has: p.locator('b', { hasText: a }) }).first().locator('.sd-grip').focus();
+      await p.keyboard.press(dir.toLowerCase() === 'up' ? 'ArrowUp' : 'ArrowDown');
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the show display\'s "now" panel parts are in the order "cover", "kicker", …   (saved)',
+    re: new RegExp(`^the show display's ${q} panel parts are in the order ${LIST}$`, 'i'),
+    fn: async (ctx, panel, list) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const got = (d.settings.sections[panel] || []).map(x => x.id).filter(id => !/^line-/.test(id));
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the order is ${JSON.stringify(got)}`);
+    }) },
   { doc: 'the show display\'s "qr" panel shows only "headline", "code" and "line"   (Sections: these parts on, in this order; the rest off)',
     re: new RegExp(`^the show display's ${q} panel shows only ${LIST}$`, 'i'),
     fn: async (ctx, panel, list) => {

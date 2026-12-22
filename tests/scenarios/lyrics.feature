@@ -155,8 +155,10 @@ Scenario: Pasted lyrics are timed automatically, a line nobody sings is flagged,
   Then the admin sees "Heard 7 of your 12 words"
   And the admin sees "Not heard"
   And the automatic timing result for "Lyrics Test" is kept on disk
+  And the timing cache for "Lyrics Test" still has its vocals
   When the admin clicks "Save these lyrics"
   Then the lyrics of "Lyrics Test" show "Sing it loud tonight" once
+  And the timing cache for "Lyrics Test" is cleared
   And the lyrics of "Lyrics Test" have the word "loud" from 6000 ms
   And the lyrics of "Lyrics Test" have the word "Jingle" from 1000 ms
   And the admin sees "Auto-timed"

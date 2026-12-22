@@ -1071,6 +1071,16 @@ const STEPS = [
       await p.locator('#lyrAuto button', { hasText: 'Time these lyrics' }).click();
       await p.waitForSelector('#lyrAuto .lyr-auto-lines', { timeout: 30000 });
     } },
+  { doc: 'the timing cache for "Song" still has its vocals | is cleared   (data/auto-lyrics/cache)',
+    re: new RegExp(`^the timing cache for ${q} (still has its vocals|is cleared)$`, 'i'),
+    fn: async (ctx, song, what) => eventually(async () => {
+      const fs = require('fs'), path = require('path');
+      const row = ctx.sp.db.prepare('SELECT audio_hash FROM sequences WHERE name = ?').get(song);
+      const dir = path.join(ctx.sp.app, 'data', 'auto-lyrics', 'cache');
+      const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => f.startsWith(row.audio_hash + '.'));
+      if (/still/i.test(what)) assert(files.some(f => f.endsWith('.vocals16k.f32')), `cache: ${JSON.stringify(files)}`);
+      else assert(files.length === 0, `still in the cache: ${JSON.stringify(files)}`);
+    }) },
   { doc: 'the automatic timing result for "Song" is kept on disk   (survives a restart)',
     re: new RegExp(`^the automatic timing result for ${q} is kept on disk$`, 'i'),
     fn: async (ctx, song) => {

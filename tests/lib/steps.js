@@ -417,6 +417,26 @@ const STEPS = [
       await adminOk(ctx, 'POST', `/templates/${id}/draft`, body);
       await adminOk(ctx, 'POST', `/templates/${id}/commit`);
     } },
+  { doc: 'the viewer page is built from a Countdown block shown only after hours   (Visual Designer, counting to a far-off date)',
+    re: /^the viewer page is built from a Countdown block shown only after hours$/i,
+    fn: async (ctx) => {
+      const id = ctx.sp.db.prepare('SELECT id FROM viewer_page_templates WHERE is_active = 1').get().id;
+      await adminOk(ctx, 'POST', `/templates/${id}/draft`, { mode: 'blocks', settings: {}, blocks: [{ type: 'nowPlaying', props: {} }, { type: 'countdown', props: { countTo: 'date', date: '2099-01-01T18:00', showWhen: 'viewerControlOff' } }] });
+      await adminOk(ctx, 'POST', `/templates/${id}/commit`);
+    } },
+  { doc: 'phone 1 sees the countdown counting down | does not see the countdown',
+    re: /^phone (\w+) (sees the countdown counting down|does not see the countdown)$/i,
+    fn: async (ctx, phone, what) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).evaluate(() => {
+        const el = document.querySelector('[data-showpilot-countdown]');
+        if (!el) return null;
+        const t = el.querySelector('[data-showpilot-countdown-time]');
+        return { shown: el.getClientRects().length > 0 && !el.closest('[hidden]'), time: t ? t.textContent.trim() : '' };
+      });
+      assert(r, 'the page has no countdown');
+      if (/sees/i.test(what)) assert(r.shown && /^\d+d \d+h \d\dm$/.test(r.time), `countdown shown: ${r.shown}, it says "${r.time}"`);
+      else assert(!r.shown, 'the countdown is showing');
+    }) },
   { doc: 'phones must be within N miles to vote or request',
     re: /^phones must be within ([\d.]+) miles? to vote or request$/i,
     fn: async (ctx, mi) => { await adminOk(ctx, 'PUT', '/config', { check_viewer_present: 1, viewer_present_mode: 'GPS', show_latitude: SHOW.lat, show_longitude: SHOW.lng, check_radius_miles: Number(mi) }); } },

@@ -272,3 +272,25 @@ Scenario: A change to the audio timing is heard at once, without reloading
   And phone 1 opens Audio timing
   And phone 1 nudges the timing "earlier"
   Then phone 1's player logs "listener timing applied now: moved"
+
+Scenario: A countdown can go in the after-hours part of a code template
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the viewer page uses the test template
+  And the live viewer page is the file "countdown.html"
+  And the mode is Off
+  When phone 1 opens the viewer page
+  Then phone 1 sees "We're dark right now."
+  And phone 1 sees "Show starts in"
+  And phone 1 sees the countdown counting down
+  When the mode is Voting
+  Then phone 1 does not see the countdown
+  And phone 1 does not see "We're dark right now."
+
+Scenario: The Visual Designer's Countdown block can show only after hours
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the viewer page is built from a Countdown block shown only after hours
+  And the mode is Voting
+  When phone 1 opens the viewer page
+  Then phone 1 does not see the countdown
+  When the mode is Off
+  Then phone 1 sees the countdown counting down

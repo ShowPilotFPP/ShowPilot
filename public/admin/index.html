@@ -2195,7 +2195,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.65</span>
+        <span class="app-version">v0.33.290-beta.66</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -6504,8 +6504,7 @@
           applyBtn.disabled = false;
           return;
         }
-        status.textContent = 'Master update installed. The server is restarting. This page will reload in a moment…';
-        setTimeout(() => { location.reload(); }, 8000);
+        followUpdate(status, applyBtn);
       } catch (err) {
         status.textContent = 'Update failed: ' + err.message;
         applyBtn.disabled = false;
@@ -6587,12 +6586,7 @@
           applyBtn.disabled = false;
           return;
         }
-        status.textContent = `Update applied. The server is restarting on ${targetTag}. This page will reload in a moment…`;
-        // Wait a few seconds for the new process to come up, then reload.
-        // The server logs an "exiting for supervisor-managed restart"
-        // message ~1.5s after responding, then PM2 brings it back —
-        // typically ready in another 3-5s.
-        setTimeout(() => { location.reload(); }, 8000);
+        followUpdate(status, applyBtn);
       } catch (err) {
         status.textContent = 'Update failed: ' + err.message;
         applyBtn.disabled = false;
@@ -6664,6 +6658,37 @@
       box.style.display = '';
     }
 
+    // The update runs on the server in the background (beta.66); this follows
+    // it step by step until ShowPilot is back on the new version.
+    async function followUpdate(status, btn) {
+      const STEPS = { checking: 'Checking…', 'backing up': 'Backing up your data…', downloading: 'Downloading the new version…', installing: 'Installing…', restarting: 'Restarting ShowPilot…' };
+      const vEl = document.querySelector('.app-version');
+      const from = vEl ? vEl.textContent.trim().replace(/^v/, '') : '';
+      const t0 = Date.now();
+      let wentAway = false;
+      for (;;) {
+        await new Promise(r => setTimeout(r, 2000));
+        let p = null;
+        try { const r = await fetch('/api/admin/updates/progress', { credentials: 'include', cache: 'no-store' }); if (r.ok) p = await r.json(); else wentAway = true; } catch (_) { wentAway = true; }
+        const secs = Math.round((Date.now() - t0) / 1000);
+        const clock = ' (' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ')';
+        if (!p) { status.textContent = 'Restarting ShowPilot…' + clock; continue; }
+        if (p.step === 'failed') {
+          status.textContent = 'The update stopped: ' + (p.error || 'unknown error') + '. Your data is untouched; the server log has the details.';
+          if (btn) btn.disabled = false;
+          return;
+        }
+        // Done: the server came back (a new process has no update in progress).
+        if (!p.running && (wentAway || !p.startedAt || (p.version && p.version !== from))) {
+          status.textContent = 'Updated to v' + p.version + '. Reloading…';
+          setTimeout(() => location.reload(), 1200);
+          return;
+        }
+        status.textContent = (STEPS[p.step] || 'Updating…') + clock;
+        if (Date.now() - t0 > 20 * 60 * 1000) { status.textContent = 'This is taking much longer than it should. Check the server log, then reload this page.'; return; }
+      }
+    }
+
     async function installBeta(opts) {
       opts = opts || {};
       const btn = document.getElementById('betaInstallBtn');
@@ -6700,8 +6725,7 @@
           btn.disabled = false;
           return;
         }
-        status.textContent = 'Beta installed. The server is restarting. This page will reload in a moment…';
-        setTimeout(() => { location.reload(); }, 8000);
+        followUpdate(status, btn);
       } catch (err) {
         status.textContent = 'Beta install failed: ' + err.message;
         btn.disabled = false;

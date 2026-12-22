@@ -193,6 +193,18 @@ router.get('/notice', (req, res) => {
   res.json({ notice: { ...n, isDocker: supervisor.detectSupervisor() === 'docker', canUpdateHere: updater.isUpdaterAvailable() } });
 });
 
+// The update runs in the background (beta.66): checks first (their errors
+// come back as before, so "Update anyway" still works), then it starts and
+// this answers at once. The page follows it with GET /progress.
+async function startUpdate(res, force, label, apply) {
+  if (updater.getProgress().running) return res.status(409).json({ error: 'An update is already running.' });
+  const errors = await updater.preflightChecks({ force: force === true });
+  if (errors.length) return res.status(409).json({ error: 'Pre-flight checks failed', preflightErrors: errors });
+  if (!updater.startInBackground(label, apply)) return res.status(409).json({ error: 'An update is already running.' });
+  res.json({ ok: true, started: true, message: 'Updating…' });
+}
+router.get('/progress', (req, res) => { res.json(updater.getProgress()); });
+
 router.get('/status', async (req, res) => {
   try {
     res.json(await buildStatusResponse({ force: false }));
@@ -248,26 +260,7 @@ router.post('/apply', async (req, res) => {
     });
   }
 
-  try {
-    const result = await updater.applyUpdate(tag, { force: force === true });
-    res.json({
-      ok: true,
-      message: 'Update applied. Restarting now…',
-      previousVersion: result.previousVersion,
-      previousSha: result.previousSha,
-      targetTag: result.targetTag,
-    });
-    updater.scheduleCleanExit('apply update to ' + tag);
-  } catch (err) {
-    console.error('[updates/apply] failed:', err);
-    if (err.preflightErrors) {
-      return res.status(409).json({
-        error: 'Pre-flight checks failed',
-        preflightErrors: err.preflightErrors,
-      });
-    }
-    res.status(500).json({ error: err.message });
-  }
+  await startUpdate(res, force, 'apply update to ' + tag, () => updater.applyUpdate(tag, { force: force === true, skipPreflight: true }));
 });
 
 // ------------------------------------------------------------
@@ -343,15 +336,7 @@ router.post('/apply-master', async (req, res) => {
   }
   const head = await updater.readHeadSha();
   if (head && head === sha) return res.status(409).json({ error: 'This server is already on the latest Master update.' });
-  try {
-    const result = await updater.applyMasterUpdate(sha, { force: force === true });
-    res.json({ ok: true, message: 'Master update installed. Restarting now…', previousVersion: result.previousVersion, target: result.target });
-    updater.scheduleCleanExit('apply master ' + result.target);
-  } catch (err) {
-    console.error('[updates/apply-master] failed:', err);
-    if (err.preflightErrors) return res.status(409).json({ error: 'Pre-flight checks failed', preflightErrors: err.preflightErrors });
-    res.status(500).json({ error: err.message });
-  }
+  await startUpdate(res, force, 'apply master ' + sha.slice(0, 7), () => updater.applyMasterUpdate(sha, { force: force === true, skipPreflight: true }));
 });
 
 router.post('/apply-beta', async (req, res) => {
@@ -383,15 +368,7 @@ router.post('/apply-beta', async (req, res) => {
   if (!allowed) {
     return res.status(409).json({ error: 'No beta newer than this version is available.' });
   }
-  try {
-    const result = await updater.applyBetaUpdate(sha, { force: force === true });
-    res.json({ ok: true, message: 'Beta installed. Restarting now…', previousVersion: result.previousVersion, target: result.target });
-    updater.scheduleCleanExit('apply beta ' + result.target);
-  } catch (err) {
-    console.error('[updates/apply-beta] failed:', err);
-    if (err.preflightErrors) return res.status(409).json({ error: 'Pre-flight checks failed', preflightErrors: err.preflightErrors });
-    res.status(500).json({ error: err.message });
-  }
+  await startUpdate(res, force, 'apply beta ' + sha.slice(0, 7), () => updater.applyBetaUpdate(sha, { force: force === true, skipPreflight: true }));
 });
 
 // ------------------------------------------------------------

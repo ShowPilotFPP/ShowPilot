@@ -1397,6 +1397,14 @@ const STEPS = [
       const d = await audience(ctx, { from: date, to: date, showFrom: a, showTo: b });
       assert(d.summary.range.requests === Number(want), `the Range box counts ${d.summary.range.requests} requests`);
     } },
+  { doc: 'the visitor charts count N vote(s) | request(s) today   (which of the two the Stats page shows, and how many)',
+    re: /^the visitor charts count (\d+) (vote|request)s? today$/i,
+    fn: async (ctx, want, kind) => {
+      const d = await audience(ctx, {});
+      const act = d.activityMode === 'VOTING' ? 'vote' : 'request';
+      assert(act === kind.toLowerCase(), `the charts count ${act}s, not ${kind}s (mode ${d.mode})`);
+      assert(d.summary.today[act + 's'] === Number(want), `${d.summary.today[act + 's']} ${act}s today`);
+    } },
   { doc: 'the typical night over the last N nights grouped by 30 minutes [with show hours "18:00" to "00:30"] shows N request(s) at "19:00"',
     re: new RegExp(`^the typical night over the last (\\d+) nights grouped by (5|15|30|60) minutes(?: with show hours ${q} to ${q})? shows (\\d+) requests? at ${q}$`, 'i'),
     fn: async (ctx, n, min, a, b, want, at) => {

@@ -174,7 +174,7 @@ Scenario: Votes stay on the Stats page when viewers are turned off
   When the mode is Off
   Then the visitor charts count 2 votes today
   When the admin opens the Stats page
-  Then the admin sees "Total Votes"
+  Then the admin sees "TOTAL VOTES"
   When the mode is Jukebox
   And the mode is Off
   Then the visitor charts count 0 requests today

@@ -1662,12 +1662,16 @@ function statsAudience(req, res) {
       WHERE confirmed = 0 AND visited_at >= ? AND visited_at < ? AND visited_at < datetime('now', '-10 minutes')
     `).get(startSql, endSql).n;
 
+    // Viewers off: the charts keep counting what the show last used (votes or
+    // requests), so a Voting show's numbers don't turn to 0 (GitHub #140).
+    const cfg = getConfig();
     res.json({
       from,
       to,
       today,
       timezone: tz,
-      mode: getConfig().viewer_control_mode,
+      mode: cfg.viewer_control_mode,
+      activityMode: cfg.viewer_control_mode === 'OFF' ? cfg.last_active_mode : cfg.viewer_control_mode,
       bucketStep,
       bucketMinutes: typeof step === 'number' ? step : null,
       bucket: bucketParam,

@@ -164,6 +164,21 @@ Scenario: Logging out shows only the login page (classic layout)
   And the admin logs out in the classic layout
   Then the admin sees only the login page
 
+Scenario: Votes stay on the Stats page when viewers are turned off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the setting "block_vote_next_up" is off
+  And the mode is Voting
+  And the show player plays "Alpha"
+  When 2 phones vote for "Charlie"
+  Then the visitor charts count 2 votes today
+  When the mode is Off
+  Then the visitor charts count 2 votes today
+  When the admin opens the Stats page
+  Then the admin sees "Total Votes"
+  When the mode is Jukebox
+  And the mode is Off
+  Then the visitor charts count 0 requests today
+
 Scenario: Stats show a night in 15-minute groups, show hours and a typical night
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the setting "show_timezone" is "Australia/Perth"

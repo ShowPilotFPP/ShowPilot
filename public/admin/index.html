@@ -2188,7 +2188,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.289-master.1</span>
+        <span class="app-version">v0.33.289-master.2</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -9298,7 +9298,7 @@
       const note = document.getElementById('visitorChartNote');
       if (!r.ok) { if (note) note.textContent = (r.data && r.data.error) || 'Could not load the visitor charts.'; return; }
       const d = r.data;
-      const act = d.mode === 'VOTING' ? 'votes' : 'requests';
+      const act = d.activityMode === 'VOTING' ? 'votes' : 'requests';
 
       // Summary cards
       const setKpi = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = (v ?? 0).toLocaleString(); };

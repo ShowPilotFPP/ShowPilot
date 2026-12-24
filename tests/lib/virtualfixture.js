@@ -1,0 +1,71 @@
+// A fake show player's files for the virtual show: the pixel map xLights
+// uploads, .fseq sequences, and a WAV that beeps exactly when the lights flash.
+'use strict';
+const http = require('http');
+const zlib = require('zlib');
+
+// A flat front-yard layout: candy canes in front, trees with stars, a roof
+// line, wall floods, a green-first prop, and a matrix far too big to draw.
+function buildMap() {
+  const out = ['# Preview Size', '5258,2616'];
+  let ch = 0;
+  const models = [];
+  const model = (name, pts, colors = 'RGB', px = 2) => {
+    out.push(`# Model: '${name}', ${pts.length} nodes`);
+    models.push({ name, start: ch, nodes: pts.length, colors });
+    for (const [x, y, z] of pts) { out.push([x, y, z || 0].map(Math.round).join(',') + `,${ch},3,${colors},${px}`); ch += 3; }
+  };
+  const star = (cx, y0, r) => Array.from({ length: 20 }, (_, i) => { const a = Math.PI / 2 + i / 20 * Math.PI * 2, q = i % 4 === 0 ? r : i % 2 ? r * 0.72 : r * 0.45; return [cx + Math.cos(a) * q, y0 + r + Math.sin(a) * q]; });
+  const tree = (cx, y0, h, r, strings, n) => { const p = []; for (let s = 0; s < strings; s++) for (let i = 0; i < n; i++) { const a = s / strings * Math.PI * 2, t = i / (n - 1); p.push([cx + Math.cos(a) * r * (1 - t * 0.93), y0 + h * t, Math.sin(a) * r * (1 - t * 0.93)]); } return p; };
+  const cane = (x) => Array.from({ length: 99 }, (_, i) => { if (i < 70) return [x, 25 + i * 3.05]; const a = Math.PI * (1 - (i - 70) / 28); return [x + 64 + Math.cos(a) * 64, 238 + Math.sin(a) * 62]; });
+  model('Roof Line', Array.from({ length: 500 }, (_, i) => [10 + i * 10.5, 2604]), 'RGB', 5);
+  [2659, 3009, 3359, 3709, 4059].forEach((x, i) => model(`Candy Cane ${i + 1}`, cane(x)));
+  [[1508, 374], [1968, 385], [2998, 385], [4252, 407], [4830, 385]].forEach(([x, y], i) => { model(`Star ${i + 1}`, star(x, y + 480, 80)); model(`Tree ${i + 1}`, tree(x, y, 470, 122, 11, 15), i === 0 ? 'GRB' : 'RGB'); });
+  model('Med Star', star(2458, 1160, 112)); model('Med Tree', tree(2453, 361, 774, 201, 15, 19));
+  model('LG Star', star(3589, 1436, 112)); model('LG Tree', tree(3597, 342, 1076, 278, 19, 25));
+  [551, 1486, 3655, 5041].forEach((x, i) => model(`Flood ${i + 1}`, [[x, 1362]], 'RGB', 100));
+  const channels = ch;
+  model('Big Matrix', Array.from({ length: 20500 }, (_, i) => [731 + i % 200, 1982 + Math.floor(i / 200)]));
+  return { text: out.join('\n') + '\n', models, channels };
+}
+
+// comp: 0 none, 1 zstd, 2 zlib. paint(row, frame, ms) fills one frame.
+function buildFseq({ channels, frames, stepMs, comp, sparseAt = 0, paint }) {
+  const raw = Buffer.alloc(frames * channels);
+  for (let f = 0; f < frames; f++) paint(raw.subarray(f * channels, (f + 1) * channels), f, f * stepMs);
+  const per = 60, blocks = [];
+  if (comp) for (let f = 0; f < frames; f += per) { const b = raw.subarray(f * channels, Math.min(frames, f + per) * channels); blocks.push({ f, z: comp === 1 ? zlib.zstdCompressSync(b) : zlib.deflateSync(b) }); }
+  const ranges = sparseAt === null ? 0 : 1;
+  const head = Buffer.alloc(32 + (blocks.length + (comp ? 1 : 0)) * 8 + ranges * 6);
+  head.write('PSEQ', 0, 'latin1'); head.writeUInt16LE(head.length, 4); head[7] = 2; head[6] = 2; head.writeUInt16LE(head.length, 8);
+  head.writeUInt32LE(channels, 10); head.writeUInt32LE(frames, 14); head[18] = stepMs;
+  const nb = comp ? blocks.length + 1 : 0;       // xLights leaves empty blocks at the end
+  head[20] = comp | ((nb >> 8) << 4); head[21] = nb & 255; head[22] = ranges;
+  blocks.forEach((b, i) => { head.writeUInt32LE(b.f, 32 + i * 8); head.writeUInt32LE(b.z.length, 36 + i * 8); });
+  if (ranges) { head.writeUIntLE(sparseAt, 32 + nb * 8, 3); head.writeUIntLE(channels, 35 + nb * 8, 3); }
+  return Buffer.concat([head, ...(comp ? blocks.map((b) => b.z) : [raw])]);
+}
+
+// Beeps for 100 ms at every whole second.
+function buildWav(seconds) {
+  const rate = 22050, n = rate * seconds, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(i % rate < rate / 10 ? Math.round(Math.sin(i * 0.25) * 12000) : 0, 44 + i * 2);
+  return b;
+}
+// The lights that go with it: everything white for 100 ms at every second.
+const flash = (row, f, ms) => { if (ms % 1000 < 100) row.fill(255); };
+
+function startPlayer(files) {   // { '/api/…': Buffer | string }
+  const asked = [];
+  const server = http.createServer((req, res) => {
+    const p = decodeURIComponent(req.url.split('?')[0]);
+    asked.push(p);
+    const b = files[p];
+    if (b === undefined) { res.statusCode = 404; return res.end('{}'); }
+    res.setHeader('Content-Length', Buffer.byteLength(b)); res.end(b);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + server.address().port, asked, files, close: () => server.close() })));
+}
+module.exports = { buildMap, buildFseq, buildWav, flash, startPlayer };

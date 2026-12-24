@@ -1231,6 +1231,86 @@ const STEPS = [
       await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
       await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
     } },
+  // ---- Virtual show (tests/lib/virtualfixture.js makes the fake player's files) ----
+  { doc: 'the show player has a layout and sequences for "A" and "B"   (30 s songs: lights flash and sound beeps at every second)',
+    re: new RegExp(`^the show player has a layout and sequences for ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const F = require('./virtualfixture');
+      const map = F.buildMap(), files = ctx.sp.playerFiles, all = names(list);
+      files['/api/configfile/virtualdisplaymap'] = map.text;
+      all.forEach((n, i) => {
+        files[`/api/file/Sequences/${n}.fseq`] = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: [0, 2][i % 2], paint: F.flash });
+        files[`/api/file/Music/${n}.wav`] = F.buildWav(30);
+        ctx.sp.db.prepare('UPDATE sequences SET media_name = ?, duration_seconds = 30 WHERE name = ?').run(n + '.wav', n);
+      });
+      files['/api/files/Sequences'] = JSON.stringify({ files: all.map((n) => ({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 })) });
+    } },
+  { doc: 'the virtual show has the layout and the songs "A" and "B"   (fetched from the show player)',
+    re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      let d = await adminOk(ctx, 'POST', '/virtual/layout');
+      assert(d.layout && d.layout.nodes === 2724, `pixels in the layout: ${d.layout && d.layout.nodes}`);
+      for (const n of names(list)) await adminOk(ctx, 'POST', '/virtual/songs/' + d.songs.find((x) => x.title === n).id);
+      await eventually(async () => {
+        d = await adminOk(ctx, 'GET', '/virtual');
+        const left = d.songs.filter((x) => names(list).includes(x.title) && x.state !== 'ready');
+        assert(!left.length, 'not ready: ' + left.map((x) => `${x.title} (${x.state} ${x.error})`).join(', '));
+      }, { timeout: 20000 });
+    } },
+  { doc: 'the virtual show is off / private / public [and lets people pick songs]',
+    re: /^the virtual show is (off|private|public)( and lets people pick songs)?$/i,
+    fn: async (ctx, access, replay) => { const d = await adminOk(ctx, 'PUT', '/virtual', { access: access.toLowerCase(), replay: !!replay }); ctx.virtualUrl = d.url.replace(/^https?:\/\/[^/]+/, ctx.sp.base); } },
+  { doc: 'someone far away opens the virtual show [without its key]',
+    re: /^someone far away opens the virtual show( without its key)?$/i,
+    fn: async (ctx, nokey) => {
+      const c = await (await ctx.browser()).newContext({ viewport: { width: 640, height: 400 } });
+      const p = await c.newPage();
+      p.on('pageerror', (e) => ctx.pageErrors.push(e.message));
+      ctx.pages.set('virtual show', p);
+      await p.goto(nokey || !ctx.virtualUrl ? ctx.sp.base + '/virtual' : ctx.virtualUrl);
+    } },
+  { doc: 'the virtual show says "X"', re: new RegExp(`^the virtual show says ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => { const t = (await ctx.pages.get('virtual show').innerText('body')).replace(/’/g, "'"); assert(t.includes(text), `it says: ${t.slice(0, 200)}`); }, { timeout: 12000 }) },
+  { doc: 'they press Watch   (on the virtual show)', re: /^they press Watch$/i,
+    fn: async (ctx) => { await ctx.pages.get('virtual show').click('#go'); } },
+  { doc: 'they pick "A" from the virtual show\'s list', re: new RegExp(`^they pick ${q} from the virtual show's list$`, 'i'),
+    fn: async (ctx, n) => { const p = ctx.pages.get('virtual show'); if (await p.locator('#list').isHidden()) await p.click('#songs'); await p.locator('#list button', { hasText: n }).last().click(); } },
+  { doc: 'the virtual show plays "A" with its sound, live   (or: as a replay)',
+    re: new RegExp(`^the virtual show plays ${q} with its sound, (live|as a replay)$`, 'i'),
+    fn: async (ctx, n, how) => eventually(async () => {
+      const v = await ctx.pages.get('virtual show').evaluate(() => window.__virtual());
+      assert(v.title === n && v.sounding && v.frame >= 0 && v.live === (how.toLowerCase() === 'live'), JSON.stringify(v));
+    }, { timeout: 15000 }) },
+  { doc: 'the virtual show\'s lights stay within N ms of its sound', re: /^the virtual show's lights stay within (\d+) ms of its sound$/i,
+    fn: async (ctx, ms) => {
+      // Each time a new picture goes up: how far is it from what's being heard?
+      const gaps = await ctx.pages.get('virtual show').evaluate(() => new Promise((ok) => {
+        const out = []; let f = null; const t = performance.now();
+        (function g() { const v = window.__virtual(); if (v.frame !== f && v.frame >= 0) { if (f !== null) out.push(Math.abs(v.pos * 1000 - v.frame * v.stepMs)); f = v.frame; } if (performance.now() - t < 4000) requestAnimationFrame(g); else ok(out); })();
+      }));
+      gaps.sort((a, b) => a - b);
+      assert(gaps.length > 5, 'hardly any pictures were drawn');
+      const mid = gaps[gaps.length >> 1];
+      assert(mid <= Number(ms), `the typical gap is ${mid.toFixed(0)} ms`);
+    } },
+  { doc: 'the virtual show has no media player, and its sound isn\'t sent as a playable file',
+    re: /^the virtual show has no media player, and its sound isn't sent as a playable file$/i,
+    fn: async (ctx) => {
+      const r = await ctx.pages.get('virtual show').evaluate(async () => {
+        const s = await (await fetch('/api/virtual/state' + location.search)).json();
+        const t = await (await fetch('/api/virtual/sound-ticket/' + s.live.id + location.search)).json();
+        const b = new Uint8Array(await (await fetch(t.url + location.search)).arrayBuffer());
+        return { players: document.querySelectorAll('audio, video').length, start: String.fromCharCode(...b.slice(0, 4)), size: b.length };
+      });
+      assert(r.players === 0, 'there is a media player on the page');
+      assert(r.size > 1000 && r.start !== 'RIFF', `the file starts with ${r.start} (${r.size} bytes)`);
+    } },
+  { doc: 'the virtual show won\'t give out the lights or sound of "A"', re: new RegExp(`^the virtual show won't give out the lights or sound of ${q}$`, 'i'),
+    fn: async (ctx, n) => {
+      const id = (await adminOk(ctx, 'GET', '/virtual')).songs.find((x) => x.title === n).id;
+      const meta = JSON.parse(require('fs').readFileSync(require('path').join(ctx.sp.app, 'data', 'virtual-show', 'songs', id + '.json'), 'utf8'));
+      for (const u of [`/sound-ticket/${id}`, `/lights/${id}/${meta.rev}/0`]) { const r = await fetch(ctx.sp.base + '/api/virtual' + u + new URL(ctx.virtualUrl).search); assert(r.status === 403, `${u} answered ${r.status}`); }
+    } },
   // ---- Show display (v0.33.290-beta.7+) ----
   { doc: 'the show display is on [without a key] [with panels "qr" and "board"] [showing each panel for N seconds]',
     re: new RegExp(`^the show display is on( without a key)?(?: with panels ${LIST})?(?: showing each panel for (\\d+) seconds)?$`, 'i'),

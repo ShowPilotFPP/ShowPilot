@@ -1260,6 +1260,14 @@ const STEPS = [
   { doc: 'the virtual show is off / private / public [and lets people pick songs]',
     re: /^the virtual show is (off|private|public)( and lets people pick songs)?$/i,
     fn: async (ctx, access, replay) => { const d = await adminOk(ctx, 'PUT', '/virtual', { access: access.toLowerCase(), replay: !!replay }); ctx.virtualUrl = d.url.replace(/^https?:\/\/[^/]+/, ctx.sp.base); } },
+  { doc: 'the virtual show\'s house is saved with one bad part, and only the good parts are kept', re: /^the virtual show's house is saved with one bad part, and only the good parts are kept$/i,
+    fn: async (ctx) => {
+      const d = await adminOk(ctx, 'PUT', '/virtual', { place: { walls: { material: 'brick', color: '#8A4A3A' }, blocks: [{ id: 'a', x: -40, w: 9999, h: 30, roof: 'front' }], items: [{ id: 'w', kind: 'window', x: 0, y: 10, w: 8, h: 10 }, { id: 'x', kind: 'spaceship', x: 0 }], yard: [{ id: 'p', kind: 'pine', x: 50, z: 5, s: 2 }] } });
+      const p = d.settings.place;
+      assert(p.walls.color === '#8a4a3a' && p.blocks[0].w === 250 && p.items.length === 1 && p.yard.length === 1, JSON.stringify(p));
+      const r = await (await fetch(ctx.sp.base + '/api/virtual/scene' + new URL(ctx.virtualUrl).search)).json();
+      assert(r.scene.place && r.scene.place.walls.material === 'brick', 'the page does not get the house');
+    } },
   { doc: 'someone far away opens the virtual show [without its key]',
     re: /^someone far away opens the virtual show( without its key)?$/i,
     fn: async (ctx, nokey) => {

@@ -24,7 +24,19 @@ The distance limit for phone audio doesn't apply to this page, because its viewe
 
 ## The look
 
+- **Pixel sizes**: normally each prop's **Pixel Size** from xLights, so a flood set to 100 is drawn big and a seed pixel small. Change it in xLights, upload with **Models** ticked and press **Get the layout again**. **Bigger or smaller** changes all of them together; **Automatic** works the size out from the distance between pixels instead.
 - **A yard and house at night** stands a flat xLights layout up into a yard: props lower on your xLights picture come nearer. A 3D layout is used as it is.
 - **My own photo** puts your props over a picture of your house. Use the same picture as your xLights background and line it up with the sliders.
+
+## House and yard
+
+Make the scene look like your own place. The picture shows the front of the house with your props as yellow dots, so you can line up the roof and windows with your lights. The preview above it follows along.
+
+1. Pick the ready-made house that's closest: one story, two story, garage in front, farmhouse or log cabin. It's sized to your roof lights.
+2. Drag parts to move them. Pull the white corner of a selected part to size it, or use the sliders. Arrow keys nudge it, Delete removes it.
+3. Add sections, windows, doors, garage doors, a porch or a chimney, and trees, bushes, a fence, driveway, front walk, mailbox or snowman in the yard. The strip under the house is the yard: lower on the picture is nearer the street.
+4. Choose wall and roof materials and colors, snow or grass, what's in the distance, and the sky.
+
+A house can have up to 6 **sections**, each with its own size, roof and how far forward it stands. Moving a section takes its windows and doors along. **Undo** steps back; **Back to automatic** drops your changes.
 
 Very large matrices (over 20,000 pixels) aren't drawn.

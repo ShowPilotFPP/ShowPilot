@@ -18,9 +18,13 @@
   const scene = window.VirtualScene($('c'));
   if (scene) scene.photoUrl = (rev) => q('/api/virtual/photo?rev=' + rev);
   let state = null, layout = null, layoutKey = '';
+  // In the admin's preview: no start screen, silent until unmuted, and the
+  // scene being edited arrives by message, ahead of being saved.
+  const preview = new URLSearchParams(location.search).has('preview') && window.parent !== window;
+  let look = null, lookRev = '', edited = false;
   let offset = 0, bestRtt = 1e9;          // server clock minus this one
   const serverNow = () => Date.now() + offset;
-  let started = false, muted = false;
+  let started = preview, muted = preview;
   let track = null;                       // what's being shown now
   let picked = null;                      // a song chosen from the list
   let off = 0;                            // polls in a row that were out of step
@@ -159,6 +163,13 @@
     for (const x of (state ? state.songs : [])) row(x.title, x.artist, () => { if (track) track.stop(); track = null; picked = x; choose(); });
   }
 
+  function place() { scene.setLayout(layout, look); layoutKey = layout.rev; last = -1; }
+  if (preview) window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || e.source !== window.parent || !e.data || !e.data.virtualScene) return;
+    look = e.data.virtualScene; edited = true;
+    if (layout) place();
+  });
+
   // ---- the show's state ----
   let pollTimer = null, polling = false, again = false;
   async function poll() {
@@ -177,11 +188,9 @@
         document.title = (j.showName ? j.showName + ' – ' : '') + 'Virtual show';
         if (!j.layoutRev) message('Almost there', 'The show’s layout hasn’t been added yet.');
         else {
-          const k = j.layoutRev + JSON.stringify(j.scene);
-          if (k !== layoutKey) {
-            if (!layout || layout.rev !== j.layoutRev) { const l = await get('/layout'); if (!l.ok) throw new Error('layout'); layout = await l.json(); }
-            scene.setLayout(layout, j.scene); layoutKey = k; last = -1;
-          }
+          if (!edited && lookRev !== j.sceneRev) { const l = await get('/scene', { cache: 'no-store' }); if (!l.ok) throw new Error('scene'); const d = await l.json(); if (!edited) { look = d.scene; lookRev = d.rev; layoutKey = ''; } }
+          if (!layout || layout.rev !== j.layoutRev) { const l = await get('/layout'); if (!l.ok) throw new Error('layout'); layout = await l.json(); layoutKey = ''; }
+          if (!layoutKey) place();
           $('msg').hidden = true;
           if (!started) { $('hello').textContent = j.showName || 'Virtual show'; $('intro').textContent = j.live ? `Playing now: ${j.live.title}. Watch it live, in time with the music.` : j.songs.length ? 'Pick a song and watch it with the lights in time.' : 'The show isn’t playing right now. You can still look around.'; $('go').textContent = j.live || j.songs.length ? 'Watch the show' : 'Look around'; $('start').hidden = false; }
           choose();
@@ -222,17 +231,22 @@
     scene.draw(now);
   }
 
-  $('go').onclick = () => {
-    // Made inside the tap, or iPhones keep it silent.
+  // Made inside the tap, or iPhones keep it silent.
+  function openSound() {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !ctx) { ctx = new AC(); out = ctx.createGain(); out.connect(ctx.destination); ctx.resume(); }
+  }
+  $('go').onclick = () => {
+    openSound();
     started = true; $('start').hidden = true; shown = '';
     if (state && !state.live && state.songs.length) $('list').hidden = false;
     choose(); paint();
   };
   $('mute').onclick = () => {
-    muted = !muted; if (out) out.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.03);
+    muted = !muted;
+    if (!ctx) { openSound(); if (track) { track.stop(); track = null; choose(); } }   // the preview starts silent
+    if (out) out.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.03);
     $('mute').setAttribute('aria-pressed', String(muted)); $('mute').title = muted ? 'Unmute' : 'Mute'; $('mute').setAttribute('aria-label', $('mute').title);
     $('mute').querySelector('.on').style.display = muted ? 'none' : ''; $('mute').querySelector('.off').style.display = muted ? '' : 'none';
   };
@@ -245,6 +259,7 @@
 
   // For the tests: what is shown and what is heard, right now.
   window.__virtual = () => ({ title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state });
+  if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }
 })();

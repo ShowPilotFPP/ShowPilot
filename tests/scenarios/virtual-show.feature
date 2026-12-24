@@ -37,3 +37,8 @@ Scenario: Only the live song is given out, unless people may pick songs
   And they press Watch
   And they pick "Delta" from the virtual show's list
   Then the virtual show plays "Delta" with its sound, as a replay
+
+Scenario: The owner's own house is what people see
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the virtual show is private
+  Then the virtual show's house is saved with one bad part, and only the good parts are kept

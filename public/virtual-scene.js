@@ -23,6 +23,13 @@
   'use strict';
   const W = 100;
   const bounds = (xyz) => { const b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 }; for (let i = 0; i < xyz.length; i += 3) { b.x0 = Math.min(b.x0, xyz[i]); b.x1 = Math.max(b.x1, xyz[i]); b.y0 = Math.min(b.y0, xyz[i + 1]); b.y1 = Math.max(b.y1, xyz[i + 1]); b.z0 = Math.min(b.z0, xyz[i + 2]); b.z1 = Math.max(b.z1, xyz[i + 2]); } return b; };
+  // The middle of a tree's tip, [x, z]. xLights' trees lean toward the viewer,
+  // so it isn't above the middle of the tree.
+  function tip(q) {
+    const a = q.m.xyz, low = q.b.y1 - (q.b.y1 - q.b.y0) * 0.03, t = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+    for (let i = 0; i < a.length; i += 3) if (a[i + 1] >= low) { t.x0 = Math.min(t.x0, a[i]); t.x1 = Math.max(t.x1, a[i]); t.z0 = Math.min(t.z0, a[i + 2]); t.z1 = Math.max(t.z1, a[i + 2]); }
+    return [(t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2];
+  }
   function stand(layout, s) {
     const hidden = new Set(s.hidden || []);
     const ms = layout.models.map((m) => ({ m, n: m.xyz.length / 3, off: hidden.has(m.name), b: bounds(m.xyz), dy: 0, dz: 0 }));
@@ -44,7 +51,12 @@
       if (q.ground) continue;
       const cx = (q.b.x0 + q.b.x1) / 2;       // a star on a tree moves with its tree
       const g = ground.filter((t) => cx > t.b.x0 && cx < t.b.x1 && Math.abs(q.b.y0 - t.b.y1) < high * 0.12).sort((a, b) => Math.abs(q.b.y0 - a.b.y1) - Math.abs(q.b.y0 - b.b.y1))[0];
-      if (g) { q.dy = g.dy; q.dz = g.dz; q.on = g; } else { q.dy = -back; q.house = true; onHouse.push(q); }
+      if (g) {
+        // Onto the tip: sideways only when it's nearly there already.
+        const [tx, tz] = tip(g), dx = tx - cx;
+        q.tx = Math.abs(dx) < (g.b.x1 - g.b.x0) * 0.15 ? dx : 0; q.tz = tz - (q.b.z0 + q.b.z1) / 2;
+        q.dy = g.dy; q.dz = g.dz + q.tz; q.on = g;
+      } else { q.dy = -back; q.house = true; onHouse.push(q); }
     }
     out.dy = -back;
     out.front = Math.max(0, ...ground.map((q) => q.dz)) * k;
@@ -305,7 +317,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   function pinned(q, st, M) {
     const pts = (set.model.pins || {})[q.m.name]; if (!pts || !pts.length) return null;
     const S = pts.map(([x, y, z]) => [0, 1, 2].map((r) => M[r] * x + M[4 + r] * y + M[8 + r] * z + M[12 + r])), b = q.b, xyz = q.m.xyz, out = [];
-    if (S.length === 1) { const [x, y, z] = S[0], one = q.n === 1, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y0 = one ? (b.y0 + b.y1) / 2 : b.y0; for (let i = 0; i < q.n; i++) out.push([x + (xyz[i * 3] - cx) * st.k, y + (xyz[i * 3 + 1] - y0) * st.k, z + (xyz[i * 3 + 2] - cz) * st.k + (q.ground ? 0 : 0.45)]); return out; }
+    if (S.length === 1) { const [x, y, z] = S[0], one = q.n === 1, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y0 = one ? (b.y0 + b.y1) / 2 : b.y0; for (let i = 0; i < q.n; i++) out.push([x + (xyz[i * 3] + (q.tx || 0) - cx) * st.k, y + (xyz[i * 3 + 1] - y0) * st.k, z + (xyz[i * 3 + 2] + (q.tz || 0) - cz) * st.k + (q.ground ? 0 : 0.45)]); return out; }
     const { ts, ds, w } = straight(q);
     return along(S, ts, (i, len) => ds[i] * len / w);
   }
@@ -418,7 +430,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       const tree = !pin && placed && q.on ? pinned({ ...q, m: { name: q.on.m.name, xyz: q.m.xyz }, b: q.on.b, ground: true }, st, placed.M) : null, to = pin || bent || tree;
       for (let j = 0; j < parts; j++) clusters.push({ x: 0, y: 0, z: 0, n: 0, w: 0 });
       for (let j = 0; j < q.n; j++, i++) {
-        const x = to ? to[j][0] : (q.m.xyz[j * 3] - midX) * k, y = to ? to[j][1] : (q.m.xyz[j * 3 + 1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (q.m.xyz[j * 3 + 2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
+        const x = to ? to[j][0] : (q.m.xyz[j * 3] + (q.tx || 0) - midX) * k, y = to ? to[j][1] : (q.m.xyz[j * 3 + 1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (q.m.xyz[j * 3 + 2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
         pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
         size[i] = q.off ? 0 : dot;
         if (q.off) { clusterOf[i] = 65535; continue; }

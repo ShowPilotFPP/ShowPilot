@@ -61,6 +61,12 @@ If lights catch on a tree or bush in front of the house, turn off **Put the hous
 
 Big models are cut down to about 220,000 triangles so phones can draw them. The work is done in your browser and the original file isn't kept.
 
+## Props the wrong size?
+
+An xLights picture isn't to scale, so a big tree can come out twice its real height next to a candy cane. Under **How tall are they really?**, type the height in feet of the ones that look wrong. Props with the same name and a number (Tree 1, Tree 2) share one box, and a star on top counts with its tree. Empty the box to go back to the xLights size, which is the gray number.
+
+Feet are measured against your house: from the size of your 3D model, or from the edge of the roof when the model has no usable scale. A 3D layout keeps its own sizes, so there are no boxes for it.
+
 ## Pixel sizes
 
 Normally each prop is drawn at its **Pixel Size** from xLights, so a flood set to 100 is big and a seed pixel small. Change it in xLights, upload with **Models** ticked and press **Get the layout again**. **Bigger or smaller** changes all of them together; **Automatic** works the size out from the distance between pixels instead.

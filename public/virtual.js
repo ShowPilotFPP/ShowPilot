@@ -163,7 +163,7 @@
     for (const x of (state ? state.songs : [])) row(x.title, x.artist, () => { if (track) track.stop(); track = null; picked = x; choose(); });
   }
 
-  function place() { scene.setLayout(layout, look); layoutKey = layout.rev; last = -1; $('walk').hidden = !scene.canWalk; if (!scene.walking) { $('stick').hidden = true; $('walk').setAttribute('aria-pressed', 'false'); } }
+  function place() { scene.setLayout(layout, look); layoutKey = layout.rev; last = -1; if (preview) window.parent.postMessage({ virtualSizes: scene.sizes }, location.origin); $('walk').hidden = !scene.canWalk; if (!scene.walking) { $('stick').hidden = true; $('walk').setAttribute('aria-pressed', 'false'); } }
   if (preview) window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
     if (e.data.virtualPick) return pick(e.data.virtualPick);

@@ -30,6 +30,34 @@
     for (let i = 0; i < a.length; i += 3) if (a[i + 1] >= low) { t.x0 = Math.min(t.x0, a[i]); t.x1 = Math.max(t.x1, a[i]); t.z0 = Math.min(t.z0, a[i + 2]); t.z1 = Math.max(t.z1, a[i + 2]); }
     return [(t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2];
   }
+  // One pixel in the layout's units: moved onto the tree's tip, if it's a star,
+  // and made its real size (q.f), growing from the middle of the bottom.
+  function spot(q, j, alone) {
+    const a = q.m.xyz, o = alone ? q : q.on || q, f = (q.on || q).f || 1, b = o.b, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    const x = a[j * 3] + (alone ? 0 : q.tx || 0), y = a[j * 3 + 1], z = a[j * 3 + 2] + (alone ? 0 : q.tz || 0);
+    return f === 1 ? [x, y, z] : [cx + (x - cx) * f, b.y0 + (y - b.y0) * f, cz + (z - cz) * f];
+  }
+  // A flat layout is a picture, not a plan: a tree can be twice its size next
+  // to a cane. The owner gives real heights per kind of prop ("Tree 1", "Tree 2"
+  // → "Tree", a star on top counts with its tree). foot = a foot in the scene.
+  const kind = (name) => name.replace(/[\s_-]*\d+$/, '') || name;
+  function realSizes(st, want, foot) {
+    const out = new Map();
+    for (const q of st.ms) {
+      if (!q.ground || q.off || q.n < 2) continue;
+      const y1 = st.ms.reduce((t, o) => (o.on === q && !o.off ? Math.max(t, o.b.y1) : t), q.b.y1), feet = (y1 - q.b.y0) * st.k / foot, name = kind(q.m.name);
+      if (feet < 0.05) continue;
+      if (want && Object.prototype.hasOwnProperty.call(want, name)) q.f = Math.max(0.02, Math.min(50, want[name] / feet));
+      const e = out.get(name) || { name, count: 0, feet: 0 }; e.count++; e.feet = Math.max(e.feet, feet); out.set(name, e);
+    }
+    return [...out.values()].map((e) => ({ ...e, feet: Math.round(e.feet * 10) / 10 }));
+  }
+  // How long a foot is: from the height of the roof's edge. When the model's own
+  // units make sense for a house (feet, meters, inches, cm, mm), those are used.
+  function footOf(eave, perUnit) {
+    const u = eave / perUnit, ft = [1, 3.28084, 1 / 12, 0.0328084, 0.00328084].map((v) => u * v).find((v) => v >= 7 && v < 22.9);
+    return eave / (ft || 9.5);
+  }
   function stand(layout, s) {
     const hidden = new Set(s.hidden || []);
     const ms = layout.models.map((m) => ({ m, n: m.xyz.length / 3, off: hidden.has(m.name), b: bounds(m.xyz), dy: 0, dz: 0 }));
@@ -50,12 +78,12 @@
     for (const q of on) {
       if (q.ground) continue;
       const cx = (q.b.x0 + q.b.x1) / 2;       // a star on a tree moves with its tree
-      const g = ground.filter((t) => cx > t.b.x0 && cx < t.b.x1 && Math.abs(q.b.y0 - t.b.y1) < high * 0.12).sort((a, b) => Math.abs(q.b.y0 - a.b.y1) - Math.abs(q.b.y0 - b.b.y1))[0];
+      const g = q.m.px >= 20 && q.n <= 12 ? null : ground.filter((t) => cx > t.b.x0 && cx < t.b.x1 && Math.abs(q.b.y0 - t.b.y1) < high * 0.12).sort((a, b) => Math.abs(q.b.y0 - a.b.y1) - Math.abs(q.b.y0 - b.b.y1))[0];
       if (g) {
         // Onto the tip: sideways only when it's nearly there already.
         const [tx, tz] = tip(g), dx = tx - cx;
         q.tx = Math.abs(dx) < (g.b.x1 - g.b.x0) * 0.15 ? dx : 0; q.tz = tz - (q.b.z0 + q.b.z1) / 2;
-        q.dy = g.dy; q.dz = g.dz + q.tz; q.on = g;
+        q.dy = g.dy; q.dz = g.dz; q.on = g;
       } else { q.dy = -back; q.house = true; onHouse.push(q); }
     }
     out.dy = -back;
@@ -308,16 +336,16 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     // From the file's 0..1 positions straight to the scene.
     const M = new Float32Array(16); M[15] = 1;
     for (let r = 0; r < 3; r++) { for (let j = 0; j < 3; j++) M[j * 4 + r] = R[r][j] * size[j] * k; M[12 + r] = at[r] - (R[r][0] * size[0] + R[r][1] * size[1] + R[r][2] * size[2]) / 2 * k; }
-    return { M, turn: new Float32Array([R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]]), top };
+    return { M, per: k, turn: new Float32Array([R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]]), top };
   }
   // Props the owner put somewhere by clicking on the model (settings.model.pins,
   // in the file's 0..1 positions, so they stay put when the model is moved).
   // Two or more points: the prop's left end, any corners, its right end. One:
   // its middle at the bottom.
-  function pinned(q, st, M) {
+  function pinned(q, st, M, alone) {
     const pts = (set.model.pins || {})[q.m.name]; if (!pts || !pts.length) return null;
     const S = pts.map(([x, y, z]) => [0, 1, 2].map((r) => M[r] * x + M[4 + r] * y + M[8 + r] * z + M[12 + r])), b = q.b, xyz = q.m.xyz, out = [];
-    if (S.length === 1) { const [x, y, z] = S[0], one = q.n === 1, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y0 = one ? (b.y0 + b.y1) / 2 : b.y0; for (let i = 0; i < q.n; i++) out.push([x + (xyz[i * 3] + (q.tx || 0) - cx) * st.k, y + (xyz[i * 3 + 1] - y0) * st.k, z + (xyz[i * 3 + 2] + (q.tz || 0) - cz) * st.k + (q.ground ? 0 : 0.45)]); return out; }
+    if (S.length === 1) { const [x, y, z] = S[0], one = q.n === 1, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y0 = one ? (b.y0 + b.y1) / 2 : b.y0; for (let i = 0; i < q.n; i++) { const p = spot(q, i, alone); out.push([x + (p[0] - cx) * st.k, y + (p[1] - y0) * st.k, z + (p[2] - cz) * st.k + (q.ground ? 0 : 0.45)]); } return out; }
     const { ts, ds, w } = straight(q);
     return along(S, ts, (i, len) => ds[i] * len / w);
   }
@@ -398,6 +426,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   }
 
   const PREVIEW = 1200;   // xLights sizes pixels in screen dots; its preview is about this wide
+  let sizes = [];
   function setLayout(layout, s) {
     set = s;
     const st = stand(layout, s), { ms, k, midX, isPhoto } = st;
@@ -409,6 +438,8 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     // the model's: bring what's on the house up or down to fit.
     let lift = 1, eave = 0;
     if (front && !st.is3d && st.house) { const e = s.model.space === 'layout' ? null : front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top); eave = e || 0; lift = Math.max(0.15, Math.min(3, (e ? e / st.house.h : 1) * (s.model.lights || 1))); }
+    const edge = front && st.house ? eave || front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top) : 0;
+    sizes = realSizes(st, s.heights, edge ? footOf(edge, placed.per) : st.house ? st.house.h / 9.5 : W / 45);
     count = ms.reduce((a, q) => a + q.n, 0);
     const pos = new Float32Array(count * 3), size = new Float32Array(count);
     clusterOf = new Uint16Array(count); weightOf = new Float32Array(count); colors = new Uint8Array(count * 3);
@@ -421,7 +452,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       const dot = s.sizes === 'auto' ? (flood ? 1.1 : Math.max(0.16, Math.min(0.62, gap ? gap * 0.62 : 0.4)) * (s.pixel || 1)) : Math.max(0.06, Math.min(40, big));
       const parts = q.off ? 0 : Math.max(1, Math.min(8, Math.round((q.b.x1 - q.b.x0) * k / 14)));
       const first = clusters.length;
-      const pin = placed && !q.off ? pinned(q, st, placed.M) : null;
+      const pin = placed && !q.off ? pinned(q, st, placed.M, true) : null;
       // A roof line follows the roof's front edge, porch and all.
       const roof = !pin && near && q.house && !q.off && q.n > 5 && (q.b.x1 - q.b.x0) * k > 35 && q.b.y1 - q.b.y0 < (q.b.x1 - q.b.x0) * 0.12 ? near.edge((q.b.x0 - midX) * k - 1, (q.b.x1 - midX) * k + 1, placed.top) : null;
       const bent = roof && (() => { const { ts, ds, w } = straight(q), up = (s.model.lights || 1); return along(roof.map((p) => [p[0], p[1] * up, p[2]]), ts, (n, len) => ds[n] * len / w); })();
@@ -430,7 +461,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       const tree = !pin && placed && q.on ? pinned({ ...q, m: { name: q.on.m.name, xyz: q.m.xyz }, b: q.on.b, ground: true }, st, placed.M) : null, to = pin || bent || tree;
       for (let j = 0; j < parts; j++) clusters.push({ x: 0, y: 0, z: 0, n: 0, w: 0 });
       for (let j = 0; j < q.n; j++, i++) {
-        const x = to ? to[j][0] : (q.m.xyz[j * 3] + (q.tx || 0) - midX) * k, y = to ? to[j][1] : (q.m.xyz[j * 3 + 1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (q.m.xyz[j * 3 + 2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
+        const p = to ? null : spot(q, j), x = to ? to[j][0] : (p[0] - midX) * k, y = to ? to[j][1] : (p[1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (p[2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
         pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
         size[i] = q.off ? 0 : dot;
         if (q.off) { clusterOf[i] = 65535; continue; }
@@ -667,6 +698,6 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return { p: into(g), hit: false, near: 1e9 }; }
     return { p: O.map((v, i) => v + d[i] * best), hit: true, near: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * best };
   }
-  return { setLayout, setColors, draw, reset, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
+  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };
 })();

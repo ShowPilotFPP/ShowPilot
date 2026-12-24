@@ -42,7 +42,7 @@
   function push() {
     const f = root() && root().querySelector('iframe'); if (!f || !f.contentWindow || !data) return;
     const s = data.settings;
-    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, hidden: s.hidden, photo: s.photo })) }, location.origin);
+    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, hidden: s.hidden, photo: s.photo })) }, location.origin);
   }
   const deep = (patch, on) => Object.assign({}, patch, patch.photo ? { photo: Object.assign({}, on.photo, patch.photo) } : {}, patch.model ? { model: Object.assign({}, on.model, patch.model) } : {});
   function set(patch) {
@@ -200,9 +200,27 @@
     return card('House', kids);
   }
   const slide = (label, v, min, max, step, f) => { const out = h('output', {}, v); return h('label', { class: 'vs-f' }, h('span', {}, label), h('span', { class: 'vs-sl' }, h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: (e) => { out.textContent = e.target.value; f(Number(e.target.value)); } }), out)); };
+  // Real heights, one box per kind of prop. The preview says which there are
+  // and how tall each comes out by itself.
+  let tall = [];
+  const foot = (t) => `${t.feet}`;
+  function tallBoxes() {
+    return h('div', { class: 'vs-grid', id: 'vsTall' }, tall.map((t) => h('label', { class: 'vs-f' }, h('span', {}, t.name + (t.count > 1 ? ` (${t.count})` : '')), h('span', { class: 'vs-sl' },
+      h('input', { type: 'number', min: 0.2, max: 100, step: 0.1, inputmode: 'decimal', placeholder: foot(t), value: data.settings.heights[t.name] || '', 'aria-label': `Height of ${t.name} in feet`, 'data-kind': t.name,
+        onchange: (e) => { const all = { ...data.settings.heights }, v = parseFloat(e.target.value); if (v > 0) all[t.name] = Math.max(0.2, Math.min(100, v)); else { delete all[t.name]; e.target.value = ''; } set({ heights: all }); } }), 'ft'))));
+  }
+  window.addEventListener('message', (e) => {
+    const f = root() && root().querySelector('iframe'), list = e.data && e.data.virtualSizes;
+    if (e.origin !== location.origin || !Array.isArray(list) || !data || !f || e.source !== f.contentWindow) return;
+    const same = list.map((t) => t.name + t.count).join('|') === tall.map((t) => t.name + t.count).join('|');
+    tall = list;
+    if (same) for (const i of root().querySelectorAll('#vsTall input')) i.placeholder = foot(tall.find((t) => t.name === i.dataset.kind));
+    else render(true);
+  });
   function lookCard() {
     const s = data.settings;
     return card('Lights',
+      tall.length ? [h('div', { class: 'vs-sub' }, 'How tall are they really?'), help('An xLights picture isn’t to scale, so a tree can come out too big next to a candy cane. Type the real height of the ones that look wrong. A star on top counts with its tree. Empty: as in xLights, which is the gray number.'), tallBoxes()] : null,
       row('Pixel sizes', 'xLights: each prop’s Pixel Size from its xLights settings, so a flood set to 100 shows big. Change it there, upload with Models ticked, then get the layout again.', select('Pixel sizes', s.sizes, [['xlights', 'As set in xLights'], ['auto', 'Automatic']], (v) => set({ sizes: v }))),
       row('Bigger or smaller', null, range('Pixel size', s.pixel, 0.4, 4, (v) => set({ pixel: v }))),
       row('Glow', null, range('Glow', s.glow, 0.4, 2, (v) => set({ glow: v }))));
@@ -216,7 +234,7 @@
 #vsRoot .vs-songs{max-height:26rem;overflow:auto}#vsRoot .vs-song{display:flex;justify-content:space-between;gap:.8rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--border)}#vsRoot .vs-song>:first-child{min-width:0}#vsRoot .vs-song .vs-line{margin:0;flex:none}
 #vsRoot .vs-bad{color:var(--status-danger);font-size:.88rem}#vsRoot .vs-warn{border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;padding:.6rem .8rem;font-size:.88rem;margin:.4rem 0}
 #vsRoot .vs-sub{font-weight:600;margin-top:1rem}#vsRoot .vs-line select{width:auto;flex:1;min-width:10rem}#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
-#vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
+#vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-sl input[type=number]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;font:inherit}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
 #vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}}`;
   function render(force, saved) {
     if (!root() || !data) return;

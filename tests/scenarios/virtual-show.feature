@@ -55,6 +55,21 @@ Scenario: The scene after the show plays with viewer control off, then the light
   When the show player goes quiet
   Then the virtual show says "The lights are off for the night"
 
+Scenario: A sequence of the owner's choice shows while nothing plays
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  And the virtual show is public
+  And the virtual show plays the player's file "Still Scene" when nothing is playing
+  When someone far away opens the virtual show
+  And they press Watch
+  Then the virtual show says "The show isn't playing right now"
+  And the virtual show shows its resting sequence
+  When the show player plays "Alpha"
+  Then the virtual show says "Alpha"
+  And the virtual show doesn't show its resting sequence
+
 Scenario: The owner's own house is what people see
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the virtual show is private

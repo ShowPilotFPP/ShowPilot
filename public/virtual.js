@@ -130,6 +130,17 @@
     return me;
   }
 
+  // While nothing plays: the owner's sequence, lights only, on repeat. It runs on
+  // the server's clock, so everyone sees the same moment.
+  let rest = null;
+  function resting() {
+    const r = state.rest, k = r && r.lights ? r.id + '/' + r.lights.rev : '';
+    if ((rest ? rest.key : '') === k) return;
+    if (rest) rest.lights.stop();
+    rest = k ? { key: k, lights: Lights(r) } : null;
+    if (rest) rest.lights.want(serverNow() / 1000 % rest.lights.seconds);
+  }
+
   function choose() {
     if (!started || !state) return;
     const live = picked ? null : state.live;
@@ -221,6 +232,7 @@
           if (!edited && lookRev !== j.sceneRev) { const l = await get('/scene', { cache: 'no-store' }); if (!l.ok) throw new Error('scene'); const d = await l.json(); if (!edited) { look = d.scene; lookRev = d.rev; layoutKey = ''; } }
           if (!layout || layout.rev !== j.layoutRev) { const l = await get('/layout'); if (!l.ok) throw new Error('layout'); layout = await l.json(); layoutKey = ''; }
           if (!layoutKey) place();
+          resting();
           $('msg').hidden = true;
           if (!started) { $('hello').textContent = j.showName || 'Virtual show'; $('intro').textContent = j.live ? `Playing now: ${j.live.title}. Watch it live${j.live.sound ? ', in time with the music' : ''}.` : j.songs.length ? 'Pick a song and watch it with the lights in time.' : `${j.dark ? 'The lights are off for the night.' : 'The show isn’t playing right now.'} You can still look around.`; $('go').textContent = j.live || j.songs.length ? 'Watch the show' : 'Look around'; $('start').hidden = false; }
           choose();
@@ -239,7 +251,7 @@
   }
 
   // ---- drawing ----
-  let last = -1, idle = null, idleAt = 0;
+  let last = -1, source = null, idle = null, idleAt = 0;
   // Between songs: a soft warm shimmer, so the props are visible.
   function shimmer(now) {
     if (now - idleAt < 60) return;
@@ -252,10 +264,15 @@
     requestAnimationFrame(loop);
     if (!layoutKey) return;
     if (track && track.over) { track.stop(); track = null; picked = null; shown = ''; choose(); }
+    const from = track && track.lights ? track.lights : rest ? rest.lights : null;
+    if (from !== source) { source = from; last = -1; }
     if (track && track.lights) {
       const p = track.pos(), f = track.lights.frame(Math.max(0, p));
       if (f && f.f !== last) { scene.setColors(f.rgb); last = f.f; }
       else if (f === null && last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; }
+    } else if (rest) {
+      const f = rest.lights.frame(serverNow() / 1000 % rest.lights.seconds);
+      if (f && f.f !== last) { scene.setColors(f.rgb); last = f.f; }
     } else if (state && state.dark && !preview) { if (last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; } }
     else shimmer(now);
     if (track) { const n = track.length(); $('line').firstElementChild.style.width = (n ? Math.max(0, Math.min(100, track.pos() / n * 100)) : 0) + '%'; }
@@ -350,7 +367,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 
   // For the tests: what is shown and what is heard, right now.
-  window.__virtual = () => ({ title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
+  window.__virtual = () => ({ title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
   if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }

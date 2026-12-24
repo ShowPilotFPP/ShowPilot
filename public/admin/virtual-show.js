@@ -97,17 +97,20 @@
         q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : ''].filter(Boolean).join(' · '))),
         q.state === 'working' || q.state === 'waiting' ? null : h('div', { class: 'vs-line' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)))));
   }
-  // What stays on after the show ends, on repeat, until the lights go off.
-  function afterCard() {
-    const a = data.after, files = data.files || [];
-    const names = a && !files.includes(a.name) ? [a.name, ...files] : files;
+  // What the page shows after the last song, and while nothing plays at all.
+  function restCard() {
+    const files = data.files || [];
     const on = (n) => n.toLowerCase() === data.playingFile.replace(/\.fseq$/i, '').toLowerCase();
-    const words = !a ? '' : a.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : a.state === 'error' ? a.error : WORDS[a.state] || 'Not added yet';
-    return card('After the show (optional)',
-      row('Sequence', 'If your lights stay on after the last song, pick the sequence they show. The virtual show plays it on repeat for as long as your show player does, then goes dark. It doesn’t need music, and viewer control can be off.',
-        select('After the show', a ? a.name : '', [['', 'Nothing'], ...names.map((n) => [n, n + (on(n) ? ' (playing now)' : '')])], (v) => act('POST', '/after', { name: v }))),
-      !data.files && data.layout ? h('div', { class: 'sd-help' }, 'The list of sequences comes from the show player, which didn’t answer yet.') : null,
-      a ? h('div', { class: 'vs-line' }, h('span', { class: a.state === 'error' ? 'vs-bad' : 'sd-help' }, words), a.state === 'working' || a.state === 'waiting' ? null : btn('Add again', () => act('POST', '/songs/' + a.id), 'secondary', { disabled: !data.layout })) : null);
+    const choice = (key, title, text, none) => {
+      const a = data[key], names = a && !files.includes(a.name) ? [a.name, ...files] : files;
+      const words = !a ? '' : a.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : a.state === 'error' ? a.error : WORDS[a.state] || 'Not added yet';
+      return [row(title, text, h('div', { class: 'vs-name' }, select(title, a ? a.name : '', [['', none], ...names.map((n) => [n, n + (on(n) ? ' (playing now)' : '')])], (v) => act('POST', '/' + key, { name: v })))),
+        a ? h('div', { class: 'vs-line' }, h('span', { class: a.state === 'error' ? 'vs-bad' : 'sd-help' }, words), a.state === 'working' || a.state === 'waiting' ? null : btn('Add again', () => act('POST', '/songs/' + a.id), 'secondary', { disabled: !data.layout })) : null];
+    };
+    return card('Between shows (optional)',
+      choice('after', 'After the show', 'If your lights stay on after the last song, pick the sequence they show. The virtual show plays it on repeat for as long as your show player does. It doesn’t need music, and viewer control can be off.', 'Nothing'),
+      choice('rest', 'When nothing is playing', 'What people see while your show player is stopped: a sequence of your choice on repeat, without sound, instead of a soft glow. Only on the virtual show; your real lights stay as they are.', 'Soft glow'),
+      !data.files && data.layout ? h('div', { class: 'sd-help' }, 'The list of sequences comes from the show player, which didn’t answer yet.') : null);
   }
   function whoCard() {
     const s = data.settings;
@@ -234,7 +237,7 @@
 #vsRoot .vs-songs{max-height:26rem;overflow:auto}#vsRoot .vs-song{display:flex;justify-content:space-between;gap:.8rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--border)}#vsRoot .vs-song>:first-child{min-width:0}#vsRoot .vs-song .vs-line{margin:0;flex:none}
 #vsRoot .vs-bad{color:var(--status-danger);font-size:.88rem}#vsRoot .vs-warn{border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;padding:.6rem .8rem;font-size:.88rem;margin:.4rem 0}
 #vsRoot .vs-sub{font-weight:600;margin-top:1rem}#vsRoot .vs-line select{width:auto;flex:1;min-width:10rem}#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
-#vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-sl input[type=number]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;font:inherit}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
+#vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-row>.vs-name:last-child{flex:0 0 min(13rem,50%)}#vsRoot .vs-sl input[type=number]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;font:inherit}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
 #vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}}`;
   function render(force, saved) {
     if (!root() || !data) return;
@@ -251,7 +254,7 @@
     renderedKey = key;
     const top = (root().querySelector('.vs-songs') || {}).scrollTop || 0;
     document.getElementById('vsHouse').replaceChildren(houseCard());
-    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), afterCard(), whoCard(), lookCard());
+    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), restCard(), whoCard(), lookCard());
     root().querySelector('.vs-songs').scrollTop = top;
   }
   window.SPVirtual = {

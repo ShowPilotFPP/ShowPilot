@@ -20,11 +20,15 @@ With the show on, they see the song that's playing now, live. **Let people pick 
 
 ## After the show
 
-Do your lights stay on after the last song, showing one still scene until bedtime? Under **After the show**, pick that sequence from the list of files on your show player. It doesn't have to be one of your ShowPilot songs and doesn't need music.
+Do your lights stay on after the last song, showing one still scene until bedtime? Under **Between shows**, at **After the show**, pick that sequence from the list of files on your show player. It doesn't have to be one of your ShowPilot songs and doesn't need music.
 
-The virtual show keeps following your show player when viewer control goes off, so people see your last song to its end, then this sequence on repeat for as long as the player runs it. When the player stops, the virtual lights go off too, until something plays again. If ShowPilot restarts in the meantime, the props glow softly instead, as they do between songs.
+The virtual show keeps following your show player when viewer control goes off, so people see your last song to its end, then this sequence on repeat for as long as the player runs it. When the player stops, the virtual lights go off too, until something plays again (unless you picked a sequence for when nothing is playing). If ShowPilot restarts in the meantime, the props glow softly instead, as they do between songs.
 
 Pick it again with **Add again** after you change the sequence.
+
+## When nothing is playing
+
+While your show player is stopped, the props glow softly. To show one of your own sequences instead, pick it under **When nothing is playing**. It plays on repeat, without sound, day and night until the show starts, also after the after-show sequence has ended. It can be the same sequence as **After the show**. Your real lights aren't affected.
 
 **On a phone:** hold it sideways to see the whole show. The page goes full screen by itself where the browser allows it, and the control bar hides after a few seconds. Tap the picture to bring it back.
 

@@ -7,7 +7,7 @@
 // save by themselves. Everything visible is built with textContent.
 (function () {
   'use strict';
-  let working = '', choice = null, last = null, pinName = '', data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
+  let working = '', choice = null, last = null, pinName = '', pinsBefore = {}, data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
   const root = () => document.getElementById('vsRoot');
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -142,12 +142,15 @@
   function startPick(name) {
     const m = data.layout.models.find((x) => x.name === name), f = root().querySelector('iframe'); if (!m || !f) return;
     f.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    f.contentWindow.postMessage({ virtualPick: { name, asks: m.long ? [`Click where the left end of ${name} goes`, `Now the right end of ${name}`] : [m.count === 1 ? `Click where ${name} goes` : `Click where the bottom of ${name} goes`] } }, location.origin);
+    pinsBefore = data.settings.model.pins || {};
+    f.contentWindow.postMessage({ virtualPick: { name, corners: !!m.long, one: m.count === 1 ? `Click where ${name} goes` : `Click where the bottom of ${name} goes` } }, location.origin);
   }
   window.addEventListener('message', (e) => {
     const p = e.origin === location.origin && e.data && e.data.virtualPicked, f = root() && root().querySelector('iframe');
-    if (!p || !data || !f || e.source !== f.contentWindow || !p.points) return;
-    set({ model: { pins: { ...data.settings.model.pins, [p.name]: p.points } } }); render(true);
+    if (!p || !data || !f || e.source !== f.contentWindow) return;
+    // Cancelled or stepped back: as it was before.
+    const pins = { ...data.settings.model.pins }; if (p.points) pins[p.name] = p.points; else if (pinsBefore[p.name]) pins[p.name] = pinsBefore[p.name]; else delete pins[p.name];
+    set({ model: { pins } }); if (p.over) render(true);
   });
   function houseCard() {
     const s = data.settings, p = s.photo, m = s.model, show = s.scene === 'yard' && !s.house ? 'none' : s.scene;
@@ -169,7 +172,7 @@
       if (m.rev && !working && !choice && data.layout) {
         const props = data.layout.models.filter((x) => !x.big && !s.hidden.includes(x.name)), pins = m.pins || {};
         if (!props.some((x) => x.name === pinName)) pinName = (props.find((x) => x.long) || props[0] || {}).name || '';
-        kids.push(h('div', { class: 'vs-sub' }, 'Lights in the wrong place?'), help('Pick a prop, then click on the house in the preview where it goes. It stays there.'),
+        kids.push(h('div', { class: 'vs-sub' }, 'Lights in the wrong place?'), help('Pick a prop, then click on the house in the preview where it goes. For a roof line, click its left end, every corner, and its right end.'),
           h('div', { class: 'vs-line' }, select('Prop to place', pinName, props.map((x) => [x.name, x.name]), (v) => { pinName = v; }), btn('Click to place…', () => startPick(pinName), '')),
           Object.keys(pins).length ? h('div', { class: 'vs-line' }, h('span', { class: 'sd-help' }, 'Placed by you:'), Object.keys(pins).map((n) => btn(n + '  ✕', () => { const p = { ...data.settings.model.pins }; delete p[n]; put({ pins: p }); render(true); }, 'secondary', { title: 'Put ' + n + ' back where it was', 'aria-label': 'Put ' + n + ' back where it was' }))) : null);
       }

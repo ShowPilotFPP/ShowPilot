@@ -41,11 +41,11 @@ Under **House**, pick what stands behind your lights:
 
 The house in the model is made as wide as your roof lights and stood on the ground. A yard or driveway that comes with it is left out of the measuring. If it faces the wrong way, use **Turn a quarter**, then the sliders for the rest. If it's lying on its back, there's a button for that.
 
-Roof and wall lights are moved to the edge of the model's roof and onto its walls by themselves.
+Roof and wall lights are moved to the edge of the model's roof and onto its walls by themselves. A roof line drawn straight in xLights bends with the roof: along the eave, out around a porch or a garage that sticks out, and back.
 
 ### Lights in the wrong place?
 
-Pick the prop, press **Click to place**, and click on the house in the preview. A roof line asks for its left end, then its right end; anything else takes one click. Dragging still turns the view, so you can look from the side first. The prop stays on that spot of the house, even if you move the house later. Press the prop's name under **Placed by you** to put it back.
+Pick the prop, press **Click to place**, and click on the house in the preview. For a roof line, click its left end, every corner, and its right end, then **Done**; the lights follow as you go, and **Undo last** takes back a click. Anything else takes one click. Dragging still turns the view, so you can look from the side first. The prop stays on that spot of the house, even if you move the house later. Press the prop's name under **Placed by you** to put it back.
 
 If lights catch on a tree or bush in front of the house, turn off **Put the house lights on the model's surface**.
 

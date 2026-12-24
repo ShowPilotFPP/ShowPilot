@@ -298,21 +298,14 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   }
   // Props the owner put somewhere by clicking on the model (settings.model.pins,
   // in the file's 0..1 positions, so they stay put when the model is moved).
-  // Two points: the prop's left and right end. One: its middle at the bottom.
-  function pinned(q, st, M, at) {
+  // Two or more points: the prop's left end, any corners, its right end. One:
+  // its middle at the bottom.
+  function pinned(q, st, M) {
     const pts = (set.model.pins || {})[q.m.name]; if (!pts || !pts.length) return null;
     const S = pts.map(([x, y, z]) => [0, 1, 2].map((r) => M[r] * x + M[4 + r] * y + M[8 + r] * z + M[12 + r])), b = q.b, xyz = q.m.xyz, out = [];
     if (S.length === 1) { const [x, y, z] = S[0], one = q.n === 1, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y0 = one ? (b.y0 + b.y1) / 2 : b.y0; for (let i = 0; i < q.n; i++) out.push([x + (xyz[i * 3] - cx) * st.k, y + (xyz[i * 3 + 1] - y0) * st.k, z + (xyz[i * 3 + 2] - cz) * st.k + (q.ground ? 0 : 0.45)]); return out; }
-    const [A, B] = S, w = Math.max(1e-6, b.x1 - b.x0), f = Math.hypot(B[0] - A[0], B[1] - A[1]) / w;
-    // The prop's own ends, so a sloped one lies along the two points.
-    let l = 0, r = 0; for (let i = 0; i < q.n; i++) { if (xyz[i * 3] < xyz[l * 3]) l = i; if (xyz[i * 3] > xyz[r * 3]) r = i; }
-    for (let i = 0; i < q.n; i++) {
-      const t = (xyz[i * 3] - b.x0) / w, own0 = xyz[l * 3 + 1] + (xyz[r * 3 + 1] - xyz[l * 3 + 1]) * t;
-      const x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t + (xyz[i * 3 + 1] - own0) * f; let z = A[2] + (B[2] - A[2]) * t;
-      const s = at && at(x, y); if (s !== null && s !== undefined && s !== false && Math.abs(s - z) < 25) z = s;
-      out.push([x, y, z + 0.45]);
-    }
-    return out;
+    const { ts, ds, w } = straight(q);
+    return along(S, ts, (i, len) => ds[i] * len / w);
   }
   // The model seen from the street: how far forward its surface is, on a grid.
   const CELL = 0.3, GX = 400, GY = 300;
@@ -342,7 +335,46 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       }
       ys.sort((a, b) => a - b); return ys.length > 10 ? ys[ys.length >> 1] : null;
     };
+    // The roof's front edge from left to right as a line with corners: along the
+    // eave, out around a porch or garage and back. null when it's too uneven
+    // to tell (a rough scan).
+    at.edge = (x0, x1, top) => {
+      const lo = Math.max(1, Math.floor(top * 0.3 / CELL)), hi = Math.min(GY - 1, Math.floor(top / CELL)), raw = [];
+      for (let x = Math.max(0, Math.floor(x0 / CELL + GX / 2)); x <= Math.min(GX - 1, Math.floor(x1 / CELL + GX / 2)); x++) {
+        let z = -1e9, y = 0; for (let j = lo; j <= hi; j++) z = Math.max(z, g[j * GX + x]);
+        if (z < -1e8) continue; for (let j = hi; j >= lo; j--) if (g[j * GX + x] > z - 0.35) { y = j + 0.5; break; } raw.push([(x + 0.5 - GX / 2) * CELL, y * CELL, z]);
+      }
+      if (raw.length < 20) return null;
+      const mid = (a, k) => { const b = a.map((p) => p[k]).sort((m, n) => m - n); return b[b.length >> 1]; };
+      const col = raw.map((p, i) => { const w = raw.slice(Math.max(0, i - 3), i + 4); return [p[0], mid(w, 1), mid(w, 2)]; });
+      let parts = [[col[0]]]; for (let i = 1; i < col.length; i++) { if (Math.abs(col[i][2] - col[i - 1][2]) > 1.2) parts.push([]); parts[parts.length - 1].push(col[i]); }
+      parts = parts.filter((p) => p.length * CELL > 2.5); if (!parts.length || parts.length > 9) return null;
+      const line = [];
+      parts.forEach((p, i) => {
+        const n = Math.min(5, p.length), A = p.slice(0, n), B = p.slice(-n), ys = p.map((c) => c[1]).sort((m, k) => m - k);
+        // A gable's peak isn't an eave: such a part stays at its lower ends.
+        const even = ys[ys.length - 1] - ys[0] < 1.5, y = even ? ys[ys.length >> 1] : ys[Math.floor(ys.length * 0.08)], za = mid(A, 2), zb = mid(B, 2), out = 0.3;
+        const l = i && zPrev < za ? -out : 0, r = i + 1 < parts.length && parts[i + 1][0][2] < zb ? out : 0; line.push([p[0][0] + l, y, za], [p[p.length - 1][0] + r, y, zb]); zPrev = zb;
+      });
+      return line;
+    };
+    let zPrev = 0;
     return at;
+  }
+  // Pixels spread evenly along a line with corners, like a strip of lights
+  // bent around them. off: how far each is from its prop's own straight line.
+  function along(line, ts, off) {
+    const len = [0]; for (let i = 1; i < line.length; i++) len.push(len[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1], line[i][2] - line[i - 1][2]));
+    const all = len[len.length - 1];
+    return ts.map((t, k) => { const s = Math.max(0, Math.min(1, t)) * all; let i = 1; while (i < line.length - 1 && len[i] < s) i++; const f = (s - len[i - 1]) / Math.max(1e-6, len[i] - len[i - 1]), a = line[i - 1], b = line[i]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f + off(k, all), a[2] + (b[2] - a[2]) * f + 0.45]; });
+  }
+  // Where each pixel is along its own prop (0 left … 1 right), and how far off
+  // the straight line between the prop's two ends.
+  function straight(q) {
+    const xyz = q.m.xyz, b = q.b, w = Math.max(1e-6, b.x1 - b.x0); let l = 0, r = 0;
+    for (let i = 0; i < q.n; i++) { if (xyz[i * 3] < xyz[l * 3]) l = i; if (xyz[i * 3] > xyz[r * 3]) r = i; }
+    const ts = [], ds = []; for (let i = 0; i < q.n; i++) { const t = (xyz[i * 3] - b.x0) / w; ts.push(t); ds.push(xyz[i * 3 + 1] - xyz[l * 3 + 1] - (xyz[r * 3 + 1] - xyz[l * 3 + 1]) * t); }
+    return { ts, ds, w };
   }
   // One prop's pixels onto the surface; a stray bump or hole is evened out.
   function cling(q, st, at, lift) {
@@ -375,10 +407,13 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       const dot = s.sizes === 'auto' ? (flood ? 1.1 : Math.max(0.16, Math.min(0.62, gap ? gap * 0.62 : 0.4)) * (s.pixel || 1)) : Math.max(0.06, Math.min(40, big));
       const parts = q.off ? 0 : Math.max(1, Math.min(8, Math.round((q.b.x1 - q.b.x0) * k / 14)));
       const first = clusters.length;
-      const pin = placed && !q.off ? pinned(q, st, placed.M, s.model.snap !== false ? front : null) : null;
-      const on = !pin && near && q.house && !q.off ? cling(q, st, near, lift) : null;
+      const pin = placed && !q.off ? pinned(q, st, placed.M) : null;
+      // A roof line follows the roof's front edge, porch and all.
+      const roof = !pin && near && q.house && !q.off && q.n > 5 && (q.b.x1 - q.b.x0) * k > 35 && q.b.y1 - q.b.y0 < (q.b.x1 - q.b.x0) * 0.12 ? near.edge((q.b.x0 - midX) * k - 1, (q.b.x1 - midX) * k + 1, placed.top) : null;
+      const bent = roof && (() => { const { ts, ds, w } = straight(q), up = (s.model.lights || 1); return along(roof.map((p) => [p[0], p[1] * up, p[2]]), ts, (n, len) => ds[n] * len / w); })();
+      const on = !pin && !bent && near && q.house && !q.off ? cling(q, st, near, lift) : null;
       // A star follows its tree there.
-      const tree = !pin && placed && q.on ? pinned({ ...q, m: { name: q.on.m.name, xyz: q.m.xyz }, b: q.on.b, ground: true }, st, placed.M, null) : null, to = pin || tree;
+      const tree = !pin && placed && q.on ? pinned({ ...q, m: { name: q.on.m.name, xyz: q.m.xyz }, b: q.on.b, ground: true }, st, placed.M) : null, to = pin || bent || tree;
       for (let j = 0; j < parts; j++) clusters.push({ x: 0, y: 0, z: 0, n: 0, w: 0 });
       for (let j = 0; j < q.n; j++, i++) {
         const x = to ? to[j][0] : (q.m.xyz[j * 3] - midX) * k, y = to ? to[j][1] : (q.m.xyz[j * 3 + 1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (q.m.xyz[j * 3 + 2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
@@ -531,8 +566,14 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   }
   // What's under a point of the page: a spot on the model (or on the ground
   // beside it), in the file's 0..1 positions. For the owner's clicks.
-  function spotAt(px, py) {
+  // edge: roof edges are thin, so take what's nearest within a few pixels.
+  function spotAt(px, py, edge) {
     if (!geo || !geo.placed || !own || !own.ready || !lastM) return null;
+    let best = ray(px, py);
+    if (edge) for (const r of [4, 8]) for (let i = 0; i < 8; i++) { const q = ray(px + Math.cos(i * Math.PI / 4) * r, py + Math.sin(i * Math.PI / 4) * r); if (q && q.hit && (!best || !best.hit || q.near < best.near * 0.985)) best = q; }
+    return best && best.p;
+  }
+  function ray(px, py) {
     const r = canvas.getBoundingClientRect(), nx = (px - r.left) / r.width * 2 - 1, ny = 1 - (py - r.top) / r.height * 2, V = invert(lastM), un = (z) => { const v = [0, 1, 2, 3].map((i) => V[i] * nx + V[4 + i] * ny + V[8 + i] * z + V[12 + i]); return [v[0] / v[3], v[1] / v[3], v[2] / v[3]]; };
     const W4 = invert(geo.placed.M), into = (p) => [0, 1, 2].map((i) => W4[i] * p[0] + W4[4 + i] * p[1] + W4[8 + i] * p[2] + W4[12 + i]);
     const a = un(-1), b = un(1), O = into(a), E = into(b), d = E.map((v, i) => v - O[i]), P = own.at, I = own.idx, q = 1 / 65535; let best = 2;
@@ -543,8 +584,8 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       const cx = sy * uz - sz * uy, cy = sz * ux - sx * uz, cz = sx * uy - sy * ux, v = f * (d[0] * cx + d[1] * cy + d[2] * cz); if (v < 0 || u + v > 1) continue;
       const w = f * (vx * cx + vy * cy + vz * cz); if (w > 0 && w < best) best = w;
     }
-    if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return into(g); }
-    return O.map((v, i) => v + d[i] * best);
+    if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return { p: into(g), hit: false, near: 1e9 }; }
+    return { p: O.map((v, i) => v + d[i] * best), hit: true, near: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * best };
   }
   return { setLayout, setColors, draw, reset, spotAt, hold() { cam.held = true; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };

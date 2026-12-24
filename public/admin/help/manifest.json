@@ -4,7 +4,7 @@
   "sections": [
     { "title": "Start here", "docs": ["getting-started", "how-it-works", "signing-in"] },
     { "title": "Show control", "docs": ["dashboard", "fpp-monitor", "sequences", "psas", "triggers", "lyrics", "queue", "messages", "visitors", "stats"] },
-    { "title": "Viewer page", "docs": ["viewer-editor", "viewer-help-faq", "viewer-effects", "viewer-phone", "viewer-schedule", "viewer-globalcss", "viewer-translation", "settings-show-display"] },
+    { "title": "Viewer page", "docs": ["viewer-editor", "viewer-help-faq", "viewer-effects", "viewer-phone", "viewer-schedule", "viewer-globalcss", "viewer-translation", "settings-show-display", "virtual-show"] },
     { "title": "Settings", "docs": ["settings-general", "settings-jukebox", "settings-voting", "settings-race", "settings-show-buttons", "settings-audio", "settings-app", "settings-showpilot-app", "settings-safeguards", "settings-public-access", "settings-backup", "settings-cockpit", "settings-home-assistant", "settings-updates", "settings-debug"] },
     { "title": "Player, tools & users", "docs": ["plugin", "tools-normalizer", "tools-announcer", "users"] },
     { "title": "Guides", "docs": ["phone-audio", "fpp-plugin", "templates", "cockpit", "troubleshooting"] }
@@ -46,6 +46,7 @@
     "settings-backup":       { "title": "Backup & Restore", "area": "Settings", "file": "settings-backup.md", "context": ["settings/backup"] },
     "settings-cockpit":      { "title": "Cockpit settings", "area": "Settings", "file": "settings-cockpit.md", "context": ["settings/cockpit"] },
     "settings-home-assistant": { "title": "Home Assistant", "area": "Settings", "file": "settings-home-assistant.md", "context": ["settings/home-assistant"] },
+    "virtual-show":            { "title": "Virtual Show", "area": "Viewer page", "file": "virtual-show.md", "context": ["virtual"] },
     "settings-show-display":   { "title": "Show Display", "area": "Viewer page", "file": "settings-show-display.md", "context": ["display", "settings/show-display"] },
     "settings-updates":      { "title": "Updates", "area": "Settings", "file": "settings-updates.md", "context": ["settings/updates"], "hideHosted": true },
     "settings-debug":        { "title": "Debug", "area": "Settings", "file": "settings-debug.md", "context": ["settings/debug"] },

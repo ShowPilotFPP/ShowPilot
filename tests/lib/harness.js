@@ -50,11 +50,13 @@ async function startShowPilot() {
   fs.writeFileSync(path.join(app, 'config.js'),
     `const c = require('./config.example.js');\nmodule.exports = { ...c, port: ${port}, host: '127.0.0.1', trustProxy: false, demoMode: false };\n`);
 
+  // The show player's own files (layout, sequences, music): none until a step adds some.
+  const player = await require('./virtualfixture').startPlayer({});
   const logPath = path.join(dir, 'server.log');
   const log = fs.openSync(logPath, 'a');
   const child = spawn(process.execPath, ['server.js'], {
     cwd: app,
-    env: { ...process.env, SHOWPILOT_SHOW_TOKEN: SHOW_TOKEN, SHOWPILOT_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test',
+    env: { ...process.env, SHOWPILOT_TEST_PLAYER: player.url, SHOWPILOT_SHOW_TOKEN: SHOW_TOKEN, SHOWPILOT_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test',
       // Throwaway test servers never send the anonymous install count (and so never show its notice).
       SHOWPILOT_NO_INSTALL_COUNT: '1' },
     stdio: ['ignore', log, log],
@@ -88,6 +90,7 @@ async function startShowPilot() {
 
   return {
     dir, app, port, base, db, logPath,
+    playerFiles: player.files,
     showToken: SHOW_TOKEN,
     cookieName: COOKIE,
     adminToken,
@@ -101,6 +104,7 @@ async function startShowPilot() {
     log: () => tail(logPath, 60),
     async stop() {
       try { db.close(); } catch {}
+      player.close();
       if (child.exitCode === null) {
         child.kill('SIGTERM');
         await new Promise(r => { const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} r(); }, 3000); child.once('exit', () => { clearTimeout(t); r(); }); });

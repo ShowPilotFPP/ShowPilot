@@ -170,6 +170,7 @@ app.use('/api/plugin', require('./routes/plugin'));
 // Home Assistant (v0.33.288-beta.22+, lib/integrations.js): status and the
 // live viewer page, with keys of its own (Settings → Home Assistant).
 app.use('/api/integration', require('./lib/integrations').router());
+app.use('/api/admin/virtual', adminRouter.requireAdmin, require('./lib/virtual-show').adminRouter());
 app.use('/api/admin/integrations', adminRouter.requireAdmin, require('./lib/integrations').adminRouter());
 
 // Admin API (mount BEFORE /api/viewer to avoid prefix collisions).
@@ -261,6 +262,8 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
   });
   app.use('/api/display', r);
 }
+// Virtual show (lib/virtual-show.js): the lights drawn on a page of their own.
+app.use('/api/virtual', require('./lib/virtual-show').publicRouter());
 app.use('/api', require('./routes/viewer'));
 
 // ============================================================
@@ -764,6 +767,12 @@ app.get('/display', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   res.sendFile(path.join(__dirname, 'public', 'display.html'));
+});
+// Virtual show: the page itself; /api/virtual/state decides who may watch.
+app.get('/virtual', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.sendFile(path.join(__dirname, 'public', 'virtual.html'));
 });
 // Admin preview (v0.33.288-beta.21+, GitHub #127): its own address, only for
 // signed-in admins; anyone else goes to the normal page. The show's normal

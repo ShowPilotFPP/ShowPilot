@@ -1,0 +1,76 @@
+# Virtual Show
+
+The virtual show is a page that draws your props and plays your real sequences on them, in time with the music. It's for people who can't make it out to the show. It's a test version for now.
+
+It's a page of its own. Nothing is added to your viewer page; link to it from there, or from anywhere else, if you want to.
+
+## Setting it up
+
+1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Untick props visitors shouldn't see, such as lights inside the house.
+2. **Add songs.** Add one song to try it, or **Add all songs**. All songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add all songs**.
+3. **Choose who can watch.** Off (only you, while signed in), people with the private link, or anyone.
+
+Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence.
+
+## What people see
+
+With the show on, they see the song that's playing now, live. **Let people pick a song when they like** also lets them play any song that's ready. Drag to look around, pinch or scroll to zoom.
+
+**Walking around:** press an arrow key, or the walking button. Up and down walk, left and right turn, **A** and **D** step sideways, Shift goes faster, and dragging looks around. On a phone, move with the round pad. Esc or the reset button goes back to the normal view. People can go anywhere on the property but not through the house. If your 3D house comes with its yard, the edges of that yard are the property lines; otherwise it's an area around the house. There's no walking with **My photo**, since a photo is flat.
+
+## After the show
+
+Do your lights stay on after the last song, showing one still scene until bedtime? Under **After the show**, pick that sequence from the list of files on your show player. It doesn't have to be one of your ShowPilot songs and doesn't need music.
+
+The virtual show keeps following your show player when viewer control goes off, so people see your last song to its end, then this sequence on repeat for as long as the player runs it. When the player stops, the virtual lights go off too, until something plays again. If ShowPilot restarts in the meantime, the props glow softly instead, as they do between songs.
+
+Pick it again with **Add again** after you change the sequence.
+
+## The music
+
+The lights follow the sound, so they stay in time. There's no download button and the file is sent scrambled, but someone determined can always record what they hear.
+
+The distance limit for phone audio doesn't apply to this page, because its viewers aren't at the show. Make sure your music license covers that before making it public.
+
+## Your house
+
+Under **House**, pick what stands behind your lights:
+
+- **A plain house**, sized to your roof lights. This is what you get to begin with.
+- **My 3D model**: your real house. Drop the file in, or choose it. GLB works best; glTF, OBJ, FBX, DAE, USDZ, PLY, STL and ZIP files work too. An OBJ is only the shape: choose its MTL file and pictures along with it, or a ZIP with all of them. If something was missing, **Add the missing files** adds just those. If there's more than one model in a ZIP, you're asked which one is the house.
+- **My photo**: a picture of the front of your house. Use the same one as your xLights background and line it up with the sliders.
+- **No house**.
+
+### Getting a 3D model of your house
+
+- **From xLights**: if your layout already has a 3D house in it, press **Use the house from xLights**. It comes from the show player, so upload once with FPP Connect and **Models** ticked first. It lands where it is in xLights.
+- **With your phone**: a 3D scanning app can build one from photos you take while walking along the front of the house. Do it in daylight, then export it as GLB or glTF.
+- **Drawn**: from a 3D drawing program, exported in one of the formats above.
+
+### Lining it up
+
+The house in the model is made as wide as your roof lights and stood on the ground. A yard or driveway that comes with it is left out of the measuring. If it faces the wrong way, use **Turn a quarter**, then the sliders for the rest. If it's lying on its back, there's a button for that.
+
+Roof and wall lights are moved to the edge of the model's roof and onto its walls by themselves. A roof line drawn straight in xLights bends with the roof: along the eave, out around a porch or a garage that sticks out, and back.
+
+### Lights in the wrong place?
+
+Pick the prop, press **Click to place**, and click on the house in the preview. For a roof line, click its left end, every corner, and its right end, then **Done**; the lights follow as you go, and **Undo last** takes back a click. Anything else takes one click. Dragging still turns the view, so you can look from the side first. The prop stays on that spot of the house, even if you move the house later. Press the prop's name under **Placed by you** to put it back.
+
+If lights catch on a tree or bush in front of the house, turn off **Put the house lights on the model's surface**.
+
+Big models are cut down to about 220,000 triangles so phones can draw them. The work is done in your browser and the original file isn't kept.
+
+## Props the wrong size?
+
+An xLights picture isn't to scale, so a big tree can come out twice its real height next to a candy cane. Under **How tall are they really?**, type the height in feet of the ones that look wrong. Props with the same name and a number (Tree 1, Tree 2) share one box, and a star on top counts with its tree. Empty the box to go back to the xLights size, which is the gray number.
+
+Feet are measured against your house: from the size of your 3D model, or from the edge of the roof when the model has no usable scale. A 3D layout keeps its own sizes, so there are no boxes for it.
+
+## Pixel sizes
+
+Normally each prop is drawn at its **Pixel Size** from xLights, so a flood set to 100 is big and a seed pixel small. Change it in xLights, upload with **Models** ticked and press **Get the layout again**. **Bigger or smaller** changes all of them together; **Automatic** works the size out from the distance between pixels instead.
+
+A flat xLights layout is stood up into a yard: props lower on your xLights picture come nearer. A 3D layout is used as it is.
+
+Very large matrices (over 20,000 pixels) aren't drawn.

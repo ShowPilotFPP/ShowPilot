@@ -24,7 +24,7 @@
   const GROUPS = [
     ['Show', ['dashboard', 'fpp', 'sequences', 'queue', 'psas', 'triggers', 'lyrics']],
     ['Audience', ['messages', 'visitors', 'stats']],
-    ['Look', ['viewer', 'display']],
+    ['Look', ['viewer', 'display', 'virtual']],
     ['System', ['settings', 'plugin', 'tools', 'users']],
   ];
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -460,7 +460,7 @@
   // ---------- Menu labels and counts, as in the redesign ----------
   function menuLabels() {
     const set = (tab, label) => { const b = document.querySelector('.spn-rail .spn-item[data-tab="' + tab + '"] .spn-label'); if (b) b.textContent = label; };
-    set('viewer', 'Viewer page'); set('display', 'Show display'); set('plugin', 'FPP plugin');
+    set('viewer', 'Viewer page'); set('display', 'Show display'); set('virtual', 'Virtual show'); set('plugin', 'FPP plugin');
     // Requests waiting, next to Queue (Messages already has its unread count).
     const q = document.querySelector('.spn-rail .spn-item[data-tab="queue"]');
     if (!q) return;

@@ -12,9 +12,9 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=268"></script>
+  <script src="/admin/ui-new.js?v=269"></script>
   <link rel="stylesheet" href="/admin/ui-studio.css?v=13">
-  <script src="/admin/ui-studio.js?v=12"></script>
+  <script src="/admin/ui-studio.js?v=13"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
@@ -24,6 +24,8 @@
   <script src="/admin/lyrics.js?v=18"></script>
   <script src="/admin/home-assistant.js?v=1"></script>
   <script src="/admin/show-display.js?v=18"></script>
+  <script src="/admin/virtual-model.js?v=2"></script>
+  <script src="/admin/virtual-show.js?v=7"></script>
   <script src="/admin/visitors.js?v=4"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
@@ -2195,7 +2197,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.69</span>
+        <span class="app-version">v0.33.290-beta.70</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2264,6 +2266,7 @@
       <button class="tab-btn" data-tab="stats" onclick="switchMainTab('stats')">Stats</button>
       <button class="tab-btn" data-tab="viewer" onclick="switchMainTab('viewer')">Viewer Page</button>
       <button class="tab-btn" data-tab="display" onclick="switchMainTab('display')">Show Display</button>
+      <button class="tab-btn" data-tab="virtual" onclick="switchMainTab('virtual')">Virtual Show</button>
       <button class="tab-btn" data-tab="settings" onclick="switchMainTab('settings')">Settings</button>
       <button class="tab-btn" data-tab="plugin" onclick="switchMainTab('plugin')">Plugin</button>
       <button class="tab-btn" data-tab="tools" onclick="switchMainTab('tools')">Tools</button>
@@ -3031,6 +3034,11 @@
            ============================================================ -->
       <div class="tab-pane" data-pane="display">
         <div id="sdRoot"></div>
+      </div>
+
+      <!-- TAB: VIRTUAL SHOW (public/admin/virtual-show.js) -->
+      <div class="tab-pane" data-pane="virtual">
+        <div id="vsRoot"></div>
       </div>
 
       <div class="tab-pane" data-pane="viewer">
@@ -5349,6 +5357,8 @@
       if (window.SPTriggers) { if (name === 'triggers') window.SPTriggers.open(); else window.SPTriggers.close(); }
       // Show Display page (beta.50; was a Settings tab).
       if (name === 'display' && window.SPShowDisplay) window.SPShowDisplay.open();
+      // Virtual Show page; leaving it stops the preview (and its sound).
+      if (window.SPVirtual) { if (name === 'virtual') window.SPVirtual.open(); else window.SPVirtual.close(); }
       // Lyrics page (v0.33.290-beta.1).
       if (window.SPLyrics) { if (name === 'lyrics') window.SPLyrics.open(); else window.SPLyrics.close(); }
       // Visitors page polls only while it's showing (v0.33.288-beta.1).

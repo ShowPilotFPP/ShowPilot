@@ -1,0 +1,61 @@
+Feature: Virtual show (watching the lights from anywhere)
+
+Scenario: It is off until the owner turns it on, and private needs its link
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When someone far away opens the virtual show
+  Then the virtual show says "The virtual show isn’t on"
+  Given the virtual show is private
+  When someone far away opens the virtual show without its key
+  Then the virtual show says "needs its private link"
+
+Scenario: The live song plays with its lights in time with the sound
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  And the virtual show is private
+  And the show player plays "Alpha"
+  When someone far away opens the virtual show
+  Then the virtual show says "Playing now: Alpha"
+  When they press Watch
+  Then the virtual show plays "Alpha" with its sound, live
+  And the virtual show's lights stay within 60 ms of its sound
+  And the virtual show has no media player, and its sound isn't sent as a playable file
+  When the show player plays "Bravo"
+  Then the virtual show plays "Bravo" with its sound, live
+
+Scenario: Only the live song is given out, unless people may pick songs
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Delta"
+  And the virtual show has the layout and the songs "Alpha" and "Delta"
+  And the virtual show is public
+  And the show player plays "Alpha"
+  Then the virtual show won't give out the lights or sound of "Delta"
+  Given the virtual show is public and lets people pick songs
+  When someone far away opens the virtual show
+  And they press Watch
+  And they pick "Delta" from the virtual show's list
+  Then the virtual show plays "Delta" with its sound, as a replay
+
+Scenario: The scene after the show plays with viewer control off, then the lights go off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  And the virtual show is public
+  And the virtual show plays the player's file "Night Scene" after the show
+  When the show player plays "Alpha"
+  And the mode is Off
+  And someone far away opens the virtual show
+  Then the virtual show says "Playing now: Alpha"
+  When they press Watch
+  And the show player runs "Night Scene" without music, 27 seconds in
+  Then the virtual show runs "Night Scene" live, without sound, past its end
+  When the show player goes quiet
+  Then the virtual show says "The lights are off for the night"
+
+Scenario: The owner's own house is what people see
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the virtual show is private
+  Then the owner adds a 3D house to the virtual show, and a broken one is refused

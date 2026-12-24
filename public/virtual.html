@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070b18">
+<link rel="icon" href="/favicons/favicon-monogram.svg">
+<title>Virtual show</title>
+<style>
+  :root { color-scheme: dark; --ink: #f3f1ea; --soft: #a9b3c9; --warm: #ffcf7d; --panel: rgba(9, 14, 30, .78); --line: rgba(255, 255, 255, .13); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #070b18; color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  #bar { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; max-width: 720px; margin: 0 auto; }
+  #cover { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; flex: none; }
+  #what { flex: 1; min-width: 0; }
+  #title, #sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title { font-weight: 650; }
+  #sub { color: var(--soft); font-size: .86rem; }
+  #line { height: 3px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  #line i { display: block; height: 100%; width: 0; background: var(--warm); }
+  .ib { width: 44px; height: 44px; flex: none; border-radius: 10px; border: 1px solid var(--line); background: transparent; display: grid; place-items: center; }
+  .ib:hover { background: rgba(255, 255, 255, .08); }
+  .ib svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #start, #msg { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 14px; }
+  #start { background: radial-gradient(ellipse at 50% 60%, rgba(7, 11, 24, .35), rgba(7, 11, 24, .82)); }
+  #msg { background: #070b18; }
+  h1 { font-size: clamp(1.6rem, 5vw, 2.6rem); margin: 0; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+  #start p, #msg p { margin: 0; color: var(--soft); max-width: 34rem; }
+  #go { border: 0; border-radius: 999px; background: var(--warm); color: #231703; font-weight: 700; padding: 14px 30px; font-size: 1.05rem; margin-top: 6px; }
+  #pick { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: var(--warm); color: #231703; font-weight: 650; padding: 8px 10px 8px 16px; border-radius: 12px; max-width: calc(100vw - 24px); }
+  #pick button { border: 1px solid rgba(0, 0, 0, .35); background: none; border-radius: 8px; padding: 5px 10px; }
+  .ib[aria-pressed=true]#walk { background: var(--warm); color: #231703; }
+  #stick { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px); width: 124px; height: 124px; border-radius: 50%; background: rgba(9, 14, 30, .45); border: 1px solid var(--line); touch-action: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(255, 255, 255, .3); pointer-events: none; }
+  #hint { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: .92rem; text-align: center; width: max-content; max-width: calc(100vw - 24px); pointer-events: none; }
+  #list { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 82px); width: min(360px, calc(100vw - 24px)); max-height: 55vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
+  #list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 11px; border-radius: 9px; }
+  #list button:hover { background: rgba(255, 255, 255, .08); }
+  #list small { color: var(--soft); display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The light show"></canvas>
+<div id="list" hidden></div>
+<div id="bar" hidden>
+  <img id="cover" alt="" hidden>
+  <div id="what"><div id="title"></div><div id="sub"></div><div id="line" hidden><i></i></div></div>
+  <button class="ib" id="songs" title="Songs" aria-label="Songs" hidden><svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M19 5v11"/><circle cx="17" cy="17" r="2.4"/></svg></button>
+  <button class="ib" id="mute" title="Mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5" style="display:none"/></svg></button>
+  <button class="ib" id="walk" title="Walk around" aria-label="Walk around" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.2" r="1.7"/><path d="M12.6 8.2 9.4 10v3.4M12.6 8.2l-.8 5.6 3 2.8.8 4.4M11.8 13.8l-1.4 3.4-3 3.8M12.8 8.4l2.4 3 3 .8"/></svg></button>
+  <button class="ib" id="center" title="Reset the view" aria-label="Reset the view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></button>
+</div>
+<div id="stick" hidden aria-hidden="true"><i></i></div>
+<div id="hint" role="status" hidden></div>
+<div id="pick" hidden><span id="pickT"></span><button id="pickB" hidden>Undo last</button><button id="pickD" hidden>Done</button><button id="pickX">Cancel</button></div>
+<div id="start" hidden><h1 id="hello"></h1><p id="intro"></p><button id="go">Watch the show</button></div>
+<div id="msg" hidden><h1 id="msgT"></h1><p id="msgP"></p></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/virtual-scene.js?v=9"></script>
+<script src="/virtual.js?v=8"></script>
+</body>
+</html>

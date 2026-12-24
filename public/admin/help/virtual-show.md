@@ -26,6 +26,8 @@ The virtual show keeps following your show player when viewer control goes off, 
 
 Pick it again with **Add again** after you change the sequence.
 
+**On a phone:** hold it sideways to see the whole show. The page goes full screen by itself where the browser allows it, and the control bar hides after a few seconds. Tap the picture to bring it back.
+
 ## The music
 
 The lights follow the sound, so they stay in time. There's no download button and the file is sent scrambled, but someone determined can always record what they hear.

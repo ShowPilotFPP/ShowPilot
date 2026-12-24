@@ -270,7 +270,7 @@
   }
   $('go').onclick = () => {
     openSound();
-    started = true; $('start').hidden = true; shown = '';
+    started = true; $('start').hidden = true; shown = ''; full(); wake();
     if (state && !state.live && state.songs.length) $('list').hidden = false;
     choose(); paint();
   };
@@ -313,6 +313,37 @@
     s.addEventListener('pointermove', (e) => { if (e.pointerId === id) put(e); });
     s.addEventListener('pointerup', off); s.addEventListener('pointercancel', off);
   }
+
+  // ---- a phone held sideways ----
+  // Full screen, so the browser's own bars don't take half the picture. A page
+  // may only ask for that during a touch or while the phone is being turned;
+  // when turning isn't enough, the next touch does it. Leaving full screen by
+  // hand is respected until the phone is turned again. Browsers without it
+  // still get the slim bar that hides itself.
+  const phone = touch && !preview && Math.min(screen.width, screen.height) < 600;
+  const flat = matchMedia('(orientation: landscape)');
+  const sideways = () => { const o = screen.orientation && screen.orientation.type; return o ? o.startsWith('landscape') : flat.matches; };
+  let ours = false, left = false, awayTimer = null;
+  function full() {
+    const el = document.documentElement;
+    if (!phone || left || !el.requestFullscreen || document.fullscreenElement || !sideways()) return;
+    try { Promise.resolve(el.requestFullscreen({ navigationUI: 'hide' })).then(() => { ours = true; }, () => {}); } catch (_) {}
+  }
+  function turned() {
+    left = false; wake(); $('turn').hidden = !phone || sideways();
+    if (sideways()) full(); else if (ours && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', turned); else flat.addEventListener('change', turned);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { if (ours && sideways()) left = true; ours = false; } });
+  // The bar goes away after a few seconds; a tap brings it back.
+  function wake() {
+    $('bar').classList.remove('away'); clearTimeout(awayTimer);
+    if (phone) awayTimer = setTimeout(() => { if (!$('list').hidden) return wake(); $('bar').classList.add('away'); }, 4000);
+  }
+  let downAt = null;
+  addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; if ($('bar').contains(e.target)) wake(); }, true);
+  addEventListener('pointerup', (e) => { full(); if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 10) wake(); }, true);
+  if (phone) $('turn').hidden = sideways();
   $('c').addEventListener('pointerdown', () => { $('list').hidden = true; });
   $('c').addEventListener('webglcontextlost', (e) => e.preventDefault());
   $('c').addEventListener('webglcontextrestored', () => location.reload());

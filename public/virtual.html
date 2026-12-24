@@ -43,6 +43,19 @@
   #list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 11px; border-radius: 9px; }
   #list button:hover { background: rgba(255, 255, 255, .08); }
   #list small { color: var(--soft); display: block; }
+  #turn { font-size: .92rem; }
+  /* A phone held sideways: a slim bar that steps aside (virtual.js). */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #bar { max-width: 540px; padding: 5px 8px 5px 12px; gap: 6px; bottom: max(8px, env(safe-area-inset-bottom)); border-radius: 12px; transition: opacity .3s, transform .3s; }
+    #bar .ib { width: 40px; height: 40px; }
+    #cover, #sub { display: none; }
+    #title { font-size: .92rem; }
+    #line { margin-top: 3px; }
+    #list { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); max-height: calc(100% - 84px); }
+    #stick { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); }
+    #bar.away:not(:has(:focus-visible)) { opacity: 0; transform: translateY(16px); pointer-events: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { #bar { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -59,10 +72,10 @@
 <div id="stick" hidden aria-hidden="true"><i></i></div>
 <div id="hint" role="status" hidden></div>
 <div id="pick" hidden><span id="pickT"></span><button id="pickB" hidden>Undo last</button><button id="pickD" hidden>Done</button><button id="pickX">Cancel</button></div>
-<div id="start" hidden><h1 id="hello"></h1><p id="intro"></p><button id="go">Watch the show</button></div>
+<div id="start" hidden><h1 id="hello"></h1><p id="intro"></p><button id="go">Watch the show</button><p id="turn" hidden>Turn your phone sideways to see the whole show.</p></div>
 <div id="msg" hidden><h1 id="msgT"></h1><p id="msgP"></p></div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/virtual-scene.js?v=9"></script>
-<script src="/virtual.js?v=8"></script>
+<script src="/virtual.js?v=9"></script>
 </body>
 </html>

@@ -18,6 +18,14 @@ With the show on, they see the song that's playing now, live. **Let people pick 
 
 **Walking around:** press an arrow key, or the walking button. Up and down walk, left and right turn, **A** and **D** step sideways, Shift goes faster, and dragging looks around. On a phone, move with the round pad. Esc or the reset button goes back to the normal view. People can go anywhere on the property but not through the house. If your 3D house comes with its yard, the edges of that yard are the property lines; otherwise it's an area around the house. There's no walking with **My photo**, since a photo is flat.
 
+## After the show
+
+Do your lights stay on after the last song, showing one still scene until bedtime? Under **After the show**, pick that sequence from the list of files on your show player. It doesn't have to be one of your ShowPilot songs and doesn't need music.
+
+The virtual show keeps following your show player when viewer control goes off, so people see your last song to its end, then this sequence on repeat for as long as the player runs it. When the player stops, the virtual lights go off too, until something plays again. If ShowPilot restarts in the meantime, the props glow softly instead, as they do between songs.
+
+Pick it again with **Add again** after you change the sequence.
+
 ## The music
 
 The lights follow the sound, so they stay in time. There's no download button and the file is sent scrambled, but someone determined can always record what they hear.

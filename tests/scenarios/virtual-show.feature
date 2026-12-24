@@ -38,6 +38,23 @@ Scenario: Only the live song is given out, unless people may pick songs
   And they pick "Delta" from the virtual show's list
   Then the virtual show plays "Delta" with its sound, as a replay
 
+Scenario: The scene after the show plays with viewer control off, then the lights go off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  And the virtual show is public
+  And the virtual show plays the player's file "Night Scene" after the show
+  When the show player plays "Alpha"
+  And the mode is Off
+  And someone far away opens the virtual show
+  Then the virtual show says "Playing now: Alpha"
+  When they press Watch
+  And the show player runs "Night Scene" without music, 27 seconds in
+  Then the virtual show runs "Night Scene" live, without sound, past its end
+  When the show player goes quiet
+  Then the virtual show says "The lights are off for the night"
+
 Scenario: The owner's own house is what people see
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the virtual show is private

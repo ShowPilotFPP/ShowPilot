@@ -91,7 +91,7 @@
   function Track(song, live) {
     const lights = song.lights ? Lights(song) : null;
     let src = null, gain = null, t0 = 0, buf = null, dead = false, startPos = 0, begun = live ? null : 0;
-    const livePos = () => { const l = track && track.live && state.live && state.live.id === song.id ? state.live : live; return l.pos + (serverNow() - l.atMs) / 1000; };
+    const livePos = () => { const l = track && track.live && state.live && state.live.id === song.id ? state.live : live; const p = l.pos + (serverNow() - l.atMs) / 1000; return song.loop && lights ? Math.max(0, p) % lights.seconds : p; };
     function hush() { if (!src) return; const s = src, g = gain; src = null; try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); s.stop(ctx.currentTime + 0.2); } catch (_) {} }
     function playFrom(pos) {
       hush();
@@ -148,12 +148,12 @@
   let shown = '';
   function paint() {
     const s = track && track.song;
-    const text = [s && s.id, track && track.live, state && state.songs.length, !!(s && s.lights), muted, started].join();
+    const text = [s && s.id, track && track.live, state && state.songs.length, !!(s && s.lights), muted, started, !!(state && state.dark)].join();
     $('bar').hidden = !started;
     if (text === shown) return;
     shown = text;
-    $('title').textContent = s ? s.title : 'The show isn’t playing right now';
-    $('sub').textContent = s ? [track.live ? 'Live' : 'Replay', s.artist, s.lights ? '' : 'the lights for this song aren’t here yet'].filter(Boolean).join(' · ') : (state && state.songs.length ? 'Pick a song from the list' : 'Come back when the show is on');
+    $('title').textContent = s ? s.title : state && state.dark ? 'The lights are off for the night' : 'The show isn’t playing right now';
+    $('sub').textContent = s ? [track.live ? 'Live' : 'Replay', s.artist, s.loop && !s.sound ? 'after the show, without music' : '', s.lights ? '' : 'the lights for this song aren’t here yet'].filter(Boolean).join(' · ') : (state && state.songs.length ? 'Pick a song from the list' : 'Come back when the show is on');
     $('cover').hidden = !(s && s.cover); if (s && s.cover) $('cover').src = s.cover;
     $('line').hidden = !s;
     $('songs').hidden = !(state && state.songs.length);
@@ -222,7 +222,7 @@
           if (!layout || layout.rev !== j.layoutRev) { const l = await get('/layout'); if (!l.ok) throw new Error('layout'); layout = await l.json(); layoutKey = ''; }
           if (!layoutKey) place();
           $('msg').hidden = true;
-          if (!started) { $('hello').textContent = j.showName || 'Virtual show'; $('intro').textContent = j.live ? `Playing now: ${j.live.title}. Watch it live, in time with the music.` : j.songs.length ? 'Pick a song and watch it with the lights in time.' : 'The show isn’t playing right now. You can still look around.'; $('go').textContent = j.live || j.songs.length ? 'Watch the show' : 'Look around'; $('start').hidden = false; }
+          if (!started) { $('hello').textContent = j.showName || 'Virtual show'; $('intro').textContent = j.live ? `Playing now: ${j.live.title}. Watch it live${j.live.sound ? ', in time with the music' : ''}.` : j.songs.length ? 'Pick a song and watch it with the lights in time.' : `${j.dark ? 'The lights are off for the night.' : 'The show isn’t playing right now.'} You can still look around.`; $('go').textContent = j.live || j.songs.length ? 'Watch the show' : 'Look around'; $('start').hidden = false; }
           choose();
         }
       }
@@ -256,7 +256,8 @@
       const p = track.pos(), f = track.lights.frame(Math.max(0, p));
       if (f && f.f !== last) { scene.setColors(f.rgb); last = f.f; }
       else if (f === null && last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; }
-    } else shimmer(now);
+    } else if (state && state.dark && !preview) { if (last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; } }
+    else shimmer(now);
     if (track) { const n = track.length(); $('line').firstElementChild.style.width = (n ? Math.max(0, Math.min(100, track.pos() / n * 100)) : 0) + '%'; }
     scene.draw(now);
   }

@@ -1275,6 +1275,24 @@ const STEPS = [
       const got = await fetch(ctx.sp.base + '/api/virtual/model' + new URL(ctx.virtualUrl).search);
       assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(b), 'the page does not get the same model back');
     } },
+  { doc: 'the virtual show plays the player\'s file "X" after the show   (30 s, no music, not a ShowPilot song)', re: new RegExp(`^the virtual show plays the player's file ${q} after the show$`, 'i'),
+    fn: async (ctx, n) => {
+      const F = require('./virtualfixture'), files = ctx.sp.playerFiles;
+      files[`/api/file/Sequences/${n}.fseq`] = F.buildFseq({ channels: F.buildMap().channels, frames: 1200, stepMs: 25, comp: 2, paint: F.flash });
+      const list = JSON.parse(files['/api/files/Sequences']); list.files.push({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 });
+      files['/api/files/Sequences'] = JSON.stringify(list);
+      await adminOk(ctx, 'POST', '/virtual/layout');           // reads the list of files again
+      await adminOk(ctx, 'POST', '/virtual/after', { name: n });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.after && d.after.id === 0 && d.after.state === 'ready', JSON.stringify(d.after)); }, { timeout: 20000 });
+    } },
+  { doc: 'the show player runs "X" without music, N seconds in', re: new RegExp(`^the show player runs ${q} without music, (\\d+) seconds in$`, 'i'),
+    fn: async (ctx, n, sec) => { await ctx.player.call('POST', '/playing', { sequence: n, seconds_played: Number(sec) }); } },
+  { doc: 'the show player goes quiet', re: /^the show player goes quiet$/i, fn: async (ctx) => { await new Promise((ok) => setTimeout(ok, 5500)); await ctx.player.call('POST', '/playing', { sequence: '' }); } },
+  { doc: 'the virtual show runs "X" live, without sound, past its end', re: new RegExp(`^the virtual show runs ${q} live, without sound, past its end$`, 'i'),
+    fn: async (ctx, n) => {
+      const now = () => ctx.pages.get('virtual show').evaluate(() => window.__virtual());
+      await eventually(async () => { const v = await now(); assert(v.title === n && v.live && !v.sounding && v.pos > 1 && v.pos < 20 && v.frame >= 0, JSON.stringify(v)); }, { timeout: 15000 });
+    } },
   { doc: 'someone far away opens the virtual show [without its key]',
     re: /^someone far away opens the virtual show( without its key)?$/i,
     fn: async (ctx, nokey) => {

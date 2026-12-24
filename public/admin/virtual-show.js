@@ -97,6 +97,18 @@
         q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : ''].filter(Boolean).join(' · '))),
         q.state === 'working' || q.state === 'waiting' ? null : h('div', { class: 'vs-line' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)))));
   }
+  // What stays on after the show ends, on repeat, until the lights go off.
+  function afterCard() {
+    const a = data.after, files = data.files || [];
+    const names = a && !files.includes(a.name) ? [a.name, ...files] : files;
+    const on = (n) => n.toLowerCase() === data.playingFile.replace(/\.fseq$/i, '').toLowerCase();
+    const words = !a ? '' : a.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : a.state === 'error' ? a.error : WORDS[a.state] || 'Not added yet';
+    return card('After the show (optional)',
+      row('Sequence', 'If your lights stay on after the last song, pick the sequence they show. The virtual show plays it on repeat for as long as your show player does, then goes dark. It doesn’t need music, and viewer control can be off.',
+        select('After the show', a ? a.name : '', [['', 'Nothing'], ...names.map((n) => [n, n + (on(n) ? ' (playing now)' : '')])], (v) => act('POST', '/after', { name: v }))),
+      !data.files && data.layout ? h('div', { class: 'sd-help' }, 'The list of sequences comes from the show player, which didn’t answer yet.') : null,
+      a ? h('div', { class: 'vs-line' }, h('span', { class: a.state === 'error' ? 'vs-bad' : 'sd-help' }, words), a.state === 'working' || a.state === 'waiting' ? null : btn('Add again', () => act('POST', '/songs/' + a.id), 'secondary', { disabled: !data.layout })) : null);
+  }
   function whoCard() {
     const s = data.settings;
     const copy = btn('Copy link', async () => { try { await navigator.clipboard.writeText(data.url); copy.textContent = 'Copied'; } catch (_) { note('Couldn’t copy. Select the link and copy it.', true); } setTimeout(() => { copy.textContent = 'Copy link'; }, 1500); });
@@ -221,7 +233,7 @@
     renderedKey = key;
     const top = (root().querySelector('.vs-songs') || {}).scrollTop || 0;
     document.getElementById('vsHouse').replaceChildren(houseCard());
-    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), whoCard(), lookCard());
+    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), afterCard(), whoCard(), lookCard());
     root().querySelector('.vs-songs').scrollTop = top;
   }
   window.SPVirtual = {

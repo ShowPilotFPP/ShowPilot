@@ -613,7 +613,7 @@ A full-screen page for a TV or monitor in a window (idea from a ShowPilot user; 
 - **Not a viewer:** the page never calls `/api/state` or the heartbeat, so it isn't counted and can't vote.
 - **Tests:** `tests/scenarios/show-display.feature` (off by default, key, QR panel and a vote pop-up, grouping, Jukebox requests, countdown, combined layout, the settings page); "a photo of the screen is saved as" writes `tests/out/screen-*.png`.
 
-## Virtual show (test branch, v0.33.290-beta.68.virtual.1)
+## Virtual show (v0.33.290-beta.70+)
 
 A page of its own (`/virtual`) that draws the show's props in 3D and plays the real sequences on them with the music, for people who can't come. Never part of the viewer page: the owner links to it. Off by default. Main only.
 
@@ -1135,6 +1135,7 @@ Automatic, from the show's location; there is no setting. `lib/units.js` reverse
 | 0.33.290-beta.68.virtual.10 | **Test branch: real heights.** An xLights picture isn't to scale (an owner's 5 ft tree came out at 8.8 ft next to 1.8 ft canes), so there's one box per kind of prop for its real height; empty keeps the xLights size. Also fixes virtual.9 moving a wall flood that happens to be near a treetop. Checked: `node --check`; on a stand-alone test page with an owner's real house: 5 ft measures 5.0 ft with its star, the others unchanged, the boxes with the live preview, tabbing between them, emptying one. Not run: saving on a real server, a 3D house in units other than feet. |
 | 0.33.290-beta.69 | **Country flags on the Visitors page** (feature request from the maintainer: see where votes and interactions come from). A flag next to every IP (visitor rows, Activity, blocked IPs), a button per country with its visitors and actions that filters the list, and country names in the search box. Looked up in a table shipped with ShowPilot, so no address is sent to an outside service. Main only, Lite is retired. `visitors.js?v=4`. See "Visitors page" › Countries. | New scenario in `visitors.feature` (IPv4, IPv6, a private address, the per-country count and the filter button); all 17 visitors and 3 new-look scenarios; every range edge in the source files compared with the lookup (IPv4 all match; IPv6 all match for ranges of whole /64s); screenshot; `node --check`. |
 | 0.33.290-beta.69.virtual.11 | **Test branch: caught up with beta.69** (country flags on the Visitors page). Merged from `beta`; only version labels, script lines and this table clashed. Checked: `node --check` on the changed files; the merged Visitors files are identical to beta.69. |
+| 0.33.290-beta.70 | **Virtual show** joins the beta (feature request from the maintainer; built on a test branch as virtual.1 to virtual.11, the rows above). A page of its own (`/virtual`) that plays the show's real sequences on its real props in 3D, in time with the music. Off until the owner turns it on; settings, songs and the house stay in the database and `data/virtual-show/`, which updates don't touch, so an install coming from the test branch keeps everything. Checked: `node --check`, the maintainer's own show, and the scenario tests on the pull request. |
 
 **Plugin version history (this session):**
 | Version | Change |

@@ -891,6 +891,22 @@ const STEPS = [
   { doc: 'the admin removes phone 1 from the Visitors list',
     re: /^the admin removes phone (\w+) from the visitors list$/i,
     fn: async (ctx, phone) => { await adminOk(ctx, 'DELETE', '/visitors/activity?key=' + visitorKey(ctx, phone)); } },
+  { doc: 'the Visitors page shows phone 1 in the country "US"   ("" = no country known)',
+    re: /^the visitors page shows phone (\w+) in the country "([A-Z]*)"$/i,
+    fn: async (ctx, phone, code) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      const v = d.visitors.find(x => x.key === visitorKey(ctx, phone));
+      assert(v, `phone ${phone} isn't on the Visitors page`);
+      const got = d.countries[v.ips[0]];
+      assert(got === code, `it shows the country "${got}"`);
+    } },
+  { doc: 'the Visitors page counts N visitors and N actions from "US"',
+    re: /^the visitors page counts (\d+) visitors? and (\d+) actions? from "([A-Z]*)"$/i,
+    fn: async (ctx, visitors, actions, code) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      const c = d.byCountry.find(x => x.code === code) || { visitors: 0, actions: 0 };
+      assert(c.visitors === Number(visitors) && c.actions === Number(actions), `it counts ${c.visitors} visitors and ${c.actions} actions`);
+    } },
   { doc: 'the Visitors page doesn\'t show phone 1',
     re: /^the visitors page doesn't show phone (\w+)$/i,
     fn: async (ctx, phone) => {

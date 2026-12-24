@@ -743,6 +743,8 @@ showpilot/
 
 MIT. Use it however you like — just don't blame me if your show breaks on Halloween night.
 
+Country flags: the Twemoji Country Flags font by [TalkJS](https://github.com/talkjs/country-flag-emoji-polyfill), with art from [Twemoji](https://github.com/twitter/twemoji) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). IP address countries: "user-country" from [ip-location-db](https://github.com/sapics/ip-location-db) (public domain).
+
 ## Contributing
 
 Issues and PRs welcome at https://github.com/ShowPilotFPP/ShowPilot

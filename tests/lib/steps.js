@@ -1260,13 +1260,18 @@ const STEPS = [
   { doc: 'the virtual show is off / private / public [and lets people pick songs]',
     re: /^the virtual show is (off|private|public)( and lets people pick songs)?$/i,
     fn: async (ctx, access, replay) => { const d = await adminOk(ctx, 'PUT', '/virtual', { access: access.toLowerCase(), replay: !!replay }); ctx.virtualUrl = d.url.replace(/^https?:\/\/[^/]+/, ctx.sp.base); } },
-  { doc: 'the virtual show\'s house is saved with one bad part, and only the good parts are kept', re: /^the virtual show's house is saved with one bad part, and only the good parts are kept$/i,
+  { doc: 'the owner adds a 3D house to the virtual show, and a broken one is refused', re: /^the owner adds a 3D house to the virtual show, and a broken one is refused$/i,
     fn: async (ctx) => {
-      const d = await adminOk(ctx, 'PUT', '/virtual', { place: { walls: { material: 'brick', color: '#8A4A3A' }, blocks: [{ id: 'a', x: -40, w: 9999, h: 30, roof: 'front' }], items: [{ id: 'w', kind: 'window', x: 0, y: 10, w: 8, h: 10 }, { id: 'x', kind: 'spaceship', x: 0 }], yard: [{ id: 'p', kind: 'pine', x: 50, z: 5, s: 2 }] } });
-      const p = d.settings.place;
-      assert(p.walls.color === '#8a4a3a' && p.blocks[0].w === 250 && p.items.length === 1 && p.yard.length === 1, JSON.stringify(p));
-      const r = await (await fetch(ctx.sp.base + '/api/virtual/scene' + new URL(ctx.virtualUrl).search)).json();
-      assert(r.scene.place && r.scene.place.walls.material === 'brick', 'the page does not get the house');
+      // One triangle in the page's own format (public/admin/virtual-model.js).
+      let head = JSON.stringify({ verts: 3, idx: 3, min: [0, 0, 0], size: [10, 5, 1], groups: [[0, 3, -1]], pics: [] }); while (head.length % 4) head += ' ';
+      const b = Buffer.alloc(8 + head.length + 72 + 12); b.write('VSH1', 0, 'latin1'); b.writeUInt32LE(head.length, 4); b.write(head, 8, 'latin1');
+      const v = 8 + head.length; b.writeUInt16LE(65535, v + 24); b.writeUInt16LE(65535, v + 50); [0, 1, 2].forEach((n, i) => b.writeUInt32LE(n, v + 72 + i * 4));
+      const post = (body) => fetch(ctx.sp.base + '/api/admin/virtual/model?space=free&name=house.glb', { method: 'POST', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body });
+      assert((await post(b.subarray(0, b.length - 4))).status === 400, 'a cut-off model was accepted');
+      const r = await post(b); assert(r.status === 200, `the model was refused (${r.status})`);
+      const d = await r.json(); assert(d.settings.scene === 'model' && d.settings.model.name === 'house.glb', JSON.stringify(d.settings.model));
+      const got = await fetch(ctx.sp.base + '/api/virtual/model' + new URL(ctx.virtualUrl).search);
+      assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(b), 'the page does not get the same model back');
     } },
   { doc: 'someone far away opens the virtual show [without its key]',
     re: /^someone far away opens the virtual show( without its key)?$/i,

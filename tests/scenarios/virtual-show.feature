@@ -41,4 +41,4 @@ Scenario: Only the live song is given out, unless people may pick songs
 Scenario: The owner's own house is what people see
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the virtual show is private
-  Then the virtual show's house is saved with one bad part, and only the good parts are kept
+  Then the owner adds a 3D house to the virtual show, and a broken one is refused

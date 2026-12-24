@@ -7,7 +7,7 @@
 // save by themselves. Everything visible is built with textContent.
 (function () {
   'use strict';
-  let house = null, layout = null, data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
+  let working = '', data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
   const root = () => document.getElementById('vsRoot');
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -33,27 +33,21 @@
   async function act(method, path, body, raw) {
     const r = await call(method, path, body, raw);
     if (r.error) note(r.error, true);
-    else { note(''); data = r.data; mergePending(); }     // changes made while it was saving stay
+    else { if (method !== 'PUT') note(''); data = r.data; mergePending(); }     // changes made while it was saving stay
     if (!r.error || method !== 'PUT') render(true, method === 'PUT');
     return !r.error;
   }
-  function mergePending() { const p = pending; if (Object.keys(p).length) Object.assign(data.settings, p, p.photo ? { photo: Object.assign({}, data.settings.photo, p.photo) } : {}); }
+  function mergePending() { const p = pending; if (Object.keys(p).length) Object.assign(data.settings, p, p.photo ? { photo: Object.assign({}, data.settings.photo, p.photo) } : {}, p.model ? { model: Object.assign({}, data.settings.model, p.model) } : {}); }
   // What the preview draws, right away instead of after saving.
   function push() {
     const f = root() && root().querySelector('iframe'); if (!f || !f.contentWindow || !data) return;
     const s = data.settings;
-    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : 'yard', ground: s.ground, house: s.house, place: s.place, glow: s.glow, sizes: s.sizes, pixel: s.pixel, hidden: s.hidden, photo: s.photo })) }, location.origin);
+    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, hidden: s.hidden, photo: s.photo })) }, location.origin);
   }
-  async function getLayout() {
-    const rev = data.layout && data.layout.rev;
-    if (!rev) { layout = null; return; }
-    if (layout && layout.rev === rev) return;
-    try { const r = await fetch('/api/virtual/layout', { credentials: 'include' }); if (r.ok) { layout = await r.json(); editor(); } } catch (_) {}
-  }
-  function editor() { const e = document.getElementById('vsHouse'); if (!e || !data) return; if (!house) house = window.SPVirtualHouse(e, { change: set }); house.update(data.settings, data.settings.scene === 'photo' ? null : layout); }
+  const deep = (patch, on) => Object.assign({}, patch, patch.photo ? { photo: Object.assign({}, on.photo, patch.photo) } : {}, patch.model ? { model: Object.assign({}, on.model, patch.model) } : {});
   function set(patch) {
-    Object.assign(data.settings, patch, patch.photo ? { photo: Object.assign({}, data.settings.photo, patch.photo) } : {});
-    pending = Object.assign(pending, patch, patch.photo ? { photo: Object.assign({}, pending.photo, patch.photo) } : {});
+    Object.assign(data.settings, deep(patch, data.settings));
+    pending = Object.assign(pending, deep(patch, pending));
     push();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => { const p = pending; pending = {}; await act('PUT', '', p); }, 500);
@@ -114,14 +108,56 @@
       data.distanceLimit && s.music ? h('div', { class: 'vs-warn' }, 'Your phone audio is limited to people near the show. That limit doesn’t apply here, since these viewers are somewhere else. Check that your music license covers it before you make this public.') : null,
       check('Let people pick a song when they like', s.replay, (v) => set({ replay: v }), 'Off: they see what the show is playing right now. You can always pick songs yourself while signed in.'));
   }
+  // ---- the house: a plain one, the owner's 3D model or photo ----
+  async function addModel(make, name, space) {
+    if (working) return;
+    note(''); working = 'Starting…'; render(true);
+    const say = (t) => { working = t; const e = document.getElementById('vsWork'); if (e) e.textContent = t; };
+    let r = null, m = null;
+    try {
+      m = await make(say); say('Saving…');
+      r = await call('POST', '/model?space=' + space + '&name=' + encodeURIComponent(name), null, m.blob);
+    } catch (e) { r = { error: e.message }; }
+    working = '';
+    if (r.error) note(r.error, true);
+    else { data = r.data; pending = {}; if (m.missing.length) note('Added, but these pictures weren’t with it: ' + m.missing.slice(0, 6).join(', ') + (m.missing.length > 6 ? '…' : '') + '. Choose the model and its pictures together, or a ZIP with all of them.', true); }
+    render(true);
+  }
+  function chosen(list) {
+    const files = [...list].map((f) => ({ name: f.name, blob: f })); if (!files.length) return;
+    if (files.reduce((a, f) => a + f.blob.size, 0) > 700e6) return note('That’s over 700 MB. Export a smaller version of the model.', true);
+    const main = files.find((f) => /\.(glb|gltf|usdz|fbx|dae|obj|ply|stl|zip)$/i.test(f.name)) || files[0];
+    addModel((say) => window.SPVirtualModel.convert([{ files }], say), main.name, 'free');
+  }
+  function houseCard() {
+    const s = data.settings, p = s.photo, m = s.model, show = s.scene === 'yard' && !s.house ? 'none' : s.scene;
+    const put = (o) => set({ model: o });
+    const pickFile = h('input', { type: 'file', multiple: true, accept: window.SPVirtualModel.ACCEPT, style: 'display:none', id: 'vsModelFile', onchange: (e) => { chosen(e.target.files); e.target.value = ''; } });
+    const drop = (e) => { e.preventDefault(); e.currentTarget.classList.remove('vs-over'); if (e.type === 'drop') chosen(e.dataTransfer.files); };
+    const photoFile = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) act('POST', '/photo', null, f); } });
+    const kids = [row('House', null, select('House', show, [['yard', 'A plain house'], ['model', 'My 3D model'], ['photo', 'My photo'], ['none', 'No house']], (v) => { set(v === 'none' ? { scene: 'yard', house: false } : v === 'yard' ? { scene: 'yard', house: true } : { scene: v }); render(true); }))];
+    if (show === 'model') {
+      if (working) kids.push(h('div', { class: 'vs-drop', id: 'vsWork', role: 'status' }, working));
+      else kids.push(h('div', { class: 'vs-drop', ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('vs-over'); }, ondragleave: drop, ondrop: drop }, pickFile,
+        h('div', {}, m.rev ? 'Using ' + (m.name || 'your model') : 'Drop your 3D house here'),
+        h('div', { class: 'vs-line' }, btn(m.rev ? 'Choose another file…' : 'Choose file…', () => pickFile.click(), m.rev ? 'secondary' : ''), btn('Use the house from xLights', () => addModel((say) => window.SPVirtualModel.fromXlights(say), 'the house from xLights', 'layout'), 'secondary', { disabled: !data.player }), m.rev ? btn('Remove', () => act('DELETE', '/model')) : null),
+        help('GLB works best. Also glTF, OBJ, FBX, DAE, USDZ, PLY, STL, or a ZIP. For an OBJ, choose its MTL and pictures along with it.')));
+      if (!m.rev && !working) kids.push(help('No model yet? Phone 3D scanning apps can make one from photos you take while walking along the front of the house. Export it as GLB or glTF.'));
+      if (m.rev && !working) kids.push(h('div', { class: 'vs-grid' },
+        slide('Turn', m.turn, -180, 180, 1, (v) => put({ turn: v })), slide('Size', m.size, 0.2, 5, 0.01, (v) => put({ size: v })), slide('Left and right', m.x, -60, 60, 0.25, (v) => put({ x: v })),
+        slide('Up and down', m.y, -40, 40, 0.25, (v) => put({ y: v })), slide('Back and forward', m.z, -60, 100, 0.25, (v) => put({ z: v })), slide('Brightness', m.light, 0.2, 4, 0.05, (v) => put({ light: v })), slide('Height of the roof lights', m.lights, 0.4, 2, 0.01, (v) => put({ lights: v }))),
+        h('div', { class: 'vs-line' }, btn('Turn a quarter', () => { put({ turn: m.turn + 90 > 180 ? m.turn - 270 : m.turn + 90 }); render(true); }), btn(m.up ? 'Lay it back down' : 'It’s lying on its back', () => { put({ up: !m.up }); render(true); }), btn('Start over', () => { put({ turn: 0, up: false, size: 1, x: 0, y: 0, z: 0, light: 1, lights: 1 }); render(true); })),
+        check('Put the house lights on the model’s surface', m.snap, (v) => put({ snap: v }), 'Moves roof and wall lights back onto the house. Turn it off if they catch on a tree or a bush in front.'));
+    }
+    if (show === 'photo') kids.push(help('Use the same picture as your xLights background, then line it up with the props.'), h('div', { class: 'vs-line' }, photoFile, btn(p.rev ? 'Change photo…' : 'Choose photo…', () => photoFile.click()), p.rev ? btn('Remove', () => act('DELETE', '/photo')) : null),
+      p.rev ? h('div', { class: 'vs-grid' }, slide('Size', p.scale, 0.3, 2.5, 0.01, (v) => set({ photo: { scale: v } })), slide('Left and right', p.x, -0.6, 0.6, 0.005, (v) => set({ photo: { x: v } })), slide('Up and down', p.y, -0.6, 0.6, 0.005, (v) => set({ photo: { y: v } })), slide('Brightness', p.dim, 0.05, 1, 0.01, (v) => set({ photo: { dim: v } }))) : null);
+    else kids.push(row('Ground', null, select('Ground', s.ground, [['snow', 'Snow'], ['grass', 'Grass']], (v) => set({ ground: v }))));
+    return card('House', kids);
+  }
+  const slide = (label, v, min, max, step, f) => { const out = h('output', {}, v); return h('label', { class: 'vs-f' }, h('span', {}, label), h('span', { class: 'vs-sl' }, h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: (e) => { out.textContent = e.target.value; f(Number(e.target.value)); } }), out)); };
   function lookCard() {
-    const s = data.settings, p = s.photo;
-    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) act('POST', '/photo', null, f); } });
-    return card('Look',
-      row('Scene', null, select('Scene', s.scene, [['yard', 'A yard and house at night'], ['photo', 'My own photo']], (v) => { set({ scene: v }); render(true); })),
-      s.scene === 'yard' ? null
-        : [help('Use the same picture as your xLights background, then line it up with the props.'), h('div', { class: 'vs-line' }, file, btn(p.rev ? 'Change photo…' : 'Choose photo…', () => file.click()), p.rev ? btn('Remove', () => act('DELETE', '/photo')) : null),
-          p.rev ? [row('Size', null, range('Photo size', p.scale, 0.3, 2.5, (v) => set({ photo: { scale: v } }))), row('Left and right', null, range('Photo left and right', p.x, -0.6, 0.6, (v) => set({ photo: { x: v } }))), row('Up and down', null, range('Photo up and down', p.y, -0.6, 0.6, (v) => set({ photo: { y: v } }))), row('Brightness', null, range('Photo brightness', p.dim, 0.05, 1, (v) => set({ photo: { dim: v } })))] : null],
+    const s = data.settings;
+    return card('Lights',
       row('Pixel sizes', 'xLights: each prop’s Pixel Size from its xLights settings, so a flood set to 100 shows big. Change it there, upload with Models ticked, then get the layout again.', select('Pixel sizes', s.sizes, [['xlights', 'As set in xLights'], ['auto', 'Automatic']], (v) => set({ sizes: v }))),
       row('Bigger or smaller', null, range('Pixel size', s.pixel, 0.4, 4, (v) => set({ pixel: v }))),
       row('Glow', null, range('Glow', s.glow, 0.4, 2, (v) => set({ glow: v }))));
@@ -134,17 +170,16 @@
 #vsRoot .vs-props{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:0 .8rem;max-height:18rem;overflow:auto}#vsRoot summary{cursor:pointer;padding:.4rem 0}
 #vsRoot .vs-songs{max-height:26rem;overflow:auto}#vsRoot .vs-song{display:flex;justify-content:space-between;gap:.8rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--border)}#vsRoot .vs-song>:first-child{min-width:0}#vsRoot .vs-song .vs-line{margin:0;flex:none}
 #vsRoot .vs-bad{color:var(--status-danger);font-size:.88rem}#vsRoot .vs-warn{border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;padding:.6rem .8rem;font-size:.88rem;margin:.4rem 0}
-#vsRoot h3{font-size:.95rem;margin:1rem 0 .2rem}#vsRoot .vh-svg{width:100%;height:auto;max-height:26rem;background:#101a30;border:1px solid var(--border);border-radius:10px;touch-action:none;display:block;user-select:none}#vsRoot .vh-part{cursor:move;outline:none}#vsRoot .vh-part:hover{filter:brightness(1.12)}#vsRoot .vh-sel{filter:brightness(1.18)}#vsRoot .vh-part:focus-visible{filter:drop-shadow(0 0 1px #fff)}#vsRoot .vh-size{cursor:nesw-resize}
-#vsRoot .vh-panel{border:1px solid var(--border);border-radius:10px;padding:.6rem .8rem;margin:.6rem 0;min-height:3rem}#vsRoot .vh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;align-items:end}#vsRoot .vh-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vh-f>span:first-child{display:block;color:var(--text-muted);margin-bottom:.15rem}#vsRoot .vh-f select{width:100%}#vsRoot .vh-f input[type=color]{width:4rem;height:2.2rem;padding:2px}#vsRoot .vh-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vh-sl input{flex:1;width:auto;min-width:0}#vsRoot .vh-sl output{min-width:2.6rem;text-align:right;font-variant-numeric:tabular-nums}
+#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
+#vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
 #vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}}`;
   function render(force, saved) {
     if (!root() || !data) return;
     if (!document.getElementById('vsLeft')) {
       root().replaceChildren(h('style', {}, CSS), h('div', { id: 'vsNote', style: 'display:none', role: 'status' }),
         h('div', { class: 'vs-top' }, h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Preview'), h('iframe', { src: '/virtual?preview=1', title: 'Preview of the virtual show', allow: 'autoplay', onload: () => push() }), h('div', { class: 'sd-help' }, 'Changes show right away. Silent until you unmute it. ', h('a', { href: '/virtual', target: '_blank', rel: 'noopener' }, 'Open it full size'))), h('div', { id: 'vsHouse' })), h('div', { id: 'vsLeft' })));
-      house = null;
     }
-    getLayout(); editor(); if (!saved) push();
+    if (!saved) push();
     if (saved && root().contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) force = false;   // a save never pulls a slider away
     const key = JSON.stringify(data);
     if (!force && key === renderedKey) return;
@@ -152,11 +187,12 @@
     if (!force && act && root().contains(act) && /^(INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') return;   // don't pull a control away mid-use
     renderedKey = key;
     const top = (root().querySelector('.vs-songs') || {}).scrollTop || 0;
+    document.getElementById('vsHouse').replaceChildren(houseCard());
     document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), whoCard(), lookCard());
     root().querySelector('.vs-songs').scrollTop = top;
   }
   window.SPVirtual = {
     open() { showing = true; refresh(); },
-    close() { showing = false; clearTimeout(timer); if (root()) root().textContent = ''; renderedKey = ''; house = null; },   // also stops the preview's sound
+    close() { showing = false; clearTimeout(timer); if (root()) root().textContent = ''; renderedKey = ''; },   // also stops the preview's sound
   };
 })();

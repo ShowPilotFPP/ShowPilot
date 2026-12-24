@@ -22,21 +22,33 @@ The lights follow the sound, so they stay in time. There's no download button an
 
 The distance limit for phone audio doesn't apply to this page, because its viewers aren't at the show. Make sure your music license covers that before making it public.
 
-## The look
+## Your house
 
-- **Pixel sizes**: normally each prop's **Pixel Size** from xLights, so a flood set to 100 is drawn big and a seed pixel small. Change it in xLights, upload with **Models** ticked and press **Get the layout again**. **Bigger or smaller** changes all of them together; **Automatic** works the size out from the distance between pixels instead.
-- **A yard and house at night** stands a flat xLights layout up into a yard: props lower on your xLights picture come nearer. A 3D layout is used as it is.
-- **My own photo** puts your props over a picture of your house. Use the same picture as your xLights background and line it up with the sliders.
+Under **House**, pick what stands behind your lights:
 
-## House and yard
+- **A plain house**, sized to your roof lights. This is what you get to begin with.
+- **My 3D model**: your real house. Drop the file in, or choose it. GLB works best; glTF, OBJ, FBX, DAE, USDZ, PLY, STL and ZIP files work too. An OBJ needs its MTL and picture files chosen along with it, or a ZIP with all of them.
+- **My photo**: a picture of the front of your house. Use the same one as your xLights background and line it up with the sliders.
+- **No house**.
 
-Make the scene look like your own place. The picture shows the front of the house with your props as yellow dots, so you can line up the roof and windows with your lights. The preview above it follows along.
+### Getting a 3D model of your house
 
-1. Pick the ready-made house that's closest: one story, two story, garage in front, farmhouse or log cabin. It's sized to your roof lights.
-2. Drag parts to move them. Pull the white corner of a selected part to size it, or use the sliders. Arrow keys nudge it, Delete removes it.
-3. Add sections, windows, doors, garage doors, a porch or a chimney, and trees, bushes, a fence, driveway, front walk, mailbox or snowman in the yard. The strip under the house is the yard: lower on the picture is nearer the street.
-4. Choose wall and roof materials and colors, snow or grass, what's in the distance, and the sky.
+- **From xLights**: if your layout already has a 3D house in it, press **Use the house from xLights**. It comes from the show player, so upload once with FPP Connect and **Models** ticked first. It lands where it is in xLights.
+- **With your phone**: a 3D scanning app can build one from photos you take while walking along the front of the house. Do it in daylight, then export it as GLB or glTF.
+- **Drawn**: from a 3D drawing program, exported in one of the formats above.
 
-A house can have up to 6 **sections**, each with its own size, roof and how far forward it stands. Moving a section takes its windows and doors along. **Undo** steps back; **Back to automatic** drops your changes.
+### Lining it up
+
+The model is made as wide as your roof lights and stood on the ground. If it faces the wrong way, use **Turn a quarter**, then the sliders for the rest. If it's lying on its back, there's a button for that. A scan that has the yard or driveway in it comes out too small: raise **Size** and bring it **forward**.
+
+Roof and wall lights are moved to the edge of the model's roof and onto its walls. **Height of the roof lights** adjusts that. If the lights catch on a tree or bush in front of the house, turn off **Put the house lights on the model's surface**.
+
+Big models are cut down to about 220,000 triangles so phones can draw them. The work is done in your browser and the original file isn't kept.
+
+## Pixel sizes
+
+Normally each prop is drawn at its **Pixel Size** from xLights, so a flood set to 100 is big and a seed pixel small. Change it in xLights, upload with **Models** ticked and press **Get the layout again**. **Bigger or smaller** changes all of them together; **Automatic** works the size out from the distance between pixels instead.
+
+A flat xLights layout is stood up into a yard: props lower on your xLights picture come nearer. A 3D layout is used as it is.
 
 Very large matrices (over 20,000 pixels) aren't drawn.

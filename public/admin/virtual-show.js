@@ -7,7 +7,7 @@
 // save by themselves. Everything visible is built with textContent.
 (function () {
   'use strict';
-  let working = '', data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
+  let working = '', choice = null, last = null, pinName = '', data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
   const root = () => document.getElementById('vsRoot');
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -109,26 +109,46 @@
       check('Let people pick a song when they like', s.replay, (v) => set({ replay: v }), 'Off: they see what the show is playing right now. You can always pick songs yourself while signed in.'));
   }
   // ---- the house: a plain one, the owner's 3D model or photo ----
-  async function addModel(make, name, space) {
+  async function addModel(make, name, space, keep) {
     if (working) return;
-    note(''); working = 'Starting…'; render(true);
+    choice = null; note(''); working = 'Starting…'; render(true);
     const say = (t) => { working = t; const e = document.getElementById('vsWork'); if (e) e.textContent = t; };
     let r = null, m = null;
     try {
-      m = await make(say); say('Saving…');
-      r = await call('POST', '/model?space=' + space + '&name=' + encodeURIComponent(name), null, m.blob);
+      m = await make(say);
+      if (!m) { working = ''; return render(true); }        // more than one model: the owner picks
+      say('Saving…');
+      r = await call('POST', '/model?space=' + space + (keep ? '&keep=1' : '') + '&name=' + encodeURIComponent(m.name || name), null, m.blob);
     } catch (e) { r = { error: e.message }; }
     working = '';
     if (r.error) note(r.error, true);
-    else { data = r.data; pending = {}; if (m.missing.length) note('Added, but these pictures weren’t with it: ' + m.missing.slice(0, 6).join(', ') + (m.missing.length > 6 ? '…' : '') + '. Choose the model and its pictures together, or a ZIP with all of them.', true); }
+    else { data = r.data; pending = {}; if (last) last.missing = m.missing; }
     render(true);
   }
   function chosen(list) {
-    const files = [...list].map((f) => ({ name: f.name, blob: f })); if (!files.length) return;
+    const files = [...list].map((f) => ({ name: f.webkitRelativePath || f.name, blob: f })); if (!files.length) return;
     if (files.reduce((a, f) => a + f.blob.size, 0) > 700e6) return note('That’s over 700 MB. Export a smaller version of the model.', true);
-    const main = files.find((f) => /\.(glb|gltf|usdz|fbx|dae|obj|ply|stl|zip)$/i.test(f.name)) || files[0];
-    addModel((say) => window.SPVirtualModel.convert([{ files }], say), main.name, 'free');
+    const has = files.some((f) => /\.(glb|gltf|usdz|fbx|dae|obj|ply|stl|zip)$/i.test(f.name));
+    // Only materials or pictures: they belong to the model added just before.
+    if (!has && last && last.missing.length) return addModel((say) => use(last.files.concat(files), last.main, say), '', 'free', true);
+    addModel(async (say) => {
+      say('Looking inside…'); const { files: all, models } = await window.SPVirtualModel.look(files);
+      if (models.length > 1) { choice = { all, models }; return null; }
+      return use(all, models[0], say);
+    }, files[0].name, 'free');
   }
+  async function use(files, main, say) { const m = await window.SPVirtualModel.convert([{ files, main }], say); last = { files, main, missing: [] }; return { ...m, name: String(main || '').split('/').pop() }; }
+  // Click on the preview to say where a prop goes.
+  function startPick(name) {
+    const m = data.layout.models.find((x) => x.name === name), f = root().querySelector('iframe'); if (!m || !f) return;
+    f.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    f.contentWindow.postMessage({ virtualPick: { name, asks: m.long ? [`Click where the left end of ${name} goes`, `Now the right end of ${name}`] : [m.count === 1 ? `Click where ${name} goes` : `Click where the bottom of ${name} goes`] } }, location.origin);
+  }
+  window.addEventListener('message', (e) => {
+    const p = e.origin === location.origin && e.data && e.data.virtualPicked, f = root() && root().querySelector('iframe');
+    if (!p || !data || !f || e.source !== f.contentWindow || !p.points) return;
+    set({ model: { pins: { ...data.settings.model.pins, [p.name]: p.points } } }); render(true);
+  });
   function houseCard() {
     const s = data.settings, p = s.photo, m = s.model, show = s.scene === 'yard' && !s.house ? 'none' : s.scene;
     const put = (o) => set({ model: o });
@@ -137,16 +157,26 @@
     const photoFile = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) act('POST', '/photo', null, f); } });
     const kids = [row('House', null, select('House', show, [['yard', 'A plain house'], ['model', 'My 3D model'], ['photo', 'My photo'], ['none', 'No house']], (v) => { set(v === 'none' ? { scene: 'yard', house: false } : v === 'yard' ? { scene: 'yard', house: true } : { scene: v }); render(true); }))];
     if (show === 'model') {
-      if (working) kids.push(h('div', { class: 'vs-drop', id: 'vsWork', role: 'status' }, working));
+      if (choice) kids.push(h('div', { class: 'vs-drop' }, h('div', {}, `There are ${choice.models.length} 3D models in there. Which one is your house?`),
+        h('div', { class: 'vs-line' }, choice.models.map((n, i) => { const c = choice; return btn(n.split('/').pop(), () => addModel((say) => use(c.all, n, say), n, 'free'), i ? 'secondary' : ''); })), h('div', { class: 'vs-line' }, btn('Cancel', () => { choice = null; render(true); }))));
+      else if (working) kids.push(h('div', { class: 'vs-drop', id: 'vsWork', role: 'status' }, working));
       else kids.push(h('div', { class: 'vs-drop', ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('vs-over'); }, ondragleave: drop, ondrop: drop }, pickFile,
         h('div', {}, m.rev ? 'Using ' + (m.name || 'your model') : 'Drop your 3D house here'),
         h('div', { class: 'vs-line' }, btn(m.rev ? 'Choose another file…' : 'Choose file…', () => pickFile.click(), m.rev ? 'secondary' : ''), btn('Use the house from xLights', () => addModel((say) => window.SPVirtualModel.fromXlights(say), 'the house from xLights', 'layout'), 'secondary', { disabled: !data.player }), m.rev ? btn('Remove', () => act('DELETE', '/model')) : null),
-        help('GLB works best. Also glTF, OBJ, FBX, DAE, USDZ, PLY, STL, or a ZIP. For an OBJ, choose its MTL and pictures along with it.')));
-      if (!m.rev && !working) kids.push(help('No model yet? Phone 3D scanning apps can make one from photos you take while walking along the front of the house. Export it as GLB or glTF.'));
-      if (m.rev && !working) kids.push(h('div', { class: 'vs-grid' },
+        help('GLB works best. Also glTF, OBJ, FBX, DAE, USDZ, PLY, STL, or a ZIP. With an OBJ, also choose its MTL file and pictures: the OBJ alone is only the shape.')));
+      if (last && last.missing.length && m.rev && !working && !choice) kids.push(h('div', { class: 'vs-warn' }, `The house is in, but its colors aren’t all here. Missing: ${last.missing.slice(0, 8).join(', ')}${last.missing.length > 8 ? '…' : ''}. `, btn('Add the missing files…', () => pickFile.click())));
+      if (!m.rev && !working && !choice) kids.push(help('No model yet? Phone 3D scanning apps can make one from photos you take while walking along the front of the house. Export it as GLB or glTF.'));
+      if (m.rev && !working && !choice && data.layout) {
+        const props = data.layout.models.filter((x) => !x.big && !s.hidden.includes(x.name)), pins = m.pins || {};
+        if (!props.some((x) => x.name === pinName)) pinName = (props.find((x) => x.long) || props[0] || {}).name || '';
+        kids.push(h('div', { class: 'vs-sub' }, 'Lights in the wrong place?'), help('Pick a prop, then click on the house in the preview where it goes. It stays there.'),
+          h('div', { class: 'vs-line' }, select('Prop to place', pinName, props.map((x) => [x.name, x.name]), (v) => { pinName = v; }), btn('Click to place…', () => startPick(pinName), '')),
+          Object.keys(pins).length ? h('div', { class: 'vs-line' }, h('span', { class: 'sd-help' }, 'Placed by you:'), Object.keys(pins).map((n) => btn(n + '  ✕', () => { const p = { ...data.settings.model.pins }; delete p[n]; put({ pins: p }); render(true); }, 'secondary', { title: 'Put ' + n + ' back where it was', 'aria-label': 'Put ' + n + ' back where it was' }))) : null);
+      }
+      if (m.rev && !working && !choice) kids.push(h('div', { class: 'vs-sub' }, 'Move the house'), h('div', { class: 'vs-grid' },
         slide('Turn', m.turn, -180, 180, 1, (v) => put({ turn: v })), slide('Size', m.size, 0.2, 5, 0.01, (v) => put({ size: v })), slide('Left and right', m.x, -60, 60, 0.25, (v) => put({ x: v })),
         slide('Up and down', m.y, -40, 40, 0.25, (v) => put({ y: v })), slide('Back and forward', m.z, -60, 100, 0.25, (v) => put({ z: v })), slide('Brightness', m.light, 0.2, 4, 0.05, (v) => put({ light: v })), slide('Height of the roof lights', m.lights, 0.4, 2, 0.01, (v) => put({ lights: v }))),
-        h('div', { class: 'vs-line' }, btn('Turn a quarter', () => { put({ turn: m.turn + 90 > 180 ? m.turn - 270 : m.turn + 90 }); render(true); }), btn(m.up ? 'Lay it back down' : 'It’s lying on its back', () => { put({ up: !m.up }); render(true); }), btn('Start over', () => { put({ turn: 0, up: false, size: 1, x: 0, y: 0, z: 0, light: 1, lights: 1 }); render(true); })),
+        h('div', { class: 'vs-line' }, btn('Turn a quarter', () => { put({ turn: m.turn + 90 > 180 ? m.turn - 270 : m.turn + 90 }); render(true); }), btn(m.up ? 'Lay it back down' : 'It’s lying on its back', () => { put({ up: !m.up }); render(true); }), btn('Start over', () => { put({ turn: 0, up: false, size: 1, x: 0, y: 0, z: 0, light: 1, lights: 1, pins: {} }); render(true); })),
         check('Put the house lights on the model’s surface', m.snap, (v) => put({ snap: v }), 'Moves roof and wall lights back onto the house. Turn it off if they catch on a tree or a bush in front.'));
     }
     if (show === 'photo') kids.push(help('Use the same picture as your xLights background, then line it up with the props.'), h('div', { class: 'vs-line' }, photoFile, btn(p.rev ? 'Change photo…' : 'Choose photo…', () => photoFile.click()), p.rev ? btn('Remove', () => act('DELETE', '/photo')) : null),
@@ -170,7 +200,7 @@
 #vsRoot .vs-props{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:0 .8rem;max-height:18rem;overflow:auto}#vsRoot summary{cursor:pointer;padding:.4rem 0}
 #vsRoot .vs-songs{max-height:26rem;overflow:auto}#vsRoot .vs-song{display:flex;justify-content:space-between;gap:.8rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--border)}#vsRoot .vs-song>:first-child{min-width:0}#vsRoot .vs-song .vs-line{margin:0;flex:none}
 #vsRoot .vs-bad{color:var(--status-danger);font-size:.88rem}#vsRoot .vs-warn{border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;padding:.6rem .8rem;font-size:.88rem;margin:.4rem 0}
-#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
+#vsRoot .vs-sub{font-weight:600;margin-top:1rem}#vsRoot .vs-line select{width:auto;flex:1;min-width:10rem}#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
 #vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
 #vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}}`;
   function render(force, saved) {

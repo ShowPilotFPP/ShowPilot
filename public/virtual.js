@@ -165,10 +165,31 @@
 
   function place() { scene.setLayout(layout, look); layoutKey = layout.rev; last = -1; }
   if (preview) window.addEventListener('message', (e) => {
-    if (e.origin !== location.origin || e.source !== window.parent || !e.data || !e.data.virtualScene) return;
+    if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
+    if (e.data.virtualPick) return pick(e.data.virtualPick);
+    if (!e.data.virtualScene) return;
     look = e.data.virtualScene; edited = true;
     if (layout) place();
   });
+
+  // The owner clicks where a prop goes (admin preview only). Dragging still
+  // turns the view; a click is a press that hardly moved.
+  let stopPick = null;
+  function pick({ name, asks }) {
+    if (stopPick) stopPick();
+    const got = [], box = $('pick'), c = $('c'); let down = null;
+    const ask = () => { $('pickT').textContent = asks[got.length]; box.hidden = false; };
+    const press = (e) => { down = [e.clientX, e.clientY]; };
+    const up = (e) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) { down = null; return; }
+      down = null; const p = scene.spotAt(e.clientX, e.clientY); if (!p) return;
+      got.push(p); if (got.length < asks.length) ask(); else done(got);
+    };
+    const done = (pts) => { stopPick(); window.parent.postMessage({ virtualPicked: { name, points: pts } }, location.origin); };
+    stopPick = () => { box.hidden = true; c.removeEventListener('pointerdown', press); c.removeEventListener('pointerup', up); c.style.cursor = ''; stopPick = null; };
+    c.addEventListener('pointerdown', press); c.addEventListener('pointerup', up); c.style.cursor = 'crosshair'; scene.hold();
+    $('pickX').onclick = () => done(null); ask();
+  }
 
   // ---- the show's state ----
   let pollTimer = null, polling = false, again = false;

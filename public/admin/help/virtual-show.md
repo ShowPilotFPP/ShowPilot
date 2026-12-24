@@ -27,7 +27,7 @@ The distance limit for phone audio doesn't apply to this page, because its viewe
 Under **House**, pick what stands behind your lights:
 
 - **A plain house**, sized to your roof lights. This is what you get to begin with.
-- **My 3D model**: your real house. Drop the file in, or choose it. GLB works best; glTF, OBJ, FBX, DAE, USDZ, PLY, STL and ZIP files work too. An OBJ needs its MTL and picture files chosen along with it, or a ZIP with all of them.
+- **My 3D model**: your real house. Drop the file in, or choose it. GLB works best; glTF, OBJ, FBX, DAE, USDZ, PLY, STL and ZIP files work too. An OBJ is only the shape: choose its MTL file and pictures along with it, or a ZIP with all of them. If something was missing, **Add the missing files** adds just those. If there's more than one model in a ZIP, you're asked which one is the house.
 - **My photo**: a picture of the front of your house. Use the same one as your xLights background and line it up with the sliders.
 - **No house**.
 
@@ -39,9 +39,15 @@ Under **House**, pick what stands behind your lights:
 
 ### Lining it up
 
-The model is made as wide as your roof lights and stood on the ground. If it faces the wrong way, use **Turn a quarter**, then the sliders for the rest. If it's lying on its back, there's a button for that. A scan that has the yard or driveway in it comes out too small: raise **Size** and bring it **forward**.
+The house in the model is made as wide as your roof lights and stood on the ground. A yard or driveway that comes with it is left out of the measuring. If it faces the wrong way, use **Turn a quarter**, then the sliders for the rest. If it's lying on its back, there's a button for that.
 
-Roof and wall lights are moved to the edge of the model's roof and onto its walls. **Height of the roof lights** adjusts that. If the lights catch on a tree or bush in front of the house, turn off **Put the house lights on the model's surface**.
+Roof and wall lights are moved to the edge of the model's roof and onto its walls by themselves.
+
+### Lights in the wrong place?
+
+Pick the prop, press **Click to place**, and click on the house in the preview. A roof line asks for its left end, then its right end; anything else takes one click. Dragging still turns the view, so you can look from the side first. The prop stays on that spot of the house, even if you move the house later. Press the prop's name under **Placed by you** to put it back.
+
+If lights catch on a tree or bush in front of the house, turn off **Put the house lights on the model's surface**.
 
 Big models are cut down to about 220,000 triangles so phones can draw them. The work is done in your browser and the original file isn't kept.
 

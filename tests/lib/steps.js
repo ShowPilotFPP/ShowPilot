@@ -1270,6 +1270,8 @@ const STEPS = [
       assert((await post(b.subarray(0, b.length - 4))).status === 400, 'a cut-off model was accepted');
       const r = await post(b); assert(r.status === 200, `the model was refused (${r.status})`);
       const d = await r.json(); assert(d.settings.scene === 'model' && d.settings.model.name === 'house.glb', JSON.stringify(d.settings.model));
+      const pins = (await adminOk(ctx, 'PUT', '/virtual', { model: { pins: { 'Roof Line': [[0, 0.5, 1], [1, 0.5, 1]], Bad: [['x', 0, 0]], Worse: 'no' } } })).settings.model.pins;
+      assert(Object.keys(pins).join() === 'Roof Line' && pins['Roof Line'].length === 2, `placed props: ${JSON.stringify(pins)}`);
       const got = await fetch(ctx.sp.base + '/api/virtual/model' + new URL(ctx.virtualUrl).search);
       assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(b), 'the page does not get the same model back');
     } },

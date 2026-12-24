@@ -1,6 +1,7 @@
 // Turns a 3D model of a house into the one small file the virtual show draws.
 //
-//   SPVirtualModel.convert([{ files: [{name, blob}], matrix? }], progress) → { blob, tris, missing }
+//   SPVirtualModel.look(files) → { files, models }   opens ZIPs; the 3D models inside, likeliest house first
+//   SPVirtualModel.convert([{ files: [{name, blob}], main?, matrix? }], progress) → { blob, tris, missing }
 //   SPVirtualModel.ACCEPT   file endings for a file picker
 //
 // Runs in the owner's browser, so the server never has to understand 3D
@@ -35,11 +36,21 @@
     return out;
   }
 
-  async function read(files, missing, urls) {
-    const main = files.filter((f) => MAIN.includes(ext(f.name))).sort((a, b) => MAIN.indexOf(ext(a.name)) - MAIN.indexOf(ext(b.name)) || b.blob.size - a.blob.size)[0];
+  const dir = (n) => String(n).replace(/\\/g, '/').split('/').slice(0, -1).join('/').toLowerCase();
+  // A ZIP often holds more than the house: its name counts most, then a file
+  // type that keeps its pictures, then size.
+  const score = (f) => { const n = f.name.toLowerCase(), b = base(n); return (/house|home|front|haus|casa/.test(b) ? 100 : /house|home|haus/.test(n) ? 40 : 0) - (/back ?drop|sky|tree|star|cane|arch|prop|ground|yard|terrain/.test(b) ? 60 : 0) + (MAIN.length - MAIN.indexOf(ext(n))) + Math.min(9, Math.log10(f.blob.size + 1)); };
+  async function look(files) {
+    await load(); const all = await unpack(files);
+    return { files: all, models: all.filter((f) => MAIN.includes(ext(f.name))).sort((a, b) => score(b) - score(a)).map((f) => f.name) };
+  }
+
+  async function read(files, missing, urls, want0) {
+    const main = files.find((f) => f.name === want0) || files.filter((f) => MAIN.includes(ext(f.name))).sort((a, b) => score(b) - score(a))[0];
     if (!main) throw new Error('There’s no 3D model in there. Use a GLB, glTF, OBJ, FBX, DAE, USDZ, PLY or STL file, or a ZIP with one in it.');
-    const map = new Map();
-    for (const f of files) { const u = URL.createObjectURL(f.blob); urls.push(u); map.set(base(f.name), u); }
+    // Pictures by name; of two with the same name, the one next to the model.
+    const map = new Map(), here = dir(main.name);
+    for (const f of [...files].sort((a, b) => (dir(a.name) === here) - (dir(b.name) === here))) { const u = URL.createObjectURL(f.blob); urls.push(u); map.set(base(f.name), u); }
     const man = new lib.LoadingManager();
     let total = 0, done = 0;
     man.setURLModifier((u) => { if (/^(data|blob):/.test(u) || u.startsWith('/vendor/')) return u; const hit = map.get(base(u)); if (hit) return hit; missing.add(base(u)); return 'data:image/gif;base64,R0lGODlhAQABAIAAAMLCwgAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw=='; });
@@ -55,7 +66,7 @@
       }
       case 'obj': {
         const t = await text(), l = new lib.OBJLoader(man), want = (/^mtllib\s+(.+)$/m.exec(t) || [])[1];
-        const m = files.find((f) => want && base(f.name) === base(want.trim())) || files.find((f) => ext(f.name) === 'mtl');
+        const near = [...files].sort((a, b) => (dir(b.name) === here) - (dir(a.name) === here)), m = near.find((f) => want && base(f.name) === base(want.trim())) || (want ? null : near.find((f) => ext(f.name) === 'mtl'));
         if (m) { const c = new lib.MTLLoader(man).parse(await m.blob.text(), ''); c.preload(); l.setMaterials(c); } else if (want) missing.add(base(want.trim()));
         o = l.parse(t); break;
       }
@@ -146,7 +157,7 @@
     try {
       say('Reading the model…');
       const objects = [];
-      for (const it of items) { const o = await read(await unpack(it.files), missing, urls); objects.push({ object: o, matrix: it.matrix ? new lib.Matrix4().fromArray(it.matrix) : null }); }
+      for (const it of items) { const o = await read(await unpack(it.files), missing, urls, it.main); objects.push({ object: o, matrix: it.matrix ? new lib.Matrix4().fromArray(it.matrix) : null }); }
       const list = collect(objects);
       if (!list.length) throw new Error('That file has no surfaces in it (it may be a point cloud). Export it as a mesh.');
       const min = [1e30, 1e30, 1e30], max = [-1e30, -1e30, -1e30];
@@ -219,5 +230,5 @@
     }
     return convert(items, progress);
   }
-  window.SPVirtualModel = { convert, fromXlights, ACCEPT };
+  window.SPVirtualModel = { look, convert, fromXlights, ACCEPT };
 })();

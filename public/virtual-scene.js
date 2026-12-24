@@ -248,26 +248,71 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       me.ready = true; setLayout(layout, set);
     } catch (e) { console.warn('[virtual show] house model:', e); setTimeout(() => { if (own === me) { own = null; if (set && set.scene === 'model') loadModel(set.model.rev, layout); } }, 5000); }
   }
-  // Where the model goes. As a rule: as wide as the plain house would be, on
-  // the ground, its front just behind the props; the owner's sliders on top.
-  // A model from xLights ('layout') is already in the right place.
+  // The model often brings its yard along. Looked at from above: the ground is
+  // low, the house is the biggest tall thing on it (trees are smaller).
+  function houseIn(A) {
+    const n = own.head.verts, P = own.at, q = 1 / 65535, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9], I = own.idx, N = 160;
+    for (let i = 0; i < n; i++) { const u = P[i * 12] * q - 0.5, v = P[i * 12 + 1] * q - 0.5, w = P[i * 12 + 2] * q - 0.5, x = X[i] = A[0] * u + A[3] * v + A[6] * w, y = Y[i] = A[1] * u + A[4] * v + A[7] * w, z = Z[i] = A[2] * u + A[5] * v + A[8] * w; if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y; if (z < b[4]) b[4] = z; if (z > b[5]) b[5] = z; }
+    const cell = Math.max(b[1] - b[0], b[5] - b[4], 1e-6) / (N - 1), top = new Float32Array(N * N).fill(-1e9), whole = { x0: b[0], x1: b[1], y0: b[2], y1: b[3], z0: b[4], z1: b[5] };
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], c = I[t + 1], d = I[t + 2], ax = (X[a] - b[0]) / cell, az = (Z[a] - b[4]) / cell, cx = (X[c] - b[0]) / cell, cz = (Z[c] - b[4]) / cell, dx = (X[d] - b[0]) / cell, dz = (Z[d] - b[4]) / cell, D = (cz - dz) * (ax - dx) + (dx - cx) * (az - dz);
+      const x0 = Math.floor(Math.min(ax, cx, dx)), x1 = Math.min(N - 1, Math.floor(Math.max(ax, cx, dx))), z0 = Math.floor(Math.min(az, cz, dz)), z1 = Math.min(N - 1, Math.floor(Math.max(az, cz, dz)));
+      for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { let y; if (Math.abs(D) < 1e-5) y = Math.max(Y[a], Y[c], Y[d]); else { const u = ((cz - dz) * (i + 0.5 - dx) + (dx - cx) * (j + 0.5 - dz)) / D, v = ((dz - az) * (i + 0.5 - dx) + (ax - dx) * (j + 0.5 - dz)) / D; if (u < -0.02 || v < -0.02 || u + v > 1.02) continue; y = u * Y[a] + v * Y[c] + (1 - u - v) * Y[d]; } if (y > top[j * N + i]) top[j * N + i] = y; }
+    }
+    const lim = b[2] + (b[3] - b[2]) * 0.22, seen = new Uint8Array(N * N); let best = null;
+    for (let s = 0; s < N * N; s++) {
+      if (seen[s] || top[s] < lim) continue;
+      const st = [s], g = { n: 0, x0: N, x1: 0, z0: N, z1: 0, y1: -1e9 }; seen[s] = 1;
+      while (st.length) { const c = st.pop(), x = c % N, z = (c / N) | 0; g.n++; g.x0 = Math.min(g.x0, x); g.x1 = Math.max(g.x1, x); g.z0 = Math.min(g.z0, z); g.z1 = Math.max(g.z1, z); g.y1 = Math.max(g.y1, top[c]); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = x + dx, j = z + dz, k = j * N + i; if (i >= 0 && j >= 0 && i < N && j < N && !seen[k] && top[k] >= lim) { seen[k] = 1; st.push(k); } } }
+      if (!best || g.n > best.n) best = g;
+    }
+    if (!best || best.n < 12) return whole;
+    let x0 = b[0] + best.x0 * cell, x1 = b[0] + (best.x1 + 1) * cell, z0 = b[4] + best.z0 * cell, z1 = b[4] + (best.z1 + 1) * cell;
+    // The grid is coarse: the exact edges are the outermost corners in there.
+    const e = [1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < n; i++) if (Y[i] >= lim && X[i] >= x0 - cell && X[i] <= x1 + cell && Z[i] >= z0 - cell && Z[i] <= z1 + cell) { e[0] = Math.min(e[0], X[i]); e[1] = Math.max(e[1], X[i]); e[2] = Math.min(e[2], Z[i]); e[3] = Math.max(e[3], Z[i]); }
+    if (e[1] - e[0] > (x1 - x0) * 0.8 && e[3] - e[2] > (z1 - z0) * 0.8) { x0 = e[0]; x1 = e[1]; z0 = e[2]; z1 = e[3]; }
+    let y0 = 1e9; for (let i = 0; i < n; i++) if (X[i] >= x0 && X[i] <= x1 && Z[i] >= z0 && Z[i] <= z1 && Y[i] < y0) y0 = Y[i];
+    return { x0, x1, z0, z1, y0: y0 > 1e8 ? b[2] : y0, y1: best.y1 };
+  }
+  // Where the model goes. As a rule: the house in it as wide as the roof
+  // lights, on the ground, its front just behind the props; the owner's
+  // sliders on top. A model from xLights ('layout') is already in place.
   function placeModel(st, m) {
-    const { min, size } = own.head, c = min.map((v, i) => v + size[i] / 2), a = m.turn * Math.PI / 180, C = Math.cos(a), S = Math.sin(a), up = m.up;
-    // Up first (z-up files), then the turn.
-    const U = up ? [[1, 0, 0], [0, 0, 1], [0, -1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], Y = [[C, 0, S], [0, 1, 0], [-S, 0, C]];
-    const R = Y.map((r) => [0, 1, 2].map((j) => r[0] * U[0][j] + r[1] * U[1][j] + r[2] * U[2][j]));
+    const { min, size } = own.head, a = m.turn * Math.PI / 180, C = Math.cos(a), S = Math.sin(a);
+    const U = m.up ? [[1, 0, 0], [0, 0, 1], [0, -1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], T = [[C, 0, S], [0, 1, 0], [-S, 0, C]];   // up first (z-up files), then the turn
+    const R = T.map((r) => [0, 1, 2].map((j) => r[0] * U[0][j] + r[1] * U[1][j] + r[2] * U[2][j]));
     const half = R.map((r) => r.reduce((q, v, j) => q + Math.abs(v) * size[j] / 2, 0));
-    let k, at;
-    if (m.space === 'layout') { k = st.k * m.size; at = [(c[0] - st.midX) * st.k + m.x, (c[1] + st.dy) * st.k + m.y, (c[2] + st.dz) * st.k + m.z]; }
+    let k, at, top;                    // at: where the middle of the file's box goes
+    if (m.space === 'layout') { const c = min.map((v, i) => v + size[i] / 2); k = st.k * m.size; at = [(c[0] - st.midX) * st.k + m.x, (c[1] + st.dy) * st.k + m.y, (c[2] + st.dz) * st.k + m.z]; top = at[1] + half[1] * k; }
     else {
-      const side = Math.abs(Math.round(m.turn / 90)) % 2, across = side ? (up ? size[1] : size[2]) : size[0], H = st.house || { x: -50, w: 100 };
-      k = H.w / Math.max(1e-6, across) * m.size;
-      at = [H.x + H.w / 2 + m.x, half[1] * k + m.y, (st.is3d ? -st.front - 2 : -0.9) - half[2] * k + m.z];
+      const A = []; for (let j = 0; j < 3; j++) for (let r = 0; r < 3; r++) A[j * 3 + r] = R[r][j] * size[j];
+      const h = houseIn(A), H = st.house || { x: -51.5, w: 103 };
+      k = (H.w - 3) / Math.max(1e-6, h.x1 - h.x0) * m.size;
+      at = [H.x + H.w / 2 - (h.x0 + h.x1) / 2 * k + m.x, -h.y0 * k + m.y, (st.is3d ? -st.front - 2 : -0.9) - h.z1 * k + m.z];
+      top = (h.y1 - h.y0) * k + m.y;
     }
     // From the file's 0..1 positions straight to the scene.
     const M = new Float32Array(16); M[15] = 1;
     for (let r = 0; r < 3; r++) { for (let j = 0; j < 3; j++) M[j * 4 + r] = R[r][j] * size[j] * k; M[12 + r] = at[r] - (R[r][0] * size[0] + R[r][1] * size[1] + R[r][2] * size[2]) / 2 * k; }
-    return { M, turn: new Float32Array([R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]]), top: at[1] + half[1] * k };
+    return { M, turn: new Float32Array([R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]]), top };
+  }
+  // Props the owner put somewhere by clicking on the model (settings.model.pins,
+  // in the file's 0..1 positions, so they stay put when the model is moved).
+  // Two points: the prop's left and right end. One: its middle at the bottom.
+  function pinned(q, st, M, at) {
+    const pts = (set.model.pins || {})[q.m.name]; if (!pts || !pts.length) return null;
+    const S = pts.map(([x, y, z]) => [0, 1, 2].map((r) => M[r] * x + M[4 + r] * y + M[8 + r] * z + M[12 + r])), b = q.b, xyz = q.m.xyz, out = [];
+    if (S.length === 1) { const [x, y, z] = S[0], one = q.n === 1, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y0 = one ? (b.y0 + b.y1) / 2 : b.y0; for (let i = 0; i < q.n; i++) out.push([x + (xyz[i * 3] - cx) * st.k, y + (xyz[i * 3 + 1] - y0) * st.k, z + (xyz[i * 3 + 2] - cz) * st.k + (q.ground ? 0 : 0.45)]); return out; }
+    const [A, B] = S, w = Math.max(1e-6, b.x1 - b.x0), f = Math.hypot(B[0] - A[0], B[1] - A[1]) / w;
+    // The prop's own ends, so a sloped one lies along the two points.
+    let l = 0, r = 0; for (let i = 0; i < q.n; i++) { if (xyz[i * 3] < xyz[l * 3]) l = i; if (xyz[i * 3] > xyz[r * 3]) r = i; }
+    for (let i = 0; i < q.n; i++) {
+      const t = (xyz[i * 3] - b.x0) / w, own0 = xyz[l * 3 + 1] + (xyz[r * 3 + 1] - xyz[l * 3 + 1]) * t;
+      const x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t + (xyz[i * 3 + 1] - own0) * f; let z = A[2] + (B[2] - A[2]) * t;
+      const s = at && at(x, y); if (s !== null && s !== undefined && s !== false && Math.abs(s - z) < 25) z = s;
+      out.push([x, y, z + 0.45]);
+    }
+    return out;
   }
   // The model seen from the street: how far forward its surface is, on a grid.
   const CELL = 0.3, GX = 400, GY = 300;
@@ -313,11 +358,11 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     const isModel = s.scene === 'model' && !!(s.model && s.model.rev);
     const placed = isModel && own && own.rev === s.model.rev && own.ready ? placeModel(st, s.model) : null;
     const house = s.scene === 'yard' && s.house !== false && st.house;
-    const front = placed && !st.is3d ? surface(placed.M) : null, near = front && s.model.snap !== false ? front : null;
+    const front = placed ? surface(placed.M) : null, near = front && !st.is3d && s.model.snap !== false ? front : null;
     // A flat layout isn't drawn to scale, so its roof line is rarely as high as
     // the model's: bring what's on the house up or down to fit.
     let lift = 1;
-    if (front && st.house) { const e = s.model.space === 'layout' ? null : front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top); lift = Math.max(0.15, Math.min(3, (e ? e / st.house.h : 1) * (s.model.lights || 1))); }
+    if (front && !st.is3d && st.house) { const e = s.model.space === 'layout' ? null : front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top); lift = Math.max(0.15, Math.min(3, (e ? e / st.house.h : 1) * (s.model.lights || 1))); }
     count = ms.reduce((a, q) => a + q.n, 0);
     const pos = new Float32Array(count * 3), size = new Float32Array(count);
     clusterOf = new Uint16Array(count); weightOf = new Float32Array(count); colors = new Uint8Array(count * 3);
@@ -330,10 +375,13 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       const dot = s.sizes === 'auto' ? (flood ? 1.1 : Math.max(0.16, Math.min(0.62, gap ? gap * 0.62 : 0.4)) * (s.pixel || 1)) : Math.max(0.06, Math.min(40, big));
       const parts = q.off ? 0 : Math.max(1, Math.min(8, Math.round((q.b.x1 - q.b.x0) * k / 14)));
       const first = clusters.length;
-      const on = near && q.house && !q.off ? cling(q, st, near, lift) : null;
+      const pin = placed && !q.off ? pinned(q, st, placed.M, s.model.snap !== false ? front : null) : null;
+      const on = !pin && near && q.house && !q.off ? cling(q, st, near, lift) : null;
+      // A star follows its tree there.
+      const tree = !pin && placed && q.on ? pinned({ ...q, m: { name: q.on.m.name, xyz: q.m.xyz }, b: q.on.b, ground: true }, st, placed.M, null) : null, to = pin || tree;
       for (let j = 0; j < parts; j++) clusters.push({ x: 0, y: 0, z: 0, n: 0, w: 0 });
       for (let j = 0; j < q.n; j++, i++) {
-        const x = (q.m.xyz[j * 3] - midX) * k, y = (q.m.xyz[j * 3 + 1] + q.dy) * k * (q.house ? lift : 1), z = (q.m.xyz[j * 3 + 2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
+        const x = to ? to[j][0] : (q.m.xyz[j * 3] - midX) * k, y = to ? to[j][1] : (q.m.xyz[j * 3 + 1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (q.m.xyz[j * 3 + 2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
         pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
         size[i] = q.off ? 0 : dot;
         if (q.off) { clusterOf[i] = 65535; continue; }
@@ -432,6 +480,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   canvas.addEventListener('dblclick', reset);
   function limit() { const m = geo && geo.isPhoto ? 0.3 : geo && geo.is3d ? 3.14 : 1.05; cam.yaw = Math.max(-m, Math.min(m, cam.yaw)); cam.pitch = Math.max(-0.07, Math.min(0.75, cam.pitch)); cam.zoom = Math.max(0.28, Math.min(1.6, cam.zoom)); }
 
+  let lastM = null;
   function draw(now) {
     if (!geo || gl.isContextLost()) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -451,6 +500,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     const T = [eased.x, geo.ty, geo.isPhoto ? 0 : geo.front * 0.3];
     const eye = [T[0] + Math.sin(eased.yaw) * Math.cos(p0) * dist, Math.max(1.5, T[1] + Math.sin(p0) * dist), T[2] + Math.cos(eased.yaw) * Math.cos(p0) * dist];
     const M = mul(persp(fov, asp, 1, 1600), look(eye, T));
+    lastM = M;
 
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.02, 0.03, 0.07, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -479,6 +529,23 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     gl.uniform1f(dots.u.uHalo, 1); gl.drawArrays(gl.POINTS, 0, count);
     gl.depthMask(true); gl.bindVertexArray(null);
   }
-  return { setLayout, setColors, draw, reset, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
+  // What's under a point of the page: a spot on the model (or on the ground
+  // beside it), in the file's 0..1 positions. For the owner's clicks.
+  function spotAt(px, py) {
+    if (!geo || !geo.placed || !own || !own.ready || !lastM) return null;
+    const r = canvas.getBoundingClientRect(), nx = (px - r.left) / r.width * 2 - 1, ny = 1 - (py - r.top) / r.height * 2, V = invert(lastM), un = (z) => { const v = [0, 1, 2, 3].map((i) => V[i] * nx + V[4 + i] * ny + V[8 + i] * z + V[12 + i]); return [v[0] / v[3], v[1] / v[3], v[2] / v[3]]; };
+    const W4 = invert(geo.placed.M), into = (p) => [0, 1, 2].map((i) => W4[i] * p[0] + W4[4 + i] * p[1] + W4[8 + i] * p[2] + W4[12 + i]);
+    const a = un(-1), b = un(1), O = into(a), E = into(b), d = E.map((v, i) => v - O[i]), P = own.at, I = own.idx, q = 1 / 65535; let best = 2;
+    for (let t = 0; t < I.length; t += 3) {
+      const i = I[t] * 12, j = I[t + 1] * 12, l = I[t + 2] * 12, x = P[i] * q, y = P[i + 1] * q, z = P[i + 2] * q, ux = P[j] * q - x, uy = P[j + 1] * q - y, uz = P[j + 2] * q - z, vx = P[l] * q - x, vy = P[l + 1] * q - y, vz = P[l + 2] * q - z;
+      const hx = d[1] * vz - d[2] * vy, hy = d[2] * vx - d[0] * vz, hz = d[0] * vy - d[1] * vx, det = ux * hx + uy * hy + uz * hz; if (Math.abs(det) < 1e-14) continue;
+      const f = 1 / det, sx = O[0] - x, sy = O[1] - y, sz = O[2] - z, u = f * (sx * hx + sy * hy + sz * hz); if (u < 0 || u > 1) continue;
+      const cx = sy * uz - sz * uy, cy = sz * ux - sx * uz, cz = sx * uy - sy * ux, v = f * (d[0] * cx + d[1] * cy + d[2] * cz); if (v < 0 || u + v > 1) continue;
+      const w = f * (vx * cx + vy * cy + vz * cz); if (w > 0 && w < best) best = w;
+    }
+    if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return into(g); }
+    return O.map((v, i) => v + d[i] * best);
+  }
+  return { setLayout, setColors, draw, reset, spotAt, hold() { cam.held = true; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };
 })();

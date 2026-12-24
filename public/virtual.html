@@ -33,6 +33,8 @@
   h1 { font-size: clamp(1.6rem, 5vw, 2.6rem); margin: 0; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
   #start p, #msg p { margin: 0; color: var(--soft); max-width: 34rem; }
   #go { border: 0; border-radius: 999px; background: var(--warm); color: #231703; font-weight: 700; padding: 14px 30px; font-size: 1.05rem; margin-top: 6px; }
+  #pick { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: var(--warm); color: #231703; font-weight: 650; padding: 8px 10px 8px 16px; border-radius: 12px; max-width: calc(100vw - 24px); }
+  #pick button { border: 1px solid rgba(0, 0, 0, .35); background: none; border-radius: 8px; padding: 5px 10px; }
   #list { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 82px); width: min(360px, calc(100vw - 24px)); max-height: 55vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
   #list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 11px; border-radius: 9px; }
   #list button:hover { background: rgba(255, 255, 255, .08); }
@@ -49,10 +51,11 @@
   <button class="ib" id="mute" title="Mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5" style="display:none"/></svg></button>
   <button class="ib" id="center" title="Reset the view" aria-label="Reset the view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></button>
 </div>
+<div id="pick" hidden><span id="pickT"></span><button id="pickX">Cancel</button></div>
 <div id="start" hidden><h1 id="hello"></h1><p id="intro"></p><button id="go">Watch the show</button></div>
 <div id="msg" hidden><h1 id="msgT"></h1><p id="msgP"></p></div>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/virtual-scene.js?v=4"></script>
-<script src="/virtual.js?v=3"></script>
+<script src="/virtual-scene.js?v=5"></script>
+<script src="/virtual.js?v=4"></script>
 </body>
 </html>

@@ -139,3 +139,21 @@ Scenario: The admin can take a visitor off the list
   And the admin removes phone 1 from the Visitors list
   Then the Visitors page doesn't show phone 1
   And the Visitors page shows phone 2 with 1 vote
+
+Scenario: The Visitors page shows which country votes come from
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  When phone 1 votes for "Charlie" from the IP "8.8.8.8"
+  And phone 2 votes for "Charlie" from the IP "2001:4860:4860::8888"
+  And phone 3 votes for "Delta" from the IP "81.2.69.142"
+  And phone 4 votes for "Delta" from the IP "192.168.1.20"
+  Then the Visitors page shows phone 1 in the country "US"
+  And the Visitors page shows phone 3 in the country "GB"
+  And the Visitors page shows phone 4 in the country ""
+  And the Visitors page counts 2 visitors and 2 actions from "US"
+  When the admin opens the Visitors page
+  Then the admin sees "81.2.69.142"
+  When the admin clicks "🇺🇸 United States · 2 visitors, 2 actions"
+  Then the admin sees "8.8.8.8"
+  And the admin does not see "81.2.69.142"

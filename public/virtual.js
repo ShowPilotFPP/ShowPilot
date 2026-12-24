@@ -163,7 +163,7 @@
     for (const x of (state ? state.songs : [])) row(x.title, x.artist, () => { if (track) track.stop(); track = null; picked = x; choose(); });
   }
 
-  function place() { scene.setLayout(layout, look); layoutKey = layout.rev; last = -1; }
+  function place() { scene.setLayout(layout, look); layoutKey = layout.rev; last = -1; $('walk').hidden = !scene.canWalk; if (!scene.walking) { $('stick').hidden = true; $('walk').setAttribute('aria-pressed', 'false'); } }
   if (preview) window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
     if (e.data.virtualPick) return pick(e.data.virtualPick);
@@ -281,14 +281,44 @@
     $('mute').querySelector('.on').style.display = muted ? 'none' : ''; $('mute').querySelector('.off').style.display = muted ? '' : 'none';
   };
   $('songs').onclick = () => { $('list').hidden = !$('list').hidden; };
-  $('center').onclick = () => scene.reset();
+  $('center').onclick = () => { walking(false); scene.reset(); };
+  // ---- walking: arrow keys (or W A S D), the round pad on a touch screen ----
+  const touch = matchMedia('(pointer: coarse)').matches;
+  let hintTimer = null;
+  function walking(on) {
+    if (on && !scene.canWalk) return;
+    const is = scene.walk(on);
+    $('walk').setAttribute('aria-pressed', String(is)); $('stick').hidden = !(is && touch); $('hint').hidden = true; clearTimeout(hintTimer); held.clear();
+    if (is) { $('hint').textContent = touch ? 'Move with the round pad. Drag the picture to look around.' : 'Arrow keys to walk and turn. Drag to look around. Shift to go faster.'; $('hint').hidden = false; hintTimer = setTimeout(() => { $('hint').hidden = true; }, 6000); }
+  }
+  const held = new Set(), KEYS = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', ArrowRight: 'r', KeyA: 'sl', KeyD: 'sr' };
+  const steps = () => scene.go({ fwd: held.has('f') - held.has('b'), side: held.has('sr') - held.has('sl'), turn: held.has('r') - held.has('l') });
+  addEventListener('keydown', (e) => {
+    if (!started || !layoutKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && scene.walking) return walking(false);
+    if (scene.walking) scene.go({ fast: e.shiftKey });
+    const k = KEYS[e.code]; if (!k || !scene.canWalk) return;
+    e.preventDefault(); if (!scene.walking) walking(true);
+    held.add(k); steps();
+  });
+  addEventListener('keyup', (e) => { if (scene) scene.go({ fast: e.shiftKey }); const k = KEYS[e.code]; if (k && held.delete(k)) steps(); });
+  addEventListener('blur', () => { held.clear(); if (scene) steps(); });
+  $('walk').onclick = () => { walking(!scene.walking); $('walk').blur(); };
+  {
+    const s = $('stick'), dot = s.firstElementChild; let id = null;
+    const put = (e) => { const r = s.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } dot.style.transform = `translate(${x * 36}px, ${y * 36}px)`; const d = (v) => (Math.abs(v) < 0.14 ? 0 : v); scene.go({ fwd: -d(y), side: d(x), fast: false }); };
+    const off = (e) => { if (e.pointerId !== id) return; id = null; dot.style.transform = ''; scene.go({ fwd: 0, side: 0 }); };
+    s.addEventListener('pointerdown', (e) => { if (id !== null) return; id = e.pointerId; s.setPointerCapture(id); put(e); });
+    s.addEventListener('pointermove', (e) => { if (e.pointerId === id) put(e); });
+    s.addEventListener('pointerup', off); s.addEventListener('pointercancel', off);
+  }
   $('c').addEventListener('pointerdown', () => { $('list').hidden = true; });
   $('c').addEventListener('webglcontextlost', (e) => e.preventDefault());
   $('c').addEventListener('webglcontextrestored', () => location.reload());
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 
   // For the tests: what is shown and what is heard, right now.
-  window.__virtual = () => ({ title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state });
+  window.__virtual = () => ({ title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
   if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }

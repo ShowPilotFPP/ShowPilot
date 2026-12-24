@@ -220,6 +220,8 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   function treeline(m) {
     const h = (n) => { const v = Math.sin(n * 91.7) * 43758.5; return v - Math.floor(v); };
     for (let i = 0; i < 46; i++) { const t = 20 + h(i + 90) * 26; m.cone(-260 + i * 11.6 + h(i) * 8, -110 - h(i + 50) * 45, t * 0.22, t, [0.062, 0.092, 0.135], 14); }
+    // And around the other sides, for people walking: beyond where the camera goes.
+    for (let i = 0; i < 74; i++) { const a = -0.35 + i / 73 * (Math.PI + 0.7), far = 270 + 130 * Math.max(0, Math.sin(a)) + h(i + 200) * 40, t = 44 + h(i + 300) * 40; m.cone(Math.cos(a) * far, Math.sin(a) * far, t * 0.22, t, [0.062, 0.092, 0.135], 14); }
   }
 
   // ---- the owner's 3D model ----
@@ -393,8 +395,8 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     const front = placed ? surface(placed.M) : null, near = front && !st.is3d && s.model.snap !== false ? front : null;
     // A flat layout isn't drawn to scale, so its roof line is rarely as high as
     // the model's: bring what's on the house up or down to fit.
-    let lift = 1;
-    if (front && !st.is3d && st.house) { const e = s.model.space === 'layout' ? null : front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top); lift = Math.max(0.15, Math.min(3, (e ? e / st.house.h : 1) * (s.model.lights || 1))); }
+    let lift = 1, eave = 0;
+    if (front && !st.is3d && st.house) { const e = s.model.space === 'layout' ? null : front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top); eave = e || 0; lift = Math.max(0.15, Math.min(3, (e ? e / st.house.h : 1) * (s.model.lights || 1))); }
     count = ms.reduce((a, q) => a + q.n, 0);
     const pos = new Float32Array(count * 3), size = new Float32Array(count);
     clusterOf = new Uint16Array(count); weightOf = new Float32Array(count); colors = new Uint8Array(count * 3);
@@ -461,7 +463,8 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       treeline(m);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, bQuads); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
-    geo = { verts: m.v.length / 12, placed, top, ty, front: st.front, isPhoto, is3d: st.is3d };
+    geo = { verts: m.v.length / 12, placed, top, ty, front: st.front, isPhoto, is3d: st.is3d, st, house: !!house, eave };
+    land = null; if (isPhoto && me.on) walk(false);
     if (isPhoto) loadPhoto(s.photo.rev, layout);
     if (isModel) loadModel(s.model.rev, layout);
   }
@@ -499,11 +502,74 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cam = { yaw: 0, pitch: 0, zoom: 1, held: false, t0: 0 };
   const eased = { yaw: 0, pitch: 0, zoom: 1, x: 0 };
-  function reset() { cam.yaw = 0; cam.pitch = 0; cam.zoom = 1; cam.held = false; cam.t0 = performance.now(); }
+  // ---- walking: at eye height, inside the property, not through the house ----
+  // place = { x0, x1, z0, z1 (the property lines), eye, floor(x, z), solid(x, z) }
+  const me = { on: false, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, at: 0, fwd: 0, side: 0, turn: 0, fast: false };
+  let land = null;                       // made when walking starts or the scene changes
+  const CUT = 1;                         // size of a square on the ground map
+  function survey() {
+    const st = geo.st, H = st.house || { x: -50, w: 100, h: 28 }, placed = geo.placed && own && own.ready ? geo.placed : null;
+    const p = { x0: H.x - 28, x1: H.x + H.w + 28, z0: -75, z1: geo.front + 60, eye: H.h * 0.42 };
+    if (!placed) {
+      const b = geo.house ? { x0: H.x, x1: H.x + H.w, z0: -0.9 - Math.max(16, Math.min(46, H.w * 0.6)), z1: -0.9 } : null;
+      p.floor = () => 0; p.solid = (x, z) => !!b && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1; return p;
+    }
+    // The model: everything it covers is the property, if it brought a yard.
+    const M = placed.M, P = own.at, I = own.idx, q = 1 / 65535, n = own.head.verts, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), b = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+    for (let i = 0; i < n; i++) { const u = P[i * 12] * q, v = P[i * 12 + 1] * q, w = P[i * 12 + 2] * q; const x = X[i] = M[0] * u + M[4] * v + M[8] * w + M[12]; Y[i] = M[1] * u + M[5] * v + M[9] * w + M[13]; const z = Z[i] = M[2] * u + M[6] * v + M[10] * w + M[14]; if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (z < b.z0) b.z0 = z; if (z > b.z1) b.z1 = z; }
+    const yard = b.x1 - b.x0 > H.w * 1.2 && b.z1 > 12;
+    if (yard) { p.x0 = Math.max(-300, b.x0 + 1); p.x1 = Math.min(300, b.x1 - 1); p.z0 = Math.max(-300, Math.min(b.z0 + 1, -60)); p.z1 = Math.min(300, b.z1 - 1); }
+    else { p.x0 = Math.min(p.x0, b.x0 - 20); p.x1 = Math.max(p.x1, b.x1 + 20); p.z0 = Math.min(p.z0, b.z0 - 20); }
+    p.eye = Math.max(4, Math.min(26, (geo.eave || placed.top * 0.66) * 0.58));       // an eave is about ten feet up
+    const w = Math.ceil((p.x1 - p.x0) / CUT) + 1, d = Math.ceil((p.z1 - p.z0) / CUT) + 1, ground = new Float32Array(w * d).fill(1e9), wall = new Uint8Array(w * d), step = p.eye * 0.32, head = p.eye * 1.12;
+    // Points spread over every surface: first the lowest flat one in each
+    // square (the ground), then whatever stands between knee and head.
+    const each = (f) => { for (let t = 0; t < I.length; t += 3) {
+      const i = I[t], j = I[t + 1], k = I[t + 2], ux = X[j] - X[i], uy = Y[j] - Y[i], uz = Z[j] - Z[i], vx = X[k] - X[i], vy = Y[k] - Y[i], vz = Z[k] - Z[i], cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, l = Math.hypot(cx, cy, cz); if (l < 1e-9) continue;
+      const m = Math.min(500, Math.max(1, Math.ceil(Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(ux - vx, uy - vy, uz - vz)) / (CUT * 0.7)))), flat = Math.abs(cy) / l > 0.6;
+      for (let a = 0; a <= m; a++) for (let c = 0; c <= m - a; c++) { const x = X[i] + (ux * a + vx * c) / m, z = Z[i] + (uz * a + vz * c) / m, gx = Math.floor((x - p.x0) / CUT), gz = Math.floor((z - p.z0) / CUT); if (gx >= 0 && gz >= 0 && gx < w && gz < d) f(gz * w + gx, Y[i] + (uy * a + vy * c) / m, flat); }
+    } };
+    each((c, y, flat) => { if (flat && y < ground[c]) ground[c] = y; });
+    for (let c = 0; c < ground.length; c++) if (ground[c] > p.eye) ground[c] = 0;
+    // Porch steps and curbs are stood on; anything taller is in the way.
+    const floor = Float32Array.from(ground); each((c, y, flat) => { if (flat && y - ground[c] < p.eye * 0.46 && y > floor[c]) floor[c] = y; });
+    each((c, y) => { const h = y - floor[c]; if (h > step && h < head) wall[c] = 1; });
+    const cell = (x, z) => { const gx = Math.floor((x - p.x0) / CUT), gz = Math.floor((z - p.z0) / CUT); return gx < 0 || gz < 0 || gx >= w || gz >= d ? -1 : gz * w + gx; };
+    p.floor = (x, z) => { const c = cell(x, z); return c < 0 ? 0 : floor[c]; };
+    p.solid = (x, z) => { const c = cell(x, z); return c >= 0 && wall[c] === 1; };
+    return p;
+  }
+  const blocked = (x, z) => { const r = 1.7; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; if (land.solid(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; } return land.solid(x, z); };
+  function walk(on) {
+    if (on === me.on || (on && (!geo || geo.isPhoto))) return me.on;
+    me.on = on; me.fwd = me.side = me.turn = 0;
+    if (on) {
+      land = survey(); me.yaw = 0; me.pitch = 0.02; me.at = 0;
+      me.x = (land.x0 + land.x1) / 2; const H = geo.st.house; if (H) me.x = Math.max(land.x0, Math.min(land.x1, H.x + H.w / 2));
+      me.z = Math.min(land.z1 - 2, geo.front + 42);
+      for (let i = 0; i < 60 && blocked(me.x, me.z); i++) { me.z += 1; if (me.z > land.z1) { me.z = land.z1 - 2; me.x += 4; } }
+      me.y = land.floor(me.x, me.z) + land.eye;
+    } else reset();
+    return me.on;
+  }
+  // fwd, side, turn: -1..1, kept until changed.
+  function go(o) { Object.assign(me, o); }
+  function stride(now) {
+    const dt = me.at ? Math.max(0, Math.min(0.1, (now - me.at) / 1000)) : 0; me.at = now; if (!land) land = survey();
+    me.yaw -= me.turn * 1.5 * dt;
+    const v = land.eye * (me.fast ? 2.2 : 1.05) * dt, l = Math.max(1, Math.hypot(me.fwd, me.side)), s = Math.sin(me.yaw), c = Math.cos(me.yaw);
+    const dx = (-s * me.fwd + c * me.side) / l * v, dz = (-c * me.fwd - s * me.side) / l * v, stuck = blocked(me.x, me.z);
+    const x = Math.max(land.x0, Math.min(land.x1, me.x + dx)), z = Math.max(land.z0, Math.min(land.z1, me.z + dz));
+    if (stuck || !blocked(x, me.z)) me.x = x; if (stuck || !blocked(me.x, z)) me.z = z;   // slides along a wall
+    me.y += (land.floor(me.x, me.z) + land.eye - me.y) * Math.min(1, dt * 9);
+  }
+
+  function reset() { if (me.on) { me.on = false; me.fwd = me.side = me.turn = 0; } cam.yaw = 0; cam.pitch = 0; cam.zoom = 1; cam.held = false; cam.t0 = performance.now(); }
   const fingers = new Map(); let pinch = 0;
   canvas.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} pinch = 0; });
   canvas.addEventListener('pointermove', (e) => {
     const was = fingers.get(e.pointerId); if (!was) return;
+    if (me.on) { fingers.set(e.pointerId, [e.clientX, e.clientY]); me.yaw += (e.clientX - was[0]) * 0.0042; me.pitch = Math.max(-1.1, Math.min(1.1, me.pitch + (e.clientY - was[1]) * 0.0036)); return; }
     if (!cam.held) { cam.held = true; cam.yaw = eased.yaw; cam.pitch = eased.pitch; }
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (fingers.size === 2) { const [a, b] = [...fingers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) cam.zoom *= pinch / d; pinch = d; }
@@ -511,7 +577,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     limit();
   });
   for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => { fingers.delete(e.pointerId); pinch = 0; });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom *= Math.exp(e.deltaY * 0.0011); limit(); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (me.on) return; cam.zoom *= Math.exp(e.deltaY * 0.0011); limit(); }, { passive: false });
   canvas.addEventListener('dblclick', reset);
   function limit() { const m = geo && geo.isPhoto ? 0.3 : geo && geo.is3d ? 3.14 : 1.05; cam.yaw = Math.max(-m, Math.min(m, cam.yaw)); cam.pitch = Math.max(-0.07, Math.min(0.75, cam.pitch)); cam.zoom = Math.max(0.28, Math.min(1.6, cam.zoom)); }
 
@@ -532,15 +598,17 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     let dist = Math.max(show / 2 / Math.tan(fov / 2) / asp, geo.top * 0.62 / Math.tan(fov / 2));
     dist = (dist + (asp < 1 ? 0 : geo.front * 0.35)) * eased.zoom;
     const p0 = (geo.isPhoto ? 0 : 0.075) + eased.pitch;
-    const T = [eased.x, geo.ty, geo.isPhoto ? 0 : geo.front * 0.3];
-    const eye = [T[0] + Math.sin(eased.yaw) * Math.cos(p0) * dist, Math.max(1.5, T[1] + Math.sin(p0) * dist), T[2] + Math.cos(eased.yaw) * Math.cos(p0) * dist];
-    const M = mul(persp(fov, asp, 1, 1600), look(eye, T));
+    let T = [eased.x, geo.ty, geo.isPhoto ? 0 : geo.front * 0.3];
+    let eye = [T[0] + Math.sin(eased.yaw) * Math.cos(p0) * dist, Math.max(1.5, T[1] + Math.sin(p0) * dist), T[2] + Math.cos(eased.yaw) * Math.cos(p0) * dist];
+    if (me.on) { stride(now); eye = [me.x, me.y, me.z]; T = [me.x - Math.sin(me.yaw) * Math.cos(me.pitch), me.y + Math.sin(me.pitch), me.z - Math.cos(me.yaw) * Math.cos(me.pitch)]; }
+    const lens = me.on ? (asp < 1 ? 1.25 : 0.95) : fov;
+    const M = mul(persp(lens, asp, me.on ? 0.4 : 1, 1600), look(eye, T));
     lastM = M;
 
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.02, 0.03, 0.07, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-    const px = h / 2 / Math.tan(fov / 2), T1 = still ? 0 : (now / 1000) % 1000;
+    const px = h / 2 / Math.tan(lens / 2), T1 = still ? 0 : (now / 1000) % 1000;
     gl.useProgram(sky.p); gl.uniformMatrix4fv(sky.u.uInv, false, invert(M)); gl.uniform1f(sky.u.uT, T1);
     gl.bindVertexArray(vNone); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
@@ -587,6 +655,6 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return { p: into(g), hit: false, near: 1e9 }; }
     return { p: O.map((v, i) => v + d[i] * best), hit: true, near: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * best };
   }
-  return { setLayout, setColors, draw, reset, spotAt, hold() { cam.held = true; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
+  return { setLayout, setColors, draw, reset, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };
 })();

@@ -4,7 +4,8 @@
 // sound on, every picture is chosen from the sound card's clock (what's
 // coming out of the speaker right now, output delay included), so the two
 // can't drift apart. With the sound off or not loaded yet, they follow the
-// show's own position.
+// show's own position. The sound itself is held to the show player's position
+// by the same rules as the viewer page's player, so the two sound together.
 //
 // The sound is fetched scrambled, unscrambled in memory and played with Web
 // Audio: there's no media player on the page, so no download button.
@@ -22,12 +23,43 @@
   // scene being edited arrives by message, ahead of being saved.
   const preview = new URLSearchParams(location.search).has('preview') && window.parent !== window;
   let look = null, lookRev = '', edited = false;
-  let offset = 0, bestRtt = 1e9;          // server clock minus this one
-  const serverNow = () => Date.now() + offset;
+  // ---- the server's clock ----
+  // Like the viewer page's player: many small round trips, and the quickest
+  // ones decide. performance.now() can't jump the way Date.now() can.
+  let offset = Date.now() - performance.now(), trips = [], gap = null;   // offset: server clock minus performance.now()
+  const serverNow = () => performance.now() + offset;
+  function trip(rtt, off) {
+    if (!(rtt >= 0 && rtt < 5000) || !Number.isFinite(off)) return;
+    const now = performance.now(), g = Date.now() - now;
+    if (gap !== null && Math.abs(g - gap) > 50) trips = [];              // the device slept
+    gap = g;
+    trips.push({ rtt, off, at: now }); trips = trips.filter((t) => now - t.at < 60000);
+    const best = [...trips].sort((a, b) => a.rtt - b.rtt).slice(0, Math.max(5, Math.ceil(trips.length / 5))).map((t) => t.off).sort((a, b) => a - b);
+    offset = (best[(best.length - 1) >> 1] + best[best.length >> 1]) / 2;
+  }
+
+  // ---- where the show player is in its song ----
+  // Its own messages, about two a second. A late one only ever says too
+  // little, so the one that is furthest along is right.
+  let reads = [];
+  function heardFrom(m) {
+    if (!m || !m.playing || !m.filename || !m.serverTimestamp || !(m.positionSec >= 0)) return;
+    const file = m.filename.toLowerCase();
+    if (reads.length && reads[0].file !== file) reads = [];
+    reads.push({ file, pos: m.positionSec, at: m.serverTimestamp }); if (reads.length > 20) reads.shift();
+  }
+  function playerAt(file) {
+    const now = serverNow(), of = (x) => x.pos + Math.max(0, now - x.at) / 1000;
+    if (!file || !reads.length || reads[0].file !== file.toLowerCase()) return null;
+    const newest = reads[reads.length - 1];
+    let ok = reads.filter((x) => now - x.at < 5000 && now - x.at > -1000);
+    if (!ok.length) return null;
+    if (Math.max(...ok.map(of)) - of(newest) > 1.5) ok = reads = [newest];   // it went back
+    return { pos: Math.max(...ok.map(of)), n: ok.length, age: now - newest.at };
+  }
   let started = preview, muted = preview;
   let track = null;                       // what's being shown now
   let picked = null;                      // a song chosen from the list
-  let off = 0;                            // polls in a row that were out of step
 
   function message(t, p) { $('msgT').textContent = t; $('msgP').textContent = p || ''; $('msg').hidden = false; $('bar').hidden = true; $('start').hidden = true; $('list').hidden = true; }
 
@@ -81,48 +113,99 @@
     }
     return sounds.get(song.id);
   }
-  // The moment of the sound clock that is being heard right now.
-  function heard() {
-    const plain = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
-    try { const s = ctx.getOutputTimestamp(); if (s && s.contextTime > 0 && s.performanceTime > 0) { const v = s.contextTime + (performance.now() - s.performanceTime) / 1000; if (Math.abs(v - plain) < 0.4) return v; } } catch (_) {}
-    return plain;
+  // How long after the sound clock the speaker plays it. Browsers often report
+  // too little, so it's measured where that's reliable (not on iPhones), with
+  // the same rules as the viewer page's player (rf-compat.js).
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let ks = [], kOf = null;
+  setInterval(() => {
+    if (IOS || !ctx || ctx.state !== 'running' || !ctx.getOutputTimestamp || ctx.currentTime < 0.8) return;
+    if (kOf !== ctx) { ks = []; kOf = ctx; }
+    let t; try { t = ctx.getOutputTimestamp(); } catch (_) { return; }
+    if (!t || !(t.contextTime > 0) || !(t.performanceTime > 0)) return;
+    const k = t.contextTime - t.performanceTime / 1000, d = ctx.currentTime - performance.now() / 1000 - k;
+    if (d >= -0.01 && d <= 1) { ks.push(k); if (ks.length > 25) ks.shift(); }
+  }, 100);
+  function speakerDelay() {
+    if (kOf === ctx && ks.length >= 8) {
+      const a = [...ks].sort((x, y) => x - y), d = ctx.currentTime - performance.now() / 1000 - a[a.length >> 1];
+      if (a[Math.floor(a.length * 0.75)] - a[Math.floor(a.length * 0.25)] <= 0.03 && d >= 0 && d <= 0.8) return d;
+    }
+    const l = ctx.outputLatency || ctx.baseLatency || 0;
+    return l < 0.8 ? l : 0;
   }
+  // Bluetooth and cars add more, which only the listener can hear: what they
+  // set under Audio timing on the viewer page, on this device.
+  function ownDelay() {
+    if (!state || state.ownTiming === false) return 0;
+    try { return Math.max(-2000, Math.min(3000, Number(localStorage.getItem('sp_listener_offset_ms')) || 0)) / 1000; } catch (_) { return 0; }
+  }
+  // The moment of the sound clock that is being heard right now.
+  const heard = () => ctx.currentTime - speakerDelay() - ownDelay();
 
   function Track(song, live) {
     const lights = song.lights ? Lights(song) : null;
-    let src = null, gain = null, t0 = 0, buf = null, dead = false, startPos = 0, begun = live ? null : 0;
-    const livePos = () => { const l = track && track.live && state.live && state.live.id === song.id ? state.live : live; const p = l.pos + (serverNow() - l.atMs) / 1000; return song.loop && lights ? Math.max(0, p) % lights.seconds : p; };
-    function hush() { if (!src) return; const s = src, g = gain; src = null; try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); s.stop(ctx.currentTime + 0.2); } catch (_) {} }
-    function playFrom(pos) {
-      hush();
+    const LEAD = 0.12;
+    let src = null, gain = null, t0 = 0, rate = 1, buf = null, dead = false, startPos = 0, begun = live ? null : 0;
+    let since = 0, jumped = 0, late = 0, checks = 0, far = 0;
+    const statePos = () => { const l = track && track.live && state.live && state.live.id === song.id ? state.live : live; const p = l.pos + (serverNow() - l.atMs) / 1000; return song.loop && lights ? Math.max(0, p) % lights.seconds : p; };
+    const livePos = () => { const p = song.loop ? null : playerAt(live.file); return p ? p.pos : statePos(); };
+    // The show's audio offset holds back everyone's sound, here too.
+    const want = () => livePos() - (state.soundDelayMs || 0) / 1000;
+    function hush(at) { if (!src) return; const s = src, g = gain; src = null; try { g.gain.setTargetAtTime(0, at || ctx.currentTime, 0.03); s.stop((at || ctx.currentTime) + 0.2); } catch (_) {} }
+    // pos: what the first sample is, LEAD from now. Below 0 it waits.
+    function playFrom(pos, fade) {
+      const at = ctx.currentTime + LEAD;
+      hush(src ? at : 0);
       if (!buf || pos >= buf.duration) return;
       src = ctx.createBufferSource(); gain = ctx.createGain(); src.buffer = buf;
       src.connect(gain); gain.connect(out);
-      const lead = 0.06, level = Math.min(1.5, Math.pow(10, (song.gainDb || 0) / 20));
-      t0 = ctx.currentTime + lead; startPos = Math.max(0, pos);
-      gain.gain.setValueAtTime(0, t0); gain.gain.linearRampToValueAtTime(level, t0 + (startPos > 0.2 ? 0.25 : 0.01));
+      const level = Math.min(1.5, Math.pow(10, (song.gainDb || 0) / 20));
+      t0 = at + Math.max(0, -pos); startPos = Math.max(0, pos); rate = 1; late = 0; checks = 0; far = 0;
+      gain.gain.setValueAtTime(0, t0); gain.gain.linearRampToValueAtTime(level, t0 + (startPos > 0.2 ? fade || 0.25 : 0.01));
       src.start(t0, startPos);
+    }
+    // Starts so that what is heard is where the show is.
+    const join = (fade) => playFrom(want() + LEAD + speakerDelay() + ownDelay(), fade);
+    function speed(r) {
+      const now = ctx.currentTime;
+      if (Math.abs(r - rate) < 0.00005) return;
+      startPos += (now - t0) * rate; t0 = now; rate = r;
+      src.playbackRate.setValueAtTime(r, now);
     }
     const me = {
       song, live: !!live, lights,
       get sounding() { return !!src; },
       pos() {
-        if (src) return startPos + heard() - t0;
+        if (src) return startPos + (heard() - t0) * rate;
         if (live) return livePos();
         return begun && begun.at ? (performance.now() - begun.at) / 1000 : 0;
       },
       async begin() {
         const wait = sound(song);
         if (lights) lights.want(live ? livePos() : 0);
-        if (live) { buf = await wait; if (!dead && buf) playFrom(livePos() + 0.06); return; }
+        if (live) { buf = await wait; if (!dead && buf) { since = ctx.currentTime; join(); } return; }
         buf = await wait;                 // a replay starts when both are here
         for (let i = 0; i < 100 && lights && !lights.ready(0) && !dead; i++) await new Promise((ok) => setTimeout(ok, 100));
         if (dead) return;
         if (buf) playFrom(0);
         begun = { at: performance.now() };
       },
-      // Only a jump in the show itself (skip, resume) moves the sound.
-      follow() { if (!live || !src) return; if (Math.abs(livePos() - me.pos()) > 0.8) { if (++off >= 2) { off = 0; playFrom(livePos() + 0.06); } } else off = 0; },
+      // Twice a second: is the sound where the show is? Small differences are
+      // made up by playing a hair faster or slower (at most 0.5%, not
+      // audible), bigger ones by a short crossfade.
+      follow() {
+        if (!live || !src || ctx.state !== 'running' || ctx.currentTime < t0 + 0.5) return;
+        const p = song.loop ? null : playerAt(live.file), d = me.pos() - want();
+        far = Math.abs(d) > 0.8 ? far + 1 : 0;
+        if (far >= 2) { jumped = ctx.currentTime; return join(); }       // a skip or a resume
+        if (!p || p.n < 3 || p.age > 1500) { speed(1); return; }         // nothing exact to go by
+        late = checks++ ? late * 0.4 + d * 0.6 : d;
+        const ago = ctx.currentTime - jumped;
+        if (checks >= 3 && Math.abs(late) > (ctx.currentTime - since < 12 ? 0.03 : 0.15) && ago > (ctx.currentTime - since < 12 ? 2 : 10)) { jumped = ctx.currentTime; join(0.06); }
+        else speed(Math.abs(late) < 0.002 ? 1 : 1 - Math.max(-0.005, Math.min(0.005, late * 0.1)));
+      },
+      get sync() { return src && live ? { lateMs: Math.round((me.pos() - want()) * 1000), speakerMs: Math.round(speakerDelay() * 1000), rate, exact: !!playerAt(live.file) } : null; },
       get over() { const len = (buf && buf.duration) || (lights && lights.seconds) || song.seconds || 0; return !live && !!(begun && begun.at) && me.pos() > len + 0.6; },
       length() { return song.seconds || (buf && buf.duration) || (lights && lights.seconds) || 0; },
       stop() { dead = true; hush(); if (lights) lights.stop(); },
@@ -148,9 +231,9 @@
     const same = track && want && track.song.id === want.id && track.live === !picked && (track.song.lights && track.song.lights.rev) === (want.lights && want.lights.rev);
     if (!same) {
       if (track) track.stop();
-      track = null; off = 0;
+      track = null;
       if (want) { track = Track(want, live); track.begin(); }
-    } else track.follow();
+    }
     if (live && state.next) sound(state.next);     // so the next song starts on time
     paint();
   }
@@ -256,13 +339,13 @@
     polling = true; clearTimeout(pollTimer);
     let wait = 2000;
     try {
-      const a = Date.now();
+      const a = performance.now();
       const r = await get('/state', { cache: 'no-store' });
-      const b = Date.now();
+      const b = performance.now();
       const j = await r.json();
       if (!r.ok) { if (track) { track.stop(); track = null; } layoutKey = ''; message(j.off ? 'The virtual show isn’t on' : 'Not available', j.off ? '' : j.error); wait = 10000; }
       else {
-        if (b - a <= bestRtt + 20) { offset = j.serverNowMs - (a + b) / 2; bestRtt = Math.min(bestRtt, b - a); } else bestRtt += 2;
+        trip(b - a, j.serverNowMs - (a + b) / 2);
         state = j;
         document.title = (j.showName ? j.showName + ' – ' : '') + 'Virtual show';
         if (!j.layoutRev) message('Almost there', 'The show’s layout hasn’t been added yet.');
@@ -285,8 +368,18 @@
   // instead of at the next poll.
   if (window.io) {
     let now = null;
-    try { window.io({ transports: ['websocket', 'polling'] }).on('fppPosition', (m) => { const k = m && m.playing ? m.filename : ''; if (now !== null && k !== now) poll(); now = k; }); } catch (_) {}
+    try {
+      const io = window.io({ transports: ['websocket', 'polling'] });
+      io.on('fppPosition', (m) => { heardFrom(m); const k = m && m.playing ? m.filename : ''; if (now !== null && k !== now) poll(); now = k; });
+      io.on('fppSyncPoint', heardFrom);
+      const ask = () => { if (io.connected) io.emit('timesync', { t1: performance.now() }); };
+      io.on('timesync', (m) => { if (!m || typeof m.t1 !== 'number') return; const t4 = performance.now(); trip(t4 - m.t1, ((m.t2 - m.t1) + (m.t3 - t4)) / 2); });
+      io.on('connect', () => { for (let i = 0; i < 20; i++) setTimeout(ask, i * 40); });
+      setInterval(ask, 1000);
+    } catch (_) {}
   }
+
+  setInterval(() => { if (track) track.follow(); }, 500);
 
   // ---- drawing ----
   let last = -1, source = null, idle = null, idleAt = 0;
@@ -406,7 +499,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 
   // For the tests: what is shown and what is heard, right now.
-  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, beams: scene && scene.beams, lit: scene && track && track.song.lights && track.song.lights.turned ? track.song.lights.turned.map((i) => [...scene.colors.subarray(i * 3, i * 3 + 9)]) : null, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
+  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), sync: track && track.sync, frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, beams: scene && scene.beams, lit: scene && track && track.song.lights && track.song.lights.turned ? track.song.lights.turned.map((i) => [...scene.colors.subarray(i * 3, i * 3 + 9)]) : null, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
   if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }

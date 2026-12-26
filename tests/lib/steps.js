@@ -1589,6 +1589,16 @@ const STEPS = [
       const v = await ctx.pages.get('virtual show').evaluate(() => window.__virtual());
       assert(v.title === n && v.sounding && v.frame >= 0 && v.live === (how.toLowerCase() === 'live'), JSON.stringify(v));
     }, { timeout: 15000 }) },
+  { doc: 'the show\'s audio offset is N ms', re: /^the show's audio offset is (\d+) ms$/i,
+    fn: async (ctx, ms) => { await adminOk(ctx, 'PUT', '/config', { audio_sync_offset_ms: Number(ms) }); } },
+  { doc: 'the virtual show\'s sound is N ms behind the show player   (give or take 150 ms)', re: /^the virtual show's sound is (\d+) ms behind the show player$/i,
+    fn: async (ctx, ms) => eventually(async () => {
+      const behind = await ctx.pages.get('virtual show').evaluate(async () => {
+        const j = await (await fetch('/api/virtual/state' + location.search, { cache: 'no-store' })).json();
+        return Math.round((j.live.pos + (j.serverNowMs - j.live.atMs) / 1000 - window.__virtual().pos) * 1000);
+      });
+      assert(Math.abs(behind - Number(ms)) <= 150, `it is ${behind} ms behind`);
+    }, { timeout: 12000 }) },
   { doc: 'the virtual show\'s lights stay within N ms of its sound', re: /^the virtual show's lights stay within (\d+) ms of its sound$/i,
     fn: async (ctx, ms) => {
       // Each time a new picture goes up: how far is it from what's being heard?

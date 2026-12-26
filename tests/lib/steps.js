@@ -1382,6 +1382,18 @@ const STEPS = [
     } },
   { doc: 'the virtual show has N moving head beam(s) when the lights flash', re: /^the virtual show has (\d+) moving head beams? when the lights flash$/i,
     fn: async (ctx, n) => { await ctx.pages.get('virtual show').waitForFunction((k) => window.__virtual().beams === k, Number(n), { timeout: 15000, polling: 'raf' }); } },
+  { doc: 'the admin removes the virtual show\'s moving heads', re: /^the admin removes the virtual show's moving heads$/i,
+    fn: async (ctx) => { const d = await adminOk(ctx, 'DELETE', '/virtual/heads'); assert(d.heads === null, JSON.stringify(d.heads)); } },
+  { doc: 'the virtual show\'s songs with moving heads need adding again', re: /^the virtual show's songs with moving heads need adding again$/i,
+    fn: async (ctx) => { const q = (await adminOk(ctx, 'GET', '/virtual')).songs.filter((s) => s.state === 'ready'); assert(q.length && q.every((s) => s.beams === 'old'), JSON.stringify(q)); } },
+  { doc: 'nothing is lit where the moving head hangs   (while the lights flash)', re: /^nothing is lit where the moving head hangs$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('virtual show');
+      await p.waitForFunction(() => { const v = window.__virtual(); return v.frame >= 0 && v.lit; }, null, { timeout: 15000 });
+      // Over two seconds, so also while everything else flashes.
+      const most = await p.evaluate(() => new Promise((ok) => { let m = 0; const t = performance.now(), look = () => { const l = window.__virtual().lit; if (l) m = Math.max(m, ...l.flat()); if (performance.now() - t < 2500) requestAnimationFrame(look); else ok(m); }; look(); }));
+      assert(most === 0, 'as bright as ' + most);
+    } },
   { doc: 'the virtual show plays the player\'s file "X" after the show | when nothing is playing   (30 s, no music, not a ShowPilot song)', re: new RegExp(`^the virtual show plays the player's file ${q} (after the show|when nothing is playing)$`, 'i'),
     fn: async (ctx, n, when) => {
       const key = /after/i.test(when) ? 'after' : 'rest';

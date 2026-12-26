@@ -594,10 +594,13 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   }
   const sum = new Float32Array(LIGHTS * 3);
   // beams: true, or false for a song added before the moving heads were known.
-  function setColors(src, beams) {
+  // turned: the first pixels of the props this song has as moving heads. Theirs
+  // are no lights, so they stay dark when that isn't a head (any more).
+  function setColors(src, beams, turned) {
     if (!count) return;
     colors.set(src.length > colors.length ? src.subarray(0, colors.length) : src);
     if (beams === false) for (const h of heads) colors.fill(0, h.lamp * 3, h.lamp * 3 + 3);
+    if (turned) for (const i of turned) if (!beams || !heads.some((h) => h.lamp === i)) colors.fill(0, i * 3, i * 3 + 9);
     if (beams) aim(); else rays = 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, bCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, colors);
     sum.fill(0);

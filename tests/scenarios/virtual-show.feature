@@ -134,3 +134,9 @@ Scenario: Moving heads get their beams once the owner's xLights file is in and t
   And they press Watch
   And they pick "Alpha" from the virtual show's list
   Then the virtual show has 1 moving head beam when the lights flash
+  When the admin removes the virtual show's moving heads
+  Then the virtual show's songs with moving heads need adding again
+  When someone far away opens the virtual show
+  And they press Watch
+  And they pick "Alpha" from the virtual show's list
+  Then nothing is lit where the moving head hangs

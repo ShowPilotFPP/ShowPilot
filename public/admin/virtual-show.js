@@ -125,7 +125,7 @@
       help('To draw their beams, ShowPilot needs to know which channels turn them and set their color. The show player doesn’t have that; your xLights layout does. Choose xlights_rgbeffects.xml from your xLights show folder. Only the moving heads’ settings are taken from it.'),
       h('div', { class: 'vs-line' }, file, btn(d ? 'Choose the file again…' : 'Choose file…', () => file.click(), d ? 'secondary' : ''), d ? btn('Remove', () => act('DELETE', '/heads')) : null),
       d ? help(n ? 'Set up: ' + d.names.join(', ') + '.' : 'None of the moving heads in that file are in the layout above. Upload from xLights with Models ticked, then get the layout again.') : null,
-      n && old ? h('div', { class: 'vs-warn' }, `Press Add all songs again to see the beams: ${old === 1 ? 'one song was' : old + ' songs were'} added before this.`) : null);
+      old ? h('div', { class: 'vs-warn' }, `Press Add all songs again: ${old === 1 ? 'one song was' : old + ' songs were'} added before the moving heads changed.`) : null);
   }
   // Which props to draw. A tick counts right away. The list isn't rebuilt for
   // it (see render), so it stays where it is and quick clicks all land.
@@ -167,7 +167,7 @@
       sure === 'again' ? help('Every song is copied from the show player again, one after the other. That can take a while. The ones that are ready keep working until their new copy is in.') : null,
       data.waiting ? h('div', { class: 'sd-help' }, 'The rest are added when nothing is playing, so the show player isn’t slowed down.') : null,
       h('div', { class: 'vs-songs' }, list.map((q) => h('div', { class: 'vs-song', 'data-song': q.title }, h('div', {}, h('div', {}, q.title), h('div', { class: q.state === 'error' ? 'vs-bad' : 'sd-help' },
-        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : '', q.state === 'ready' && q.beams === 'old' ? 'add again for the moving heads' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null,
+        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : '', q.state === 'ready' && q.beams === 'old' ? 'add again: the moving heads changed' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null,
         q.state === 'ready' && q.error ? h('div', { class: 'vs-bad' }, 'Adding it again didn’t work, so this is the copy from before. ' + q.error) : null),
         q.state === 'working' || q.state === 'waiting' ? null : h('div', { class: 'vs-line' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)))));
   }

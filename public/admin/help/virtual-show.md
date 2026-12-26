@@ -10,6 +10,8 @@ It's a page of its own. Nothing is added to your viewer page; link to it from th
 2. **Add songs.** Add one song to try it, or **Add all songs**. All songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add all songs**.
 3. **Choose who can watch.** Off (only you, while signed in), people with the private link, or anyone.
 
+The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. Under a song you see which props no FPP has. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the full sequence to the show player.
+
 Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence.
 
 ## What people see

@@ -91,6 +91,7 @@ async function startShowPilot() {
   return {
     dir, app, port, base, db, logPath,
     playerFiles: player.files,
+    playerUrl: player.url,
     showToken: SHOW_TOKEN,
     cookieName: COOKIE,
     adminToken,

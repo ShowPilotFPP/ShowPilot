@@ -46,6 +46,23 @@ function buildFseq({ channels, frames, stepMs, comp, sparseAt = 0, paint }) {
   return Buffer.concat([head, ...(comp ? blocks.map((b) => b.z) : [raw])]);
 }
 
+// One FPP's share of a sequence: only the channels in ranges ([start, length]).
+// The byte in a channel depends on the channel and the frame, so a mix-up shows.
+// Past 255 ranges: sr = the way FSEQ 2.3 lists them, else the older way.
+function buildShare({ ranges, frames, stepMs, sr }) {
+  const channels = ranges.reduce((a, r) => a + r[1], 0), raw = Buffer.alloc(frames * channels);
+  for (let f = 0, o = 0; f < frames; f++) for (const [start, len] of ranges) for (let c = start; c < start + len; c++) raw[o++] = (c * 37 + (f >> 3) * 11) & 255;
+  const z = zlib.deflateSync(raw), list = Buffer.alloc(ranges.length * 6);
+  ranges.forEach(([start, len], i) => { list.writeUIntLE(start, i * 6, 3); list.writeUIntLE(len, i * 6 + 3, 3); });
+  const inHead = sr ? list.subarray(0, 255 * 6) : list, end = 32 + 8 + inHead.length, size = end + (sr ? 20 : 0);
+  const head = Buffer.alloc(size);
+  head.write('PSEQ', 0, 'latin1'); head.writeUInt16LE(size, 4); head[6] = sr ? 3 : 2; head[7] = 2; head.writeUInt16LE(end, 8);
+  head.writeUInt32LE(channels, 10); head.writeUInt32LE(frames, 14); head[18] = stepMs; head[20] = 2; head[21] = 1; head[22] = sr ? 255 : ranges.length & 255;
+  head.writeUInt32LE(z.length, 36); inHead.copy(head, 40);
+  if (sr) { head.writeUInt16LE(18, end); head.write('EDSR', end + 2, 'latin1'); head.writeBigUInt64LE(BigInt(size + z.length), end + 6); head.writeUInt32LE(list.length, end + 14); }
+  return Buffer.concat([head, z, ...(sr ? [list] : [])]);
+}
+
 // Beeps for 100 ms at every whole second.
 function buildWav(seconds) {
   const rate = 22050, n = rate * seconds, b = Buffer.alloc(44 + n * 2);
@@ -68,4 +85,4 @@ function startPlayer(files) {   // { '/api/…': Buffer | string }
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + server.address().port, asked, files, close: () => server.close() })));
 }
-module.exports = { buildMap, buildFseq, buildWav, flash, startPlayer };
+module.exports = { buildMap, buildFseq, buildShare, buildWav, flash, startPlayer };

@@ -8,33 +8,6 @@ const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
 
-// ---- Viewer problems (v0.33.287-master.19, lib/viewer-problems.js) ----
-// Requests and votes turned down are counted by reason (the message the
-// viewer was shown), for Settings → Debug and Send to support.
-router.use(['/vote', '/jukebox/add'], (req, res, next) => {
-  if (req.method !== 'POST') return next();
-  const json = res.json.bind(res);
-  res.json = (body) => {
-    try {
-      if (res.statusCode >= 400 && body && body.error) {
-        require('../lib/viewer-problems').recordRefusal(req.path === '/vote' ? 'vote' : 'request', body.error, req.get('user-agent'));
-      }
-    } catch (_) { /* never block the answer */ }
-    return json(body);
-  };
-  next();
-});
-// Problems the viewer page ran into (rf-compat.js spReportProblem).
-router.post('/viewer-problem', (req, res) => {
-  res.status(204).end();
-  try {
-    const b = req.body || {};
-    require('../lib/viewer-problems').recordProblem(
-      { kind: b.kind, song: b.song, detail: b.detail, hidden: b.hidden },
-      { userAgent: req.get('user-agent'), viewerKey: req.cookies[config.sessionCookieName + '_viewer'] || null },
-    );
-  } catch (e) { /* ignore */ }
-});
 const config = require('../lib/config-loader');
 const { getNextStartAt } = require('../lib/next-start');
 const { db, getConfig, getNowPlaying, getActiveViewerCount, getSequenceByName, getSequenceLabel, listDisplayMode, castTiebreakVote, logVote, logVoteChange, getNextUp,
@@ -60,14 +33,28 @@ router.use(['/vote', '/jukebox/add'], (req, res, next) => {
   if (req.method !== 'POST') return next();
   const json = res.json.bind(res);
   res.json = (body) => {
+    const action = req.path === '/vote' ? 'vote' : 'request';
+    // Counts for Stats → "Requests and votes that went through" (lib/pick-outcomes.js).
+    try { require('../lib/pick-outcomes').recordAnswer(action, res.statusCode, body, req.get('user-agent')); } catch (_) { /* never block the answer */ }
     try {
       if (res.statusCode >= 400 && body && body.error) {
-        require('../lib/viewer-problems').recordRefusal(req.path === '/vote' ? 'vote' : 'request', body.error, req.get('user-agent'));
+        require('../lib/viewer-problems').recordRefusal(action, body.error, req.get('user-agent'));
       }
     } catch (_) { /* never block the answer */ }
     return json(body);
   };
   next();
+});
+// The page couldn't get the phone's location, so it didn't send the vote or
+// request at all; count it (lib/pick-outcomes.js). Body: { action }.
+router.post('/pick-blocked', (req, res) => {
+  res.status(204).end();
+  try {
+    const cfg = getConfig();
+    const action = cfg.viewer_control_mode === 'VOTING' ? 'vote' : cfg.viewer_control_mode === 'JUKEBOX' ? 'request' : null;
+    if (!action || (req.body || {}).action !== action || !gpsCheckApplies(req, cfg)) return;
+    require('../lib/pick-outcomes').recordNoLocation(action, viewerToken.peek(req), req.get('user-agent'));
+  } catch (e) { /* ignore */ }
 });
 // Listeners' sync reports (lib/listen-reports.js, beta.18): the web player
 // and the ShowPilot apps (1.0.6+) send their timing every ~10 s while playing.

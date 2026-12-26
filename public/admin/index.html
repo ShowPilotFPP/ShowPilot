@@ -1502,6 +1502,15 @@
       position: relative;
       height: 200px;
     }
+    /* Requests that went through (Stats) */
+    .po-sum { margin: 0 0 0.5rem; font-size: 0.95rem; }
+    .po-sum strong { font-size: 1.15rem; }
+    .po-bar { height: 8px; max-width: 560px; border-radius: 4px; background: var(--border); overflow: hidden; margin: 0 0 0.75rem; }
+    .po-bar span { display: block; height: 100%; background: #f59e0b; }
+    .po-table { width: 100%; max-width: 560px; border-collapse: collapse; margin: 0 0 1rem; }
+    .po-table td { vertical-align: top; }
+    .po-table .po-num { text-align: right; white-space: nowrap; }
+    .po-tip { font-size: 0.78rem; margin-top: 0.15rem; }
     /* Requests by song (Stats): one bar per requested song, most first */
     .song-req-card { border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem; }
     .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
@@ -2197,7 +2206,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.79</span>
+        <span class="app-version">v0.33.290-beta.80</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2981,6 +2990,14 @@
             <p class="muted" style="font-size: 0.75rem; margin: 0.5rem 0 0;">
               Counts phones with Listen on Phone playing. A phone whose screen is locked may drop out of the live count for a while. Kept for 90 days.
             </p>
+          </div>
+
+          <!-- How many requests and votes went through, and why the others
+               didn't (lib/pick-outcomes.js): same From/To range. -->
+          <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem;">
+            <h3 style="margin: 0 0 0.5rem; font-size: 1.05rem;">Requests and votes that went through</h3>
+            <div id="outcomesBody"></div>
+            <p class="muted" style="font-size: 0.75rem; margin: 0;" id="outcomesNote"></p>
           </div>
 
           <!-- Requests by song: same From/To range as the song table below. -->
@@ -13924,7 +13941,39 @@
       loadVisitorStats();
     }
 
+    // ---- Requests that went through (GET /stats/outcomes) ----
+    async function loadOutcomes() {
+      const body = document.getElementById('outcomesBody');
+      if (!body) return;
+      const params = new URLSearchParams();
+      const from = document.getElementById('statsFrom')?.value || '';
+      const to = document.getElementById('statsTo')?.value || '';
+      if (from) params.append('from', from);
+      if (to) params.append('to', to);
+      const r = await api('/stats/outcomes' + (params.toString() ? '?' + params : ''));
+      if (!r.ok) return;
+      const d = r.data;
+      const parts = [['request', d.requests], ['vote', d.votes]].filter(([, p]) => p.tried > 0);
+      // Never round a few refusals up to 100% (or a few picks down to 0%).
+      const pct = (n, of) => { const p = n / of * 100; return n === 0 ? '0%' : n === of ? '100%' : p < 1 ? 'under 1%' : Math.min(99, Math.round(p)) + '%'; };
+      body.innerHTML = parts.map(([word, p]) => `
+        <p class="po-sum"><strong>${pct(p.ok, p.tried)}</strong> went through: ${p.ok.toLocaleString()} of ${p.tried.toLocaleString()} ${word}${p.tried === 1 ? '' : 's'}.</p>
+        <div class="po-bar" aria-hidden="true"><span style="width: ${p.ok / p.tried * 100}%;"></span></div>
+        ${p.reasons.length ? `<table class="seq-table po-table">
+          <thead><tr><th style="text-align: left;">Why the other ${p.refused === 1 ? 'one' : p.refused.toLocaleString()} didn\u2019t</th><th class="po-num">Times</th><th class="po-num">Share</th></tr></thead>
+          <tbody>${p.reasons.map(x => `<tr>
+            <td>${escapeHtml(x.label)}${x.tip ? `<div class="muted po-tip">${escapeHtml(x.tip)}</div>` : ''}</td>
+            <td class="po-num">${x.n.toLocaleString()}</td>
+            <td class="po-num">${pct(x.n, p.refused)}</td>
+          </tr>`).join('')}</tbody>
+        </table>` : ''}`).join('') || '<p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">Nothing counted in this range yet.</p>';
+      document.getElementById('outcomesNote').textContent =
+        (d.since ? 'Counted since ' + new Date(d.since).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) + '. ' : 'Counting starts with the next request or vote. ')
+        + 'One person trying three times counts three times.';
+    }
+
     async function loadStatsTab() {
+      loadOutcomes();
       const from = document.getElementById('statsFrom')?.value || '';
       const to = document.getElementById('statsTo')?.value || '';
       const params = new URLSearchParams();

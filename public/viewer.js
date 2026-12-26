@@ -247,10 +247,19 @@
   }
 
   // Build request body, attaching viewerLat/Lng if server says location is required
-  async function buildBody(baseBody, data) {
+  async function buildBody(baseBody, data, action) {
     const body = { ...baseBody };
     if (data && data.requiresLocation) {
-      const loc = await getViewerLocation();
+      let loc;
+      try { loc = await getViewerLocation(); }
+      catch (e) {
+        // Counted for the owner's Stats page (lib/pick-outcomes.js).
+        fetch('/api/pick-blocked', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          keepalive: true, body: JSON.stringify({ action }),
+        }).catch(() => {});
+        throw e;
+      }
       body.viewerLat = loc.lat;
       body.viewerLng = loc.lng;
     }
@@ -264,7 +273,7 @@
     if (state.hasVoted && state.votedFor === sequenceName) return;
     let body;
     try {
-      body = await buildBody({ sequenceName }, state.serverRequirements);
+      body = await buildBody({ sequenceName }, state.serverRequirements, 'vote');
     } catch (e) {
       toast(e.message);
       return;
@@ -289,7 +298,7 @@
   async function addToQueue(sequenceName) {
     let body;
     try {
-      body = await buildBody({ sequenceName }, state.serverRequirements);
+      body = await buildBody({ sequenceName }, state.serverRequirements, 'request');
     } catch (e) {
       toast(e.message);
       return;

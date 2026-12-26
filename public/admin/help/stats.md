@@ -54,6 +54,24 @@ How many phones used **Listen on Phone**. The line at the top shows how many are
 
 A phone with its screen locked may drop out of the live count for a while. Listener stats are kept for 90 days. For more on phone audio, see [Phone audio, start to finish](help:phone-audio).
 
+## Requests and votes that went through
+
+How many of the requests people tried to make got into the queue, and why the others didn't. In Voting mode it counts votes instead; if your dates have both, both are shown.
+
+Reasons are listed most common first, each with how often it happened and, where there's something you can do, what to change. Some worth knowing:
+
+| Reason | What it means |
+|---|---|
+| **Opened in Facebook, Instagram or another app** | The page was opened inside an app whose built-in browser won't share the phone's location, and your location check is on. |
+| **Phone didn't share its location** | The visitor said no, location is off, or it took too long to find. |
+| **Too far from the show** | The phone shared its location, and it's outside your distance. |
+| **Queue was full** | Your queue limit was reached. See [Settings › Jukebox](help:settings-jukebox). |
+| **Your show's location isn't set** | The location check is on without a location, so everyone is turned away. See [Settings › Interaction Safeguards](help:settings-safeguards). |
+
+Every try counts, so one person tapping three times counts three times. Moving a vote to another song, tiebreak votes and race taps aren't counted, and neither are taps the page answers by itself, such as a song marked as just played.
+
+Counting starts when you update to a version that has this; the line at the bottom shows the date. Only totals are kept, nothing about who tried.
+
 ## Requests by song
 
 The 10 most requested songs in the date range, most requested at the top. **Show all** lists every requested song; songs nobody requested are left out. Hover over (or tap) a bar to see how many of those requests played. It counts the same requests as the **Requests received** column in the song table below.
@@ -95,6 +113,7 @@ To sort by something else, click a column heading. Click it again to reverse the
 | `audience.csv` | The visitor charts, set up as they are on the page (night by night or typical night, detail and show hours). |
 | `summary.csv` | The Today, range and All time boxes. |
 | `phone-listeners.csv` | The Phone Listeners table. |
+| `went-through.csv` | How many requests and votes went through, and why the others didn't. |
 | `requests.csv`, `votes.csv`, `plays.csv` | Every request, vote and song played, one per line. |
 | `README.txt` | The dates, the time zone and what each file holds. |
 
@@ -107,8 +126,8 @@ These take effect immediately and can't be undone, so export first if you want a
 | Button | What it clears |
 |---|---|
 | **Reset Play History** | All play counts and last-played dates. |
-| **Reset Votes** | All votes, current and past, and starts a fresh voting round. |
-| **Clear Queue** | Every viewer request ShowPilot has kept, waiting or already played. Because **Requests received** is counted from these, it also sets those counts back to zero. |
+| **Reset Votes** | All votes, current and past, and starts a fresh voting round. Also clears the votes in **Requests and votes that went through**. |
+| **Clear Queue** | Every viewer request ShowPilot has kept, waiting or already played. Because **Requests received** is counted from these, it also sets those counts back to zero, along with the requests in **Requests and votes that went through**. |
 | **Reset Everything** | All of the above. |
 
 None of these touch Visitor Analytics or Phone Listeners. To start a new season with clean song stats while keeping a copy of the old one, export first, then reset.

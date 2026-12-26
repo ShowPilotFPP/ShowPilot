@@ -2997,6 +2997,13 @@ function statsRange(from, to) {
     end: to && STATS_DATE_RE.test(to) ? statsSqlUtc(statsDayStart(to, tz, 1)) : null,
   };
 }
+// How many requests and votes went through, and why the others didn't
+// (lib/pick-outcomes.js), for the From/To range.
+router.get('/stats/outcomes', requireAdmin, (req, res) => {
+  const day = (v) => (v && STATS_DATE_RE.test(String(v)) ? String(v) : '');
+  res.set('Cache-Control', 'no-store');
+  res.json(require('../lib/pick-outcomes').summary(statsRange(day(req.query.from), day(req.query.to))));
+});
 // "Export all stats": a zip of CSVs for the From/To range. The song table,
 // visitor charts and listener table come from the same handlers as the page
 // (with the page's chart settings passed along), so the numbers match.
@@ -3021,6 +3028,7 @@ router.get('/stats/export.zip', requireAdmin, (req, res) => {
     const files = extra.exportFiles({
       range: statsRange(from, to), from: audience.from, to: audience.to,
       songs, audience, listeners: L.byDay(from || audience.from, to || audience.to),
+      outcomes: require('../lib/pick-outcomes').summary(statsRange(from, to)),
     });
     const buf = extra.zip(files);
     res.set('Content-Type', 'application/zip');
@@ -3093,6 +3101,7 @@ router.post('/stats/reset/play-history', requireAdmin, (req, res) => {
 router.post('/stats/reset/votes', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM votes`).run();
   db.prepare(`DELETE FROM vote_log`).run();
+  require('../lib/pick-outcomes').reset('vote');
   // Reset round counter so a fresh round starts cleanly
   const cfg = getConfig();
   updateConfig({ current_voting_round: (cfg.current_voting_round || 0) + 1 });
@@ -3103,6 +3112,7 @@ router.post('/stats/reset/votes', requireAdmin, (req, res) => {
 
 router.post('/stats/reset/queue', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM jukebox_queue`).run();
+  require('../lib/pick-outcomes').reset('request');
   const io = req.app.get('io');
   if (io) io.emit('queueUpdated');
   res.json({ ok: true });
@@ -3113,6 +3123,7 @@ router.post('/stats/reset/all', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM votes`).run();
   db.prepare(`DELETE FROM vote_log`).run();
   db.prepare(`DELETE FROM jukebox_queue`).run();
+  require('../lib/pick-outcomes').reset();
   db.prepare(`UPDATE sequences SET last_played_at = NULL, plays_since_hidden = 0`).run();
   const cfg = getConfig();
   updateConfig({ current_voting_round: (cfg.current_voting_round || 0) + 1 });

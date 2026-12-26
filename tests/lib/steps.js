@@ -476,6 +476,29 @@ const STEPS = [
       assert(body.includes(text), `the viewer problems don't include "${text}":\n${body.slice(0, 600)}`);
     } },
 
+  { doc: 'the viewer problems count N of "text"   (a line of Settings → Debug → Viewer problems)',
+    re: new RegExp(`^the viewer problems count (\\d+) of ${q}$`, 'i'),
+    fn: async (ctx, n, text) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/viewer-problems', { headers: { cookie: ctx.sp.adminCookie } });
+      const line = (await r.text()).split('\n').find(l => l.includes(text)) || '';
+      assert(parseInt(line, 10) === Number(n), `the line reads "${line.trim()}"`);
+    } },
+
+  // ===== Requests and votes that went through (beta.80) =====
+  { doc: 'the Stats page counts N of M request(s) | vote(s) as gone through',
+    re: /^the stats page counts (\d+) of (\d+) (request|vote)s? as gone through$/i,
+    fn: async (ctx, ok, tried, kind) => eventually(async () => {
+      const p = (await adminOk(ctx, 'GET', '/stats/outcomes'))[kind.toLowerCase() + 's'];
+      assert(p.ok === Number(ok) && p.tried === Number(tried), `${p.ok} of ${p.tried} ${kind}s: ${JSON.stringify(p.reasons.map(r => [r.reason, r.n]))}`);
+    }) },
+  { doc: 'the Stats page gives "Queue was full" as the reason for N request(s) | vote(s)',
+    re: new RegExp(`^the stats page gives ${q} as the reason for (\\d+) (request|vote)s?$`, 'i'),
+    fn: async (ctx, label, n, kind) => eventually(async () => {
+      const p = (await adminOk(ctx, 'GET', '/stats/outcomes'))[kind.toLowerCase() + 's'];
+      const r = p.reasons.find(x => x.label.replace(/’/g, "'") === label); // scenario files get straight apostrophes
+      assert((r ? r.n : 0) === Number(n), `reasons: ${JSON.stringify(p.reasons.map(x => [x.label, x.n]))}`);
+    }) },
+
   // ===== Send to support (master.15) =====
   { doc: 'the show is called "Name" at 36.1, -94.1 with its show player at "10.1.2.3"   (private details the support report must leave out)',
     re: new RegExp(`^the show is called ${q} at (-?[0-9.]+), (-?[0-9.]+) with its show player at ${q}$`, 'i'),

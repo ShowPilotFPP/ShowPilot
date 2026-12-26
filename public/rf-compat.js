@@ -949,7 +949,20 @@
     return `?lat=${encodeURIComponent(cachedLocation.lat)}&lng=${encodeURIComponent(cachedLocation.lng)}`;
   }
 
-  async function buildBody(baseBody) {
+  // No location, so the pick is never sent: tell ShowPilot, which counts it
+  // for the owner's Stats page (lib/pick-outcomes.js). Nothing about the phone
+  // or where it is goes along.
+  function reportNoLocation(action) {
+    if (!action) return;
+    try {
+      fetch('/api/pick-blocked', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        keepalive: true, body: JSON.stringify({ action }),
+      }).catch(() => {});
+    } catch (_) { /* never in the way */ }
+  }
+
+  async function buildBody(baseBody, action) {
     const body = { ...baseBody };
     if (boot.requiresLocation) {
       try {
@@ -958,6 +971,7 @@
         body.viewerLng = loc.lng;
       } catch (e) {
         showMessage(MSG_IDS.invalidLocation, 9000, e && e.help, e && e.help);
+        reportNoLocation(action);
         throw e;
       }
     }
@@ -1408,7 +1422,7 @@
       }
     }
     let body;
-    try { body = await buildBody({ sequenceName }); }
+    try { body = await buildBody({ sequenceName }, 'vote'); }
     catch { return; }
 
     const result = await postJson('/api/vote', body);
@@ -1493,7 +1507,7 @@
     if (listenOnlyBlocked()) return;
     if (cooldownTapBlocked(sequenceName)) return;
     let body;
-    try { body = await buildBody({ sequenceName }); }
+    try { body = await buildBody({ sequenceName }, 'request'); }
     catch { return; }
 
     const result = await postJson('/api/jukebox/add', body);

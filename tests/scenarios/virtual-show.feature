@@ -83,6 +83,18 @@ Scenario: The show opens with the owner's view, and the reset button goes back t
   And they press the virtual show's reset button
   Then the virtual show has the owner's view
 
+Scenario: A new virtual show has plain scenery, and the owner can add a picture
+  Then the virtual show starts with plain ground and a starry sky
+  When the admin adds a background picture to the virtual show
+  Then the virtual show has the owner's background picture
+
+Scenario: The show's FPPs each have only their own lights
+  Given the show has songs "Whole", "Split" and "Part"
+  And the show player has "Whole" in full, and only pieces of "Split" and "Part" are on the show's other FPPs
+  And the virtual show has the layout and the songs "Whole", "Split" and "Part"
+  Then the virtual show has the same lights for "Split" as for "Whole"
+  And the virtual show says which prop of "Part" no FPP has
+
 Scenario: Lyrics start off, and the Aa button shows them where the owner chose
   Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
   And the show player has a layout and sequences for "Lyrics Test"

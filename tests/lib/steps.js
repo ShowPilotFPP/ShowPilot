@@ -1261,6 +1261,40 @@ const STEPS = [
       });
       files['/api/files/Sequences'] = JSON.stringify({ files: all.map((n) => ({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 })) });
     } },
+  { doc: 'the show player has "A" in full, and only pieces of "B" and "C" are on the show\'s other FPPs', re: new RegExp(`^the show player has ${q} in full, and only pieces of ${q} and ${q} are on the show's other FPPs$`, 'i'),
+    fn: async (ctx, whole, split, part) => {
+      const F = require('./virtualfixture'), files = ctx.sp.playerFiles, map = F.buildMap(), N = map.channels, t = { frames: 240, stepMs: 25 };
+      const at = (n) => `/api/file/Sequences/${n}.fseq`, share = (ranges, x) => F.buildShare({ ...t, ranges, ...x });
+      const odd = Array.from({ length: 300 }, (_, i) => [i * 6, 3]), even = Array.from({ length: 300 }, (_, i) => [i * 6 + 3, 3]);
+      files['/api/configfile/virtualdisplaymap'] = map.text;
+      files[at(whole)] = share([[0, N]]);
+      files[at(split)] = share([[N + 1000, 12]]);             // the player runs none of the lights
+      files[at(part)] = share([[0, 900]]);
+      const fpps = await Promise.all([
+        { [at(split)]: share([[0, N]], { frames: 200 }) },     // an older version of the song: has everything, doesn't fit
+        { [at(split)]: share(odd, { sr: true }), [at(part)]: share([[900, N - 903]]) },
+        { [at(split)]: share([...even, [1800, N - 1800]]) },
+        { [at(split)]: share([[0, N]]) },                      // not an FPP
+      ].map((x) => F.startPlayer(x)));
+      const host = (u) => u.replace('http://', '');
+      files['/api/fppd/multiSyncSystems'] = JSON.stringify({ systems: [{ address: host(ctx.sp.playerUrl), hostname: 'Main', local: 1, typeId: 1 },
+        ...fpps.map((p, i) => ({ address: host(p.url), hostname: 'Unit' + i, local: 0, typeId: i === 3 ? 0x88 : 1 }))] });
+      files['/api/files/Sequences'] = JSON.stringify({ files: [whole, split, part].map((n) => ({ name: n + '.fseq', sizeBytes: files[at(n)].length, playtimeSeconds: 6 })) });
+      ctx.otherFpps = fpps;
+    } },
+  { doc: 'the virtual show has the same lights for "A" as for "B"', re: new RegExp(`^the virtual show has the same lights for ${q} as for ${q}$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const { songs } = await adminOk(ctx, 'GET', '/virtual');
+      const [x, y] = [a, b].map((n) => { const s = songs.find((z) => z.title === n); assert(!s.missing.length, `${n} lacks ${s.missing.join(', ')}`); return require('fs').readFileSync(require('path').join(ctx.sp.app, 'data', 'virtual-show', 'songs', s.id + '.bin')); });
+      assert(x.length > 1000 && x.equals(y), `the lights differ (${x.length} and ${y.length} bytes)`);
+      const asked = ctx.otherFpps[3].asked; assert(!asked.length, 'a controller that is no FPP was asked for ' + asked.join(', '));
+    } },
+  { doc: 'the virtual show says which prop of "A" no FPP has   (Flood 4)', re: new RegExp(`^the virtual show says which prop of ${q} no FPP has$`, 'i'),
+    fn: async (ctx, n) => {
+      const s = (await adminOk(ctx, 'GET', '/virtual')).songs.find((x) => x.title === n);
+      for (const p of ctx.otherFpps) p.close();
+      assert(s.missing.join() === 'Flood 4', 'missing: ' + s.missing.join(', '));
+    } },
   { doc: 'the virtual show has the layout and the songs "A" and "B"   (fetched from the show player)',
     re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
     fn: async (ctx, list) => {
@@ -1316,6 +1350,22 @@ const STEPS = [
   { doc: 'they look somewhere else in the virtual show', re: /^they look somewhere else in the virtual show$/i,
     fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.mouse.move(300, 200); await p.mouse.down(); await p.mouse.move(700, 120, { steps: 6 }); await p.mouse.up(); await eventually(async () => { const { view: v } = await p.evaluate(() => window.__virtual()); assert(v.yaw < 0, JSON.stringify(v)); }); } },
   { doc: 'they press the virtual show\'s reset button', re: /^they press the virtual show's reset button$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#center'); } },
+  { doc: 'the virtual show starts with plain ground and a starry sky', re: /^the virtual show starts with plain ground and a starry sky$/i,
+    fn: async (ctx) => { const { settings: s } = await adminOk(ctx, 'GET', '/virtual'); assert(s.ground === 'plain' && s.back === 'plain', JSON.stringify([s.ground, s.back])); } },
+  { doc: 'the admin adds a background picture to the virtual show', re: /^the admin adds a background picture to the virtual show$/i,
+    fn: async (ctx) => {
+      const headers = { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, post = (body) => fetch(ctx.sp.base + '/api/admin/virtual/backdrop', { method: 'POST', headers, body });
+      assert((await post(Buffer.from('not a picture'))).status === 400, 'something that isn’t a picture was taken');
+      ctx.backdrop = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const r = await post(ctx.backdrop); assert(r.status === 200, 'HTTP ' + r.status);
+    } },
+  { doc: 'the virtual show has the owner\'s background picture', re: /^the virtual show has the owner's background picture$/i,
+    fn: async (ctx) => {
+      const { settings: s } = await adminOk(ctx, 'GET', '/virtual'); assert(s.back === 'picture' && s.backdrop.rev, JSON.stringify(s.backdrop));
+      const get = () => fetch(ctx.sp.base + '/api/virtual/backdrop', { headers: { cookie: ctx.sp.adminCookie } });
+      const r = await get(); assert(r.status === 200 && r.headers.get('content-type') === 'image/png' && Buffer.from(await r.arrayBuffer()).equals(ctx.backdrop), 'HTTP ' + r.status);
+      const after = (await adminOk(ctx, 'DELETE', '/virtual/backdrop')).settings; assert(after.back === 'plain' && !after.backdrop.rev && (await get()).status === 404, JSON.stringify(after.backdrop));
+    } },
   { doc: 'the virtual show\'s lyrics go above the controls', re: /^the virtual show's lyrics go above the controls$/i,
     fn: async (ctx) => { const s = (await adminOk(ctx, 'PUT', '/virtual', { lyrics: 'bar' })).settings; assert(s.lyrics === 'bar', JSON.stringify(s.lyrics)); } },
   { doc: 'the virtual show offers lyrics but doesn\'t show them', re: /^the virtual show offers lyrics but doesn't show them$/i,

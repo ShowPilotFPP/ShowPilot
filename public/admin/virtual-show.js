@@ -37,12 +37,12 @@
     if (!r.error || method !== 'PUT') render(true, method === 'PUT');
     return !r.error;
   }
-  function mergePending() { const p = pending; if (Object.keys(p).length) Object.assign(data.settings, p, p.photo ? { photo: Object.assign({}, data.settings.photo, p.photo) } : {}, p.model ? { model: Object.assign({}, data.settings.model, p.model) } : {}); }
+  function mergePending() { const p = pending; if (Object.keys(p).length) Object.assign(data.settings, p, p.photo ? { photo: Object.assign({}, data.settings.photo, p.photo) } : {}, p.backdrop ? { backdrop: Object.assign({}, data.settings.backdrop, p.backdrop) } : {}, p.model ? { model: Object.assign({}, data.settings.model, p.model) } : {}); }
   // What the preview draws, right away instead of after saving.
   function push() {
     const f = root() && root().querySelector('iframe'); if (!f || !f.contentWindow || !data) return;
     const s = data.settings;
-    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, view: s.view, lyrics: s.lyrics, hidden: s.hidden, photo: s.photo })) }, location.origin);
+    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, back: s.back, backdrop: s.backdrop, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, view: s.view, lyrics: s.lyrics, hidden: s.hidden, photo: s.photo })) }, location.origin);
   }
   // The starting view: turn the preview the way it should open, then save that.
   window.addEventListener('message', (e) => {
@@ -57,7 +57,7 @@
       v ? btn('Back to straight on', () => { set({ view: null }); viewLine(); }) : '',
       h('span', { class: 'sd-help' }, v ? 'The show opens with the view you picked.' : 'Drag and zoom the preview to how the show should open.'));
   }
-  const deep = (patch, on) => Object.assign({}, patch, patch.photo ? { photo: Object.assign({}, on.photo, patch.photo) } : {}, patch.model ? { model: Object.assign({}, on.model, patch.model) } : {});
+  const deep = (patch, on) => Object.assign({}, patch, patch.photo ? { photo: Object.assign({}, on.photo, patch.photo) } : {}, patch.backdrop ? { backdrop: Object.assign({}, on.backdrop, patch.backdrop) } : {}, patch.model ? { model: Object.assign({}, on.model, patch.model) } : {});
   function set(patch) {
     Object.assign(data.settings, deep(patch, data.settings));
     pending = Object.assign(pending, deep(patch, pending));
@@ -107,7 +107,7 @@
       h('div', { class: 'vs-line' }, search, btn('Add all songs', () => act('POST', '/songs'), 'secondary', { disabled: !data.layout }), data.queued ? btn('Stop adding', () => act('DELETE', '/queue')) : null, h('span', {}, `${ready} of ${s.length} ready`)),
       data.waiting ? h('div', { class: 'sd-help' }, 'The rest are added when nothing is playing, so the show player isn’t slowed down.') : null,
       h('div', { class: 'vs-songs' }, list.map((q) => h('div', { class: 'vs-song', 'data-song': q.title }, h('div', {}, h('div', {}, q.title), h('div', { class: q.state === 'error' ? 'vs-bad' : 'sd-help' },
-        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : ''].filter(Boolean).join(' · '))),
+        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null),
         q.state === 'working' || q.state === 'waiting' ? null : h('div', { class: 'vs-line' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)))));
   }
   // What the page shows after the last song, and while nothing plays at all.
@@ -212,7 +212,13 @@
     }
     if (show === 'photo') kids.push(help('Use the same picture as your xLights background, then line it up with the props.'), h('div', { class: 'vs-line' }, photoFile, btn(p.rev ? 'Change photo…' : 'Choose photo…', () => photoFile.click()), p.rev ? btn('Remove', () => act('DELETE', '/photo')) : null),
       p.rev ? h('div', { class: 'vs-grid' }, slide('Size', p.scale, 0.3, 2.5, 0.01, (v) => set({ photo: { scale: v } })), slide('Left and right', p.x, -0.6, 0.6, 0.005, (v) => set({ photo: { x: v } })), slide('Up and down', p.y, -0.6, 0.6, 0.005, (v) => set({ photo: { y: v } })), slide('Brightness', p.dim, 0.05, 1, 0.01, (v) => set({ photo: { dim: v } }))) : null);
-    else kids.push(row('Ground', null, select('Ground', s.ground, [['snow', 'Snow'], ['grass', 'Grass']], (v) => set({ ground: v }))));
+    else {
+      const b = s.backdrop, file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) act('POST', '/backdrop', null, f); } });
+      kids.push(row('Ground', null, select('Ground', s.ground, [['plain', 'Plain'], ['snow', 'Snow'], ['grass', 'Grass']], (v) => set({ ground: v }))),
+        row('Background', null, select('Background', s.back, [['plain', 'Starry sky'], ['woods', 'Moon and pine trees'], ['picture', 'My picture']], (v) => { set({ back: v }); render(true); })));
+      if (s.back === 'picture') kids.push(help('A wide picture works best, with the horizon along its bottom edge.'), h('div', { class: 'vs-line' }, file, btn(b.rev ? 'Change picture…' : 'Choose picture…', () => file.click()), b.rev ? btn('Remove', () => act('DELETE', '/backdrop')) : null),
+        b.rev ? h('div', { class: 'vs-grid' }, slide('Brightness', b.dim, 0.05, 1, 0.01, (v) => set({ backdrop: { dim: v } }))) : null);
+    }
     return card('House', kids);
   }
   const slide = (label, v, min, max, step, f) => { const out = h('output', {}, v); return h('label', { class: 'vs-f' }, h('span', {}, label), h('span', { class: 'vs-sl' }, h('input', { type: 'range', min, max, step, value: v, 'aria-label': label, oninput: (e) => { out.textContent = e.target.value; f(Number(e.target.value)); } }), out)); };

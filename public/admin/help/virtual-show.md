@@ -10,6 +10,8 @@ It's a page of its own. Nothing is added to your viewer page; link to it from th
 2. **Add songs.** Add one song to try it, or **Add all songs**. All songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add all songs**.
 3. **Choose who can watch.** Off (only you, while signed in), people with the private link, or anyone.
 
+The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. Under a song you see which props no FPP has. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the full sequence to the show player.
+
 Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence.
 
 ## What people see
@@ -54,6 +56,15 @@ Under **House**, pick what stands behind your lights:
 - **My 3D model**: your real house. Drop the file in, or choose it. GLB works best; glTF, OBJ, FBX, DAE, USDZ, PLY, STL and ZIP files work too. An OBJ is only the shape: choose its MTL file and pictures along with it, or a ZIP with all of them. If something was missing, **Add the missing files** adds just those. If there's more than one model in a ZIP, you're asked which one is the house.
 - **My photo**: a picture of the front of your house. Use the same one as your xLights background and line it up with the sliders.
 - **No house**.
+
+### Ground and background
+
+Every show starts with plain ground and a starry sky. Choose what fits yours:
+
+- **Ground**: plain, snow or grass. If your 3D house comes with its own yard, that yard is drawn on top.
+- **Background**: a starry sky, a moon and pine trees, or **My picture**. A wide picture works best, with the horizon along its bottom edge. **Brightness** makes a daytime picture dark enough for a night show.
+
+Neither is there with **My photo**: the photo is the whole scene.
 
 ### Getting a 3D model of your house
 

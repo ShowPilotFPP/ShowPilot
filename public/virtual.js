@@ -155,12 +155,49 @@
     paint();
   }
 
+  // ---- lyrics: off until someone presses Aa, remembered on their device ----
+  let singing = false;
+  try { singing = localStorage.getItem('sp-virtual-lyrics') === '1'; } catch (_) {}
+  let lyr = { key: '', lines: null }, lineAt = -2, sungAt = -1;
+  // The song's newest entry, so lyrics that were just changed come in too.
+  const lyricsOf = (s) => { const n = s && state && (track && track.live ? state.live : state.songs.find((x) => x.id === s.id)); return n && n.id === s.id ? n.lyrics : s && s.lyrics; };
+  function lyricsUi() {
+    const s = track && track.song, v = lyricsOf(s), on = !!v && singing;
+    $('words').hidden = !v; $('words').setAttribute('aria-pressed', String(singing));
+    $('words').title = singing ? 'Hide the lyrics' : 'Show the lyrics'; $('words').setAttribute('aria-label', $('words').title);
+    $('lyrics').hidden = !on;
+    const k = on ? s.id + '/' + v : '';
+    if (k === lyr.key) return;
+    const mine = lyr = { key: k, lines: null }; lineAt = -2; $('lyrics').classList.add('quiet');
+    if (k) get('/lyrics/' + s.id).then((r) => (r.ok ? r.json() : Promise.reject(new Error('lyrics')))).then((d) => { mine.lines = d.lines; }).catch(() => { setTimeout(() => { if (lyr === mine) lyr = { key: '', lines: null }; }, 4000); });
+  }
+  // The line being sung, big, with the next one under it. A line stays a moment
+  // after it ends, the next shows up a little early, and long breaks are empty.
+  function sing(ms) {
+    const L = lyr.lines; if (!L || !L.length) return;
+    let i = -1; while (i + 1 < L.length && L[i + 1].s <= ms) i++;
+    const cur = i >= 0 && ms <= L[i].e + 1200 ? i : i + 1 < L.length && L[i + 1].s - ms < 4000 ? i + 1 : -1;
+    if (cur !== lineAt) {
+      lineAt = cur; sungAt = -1;
+      $('lyrics').classList.toggle('quiet', cur < 0);
+      if (cur >= 0) {
+        const box = $('lyNow'), nx = L[cur + 1]; box.textContent = '';
+        L[cur].w.forEach((w, j) => { if (j) box.append(' '); const e = document.createElement('span'); e.textContent = w[2]; box.append(e); });
+        $('lyNext').textContent = nx && nx.s - L[cur].e < 8000 ? nx.w.map((w) => w[2]).join(' ') : '';
+      }
+    }
+    if (cur < 0) return;
+    let n = 0; for (const w of L[cur].w) if (w[0] <= ms) n++;
+    if (n !== sungAt) { sungAt = n; [...$('lyNow').children].forEach((e, j) => e.classList.toggle('sung', j < n)); }
+  }
+  $('words').onclick = () => { singing = !singing; try { localStorage.setItem('sp-virtual-lyrics', singing ? '1' : '0'); } catch (_) {} lyricsUi(); $('words').blur(); };
+
   // ---- words on the page ----
   let shown = '';
   function paint() {
     const s = track && track.song;
     const text = [s && s.id, track && track.live, state && state.songs.length, !!(s && s.lights), muted, started, !!(state && state.dark)].join();
-    $('bar').hidden = !started;
+    $('bar').hidden = !started; lyricsUi();
     if (text === shown) return;
     shown = text;
     $('title').textContent = s ? s.title : state && state.dark ? 'The lights are off for the night' : 'The show isn’t playing right now';
@@ -174,7 +211,7 @@
     for (const x of (state ? state.songs : [])) row(x.title, x.artist, () => { if (track) track.stop(); track = null; picked = x; choose(); });
   }
 
-  function place() { scene.setLayout(layout, look); scene.home(look.view, preview); layoutKey = layout.rev; last = -1; if (preview) window.parent.postMessage({ virtualSizes: scene.sizes }, location.origin); $('walk').hidden = !scene.canWalk; if (!scene.walking) { $('stick').hidden = true; $('walk').setAttribute('aria-pressed', 'false'); } }
+  function place() { $('lyrics').classList.toggle('sky', look.lyrics !== 'bar'); $('lyrics').classList.toggle('bar', look.lyrics === 'bar'); scene.setLayout(layout, look); scene.home(look.view, preview); layoutKey = layout.rev; last = -1; if (preview) window.parent.postMessage({ virtualSizes: scene.sizes }, location.origin); $('walk').hidden = !scene.canWalk; if (!scene.walking) { $('stick').hidden = true; $('walk').setAttribute('aria-pressed', 'false'); } }
   if (preview) window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
     if (e.data.virtualPick) return pick(e.data.virtualPick);
@@ -276,6 +313,7 @@
       if (f && f.f !== last) { scene.setColors(f.rgb); last = f.f; }
     } else if (state && state.dark && !preview) { if (last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; } }
     else shimmer(now);
+    if (track && lyr.lines) sing(track.pos() * 1000);
     if (track) { const n = track.length(); $('line').firstElementChild.style.width = (n ? Math.max(0, Math.min(100, track.pos() / n * 100)) : 0) + '%'; }
     scene.draw(now);
   }
@@ -368,7 +406,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 
   // For the tests: what is shown and what is heard, right now.
-  window.__virtual = () => ({ view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
+  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
   if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }

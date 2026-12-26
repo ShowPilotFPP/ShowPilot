@@ -42,7 +42,7 @@
   function push() {
     const f = root() && root().querySelector('iframe'); if (!f || !f.contentWindow || !data) return;
     const s = data.settings;
-    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, view: s.view, hidden: s.hidden, photo: s.photo })) }, location.origin);
+    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, view: s.view, lyrics: s.lyrics, hidden: s.hidden, photo: s.photo })) }, location.origin);
   }
   // The starting view: turn the preview the way it should open, then save that.
   window.addEventListener('message', (e) => {
@@ -233,6 +233,11 @@
     if (same) for (const i of root().querySelectorAll('#vsTall input')) i.placeholder = foot(tall.find((t) => t.name === i.dataset.kind));
     else render(true);
   });
+  function lyricsCard() {
+    return card('Lyrics',
+      row('Where they show', 'People turn them on with the Aa button, which appears when a song has lyrics. They start off.', select('Where the lyrics show', data.settings.lyrics, [['sky', 'In the sky'], ['bar', 'Above the controls']], (v) => set({ lyrics: v }))),
+      data.lyricsOn ? null : h('div', { class: 'vs-warn' }, 'Lyrics are turned off for your show right now, so the button doesn’t appear. Turn them on on the Lyrics page.'));
+  }
   function lookCard() {
     const s = data.settings;
     return card('Lights',
@@ -267,7 +272,7 @@
     renderedKey = key;
     const top = (root().querySelector('.vs-songs') || {}).scrollTop || 0;
     viewLine(); document.getElementById('vsHouse').replaceChildren(houseCard());
-    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), restCard(), whoCard(), lookCard());
+    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), restCard(), whoCard(), lyricsCard(), lookCard());
     root().querySelector('.vs-songs').scrollTop = top;
   }
   window.SPVirtual = {

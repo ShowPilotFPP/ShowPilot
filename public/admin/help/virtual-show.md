@@ -34,6 +34,12 @@ While your show player is stopped, the props glow softly. To show one of your ow
 
 **On a phone:** hold it sideways to see the whole show. The page goes full screen by itself where the browser allows it, and the control bar hides after a few seconds. Tap the picture to bring it back.
 
+## Lyrics
+
+When lyrics are turned on for your show (the **Lyrics** page) and a song has them, an **Aa** button appears in the control bar. They start off; each person turns them on, and their device remembers it. The line being sung is big, each word lights up as it's sung, and the next line waits underneath. During long breaks they fade away.
+
+Under **Lyrics**, choose where they show: **In the sky**, clear of your lights, or **Above the controls**, like subtitles. With a phone held sideways there's room for one line only.
+
 ## The music
 
 The lights follow the sound, so they stay in time. There's no download button and the file is sent scrambled, but someone determined can always record what they hear.

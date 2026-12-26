@@ -3,11 +3,14 @@
 //   SPVirtual.open() / close()   the page was shown / left
 //
 // Three steps: get the layout from the show player, add songs, choose who
-// may watch. A live preview (/virtual in a frame) shows the result. Changes
-// save by themselves. Everything visible is built with textContent.
+// may watch. A live preview (/virtual in a frame) shows the result and stays in
+// sight while the settings scroll. Changes save by themselves. Everything
+// visible is built with textContent.
 (function () {
   'use strict';
   let working = '', choice = null, last = null, pinName = '', pinsBefore = {}, data = null, timer = null, showing = false, saveTimer = null, pending = {}, sure = '', filter = '', renderedKey = '';
+  let edits = 0, saving = 0;             // tell a refresh that what it fetched may be older than what's on the page
+  let layoutKey = '', syncProps = null;  // what the layout card was built from; brings its ticks up to date
   const root = () => document.getElementById('vsRoot');
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -31,7 +34,9 @@
   }
   function note(text, bad) { const n = document.getElementById('vsNote'); if (!n) return; n.textContent = text || ''; n.style.display = text ? '' : 'none'; n.style.borderColor = bad ? 'var(--status-danger)' : 'var(--border)'; }
   async function act(method, path, body, raw) {
+    saving++;
     const r = await call(method, path, body, raw);
+    saving--; edits++;
     if (r.error) note(r.error, true);
     else { if (method !== 'PUT') note(''); data = r.data; mergePending(); }     // changes made while it was saving stay
     if (!r.error || method !== 'PUT') render(true, method === 'PUT');
@@ -59,6 +64,7 @@
   }
   const deep = (patch, on) => Object.assign({}, patch, patch.photo ? { photo: Object.assign({}, on.photo, patch.photo) } : {}, patch.backdrop ? { backdrop: Object.assign({}, on.backdrop, patch.backdrop) } : {}, patch.model ? { model: Object.assign({}, on.model, patch.model) } : {});
   function set(patch) {
+    edits++;
     Object.assign(data.settings, deep(patch, data.settings));
     pending = Object.assign(pending, deep(patch, pending));
     push();
@@ -68,8 +74,8 @@
   async function refresh() {
     clearTimeout(timer);
     if (!showing) return;
-    const r = await call('GET', '');
-    if (r.data && !Object.keys(pending).length) { data = r.data; render(); }
+    const before = edits, r = await call('GET', '');
+    if (r.data && !Object.keys(pending).length && !saving && before === edits) { data = r.data; render(); }
     timer = setTimeout(refresh, data && (data.job || data.queued) ? 1200 : 6000);
   }
 
@@ -81,19 +87,71 @@
   const btn = (t, f, cls, o) => h('button', Object.assign({ type: 'button', class: cls === undefined ? 'secondary' : cls, onclick: f }, o || {}), t);
   const card = (t, ...k) => h('div', { class: 'card' }, h('h2', {}, t), k);
 
+  // Moving heads: the show player is only told where they hang. Which channel
+  // turns them and which is the color is in the owner's xLights layout file; it's
+  // read here, in the browser, and only those settings are sent on.
+  function readHeads(text) {
+    const doc = new DOMParser().parseFromString(text, 'text/xml');
+    if (doc.querySelector('parsererror') || !doc.querySelector('models')) throw new Error('That isn’t an xLights layout. Choose xlights_rgbeffects.xml from your xLights show folder.');
+    const all = [...doc.querySelectorAll('models > model')].filter((m) => /^DmxMovingHead/.test(m.getAttribute('DisplayAs') || ''));
+    if (!all.length) throw new Error('There are no moving heads in that layout.');
+    const heads = all.map((m) => {
+      const num = (e, k, d) => { const v = parseFloat(e && e.getAttribute(k)); return Number.isFinite(v) ? v : d; }, a = (k, d) => num(m, k, d), child = (t) => [...m.children].find((c) => c.tagName === t);
+      const motor = (t, c) => { const e = child(t); return { c: num(e, 'ChannelCoarse', c), f: num(e, 'ChannelFine', 0), range: num(e, 'RangeOfMotion', 180), zero: num(e, 'OrientZero', 0), rev: !!e && /^(1|true)$/i.test(e.getAttribute('Reverse') || ''), slew: num(e, 'SlewLimit', 0) }; };
+      if (!child('PanMotor') || !child('TiltMotor')) return null;       // saved by an xLights from before 2024
+      const list = (f) => { const out = []; for (let i = 0; i < 60; i++) { const v = f(i); if (v) out.push(v); } return out; };
+      const type = ['rgb', 'wheel', 'cmy'][a('DmxColorType', 0)] || 'none', chans = (...k) => k.map((n) => a('Dmx' + n + 'Channel', 0));
+      const slots = list((i) => { const c = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(m.getAttribute('DmxColorWheelColor' + i) || ''); return c && m.hasAttribute('DmxColorWheelDMX' + i) ? [a('DmxColorWheelDMX' + i, 0), c.slice(1).map((x) => parseInt(x, 16))] : null; });
+      const ranges = list((i) => (m.hasAttribute('DmxShutterRangeType' + i) ? [m.getAttribute('DmxShutterRangeType' + i), a('DmxShutterRangeMin' + i, 0), a('DmxShutterRangeMax' + i, 255)] : null));
+      // The beam is as many times longer than the head as its setting says.
+      const adv = m.getAttribute('DisplayAs') === 'DmxMovingHeadAdv', scale = ['X', 'Y', 'Z'].map((s) => a('Scale' + s, 1)), mesh = ['HeadMesh', 'YokeMesh', 'BaseMesh'].map(child).find((e) => e && e.getAttribute('ObjFile'));
+      const size = Math.max(...['Width', 'Height', 'Depth'].map((k, i) => (adv ? num(mesh, k, 1) : 1) * scale[i]));
+      return { name: m.getAttribute('name') || '', pan: motor('PanMotor', 1), tilt: motor('TiltMotor', 3), dimmer: a('MhDimmerChannel', 0), orient: a('DmxBeamOrient', 0),
+        shutter: { c: a('DmxShutterChannel', 0), open: a('DmxShutterOpen', 1), closed: ranges.length ? ranges.filter((r) => r[0] === 'Closed').map((r) => [r[1], r[2]]) : null },
+        color: { type, ch: type === 'wheel' ? chans('ColorWheel') : type === 'cmy' ? chans('Cyan', 'Magenta', 'Yellow', 'White') : chans('Red', 'Green', 'Blue', 'White'), dimmer: type === 'wheel' ? a('DmxDimmerChannel', 0) : 0, slots },
+        length: a('DmxBeamLength', 4) * size / (adv ? 1 : 2), width: a('DmxBeamWidth', adv ? 4 : 30), y: adv ? a('DmxBeamYOffset', 17) * scale[1] : 0, turn: ['X', 'Y', 'Z'].map((k) => a('Rotate' + k, 0)) };
+    }).filter(Boolean);
+    if (!heads.length) throw new Error('The moving heads in that file were saved by an older xLights. Open the layout in a current one, save it and try again.');
+    return heads;
+  }
+  function headsPart() {
+    const file = h('input', { type: 'file', accept: '.xml,.xbkp', style: 'display:none', id: 'vsHeadsFile', onchange: async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      if (f.size > 100e6) return note('That file is too big to be an xLights layout.', true);
+      try { await act('POST', '/heads', { heads: readHeads(await f.text()) }); } catch (x) { note(x.message, true); }
+    } });
+    const d = data.heads, n = d ? d.names.length : 0, old = data.songs.filter((q) => q.beams === 'old').length;
+    return h('details', { open: !!root().querySelector('#vsHeads[open]'), id: 'vsHeads' }, h('summary', {}, `Moving heads (${d ? n : 'not set up'})`),
+      help('To draw their beams, ShowPilot needs to know which channels turn them and set their color. The show player doesn’t have that; your xLights layout does. Choose xlights_rgbeffects.xml from your xLights show folder. Only the moving heads’ settings are taken from it.'),
+      h('div', { class: 'vs-line' }, file, btn(d ? 'Choose the file again…' : 'Choose file…', () => file.click(), d ? 'secondary' : ''), d ? btn('Remove', () => act('DELETE', '/heads')) : null),
+      d ? help(n ? 'Set up: ' + d.names.join(', ') + '.' : 'None of the moving heads in that file are in the layout above. Upload from xLights with Models ticked, then get the layout again.') : null,
+      old ? h('div', { class: 'vs-warn' }, `Press Add all songs again: ${old === 1 ? 'one song was' : old + ' songs were'} added before the moving heads changed.`) : null);
+  }
+  // Which props to draw. A tick counts right away. The list isn't rebuilt for
+  // it (see render), so it stays where it is and quick clicks all land.
+  function propsPart(l) {
+    const boxes = new Map(), title = h('summary', {});
+    syncProps = () => {
+      const hidden = new Set(data.settings.hidden); let n = 0;
+      for (const [name, e] of boxes) { e.checked = !hidden.has(name); if (e.checked) n++; }
+      title.textContent = `Which props to draw (${n})`;
+    };
+    const tick = (name, yes) => { const hidden = new Set(data.settings.hidden); if (yes) hidden.delete(name); else hidden.add(name); set({ hidden: [...hidden] }); syncProps(); };
+    const box = h('details', { open: !!root().querySelector('#vsProps[open]'), id: 'vsProps' }, title,
+      help('Untick anything visitors shouldn’t see, such as lights inside the house.'),
+      h('div', { class: 'vs-props' }, l.models.map((m) => {
+        if (m.big) return h('div', { class: 'sd-help' }, `${m.name}: ${m.count.toLocaleString()} pixels, too many to draw`);
+        const e = check(`${m.name} (${m.count})`, true, (yes) => tick(m.name, yes)); boxes.set(m.name, e.querySelector('input')); return e;
+      })));
+    syncProps(); return box;
+  }
   function layoutCard() {
     const l = data.layout, busy = data.job && data.job.kind === 'layout';
     const kids = [help('Your props, exactly where they are in xLights. The show player already has this from the last FPP Connect upload with Models ticked.')];
     kids.push(h('div', { class: 'vs-line' }, btn(busy ? 'Getting the layout…' : l ? 'Get the layout again' : 'Get the layout', () => act('POST', '/layout'), l ? 'secondary' : '', { disabled: !!data.job || !data.player }),
       h('span', {}, l ? `${l.nodes.toLocaleString()} pixels in ${l.models.filter((m) => !m.big).length} props` : data.player ? 'No layout yet' : 'Waiting for the show player to check in')));
     if (data.layoutError) kids.push(h('div', { class: 'vs-bad' }, data.layoutError));
-    if (l) {
-      const hidden = new Set(data.settings.hidden);
-      kids.push(h('details', { open: !!root().querySelector('#vsProps[open]'), id: 'vsProps' }, h('summary', {}, `Which props to draw (${l.models.filter((m) => !m.big && !hidden.has(m.name)).length})`),
-        help('Untick anything visitors shouldn’t see, such as lights inside the house.'),
-        h('div', { class: 'vs-props' }, l.models.map((m) => m.big ? h('div', { class: 'sd-help' }, `${m.name}: ${m.count.toLocaleString()} pixels, too many to draw`) :
-          check(`${m.name} (${m.count})`, !hidden.has(m.name), (on) => { if (on) hidden.delete(m.name); else hidden.add(m.name); set({ hidden: [...hidden] }); })))));
-    }
+    if (l) kids.push(propsPart(l), headsPart());
     return card('1. Layout', kids);
   }
   const WORDS = { ready: 'Ready', waiting: 'Waiting', none: '', old: 'Needs adding again (the layout changed)', error: '' };
@@ -104,10 +162,13 @@
     const ready = s.filter((q) => q.state === 'ready').length;
     const search = h('input', { type: 'search', placeholder: 'Find a song', value: filter, 'aria-label': 'Find a song', id: 'vsFind', oninput: (e) => { filter = e.target.value; render(true); const n = document.getElementById('vsFind'); n.focus(); n.setSelectionRange(filter.length, filter.length); } });
     return card('2. Songs', help('ShowPilot copies a song’s sequence from the show player and keeps only the colors of the props above. Copying is slow on purpose, so it never gets in the way of the show. Add a song again after you change its sequence.'),
-      h('div', { class: 'vs-line' }, search, btn('Add all songs', () => act('POST', '/songs'), 'secondary', { disabled: !data.layout }), data.queued ? btn('Stop adding', () => act('DELETE', '/queue')) : null, h('span', {}, `${ready} of ${s.length} ready`)),
+      h('div', { class: 'vs-line' }, search, btn('Add all songs', () => act('POST', '/songs'), 'secondary', { disabled: !data.layout }),
+        data.songs.some((q) => q.bytes) ? (sure === 'again' ? [btn('Yes, copy them all again', () => { sure = ''; act('POST', '/songs?again=1'); }, ''), btn('Cancel', () => { sure = ''; render(true); })] : btn('Add all songs again', () => { sure = 'again'; render(true); }, 'secondary', { disabled: !data.layout })) : null, data.queued ? btn('Stop adding', () => act('DELETE', '/queue')) : null, h('span', {}, `${ready} of ${s.length} ready`)),
+      sure === 'again' ? help('Every song is copied from the show player again, one after the other. That can take a while. The ones that are ready keep working until their new copy is in.') : null,
       data.waiting ? h('div', { class: 'sd-help' }, 'The rest are added when nothing is playing, so the show player isn’t slowed down.') : null,
       h('div', { class: 'vs-songs' }, list.map((q) => h('div', { class: 'vs-song', 'data-song': q.title }, h('div', {}, h('div', {}, q.title), h('div', { class: q.state === 'error' ? 'vs-bad' : 'sd-help' },
-        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null),
+        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : '', q.state === 'ready' && q.beams === 'old' ? 'add again: the moving heads changed' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null,
+        q.state === 'ready' && q.error ? h('div', { class: 'vs-bad' }, 'Adding it again didn’t work, so this is the copy from before. ' + q.error) : null),
         q.state === 'working' || q.state === 'waiting' ? null : h('div', { class: 'vs-line' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)))));
   }
   // What the page shows after the last song, and while nothing plays at all.
@@ -253,7 +314,8 @@
       row('Glow', null, range('Glow', s.glow, 0.4, 2, (v) => set({ glow: v }))));
   }
   const CSS = `#vsRoot .sd-help{color:var(--text-muted);font-size:.85rem;margin:.15rem 0}#vsRoot input[type=search],#vsRoot input[readonly]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.55rem .7rem;font:inherit;font-size:.9rem}#vsRoot a{color:var(--accent)}#vsRoot .vs-top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
-#vsRoot iframe{width:100%;aspect-ratio:16/10;border:1px solid var(--border);border-radius:10px;background:#070b18;display:block}
+#vsRoot .vs-stage{position:sticky;top:calc(var(--sps-topbar,0px) + 12px);z-index:5}#vsRoot .vs-stage>.card{margin-bottom:0}
+#vsRoot iframe{width:100%;aspect-ratio:16/10;max-height:calc(100vh - var(--sps-topbar,0px) - 13rem);min-height:9rem;border:1px solid var(--border);border-radius:10px;background:#070b18;display:block}
 #vsRoot .vs-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem 0}#vsRoot .vs-row>:last-child{flex:0 1 17rem}#vsRoot .vs-row select,#vsRoot .vs-row input{width:100%}
 #vsRoot .vs-line{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}#vsRoot .vs-line input[type=search]{flex:1;min-width:9rem;width:auto}
 #vsRoot .vs-check{display:flex;gap:.6rem;align-items:flex-start;padding:.4rem 0;margin:0;cursor:pointer;color:var(--text)}#vsRoot .vs-check input{width:auto;margin-top:.25rem;flex:none}
@@ -262,12 +324,13 @@
 #vsRoot .vs-bad{color:var(--status-danger);font-size:.88rem}#vsRoot .vs-warn{border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;padding:.6rem .8rem;font-size:.88rem;margin:.4rem 0}
 #vsRoot .vs-sub{font-weight:600;margin-top:1rem}#vsRoot .vs-line select{width:auto;flex:1;min-width:10rem}#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
 #vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-row>.vs-name:last-child{flex:0 0 min(13rem,50%)}#vsRoot .vs-sl input[type=number]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;font:inherit}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
-#vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}}`;
+#vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}#vsRoot .vs-stage{top:var(--sps-topbar,0px)}#vsRoot .vs-stage>.card{padding:.6rem}#vsRoot .vs-stage h2,#vsRoot .vs-stage .sd-help{display:none}#vsRoot .vs-stage .vs-line{margin:.4rem 0 0}#vsRoot iframe{max-height:34vh}}
+@media(max-height:480px){#vsRoot .vs-stage{position:static}}`;
   function render(force, saved) {
     if (!root() || !data) return;
     if (!document.getElementById('vsLeft')) {
       root().replaceChildren(h('style', {}, CSS), h('div', { id: 'vsNote', style: 'display:none', role: 'status' }),
-        h('div', { class: 'vs-top' }, h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Preview'), h('iframe', { src: '/virtual?preview=1', title: 'Preview of the virtual show', allow: 'autoplay', onload: () => push() }), h('div', { class: 'sd-help' }, 'Changes show right away. Silent until you unmute it. ', h('a', { href: '/virtual', target: '_blank', rel: 'noopener' }, 'Open it full size')), h('div', { class: 'vs-line', id: 'vsView' })), h('div', { id: 'vsHouse' })), h('div', { id: 'vsLeft' })));
+        h('div', { class: 'vs-top' }, h('div', { class: 'vs-stage' }, h('div', { class: 'card' }, h('h2', {}, 'Preview'), h('iframe', { src: '/virtual?preview=1', title: 'Preview of the virtual show', allow: 'autoplay', onload: () => push() }), h('div', { class: 'sd-help' }, 'Changes show right away. Silent until you unmute it. ', h('a', { href: '/virtual', target: '_blank', rel: 'noopener' }, 'Open it full size')), h('div', { class: 'vs-line', id: 'vsView' }))), h('div', { id: 'vsLeft' })));
     }
     if (!saved) push();
     if (saved && root().contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) force = false;   // a save never pulls a slider away
@@ -276,13 +339,18 @@
     const act = document.activeElement;
     if (!force && act && root().contains(act) && /^(INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') return;   // don't pull a control away mid-use
     renderedKey = key;
-    const top = (root().querySelector('.vs-songs') || {}).scrollTop || 0;
-    viewLine(); document.getElementById('vsHouse').replaceChildren(houseCard());
-    document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), restCard(), whoCard(), lyricsCard(), lookCard());
-    root().querySelector('.vs-songs').scrollTop = top;
+    // The lists inside the cards stay where they were scrolled to.
+    const lists = ['.vs-songs', '.vs-props'], tops = lists.map((c) => (root().querySelector(c) || {}).scrollTop || 0);
+    viewLine();
+    // The layout card is only built again when something in it changed.
+    const left = document.getElementById('vsLeft'), lk = JSON.stringify([data.layout, data.layoutError, data.heads, data.player, data.job && data.job.kind, data.songs.filter((q) => q.beams === 'old').length]);
+    const cards = [songsCard(), whoCard(), houseCard(), lookCard(), restCard(), lyricsCard()];
+    if (lk === layoutKey && left.firstElementChild) { while (left.children.length > 1) left.lastElementChild.remove(); left.append(...cards); if (syncProps) syncProps(); }
+    else { layoutKey = lk; syncProps = null; left.replaceChildren(layoutCard(), ...cards); }
+    lists.forEach((c, i) => { const e = root().querySelector(c); if (e) e.scrollTop = tops[i]; });
   }
   window.SPVirtual = {
     open() { showing = true; refresh(); },
-    close() { showing = false; clearTimeout(timer); if (root()) root().textContent = ''; renderedKey = ''; },   // also stops the preview's sound
+    close() { showing = false; clearTimeout(timer); if (root()) root().textContent = ''; renderedKey = layoutKey = ''; syncProps = null; sure = ''; },   // also stops the preview's sound
   };
 })();

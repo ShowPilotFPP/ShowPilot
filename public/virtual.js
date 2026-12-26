@@ -134,10 +134,10 @@
   // the server's clock, so everyone sees the same moment.
   let rest = null;
   function resting() {
-    const r = state.rest, k = r && r.lights ? r.id + '/' + r.lights.rev : '';
+    const r = state.rest, k = r && r.lights ? r.id + '/' + r.lights.rev + (r.lights.beams ? '/beams' : '') : '';
     if ((rest ? rest.key : '') === k) return;
     if (rest) rest.lights.stop();
-    rest = k ? { key: k, lights: Lights(r) } : null;
+    rest = k ? { key: k, lights: Lights(r), beams: !!r.lights.beams, turned: r.lights.turned } : null;
     if (rest) rest.lights.want(serverNow() / 1000 % rest.lights.seconds);
   }
 
@@ -306,11 +306,11 @@
     if (from !== source) { source = from; last = -1; }
     if (track && track.lights) {
       const p = track.pos(), f = track.lights.frame(Math.max(0, p));
-      if (f && f.f !== last) { scene.setColors(f.rgb); last = f.f; }
+      if (f && f.f !== last) { scene.setColors(f.rgb, !!track.song.lights.beams, track.song.lights.turned); last = f.f; }
       else if (f === null && last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; }
     } else if (rest) {
       const f = rest.lights.frame(serverNow() / 1000 % rest.lights.seconds);
-      if (f && f.f !== last) { scene.setColors(f.rgb); last = f.f; }
+      if (f && f.f !== last) { scene.setColors(f.rgb, rest.beams, rest.turned); last = f.f; }
     } else if (state && state.dark && !preview) { if (last !== -2) { scene.setColors(new Uint8Array(scene.count * 3)); last = -2; } }
     else shimmer(now);
     if (track && lyr.lines) sing(track.pos() * 1000);
@@ -406,7 +406,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 
   // For the tests: what is shown and what is heard, right now.
-  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
+  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, beams: scene && scene.beams, lit: scene && track && track.song.lights && track.song.lights.turned ? track.song.lights.turned.map((i) => [...scene.colors.subarray(i * 3, i * 3 + 9)]) : null, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null });
   if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }

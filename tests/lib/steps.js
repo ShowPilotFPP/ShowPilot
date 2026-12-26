@@ -195,7 +195,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin', 'show display': 'display' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin', 'show display': 'display', 'virtual show': 'virtual' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -1311,7 +1311,7 @@ const STEPS = [
     re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
     fn: async (ctx, list) => {
       let d = await adminOk(ctx, 'POST', '/virtual/layout');
-      assert(d.layout && d.layout.nodes === 2724, `pixels in the layout: ${d.layout && d.layout.nodes}`);
+      assert(d.layout && d.layout.nodes === 2732, `pixels in the layout: ${d.layout && d.layout.nodes}`);
       for (const n of names(list)) await adminOk(ctx, 'POST', '/virtual/songs/' + d.songs.find((x) => x.title === n).id);
       await eventually(async () => {
         d = await adminOk(ctx, 'GET', '/virtual');
@@ -1336,6 +1336,63 @@ const STEPS = [
       assert(Object.keys(pins).join() === 'Roof Line' && pins['Roof Line'].length === 2, `placed props: ${JSON.stringify(pins)}`);
       const got = await fetch(ctx.sp.base + '/api/virtual/model' + new URL(ctx.virtualUrl).search);
       assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(b), 'the page does not get the same model back');
+    } },
+  { doc: 'the admin unticks "A" and "B" from the virtual show\'s props   (each counts right away, and the list and the page stay where they are)', re: new RegExp(`^the admin unticks ${LIST} from the virtual show's props$`, 'i'),
+    fn: async (ctx, list) => {
+      const p = await openAdmin(ctx, 'virtual show'), all = names(list);
+      await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.click('#vsProps summary');
+      const at = () => p.evaluate(() => { const e = document.querySelector('.vs-props'); return { list: e.scrollTop, page: document.scrollingElement.scrollTop, same: !!e.sameOne }; });
+      await p.evaluate(() => { document.scrollingElement.scrollTop = 120; const e = document.querySelector('.vs-props'); e.scrollTop = 60; e.sameOne = true; });
+      const from = await at(); assert(from.list > 0 && from.page > 0, 'nothing to scroll: ' + JSON.stringify(from));
+      const stays = async (when) => { const now = await at(); assert(JSON.stringify(now) === JSON.stringify(from), `${when}: ${JSON.stringify(from)} became ${JSON.stringify(now)}`); };
+      // Clicked in the page, so that the browser itself doesn't scroll the list.
+      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.textContent.startsWith(name + ' (')).querySelector('input').click(), n);
+      const saved = (want) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.settings.hidden.sort().join() === want.slice().sort().join(), 'left out: ' + d.settings.hidden); }, { timeout: 5000 });
+      await click(all[0]); await stays('after a tick'); await saved(all.slice(0, 1)); await p.waitForTimeout(400); await stays('after saving');
+      for (const n of all.slice(1)) await click(n);
+      await saved(all); await p.waitForTimeout(6500); await stays('after a refresh');
+      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.textContent.replace(/ \(\d+\)$/, '')));
+      assert(off.sort().join() === all.slice().sort().join(), 'unticked: ' + off);
+    } },
+  { doc: 'the virtual show\'s preview stays in sight all the way down the page', re: /^the virtual show's preview stays in sight all the way down the page$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show');
+      for (const [width, height] of [[1400, 900], [390, 844]]) {
+        await p.setViewportSize({ width, height }); await p.waitForTimeout(600);
+        // The whole way, short of the end of the page itself.
+        for (const part of [0.3, 0.6, 0.9]) {
+          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { y: e.scrollTop, top: b.top, bottom: b.bottom, h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
+          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front, `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
+        }
+      }
+      await p.setViewportSize({ width: 1400, height: 900 });
+    } },
+  { doc: 'the admin gives the virtual show the xLights file with the moving head in it', re: /^the admin gives the virtual show the xLights file with the moving head in it$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'virtual show'), F = require('./virtualfixture'); await p.waitForSelector('#vsHeadsFile', { state: 'attached', timeout: 10000 });
+      await p.setInputFiles('#vsHeadsFile', { name: 'xlights_rgbeffects.xml', mimeType: 'text/xml', buffer: Buffer.from(F.RGBEFFECTS) });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.heads && d.heads.names.join() === 'Head 1', JSON.stringify(d.heads)); assert(d.songs.filter((s) => s.state === 'ready').every((s) => s.beams === 'old'), 'the songs aren\'t marked as needing to be added again'); }, { timeout: 5000 });
+    } },
+  { doc: 'the admin adds all the virtual show\'s songs again   (and they have the moving heads)', re: /^the admin adds all the virtual show's songs again$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show'), press = (t) => p.click(`#vsRoot button:text-is("${t}")`);
+      const before = (await adminOk(ctx, 'GET', '/virtual')).songs.filter((s) => s.state === 'ready').map((s) => s.id); assert(before.length, 'no songs to add again');
+      await press('Add all songs again'); await press('Yes, copy them all again');
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.filter((s) => before.includes(s.id)); assert(!d.job && !d.queued && q.every((s) => s.state === 'ready' && s.beams === 'ok'), JSON.stringify(q)); }, { timeout: 30000 });
+    } },
+  { doc: 'the virtual show has N moving head beam(s) when the lights flash', re: /^the virtual show has (\d+) moving head beams? when the lights flash$/i,
+    fn: async (ctx, n) => { await ctx.pages.get('virtual show').waitForFunction((k) => window.__virtual().beams === k, Number(n), { timeout: 15000, polling: 'raf' }); } },
+  { doc: 'the admin removes the virtual show\'s moving heads', re: /^the admin removes the virtual show's moving heads$/i,
+    fn: async (ctx) => { const d = await adminOk(ctx, 'DELETE', '/virtual/heads'); assert(d.heads === null, JSON.stringify(d.heads)); } },
+  { doc: 'the virtual show\'s songs with moving heads need adding again', re: /^the virtual show's songs with moving heads need adding again$/i,
+    fn: async (ctx) => { const q = (await adminOk(ctx, 'GET', '/virtual')).songs.filter((s) => s.state === 'ready'); assert(q.length && q.every((s) => s.beams === 'old'), JSON.stringify(q)); } },
+  { doc: 'nothing is lit where the moving head hangs   (while the lights flash)', re: /^nothing is lit where the moving head hangs$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('virtual show');
+      await p.waitForFunction(() => { const v = window.__virtual(); return v.frame >= 0 && v.lit; }, null, { timeout: 15000 });
+      // Over two seconds, so also while everything else flashes.
+      const most = await p.evaluate(() => new Promise((ok) => { let m = 0; const t = performance.now(), look = () => { const l = window.__virtual().lit; if (l) m = Math.max(m, ...l.flat()); if (performance.now() - t < 2500) requestAnimationFrame(look); else ok(m); }; look(); }));
+      assert(most === 0, 'as bright as ' + most);
     } },
   { doc: 'the virtual show plays the player\'s file "X" after the show | when nothing is playing   (30 s, no music, not a ShowPilot song)', re: new RegExp(`^the virtual show plays the player's file ${q} (after the show|when nothing is playing)$`, 'i'),
     fn: async (ctx, n, when) => {

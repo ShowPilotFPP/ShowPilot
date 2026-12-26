@@ -6,13 +6,15 @@ It's a page of its own. Nothing is added to your viewer page; link to it from th
 
 ## Setting it up
 
-1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Untick props visitors shouldn't see, such as lights inside the house.
+1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Under **Which props to draw**, untick what visitors shouldn't see, such as lights inside the house. Each tick shows in the preview right away.
 2. **Add songs.** Add one song to try it, or **Add all songs**. All songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add all songs**.
 3. **Choose who can watch.** Off (only you, while signed in), people with the private link, or anyone.
 
 The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. Under a song you see which props no FPP has. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the full sequence to the show player.
 
-Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence.
+Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence. **Add all songs again** does every song in one go: it copies them again one after the other, while nothing is playing, and the copies you have keep working until the new ones are in.
+
+The preview stays in sight while you scroll, so you can see what a setting does as you change it.
 
 ## What people see
 
@@ -86,6 +88,14 @@ If lights catch on a tree or bush in front of the house, turn off **Put the hous
 
 Big models are cut down to about 220,000 triangles so phones can draw them. The work is done in your browser and the original file isn't kept.
 
+## Moving heads
+
+The show player knows where your moving heads hang, but not which channels turn them or set their color. Your xLights layout does. Open **Moving heads**, press **Choose file** and pick **xlights_rgbeffects.xml** from your xLights show folder. The file is read in your browser, and only the moving heads' settings are taken from it. Then press **Add all songs again**. Do both again after you change a moving head in xLights.
+
+The beams follow pan, tilt, dimmer, shutter and color. Gobos, prisms, zoom, focus and strobing aren't drawn.
+
+If a song says **No lights for** a moving head, none of your FPPs has its channels. A head without a controller in xLights is one example. Upload that sequence in full to the show player, then add the song again.
+
 ## Props the wrong size?
 
 An xLights picture isn't to scale, so a big tree can come out twice its real height next to a candy cane. Under **How tall are they really?**, type the height in feet of the ones that look wrong. Props with the same name and a number (Tree 1, Tree 2) share one box, and a star on top counts with its tree. Empty the box to go back to the xLights size, which is the gray number.
@@ -98,4 +108,4 @@ Normally each prop is drawn at its **Pixel Size** from xLights, so a flood set t
 
 A flat xLights layout is stood up into a yard: props lower on your xLights picture come nearer. A 3D layout is used as it is.
 
-Very large matrices (over 20,000 pixels) aren't drawn.
+Matrices over 25,000 pixels aren't drawn, and all props together can have up to 80,000; past that, the largest are left out. A matrix over 20,000 pixels changes a little less often than the rest, because it's a lot to download: two of them can double what each visitor's device loads. If your visitors' connections or your upload speed can't keep up, make the matrix smaller in xLights.

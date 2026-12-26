@@ -6056,7 +6056,27 @@
     const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
     const SVG_VOLUME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4a1 1 0 0 0 1.7-.7V5.7A1 1 0 0 0 11 5L7 9H4a1 1 0 0 0-1 1zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
     const SVG_MUTED  = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4a1 1 0 0 0 1.7-.7V5.7A1 1 0 0 0 11 5L7 9H4a1 1 0 0 0-1 1zm17.7 5.3l-1.4-1.4L21 12.2l-1.7-1.7 1.4-1.4 1.7 1.7 1.7-1.7 1.4 1.4-1.7 1.7 1.7 1.7-1.4 1.4-1.7-1.7-1.7 1.7z" transform="translate(-3.5 0)"/></svg>';
-    function setPlayIcon(playing) { playBtn.innerHTML = playing ? SVG_PAUSE : SVG_PLAY; }
+    function setPlayIcon(playing) {
+      playBtn.innerHTML = playing ? SVG_PAUSE : SVG_PLAY;
+      if (playing) spSoundStarted();
+    }
+    // For the owner's Stats → Listeners (lib/listen-visits.js): the first
+    // sound after the player opens, and how long it took. No wait is sent
+    // when nothing was playing meanwhile (between songs, before the show).
+    const spOpened = { at: null, told: true };
+    function spListenEvent(body) {
+      try {
+        fetch('/api/listen-event', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          keepalive: true, body: JSON.stringify(body),
+        }).catch(() => {});
+      } catch (_) { /* never in the way */ }
+    }
+    function spSoundStarted() {
+      if (spOpened.told || !audioCtx || audioCtx.state !== 'running') return;
+      spOpened.told = true;
+      spListenEvent({ event: 'sound', waitMs: spOpened.at === null ? null : Math.round(performance.now() - spOpened.at) });
+    }
     function setMuteIcon(muted)   { muteBtn.innerHTML = muted ? SVG_MUTED : SVG_VOLUME; }
 
     // ---- State ----
@@ -7413,6 +7433,7 @@
         const result = await window._ofVerifyLocationForAudio();
         if (!result.allowed) {
           window._ofShowGateModal(result.reason);
+          spListenEvent({ event: 'blocked' });
           return;
         }
         setMode('open');
@@ -7579,6 +7600,7 @@
     }
 
     function setMode(mode) {
+      if (mode === 'open' && panelMode === 'closed') { spOpened.at = performance.now(); spOpened.told = false; }
       panelMode = mode;
       // Sticky panel takes ~75px height — push body content up so sticky doesn't
       // cover footer content the user scrolls to. Restored when panel closes/minimizes.
@@ -8282,6 +8304,7 @@
         applyDecoration(data.playerDecoration, data.playerDecorationAnimated, data.playerCustomColor);
 
         if (!data.playing || !data.hasAudio) {
+          spOpened.at = null; // nothing to hear yet, so no wait to measure
           if (currentSource) stopAudio();
           titleEl.textContent = data.playing ? _pt('No audio for this sequence') : _pt('Show is not playing');
           artistEl.textContent = '';

@@ -26,6 +26,12 @@ function ensureViewerToken(req, res) {
   return viewerToken.ensure(req, res);
 }
 
+// A signed-in admin's phone works like any other, but nothing it does counts
+// in the stats (lib/admin-viewers.js).
+function countsAsViewer(req) {
+  return !require('../lib/admin-viewers').isAdminBrowser(req);
+}
+
 // ---- Viewer problems (lib/viewer-problems.js; from master.19, beta.17) ----
 // Requests and votes turned down are counted by reason (the message the
 // viewer was shown), for Settings → Debug and Send to support.
@@ -35,7 +41,7 @@ router.use(['/vote', '/jukebox/add'], (req, res, next) => {
   res.json = (body) => {
     const action = req.path === '/vote' ? 'vote' : 'request';
     // Counts for Stats → "Requests and votes that went through" (lib/pick-outcomes.js).
-    try { require('../lib/pick-outcomes').recordAnswer(action, res.statusCode, body, req.get('user-agent')); } catch (_) { /* never block the answer */ }
+    if (countsAsViewer(req)) try { require('../lib/pick-outcomes').recordAnswer(action, res.statusCode, body, req.get('user-agent')); } catch (_) { /* never block the answer */ }
     try {
       if (res.statusCode >= 400 && body && body.error) {
         require('../lib/viewer-problems').recordRefusal(action, body.error, req.get('user-agent'));
@@ -52,14 +58,31 @@ router.post('/pick-blocked', (req, res) => {
   try {
     const cfg = getConfig();
     const action = cfg.viewer_control_mode === 'VOTING' ? 'vote' : cfg.viewer_control_mode === 'JUKEBOX' ? 'request' : null;
-    if (!action || (req.body || {}).action !== action || !gpsCheckApplies(req, cfg)) return;
+    if (!action || (req.body || {}).action !== action || !gpsCheckApplies(req, cfg) || !countsAsViewer(req)) return;
     require('../lib/pick-outcomes').recordNoLocation(action, viewerToken.peek(req), req.get('user-agent'));
+  } catch (e) { /* ignore */ }
+});
+// Listen on Phone: sound started, or the location check turned the phone away
+// before the player opened (lib/listen-visits.js). Body: { event, waitMs }.
+router.post('/listen-event', (req, res) => {
+  res.status(204).end();
+  try {
+    const id = viewerToken.peek(req);
+    const b = req.body || {};
+    if (!id || getConfig().audio_enabled === 0 || !countsAsViewer(req)) return;
+    const visits = require('../lib/listen-visits');
+    if (b.event === 'sound') visits.sound(id, b.waitMs);
+    else if (b.event === 'blocked') visits.blocked(id, req.get('user-agent'));
   } catch (e) { /* ignore */ }
 });
 // Listeners' sync reports (lib/listen-reports.js, beta.18): the web player
 // and the ShowPilot apps (1.0.6+) send their timing every ~10 s while playing.
 router.post('/listen-report', (req, res) => {
   res.status(204).end();
+  try {
+    const d = (req.body || {}).driftMs;
+    require('../lib/listen-visits').report(viewerToken.peek(req), typeof d === 'number' ? d : null);
+  } catch (e) { /* ignore */ }
   try {
     require('../lib/listen-reports').record(req.body, {
       userAgent: req.get('user-agent'),
@@ -559,7 +582,7 @@ router.post('/heartbeat', (req, res) => {
   const ua = (req.headers['user-agent'] || '').substring(0, 255);
 
   // An admin's browser (e.g. a viewer tab left open) isn't a viewer.
-  if (require('../lib/admin-viewers').isAdminViewerToken(token)) return res.json({ ok: true, token, vt: viewerToken.signed(token) });
+  if (!countsAsViewer(req)) return res.json({ ok: true, token, vt: viewerToken.signed(token) });
 
   // The page's script is running, so its page load was a real visit.
   require('../lib/visit-tracking').confirmVisit(req, db);
@@ -651,7 +674,7 @@ router.post('/vote', (req, res) => {
             INSERT INTO votes (sequence_id, sequence_name, viewer_token, round_id)
             VALUES (?, ?, ?, ?)
           `).run(seq.id, seq.name, token, cfg.current_voting_round);
-          logVoteChange(token, cfg.current_voting_round, seq.name);
+          if (countsAsViewer(req)) logVoteChange(token, cfg.current_voting_round, seq.name);
         });
         try {
           swap();
@@ -674,7 +697,7 @@ router.post('/vote', (req, res) => {
         INSERT INTO votes (sequence_id, sequence_name, viewer_token, round_id)
         VALUES (?, ?, ?, ?)
       `).run(seq.id, seq.name, token, cfg.current_voting_round);
-      logVote(token, cfg.current_voting_round, seq.name);
+      if (countsAsViewer(req)) logVote(token, cfg.current_voting_round, seq.name);
     } catch (e) {
       if (String(e.message).includes('UNIQUE')) {
         return res.status(409).json({ error: 'You have already voted this round' });
@@ -743,7 +766,7 @@ router.post('/tiebreak-vote', (req, res) => {
   if (!seq) return res.status(404).json({ error: 'Unknown sequence' });
 
   const token = ensureViewerToken(req, res);
-  const result = castTiebreakVote(token, sequenceName, cfg.current_voting_round, candidates);
+  const result = castTiebreakVote(token, sequenceName, cfg.current_voting_round, candidates, countsAsViewer(req));
   if (result === 'duplicate') {
     return res.status(409).json({ error: 'You have already voted in this tiebreak' });
   }
@@ -975,9 +998,9 @@ router.post('/jukebox/add', (req, res) => {
   ).get().n === 0;
 
   db.prepare(`
-    INSERT INTO jukebox_queue (sequence_id, sequence_name, viewer_token)
-    VALUES (?, ?, ?)
-  `).run(seq.id, seq.name, token);
+    INSERT INTO jukebox_queue (sequence_id, sequence_name, viewer_token, by_admin)
+    VALUES (?, ?, ?, ?)
+  `).run(seq.id, seq.name, token, countsAsViewer(req) ? 0 : 1);
 
   db.prepare(`UPDATE config SET interactions_since_last_psa = interactions_since_last_psa + 1 WHERE id = 1`).run();
 
@@ -1294,7 +1317,17 @@ router.get('/now-playing-audio', (req, res) => {
   // about once a second, so each poll counts it as listening (lib/listeners).
   {
     const tok = viewerToken.peek(req);
-    if (tok && !require('../lib/admin-viewers').isAdminViewerToken(tok)) require('../lib/listeners').touch(tok);
+    if (tok && countsAsViewer(req)) {
+      require('../lib/listeners').touch(tok);
+      const json = res.json.bind(res);
+      res.json = (body) => {
+        try {
+          const blocked = !!(body && body.audioGateBlocked);
+          require('../lib/listen-visits').touch(tok, req.get('user-agent'), { playing: !!(body && body.playing && body.hasAudio) && !blocked, blocked: blocked && cfg.viewer_control_mode !== 'OFF' });
+        } catch (_) { /* never block the answer */ }
+        return json(body);
+      };
+    }
   }
 
   // Audio distance gating — used for copyright compliance to prevent listeners

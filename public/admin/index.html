@@ -12,9 +12,9 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=269"></script>
+  <script src="/admin/ui-new.js?v=270"></script>
   <link rel="stylesheet" href="/admin/ui-studio.css?v=13">
-  <script src="/admin/ui-studio.js?v=13"></script>
+  <script src="/admin/ui-studio.js?v=14"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
@@ -27,6 +27,7 @@
   <script src="/admin/virtual-model.js?v=2"></script>
   <script src="/admin/virtual-show.js?v=14"></script>
   <script src="/admin/visitors.js?v=4"></script>
+  <script src="/admin/listeners.js?v=1"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
@@ -1468,11 +1469,11 @@
     /* The three chart wraps */
     .visitor-charts-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 1rem;
     }
     @media (max-width: 1100px) {
-      .visitor-charts-grid { grid-template-columns: 1fr; }
+      .visitor-charts-grid { grid-template-columns: minmax(0, 1fr); }
     }
     .vchart-wrap {
       background: var(--bg-elevated);
@@ -2206,13 +2207,13 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.80</span>
+        <span class="app-version">v0.33.290-beta.81</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
       <span class="header-meta">
         <span id="headerViewerCount"><strong>0</strong> viewers</span>
-        <span id="headerListenerWrap"><span class="header-sep" aria-hidden="true">·</span><span id="headerListenerCount" title="Phones playing the show audio right now"><strong>0</strong> listening</span></span>
+        <span id="headerListenerWrap"><span class="header-sep" aria-hidden="true">·</span><span id="headerListenerCount" data-open-listeners role="link" tabindex="0" style="cursor: pointer;" title="Phones playing the show audio right now. Click to see them."><strong>0</strong> listening</span></span>
         <span>·</span>
         <span><span id="headerPluginDot" class="plugin-dot offline"></span> <span id="headerPluginText">plugin</span></span>
       </span>
@@ -2313,7 +2314,7 @@
             <div class="stat-label">Active viewers</div>
             <div class="stat-value" id="statActiveViewers">0</div>
           </div>
-          <div class="stat s-green" title="Phones playing the show audio right now (Listen on Phone)">
+          <div class="stat s-green" data-open-listeners role="link" tabindex="0" style="cursor: pointer;" title="Phones playing the show audio right now. Click to see them.">
             <div class="stat-label">Listening on phones</div>
             <div class="stat-value" id="statListeners">0</div>
             <div class="muted" id="statListenersSub" style="font-size: 0.75rem;"></div>
@@ -2862,6 +2863,17 @@
            TAB: STATS
            ============================================================ -->
       <div class="tab-pane" data-pane="stats">
+        <div class="card" style="padding-bottom: 0; margin-bottom: 0;">
+          <div class="sub-tabs">
+            <div class="sub-tab active" data-subtab="stats-overview" onclick="switchTab('stats-overview')">Overview</div>
+            <div class="sub-tab" data-subtab="stats-listeners" onclick="switchTab('stats-listeners')">Listeners</div>
+          </div>
+        </div>
+        <!-- Listeners (public/admin/listeners.js, lib/listen-visits.js) -->
+        <div class="sub-tab-pane" data-subtab="stats-listeners">
+          <div id="listenRoot"></div>
+        </div>
+        <div class="sub-tab-pane active" data-subtab="stats-overview">
         <div class="card">
           <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
             <h2 style="margin: 0;">Stats</h2>
@@ -2977,21 +2989,6 @@
             </p>
           </div>
 
-          <!-- Phone listeners (v0.33.249+): same From/To range. -->
-          <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem;">
-            <h3 style="margin: 0 0 0.5rem; font-size: 1.05rem;">Phone Listeners</h3>
-            <p class="muted" style="font-size: 0.8rem; margin: 0 0 0.5rem;" id="listenerStatsToday"></p>
-            <div style="overflow-x: auto;">
-              <table class="seq-table" style="width: 100%; max-width: 520px; border-collapse: collapse;">
-                <thead><tr><th style="text-align: left;">Day</th><th style="text-align: right;" title="Most phones listening at the same time">Most at once</th><th style="text-align: right;" title="Different phones that listened that day">Phones</th></tr></thead>
-                <tbody id="listenerStatsBody"></tbody>
-              </table>
-            </div>
-            <p class="muted" style="font-size: 0.75rem; margin: 0.5rem 0 0;">
-              Counts phones with Listen on Phone playing. A phone whose screen is locked may drop out of the live count for a while. Kept for 90 days.
-            </p>
-          </div>
-
           <!-- How many requests and votes went through, and why the others
                didn't (lib/pick-outcomes.js): same From/To range. -->
           <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem;">
@@ -3039,6 +3036,7 @@
             <button class="danger" onclick="resetStats('queue')">Clear Queue</button>
             <button class="danger" onclick="resetStats('all')">Reset Everything</button>
           </div>
+        </div>
         </div>
       </div>
 
@@ -5404,7 +5402,10 @@
       // Refresh data when switching to these tabs
       if (name === 'queue') loadQueueTab();
       if (name === 'messages') { loadMessagesTab(); refreshMessagePreview(); }
-      if (name === 'stats') { loadStatsTab(); loadVisitorStats(); }
+      if (name === 'stats') {
+        loadStatsTab(); loadVisitorStats();
+        if (window.SPListeners && document.querySelector('.sub-tab.active[data-subtab="stats-listeners"]')) window.SPListeners.open();
+      } else if (window.SPListeners) window.SPListeners.close();
       if (name === 'sequences') loadSnapshots();
       if (name === 'users') loadUsers();
       if (name === 'tools') {
@@ -5413,6 +5414,10 @@
         else if (window.SPNormalizer) window.SPNormalizer.open();
       }
       if (name === 'settings') refreshAudioCacheStats();
+      // Picking a tab on one page unpicks the other pages' tabs (switchTab), so
+      // a page opened from the menu can have none: show its first.
+      const tabs = document.querySelectorAll('.tab-pane[data-pane="' + name + '"] .sub-tab');
+      if (tabs.length && !Array.from(tabs).some(t => t.classList.contains('active'))) window.switchTab(tabs[0].dataset.subtab);
     }
 
     function copyShowToken() {
@@ -8243,7 +8248,14 @@
       el.checked = !!v;
     }
 
+    // The live listener numbers around the admin open Stats → Listeners.
+    function openListeners() { window.switchMainTab('stats'); window.switchTab('stats-listeners'); }
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-open-listeners]')) { e.preventDefault(); openListeners(); } });
+    document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-open-listeners]:not(button)')) { e.preventDefault(); openListeners(); } });
+
     function switchTab(name) {
+      // Listeners polls only while it's showing.
+      if (window.SPListeners) { if (name === 'stats-listeners') window.SPListeners.open(); else window.SPListeners.close(); }
       // Show Display moved to its own page (beta.50): old links to the Settings tab go there.
       if (name === 'show-display') { switchMainTab('display'); return; }
       document.querySelectorAll('.sub-tab').forEach(t => t.classList.toggle('active', t.dataset.subtab === name));
@@ -9288,25 +9300,6 @@
     }
 
     // Uses the same From/To range as the per-sequence table (empty = all time).
-    async function loadListenerStats() {
-      const from = document.getElementById('statsFrom')?.value || '';
-      const to = document.getElementById('statsTo')?.value || '';
-      const params = new URLSearchParams();
-      if (from) params.append('from', from);
-      if (to) params.append('to', to);
-      const r = await api('/stats/listeners' + (params.toString() ? '?' + params : ''));
-      if (!r.ok) return;
-      const t = r.data.today || {};
-      const today = document.getElementById('listenerStatsToday');
-      if (today) today.textContent = 'Now: ' + (t.now || 0) + ' · Today: ' + (t.uniqueToday || 0) + ' phone' + (t.uniqueToday === 1 ? '' : 's') + ', at most ' + (t.peakToday || 0) + ' at once.';
-      const body = document.getElementById('listenerStatsBody');
-      if (!body) return;
-      const days = r.data.days || [];
-      body.innerHTML = days.length
-        ? days.map(d => '<tr><td>' + escapeHtml(d.day) + '</td><td style="text-align:right;">' + d.peak + '</td><td style="text-align:right;">' + d.unique + '</td></tr>').join('')
-        : '<tr><td colspan="3" class="muted">No phone listeners in this range yet.</td></tr>';
-    }
-
     // Chart detail choices, remembered for this admin user (SPPrefs, which
     // falls back to this browser).
     function visitorPref(key, fallback) {
@@ -9352,7 +9345,6 @@
     }
 
     async function loadVisitorStats() {
-      loadListenerStats();
       const from = document.getElementById('statsFrom')?.value || '';
       const to = document.getElementById('statsTo')?.value || '';
       const params = new URLSearchParams();

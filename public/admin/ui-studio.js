@@ -416,7 +416,7 @@
     // Stats, Queue and Users: one long card each in the other layouts; here
     // a card per part, as in the redesign (the outer card loses its frame).
     [['stats', null], ['queue', null], ['users', null]].forEach(([n, t]) => {
-      const c = pane(n) && pane(n).querySelector(':scope > .card');
+      const c = pane(n) && pane(n).querySelector(n === 'stats' ? ':scope > [data-subtab="stats-overview"] > .card' : ':scope > .card');
       if (!c) return;
       splitCards(c, t);
       if (c.dataset.spsCards) c.classList.add('sps-bare');
@@ -571,7 +571,7 @@
     const race = ((D.state && D.state.race && D.state.race.tapCounts) || []).reduce((n, r) => n + (r.count || 0), 0);
     const tiles = [['Watching now', st.activeViewers ?? 0], ['Listening on phones', st.listenersNow ?? 0], ['Requests waiting', st.queueLength ?? 0],
       mode === 'RACE' ? ['Taps this race', race] : ['Votes this round', st.totalVotes ?? 0], ['Time left in song', '—', 'left'], ['Show player', online ? 'Online' : 'Offline', 'player']];
-    $('spsTiles').innerHTML = tiles.map(([l, v, k]) => '<div class="card sps-tile"><div class="muted">' + esc(l) + '</div><div class="sps-tv' + (k === 'player' ? (online ? ' ok' : ' bad') : '') + '"' + (k ? ' data-k="' + k + '"' : '') + '>' + esc(v) + '</div></div>').join('');
+    $('spsTiles').innerHTML = tiles.map(([l, v, k]) => '<div class="card sps-tile"' + (l === 'Listening on phones' ? ' data-open-listeners role="link" tabindex="0" style="cursor:pointer" title="See who’s listening"' : '') + '><div class="muted">' + esc(l) + '</div><div class="sps-tv' + (k === 'player' ? (online ? ' ok' : ' bad') : '') + '"' + (k ? ' data-k="' + k + '"' : '') + '>' + esc(v) + '</div></div>').join('');
     tickProg();
     // Show control: the actions for this mode.
     const acts = [['resetVotes', 'Reset votes', 'Clears every vote in the current round.'], ['purgeQueue', 'Purge queue', 'Removes every waiting request.'], ['resetRace', 'Reset race', 'Ends the tap race and clears its taps.']];

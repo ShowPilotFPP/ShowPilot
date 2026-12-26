@@ -1,6 +1,12 @@
 # Stats
 
-How many people visited your viewer page, how many listened on their phones, and which songs got played, voted for and requested. Everything on this page follows the same date range.
+Two tabs. **Overview**: how many people visited your viewer page, and which songs got played, voted for and requested. **Listeners**: who listened on their phone, night by night.
+
+> **Note:** A browser signed in to this admin never counts in Stats, and neither does anything it did in the 12 hours after. Your own test requests and votes still work and still play, but they aren't added to visits, listeners, requests, votes or tries that didn't go through. A song your request played still shows under **Plays** and **From requests**, because it did play. Requests and votes you made before v0.33.290-beta.81 stay in the numbers.
+
+## Overview
+
+Everything on this tab follows the same date range.
 
 ## Choosing a date range
 
@@ -44,15 +50,6 @@ With show hours or Typical night, a night runs from 4 AM to 4 AM, so visits afte
 If you pick more detail than the chart can show (more than 2,000 points, for example 5 minutes over a whole season), the charts stay empty and the line under the buttons says so. Pick **Auto**, a bigger **Detail** or **Show hours**.
 
 > **Tip:** To see last night's show in detail, click **Yesterday**, then **Show hours**. To find your busiest half hour of the season, click **This season**, then **Typical night**, **Show hours** and **30 min**.
-
-## Phone Listeners
-
-How many phones used **Listen on Phone**. The line at the top shows how many are listening **Now**, how many different phones listened today, and the most at once today. The table shows, per day in your range:
-
-- **Most at once**: the peak number of phones listening at the same time.
-- **Phones**: different phones that listened that day.
-
-A phone with its screen locked may drop out of the live count for a while. Listener stats are kept for 90 days. For more on phone audio, see [Phone audio, start to finish](help:phone-audio).
 
 ## Requests and votes that went through
 
@@ -112,7 +109,8 @@ To sort by something else, click a column heading. Click it again to reverse the
 | `nights.csv` | One row per night: visitors, requests, votes, songs played and the average wait from request to play. |
 | `audience.csv` | The visitor charts, set up as they are on the page (night by night or typical night, detail and show hours). |
 | `summary.csv` | The Today, range and All time boxes. |
-| `phone-listeners.csv` | The Phone Listeners table. |
+| `phone-listeners.csv` | Phones that opened the player and the most at once, per day. |
+| `listening.csv` | Every time a phone listened: when it started and stopped, the kind of phone, and how long sound took. |
 | `went-through.csv` | How many requests and votes went through, and why the others didn't. |
 | `requests.csv`, `votes.csv`, `plays.csv` | Every request, vote and song played, one per line. |
 | `README.txt` | The dates, the time zone and what each file holds. |
@@ -125,11 +123,54 @@ These take effect immediately and can't be undone, so export first if you want a
 
 | Button | What it clears |
 |---|---|
-| **Reset Play History** | All play counts and last-played dates. |
+| **Reset Play History** | All play counts and last-played dates, and with them the songs on past nights in **Listeners**. |
 | **Reset Votes** | All votes, current and past, and starts a fresh voting round. Also clears the votes in **Requests and votes that went through**. |
 | **Clear Queue** | Every viewer request ShowPilot has kept, waiting or already played. Because **Requests received** is counted from these, it also sets those counts back to zero, along with the requests in **Requests and votes that went through**. |
 | **Reset Everything** | All of the above. |
 
-None of these touch Visitor Analytics or Phone Listeners. To start a new season with clean song stats while keeping a copy of the old one, export first, then reset.
+None of these touch Visitor Analytics or the listening history. **Reset Play History** does take the song bars away from past nights on the Listeners tab, since they're drawn from what played; the phones and totals stay. To start a new season with clean song stats while keeping a copy of the old one, export first, then reset.
 
 > **Careful:** **Clear Queue** here is stronger than the one on the [Queue](help:queue) tab, which only removes requests that haven't played yet.
+
+## Listeners
+
+Who used **Listen on Phone**. The number of phones listening on the Dashboard and at the top of the admin opens this tab too.
+
+Pick a night at the top right, or step through them with the arrows. A night runs from 4 AM to 4 AM in your show's time zone. Tonight updates by itself every 10 seconds.
+
+### With you right now
+
+One line per phone with the player open: what kind of phone, since when, a block for each song it has heard, and how its sound is doing. Click a phone to see its visit, with the songs and times.
+
+| It says | It means |
+|---|---|
+| **With the lights** | Its sound is in time with your show. |
+| **Catching up** | Its sound is a little off, and the player is easing it back. |
+| **Loading the song** | The player is open and a song is playing, but there's no sound yet. |
+| **Waiting for a song** | No song with sound has played since it opened the player. |
+| **Paused, or just quiet** | It played, but hasn't reported its timing for a bit: paused, screen locked, or between songs. |
+| **Too far away** | The audio distance limit turned it away. |
+
+### The night, song by song
+
+Each bar is one song, as wide as the song is long and as tall as the number of phones that were there for it. Green stayed to the end; amber left during it. Point at a bar for its details, or tap it on a phone.
+
+**Next to** lays another night over the bars as a soft shape: the same weekday last year, or a week earlier.
+
+### From your page to sound
+
+How many phones opened your page that night, tapped Listen on Phone, and heard the show, and why some never got sound. **How long they waited** is measured from the player opening to the first sound.
+
+### Songs that hold a crowd
+
+Of the phones that were there for a song, how many stayed to the end, for this night, the last 30 nights or every night. Leaving in the last 5 seconds counts as staying.
+
+> **Note:** A phone whose screen locks can stop checking in and look like it left, so read these numbers as close, not exact.
+
+### Every night
+
+Phones and the most at once, for every night. Click one to see it above.
+
+Listening history is kept for good, so you can compare seasons. Nights from before v0.33.290-beta.81 have only the day's totals, and only as far back as they were still kept (90 days). What's stored is the kind of phone and when it listened: no name, address, network or location.
+
+For more on phone audio, see [Phone audio, start to finish](help:phone-audio).

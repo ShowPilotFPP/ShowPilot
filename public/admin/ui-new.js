@@ -427,7 +427,12 @@
     paintProgress();
 
     $('spnS1').textContent = dashStats.activeViewers ?? 0;
-    $('spnS1H').textContent = 'on the viewer page' + (dashStats.listenersNow ? ' · ' + dashStats.listenersNow + ' listening on phones' : '');
+    $('spnS1H').textContent = 'on the viewer page' + (dashStats.listenersNow ? ' · ' : '');
+    if (dashStats.listenersNow) {
+      const b = el('<a href="#" data-open-listeners title="See who’s listening"></a>');
+      b.textContent = dashStats.listenersNow + ' listening on phones';
+      $('spnS1H').appendChild(b);
+    }
     if (mode === 'JUKEBOX' || mode === 'LISTEN') { $('spnS2L').textContent = 'Requests waiting'; $('spnS2').textContent = dashStats.queueLength ?? 0; $('spnS2H').textContent = 'in the jukebox queue'; }
     else if (mode === 'RACE') { const t = ((dashState && dashState.race && dashState.race.tapCounts) || []).reduce((n, r) => n + (r.count || 0), 0); $('spnS2L').textContent = 'Taps this race'; $('spnS2').textContent = t; $('spnS2H').textContent = 'for the next song'; }
     else { $('spnS2L').textContent = 'Votes this round'; $('spnS2').textContent = dashStats.totalVotes ?? 0; $('spnS2H').textContent = 'for the next song'; }

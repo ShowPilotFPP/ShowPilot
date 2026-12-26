@@ -23,7 +23,7 @@
     "queue":                 { "title": "Queue", "area": "Show control", "file": "queue.md", "context": ["queue"] },
     "messages":              { "title": "Messages", "area": "Show control", "file": "messages.md", "context": ["messages"] },
     "visitors":              { "title": "Visitors", "area": "Show control", "file": "visitors.md", "context": ["visitors"] },
-    "stats":                 { "title": "Stats", "area": "Show control", "file": "stats.md", "context": ["stats"] },
+    "stats":                 { "title": "Stats", "area": "Show control", "file": "stats.md", "context": ["stats", "stats/stats-overview", "stats/stats-listeners"] },
 
     "viewer-editor":         { "title": "Template Editor", "area": "Viewer page", "file": "viewer-editor.md", "context": ["viewer/viewer-editor", "viewer"] },
     "viewer-effects":        { "title": "Page Effects", "area": "Viewer page", "file": "viewer-effects.md", "context": ["viewer/viewer-effects"] },

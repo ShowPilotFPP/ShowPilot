@@ -484,6 +484,96 @@ const STEPS = [
       assert(parseInt(line, 10) === Number(n), `the line reads "${line.trim()}"`);
     } },
 
+  // ===== Stats → Listeners (beta.81) =====
+  { doc: 'phone 1 [on the iOS app] listens and hears sound after 1.5 seconds   (no browser: what the player sends)',
+    re: /^phone (\w+)( on the ios app)? listens and hears sound after ([\d.]+) seconds$/i,
+    fn: async (ctx, phone, app, sec) => {
+      const headers = { 'content-type': 'application/json', cookie: phoneCookie(ctx, phone), 'user-agent': app ? 'ShowPilotApp/1.4.0 (iOS 18.1)' : IPHONE_UA };
+      await fetch(ctx.sp.base + '/api/now-playing-audio', { headers });
+      const r = await fetch(ctx.sp.base + '/api/listen-event', { method: 'POST', headers, body: JSON.stringify({ event: 'sound', waitMs: Number(sec) * 1000 }) });
+      assert(r.status === 204, `listen event → HTTP ${r.status}`);
+    } },
+  { doc: 'phone 1 opens the player and gets no sound   (no browser)',
+    re: /^phone (\w+) opens the player and gets no sound$/i,
+    fn: async (ctx, phone) => { await http(ctx, 'GET', '/api/now-playing-audio', { cookie: phoneCookie(ctx, phone) }); } },
+  { doc: 'the show player plays "A" with a real tone   (30 seconds a browser can really play)',
+    re: new RegExp(`^the show player plays ${q} with a real tone$`, 'i'),
+    fn: async (ctx, name) => {
+      const rate = 22050; const n = rate * 30; const wav = Buffer.alloc(44 + n * 2);
+      wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+      for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(i / rate * 440 * 2 * Math.PI) * 4000), 44 + i * 2);
+      const media = name + '.wav';
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: ctx.player.playlist.map((x, i) => ({ name: x, mediaName: x === name ? media : undefined, playlistIndex: i + 1, durationSeconds: 30 })) });
+      const hash = require('crypto').createHash('sha256').update(wav).digest('hex');
+      const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(media)}`, {
+        method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: wav });
+      assert(up.status < 400, `audio upload → HTTP ${up.status}`);
+      await ctx.player.play(name);
+    } },
+  { doc: 'on the night 364 night(s) ago, N phones listened from "19:00" to "19:30"   (already over)',
+    re: new RegExp(`^on the night (\\d+) nights? ago, (\\d+) phones listened from ${q} to ${q}$`, 'i'),
+    fn: async (ctx, n, count, a, b) => {
+      await adminOk(ctx, 'GET', '/stats/listening'); // makes sure the table is there
+      const date = nightDate(ctx, n);
+      const ms = (hm) => Date.parse(nightTimeSql(ctx, date, hm).replace(' ', 'T') + 'Z');
+      const ins = ctx.sp.db.prepare("INSERT INTO listen_visits (night, key, started_ms, ended_ms, device, heard, could) VALUES (?, ?, ?, ?, 'iPhone, Safari', 1, 1)");
+      for (let i = 0; i < Number(count); i++) ins.run(date, 'test-' + i, ms(a), ms(b));
+    } },
+  { doc: 'N of those phones left at "19:10"   (from the step above)',
+    re: new RegExp(`^(\\d+) of those phones left at ${q}$`, 'i'),
+    fn: async (ctx, n, hm) => {
+      const { night } = ctx.sp.db.prepare("SELECT night FROM listen_visits WHERE key LIKE 'test-%' ORDER BY id DESC LIMIT 1").get();
+      for (let i = 0; i < Number(n); i++) ctx.sp.db.prepare('UPDATE listen_visits SET ended_ms = ? WHERE night = ? AND key = ?').run(Date.parse(nightTimeSql(ctx, night, hm).replace(' ', 'T') + 'Z'), night, 'test-' + i);
+    } },
+  { doc: '"A" played on the night 1 night(s) ago at "19:05" for 10 minutes',
+    re: new RegExp(`^${q} played on the night (\\d+) nights? ago at ${q} for (\\d+) minutes$`, 'i'),
+    fn: async (ctx, name, n, hm, min) => {
+      ctx.sp.db.prepare('UPDATE sequences SET duration_seconds = ? WHERE name = ?').run(Number(min) * 60, name);
+      ctx.sp.db.prepare("INSERT INTO play_history (sequence_name, played_at, source) VALUES (?, ?, 'schedule')").run(name, nightTimeSql(ctx, nightDate(ctx, n), hm));
+    } },
+  { doc: 'for "A" on the night 1 night(s) ago, 4 phones were there, 0 joined and 1 left',
+    re: new RegExp(`^for ${q} on the night (\\d+) nights? ago, (\\d+) phones were there, (\\d+) joined and (\\d+) left$`, 'i'),
+    fn: async (ctx, name, n, there, joined, left) => {
+      const d = await adminOk(ctx, 'GET', '/stats/listening?night=' + nightDate(ctx, n));
+      const s = d.songs.find(x => x.title === name);
+      assert(s, `songs: ${d.songs.map(x => x.title).join(', ') || 'none'}`);
+      assert(s.there === Number(there) && s.joined === Number(joined) && s.left === Number(left), `${s.there} there, ${s.joined} joined, ${s.left} left`);
+    } },
+  { doc: 'tonight\'s listeners compared with last year show N phones then',
+    re: /^tonight's listeners compared with last year show (\d+) phones then$/i,
+    fn: async (ctx, n) => {
+      const d = await adminOk(ctx, 'GET', '/stats/listening?against=year');
+      assert(d.other && d.other.night === nightDate(ctx, 364), `compared with ${d.other && d.other.night}`);
+      assert(d.other.phones === Number(n) && d.other.peak === Number(n), `${d.other.phones} phones, ${d.other.peak} at once`);
+      assert(new Date(d.other.night).getUTCDay() === new Date(d.night).getUTCDay(), 'not the same weekday');
+    } },
+  { doc: 'the Listeners tab counts N phone(s) tapping Listen and M hearing the show',
+    re: /^the listeners tab counts (\d+) phones? tapping listen and (\d+) hearing the show$/i,
+    fn: async (ctx, tapped, heard) => eventually(async () => {
+      const f = (await adminOk(ctx, 'GET', '/stats/listening')).funnel;
+      assert(f.tapped === Number(tapped) && f.heard === Number(heard), JSON.stringify(f));
+    }) },
+  { doc: 'the Listeners tab shows N phone(s) there now, the first a "iPhone, Safari" with 1 song',
+    re: new RegExp(`^the listeners tab shows (\\d+) phones? there now(?:, the first (?:an? )?${q} with (\\d+) songs?)?$`, 'i'),
+    fn: async (ctx, n, dev, songs) => eventually(async () => {
+      const l = (await adminOk(ctx, 'GET', '/stats/listening')).live;
+      assert(l.length === Number(n), `${l.length} phones: ${l.map(x => x.device).join('; ')}`);
+      if (dev) assert(l[0].device === dev && l[0].songs.length === Number(songs), `${l[0].device}, ${l[0].songs.length} songs`);
+    }) },
+  { doc: 'the admin points at "A" in the listeners chart',
+    re: new RegExp(`^the admin points at ${q} in the listeners chart$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => { await pageOf(ctx, 'admin').locator(`.ls-bar[aria-label^="${name},"]`).first().hover({ timeout: 8000 }); } },
+  { doc: 'the admin clicks the number of phones listening on the Dashboard',
+    re: /^the admin clicks the number of phones listening$/i,
+    browser: true,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').locator('#headerListenerCount').click({ timeout: 8000 }); } },
+  { doc: 'the admin picks the night N night(s) ago on the Listeners tab',
+    re: /^the admin picks the night (\d+) nights? ago on the listeners tab$/i,
+    browser: true,
+    fn: async (ctx, n) => { await pageOf(ctx, 'admin').selectOption('#listenNight', nightDate(ctx, n)); } },
+
   // ===== Requests and votes that went through (beta.80) =====
   { doc: 'the Stats page counts N of M request(s) | vote(s) as gone through',
     re: /^the stats page counts (\d+) of (\d+) (request|vote)s? as gone through$/i,

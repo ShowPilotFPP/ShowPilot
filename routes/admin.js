@@ -1468,13 +1468,6 @@ router.get('/messages/default-words', requireAdmin, (req, res) => {
   res.json({ words: require('../lib/visitor-messages').DEFAULT_FILTER_WORDS });
 });
 
-// Phone listeners per day for the Stats page (v0.33.249+): most at once and
-// how many different phones. ?from=&to= are YYYY-MM-DD (show time zone).
-router.get('/stats/listeners', requireAdmin, (req, res) => {
-  const L = require('../lib/listeners');
-  res.json({ today: L.todayStats(), days: L.byDay(req.query.from ? String(req.query.from) : '', req.query.to ? String(req.query.to) : '') });
-});
-
 router.get('/history', requireAdmin, (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 1000);
   const rows = db.prepare(`
@@ -1789,7 +1782,7 @@ function statsAudience(req, res) {
     }
     const countBySlot = (table, col) => db.prepare(`
       SELECT ${slot(col)} AS slot, COUNT(*) AS n FROM ${table}
-      WHERE ${col} >= ? AND ${col} < ? GROUP BY slot
+      WHERE ${table === 'jukebox_queue' ? 'by_admin = 0 AND ' : ''}${col} >= ? AND ${col} < ? GROUP BY slot
     `).all(startSql, endSql);
     for (const [kind, table, col] of [['requests', 'jukebox_queue', 'requested_at'], ['votes', 'vote_log', 'voted_at']]) {
       for (const r of countBySlot(table, col)) {
@@ -1814,7 +1807,7 @@ function statsAudience(req, res) {
         SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_id) AS uniques
         FROM viewer_visits WHERE confirmed IS NOT 0 AND visited_at >= ? AND visited_at < ?
       `).get(a, z);
-      const requests = db.prepare(`SELECT COUNT(*) AS n FROM jukebox_queue WHERE requested_at >= ? AND requested_at < ?`).get(a, z).n;
+      const requests = db.prepare(`SELECT COUNT(*) AS n FROM jukebox_queue WHERE by_admin = 0 AND requested_at >= ? AND requested_at < ?`).get(a, z).n;
       const votes = db.prepare(`SELECT COUNT(*) AS n FROM vote_log WHERE voted_at >= ? AND voted_at < ?`).get(a, z).n;
       return { uniques: v.uniques, visits: v.visits, requests, votes };
     };
@@ -2954,7 +2947,7 @@ function statsSequences(req, res) {
   const requestsReceived = db.prepare(`
     SELECT sequence_name, COUNT(*) AS requests_received
     FROM jukebox_queue
-    WHERE 1=1${reqDateClause}
+    WHERE by_admin = 0${reqDateClause}
     GROUP BY sequence_name
   `).all(...reqParams);
   const requestsMap = {};
@@ -2997,6 +2990,17 @@ function statsRange(from, to) {
     end: to && STATS_DATE_RE.test(to) ? statsSqlUtc(statsDayStart(to, tz, 1)) : null,
   };
 }
+// Stats → Listeners (lib/listen-visits.js): one night, with who's listening
+// now when it's tonight. ?night=YYYY-MM-DD (none = tonight)&against=year|week|none
+router.get('/stats/listening', requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(require('../lib/listen-visits').night(String(req.query.night || ''), String(req.query.against || 'none')));
+});
+// ?span=night|month|all&night=
+router.get('/stats/listening/songs', requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ songs: require('../lib/listen-visits').songs(String(req.query.span || 'month'), String(req.query.night || '')) });
+});
 // How many requests and votes went through, and why the others didn't
 // (lib/pick-outcomes.js), for the From/To range.
 router.get('/stats/outcomes', requireAdmin, (req, res) => {
@@ -3029,6 +3033,7 @@ router.get('/stats/export.zip', requireAdmin, (req, res) => {
       range: statsRange(from, to), from: audience.from, to: audience.to,
       songs, audience, listeners: L.byDay(from || audience.from, to || audience.to),
       outcomes: require('../lib/pick-outcomes').summary(statsRange(from, to)),
+      visits: require('../lib/listen-visits').exportRows(statsRange(from, to)),
     });
     const buf = extra.zip(files);
     res.set('Content-Type', 'application/zip');

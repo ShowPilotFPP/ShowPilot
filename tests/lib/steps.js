@@ -1316,6 +1316,22 @@ const STEPS = [
   { doc: 'they look somewhere else in the virtual show', re: /^they look somewhere else in the virtual show$/i,
     fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.mouse.move(300, 200); await p.mouse.down(); await p.mouse.move(700, 120, { steps: 6 }); await p.mouse.up(); await eventually(async () => { const { view: v } = await p.evaluate(() => window.__virtual()); assert(v.yaw < 0, JSON.stringify(v)); }); } },
   { doc: 'they press the virtual show\'s reset button', re: /^they press the virtual show's reset button$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#center'); } },
+  { doc: 'the virtual show starts with plain ground and a starry sky', re: /^the virtual show starts with plain ground and a starry sky$/i,
+    fn: async (ctx) => { const { settings: s } = await adminOk(ctx, 'GET', '/virtual'); assert(s.ground === 'plain' && s.back === 'plain', JSON.stringify([s.ground, s.back])); } },
+  { doc: 'the admin adds a background picture to the virtual show', re: /^the admin adds a background picture to the virtual show$/i,
+    fn: async (ctx) => {
+      const headers = { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, post = (body) => fetch(ctx.sp.base + '/api/admin/virtual/backdrop', { method: 'POST', headers, body });
+      assert((await post(Buffer.from('not a picture'))).status === 400, 'something that isn’t a picture was taken');
+      ctx.backdrop = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const r = await post(ctx.backdrop); assert(r.status === 200, 'HTTP ' + r.status);
+    } },
+  { doc: 'the virtual show has the owner\'s background picture', re: /^the virtual show has the owner's background picture$/i,
+    fn: async (ctx) => {
+      const { settings: s } = await adminOk(ctx, 'GET', '/virtual'); assert(s.back === 'picture' && s.backdrop.rev, JSON.stringify(s.backdrop));
+      const get = () => fetch(ctx.sp.base + '/api/virtual/backdrop', { headers: { cookie: ctx.sp.adminCookie } });
+      const r = await get(); assert(r.status === 200 && r.headers.get('content-type') === 'image/png' && Buffer.from(await r.arrayBuffer()).equals(ctx.backdrop), 'HTTP ' + r.status);
+      const after = (await adminOk(ctx, 'DELETE', '/virtual/backdrop')).settings; assert(after.back === 'plain' && !after.backdrop.rev && (await get()).status === 404, JSON.stringify(after.backdrop));
+    } },
   { doc: 'the virtual show\'s lyrics go above the controls', re: /^the virtual show's lyrics go above the controls$/i,
     fn: async (ctx) => { const s = (await adminOk(ctx, 'PUT', '/virtual', { lyrics: 'bar' })).settings; assert(s.lyrics === 'bar', JSON.stringify(s.lyrics)); } },
   { doc: 'the virtual show offers lyrics but doesn\'t show them', re: /^the virtual show offers lyrics but doesn't show them$/i,

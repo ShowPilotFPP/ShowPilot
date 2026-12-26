@@ -124,13 +124,16 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f)
     return { p, u };
   }
   const sky = program(`out vec2 v; void main() { v = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID >> 1) * 4 - 1); gl_Position = vec4(v, .9999, 1.); }`,
-    `in vec2 v; out vec4 o; uniform mat4 uInv; uniform float uT;
+    `in vec2 v; out vec4 o; uniform mat4 uInv; uniform float uT; uniform float uMoon; uniform sampler2D uTex; uniform vec3 uPic;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.54); }
 void main() { vec4 a = uInv * vec4(v, 1., 1.); vec4 b = uInv * vec4(v, -1., 1.); vec3 d = normalize(a.xyz / a.w - b.xyz / b.w); float up = max(d.y, 0.);
 vec3 c = mix(vec3(.105, .15, .275), vec3(.014, .024, .065), smoothstep(0., .42, up));
 vec2 g = vec2(atan(d.x, -d.z), d.y) * 90.; vec2 id = floor(g); vec2 f = fract(g) - .5; float r = h(id);
 if (r > .97 && up > .02) { vec2 off = vec2(h(id + 3.), h(id + 7.)) * .6 - .3; c += vec3(.8, .87, 1.) * smoothstep(.13, .0, length(f - off)) * (.35 + .5 * h(id + 9.)) * (.8 + .2 * sin(uT * 1.7 + r * 900.)); }
-{ vec3 m = normalize(vec3(-.52, .20, -1.)); float q = distance(d, m); c = mix(c, vec3(.93, .94, .88) * (.9 + .08 * sin(d.x * 190. + 1.) * sin(d.y * 230.)), smoothstep(.026, .0235, q)); c += vec3(.30, .36, .48) * exp(-q * 9.) * .42; }
+if (uMoon > .5) { vec3 m = normalize(vec3(-.52, .20, -1.)); float q = distance(d, m); c = mix(c, vec3(.93, .94, .88) * (.9 + .08 * sin(d.x * 190. + 1.) * sin(d.y * 230.)), smoothstep(.026, .0235, q)); c += vec3(.30, .36, .48) * exp(-q * 9.) * .42; }
+// The owner's picture stands on the horizon, a sixth of the way around, and
+// goes on mirrored to the sides. uPic: how wide, how high (radians), brightness.
+if (uPic.x > 0.) { float a = asin(clamp(d.y, -1., 1.)) / uPic.y; vec2 at = vec2(atan(d.x, -d.z) / uPic.x + .5, 1. - clamp(a, .002, .998)); c = mix(textureLod(uTex, at, 0.).rgb * uPic.z, c, smoothstep(.82, 1., a)); }
 o = vec4(c, 1.); }`);
   // The ground, plain house and treeline. aMat: 0 ground, 1 siding, 6 roof,
   // 8 plain, 9 lit window, 13 photo, 14 dark shape far away
@@ -138,12 +141,12 @@ o = vec4(c, 1.); }`);
 uniform mat4 uM; out vec3 p; out vec3 n; out vec2 uv; out vec3 col; flat out int mat; void main() { p = aPos; n = aN; uv = aUv; col = aC; mat = int(aMat + .5); gl_Position = uM * vec4(aPos, 1.); }`,
     `in vec3 p; in vec3 n; in vec2 uv; in vec3 col; flat in int mat; out vec4 o; uniform vec2 uPlace; uniform sampler2D uTex; uniform vec3 uEye;${LIT}
 float line(float x, float w) { float f = abs(fract(x) - .5); return smoothstep(.5 - w, .5, f); }
-void main() { vec3 N = normalize(n); float snow = uPlace.x;
+void main() { vec3 N = normalize(n); float snow = max(uPlace.x, 0.);
 if (mat == 13) { vec3 t = texture(uTex, uv).rgb; o = vec4(t * (vec3(.62, .74, 1.) * uPlace.y + lit(p, N) * .55), 1.); return; }
 if (mat == 9) { float g = .62 + .38 * noise(vec2(p.x * 2.6, p.y * .12)); o = vec4(vec3(.98, .66, .30) * g * .62 * (.8 + .35 * uv.y) + lit(p, N) * .06, 1.); return; }
 if (mat == 14) { o = vec4(col, 1.); return; }
 vec3 b = col; float cover = 0.;
-if (mat == 0) { float q = noise(p.xz * .35) * .6 + noise(p.xz * 1.7) * .4; b = mix(vec3(.085, .135, .07), vec3(.82, .88, .97), snow) * (.82 + .3 * q); }
+if (mat == 0) { float q = noise(p.xz * .35) * .6 + noise(p.xz * 1.7) * .4; b = mix(uPlace.x < 0. ? vec3(.20, .21, .235) : vec3(.085, .135, .07), vec3(.82, .88, .97), snow) * (.82 + .3 * q); }
 else if (mat == 1) b *= 1. - .34 * line(uv.y / 1.7, .09);
 else if (mat == 6) { float r = floor(uv.y / 1.5); b *= (.8 + .35 * hash(vec2(floor(uv.x / 1.6 + mod(r, 2.) * .5), r))) * (1. - .3 * line(uv.y / 1.5, .08)); cover = snow; }
 else cover = snow * .8;
@@ -208,6 +211,8 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   gl.bindVertexArray(null);
   const tex = gl.createTexture();
   let photo = null;   // { rev, w, h }
+  const texBack = gl.createTexture();
+  let back = null;    // the owner's background picture, the same
 
   // Usual distance between neighbouring pixels, for the size of the dots.
   function spacing(xyz) {
@@ -503,15 +508,32 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       m.quad([-450, y, 450], [450, y, 450], [450, y, -450], [-450, y, -450], [1, 1, 1], 0);
       if (house) { top = Math.max(top, buildHouse(m, st.house)); ty = top * 0.37; }
       if (placed) { top = Math.max(top, Math.min(placed.top, Math.max(60, top * 1.6))); ty = top * 0.37; }
-      treeline(m);
+      if (s.back === 'woods') treeline(m);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, bQuads); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
     geo = { verts: m.v.length / 12, placed, top, ty, front: st.front, isPhoto, is3d: st.is3d, st, house: !!house, eave };
     land = null; if (isPhoto && me.on) walk(false);
     if (isPhoto) loadPhoto(s.photo.rev, layout);
+    else if (s.back === 'picture' && s.backdrop.rev) loadBack(s.backdrop.rev);
     if (isModel) loadModel(s.model.rev, layout);
   }
 
+  let backUrl = (rev) => '/api/virtual/backdrop?rev=' + rev;
+  function loadBack(rev) {
+    if (back && back.rev === rev) return;
+    const me = back = { rev, w: 0, h: 0 }, im = new Image();
+    im.onload = () => {
+      if (back !== me || gl.isContextLost()) return;
+      const big = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), s = Math.min(1, big / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * s)); c.height = Math.max(1, Math.round(im.naturalHeight * s));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      gl.bindTexture(gl.TEXTURE_2D, texBack); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      me.w = c.width; me.h = c.height;
+    };
+    im.onerror = () => { setTimeout(() => { if (back === me) { back = null; if (set && set.back === 'picture' && set.backdrop.rev === rev) loadBack(rev); } }, 20000); };
+    im.src = backUrl(rev);
+  }
   let photoUrl = (rev) => '/api/virtual/photo?rev=' + rev;
   function loadPhoto(rev, layout) {
     if (photo && photo.rev === rev) return;
@@ -662,12 +684,15 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     const px = h / 2 / Math.tan(lens / 2), T1 = still ? 0 : (now / 1000) % 1000;
     gl.useProgram(sky.p); gl.uniformMatrix4fv(sky.u.uInv, false, invert(M)); gl.uniform1f(sky.u.uT, T1);
+    const pic = !geo.isPhoto && set.back === 'picture' && back && back.w && back.rev === set.backdrop.rev ? back : null;
+    gl.uniform1f(sky.u.uMoon, set.back === 'woods' && !geo.isPhoto ? 1 : 0); gl.uniform3f(sky.u.uPic, pic ? Math.PI / 3 : 0, pic ? Math.PI / 3 * pic.h / pic.w : 1, pic ? set.backdrop.dim : 0);
+    gl.bindTexture(gl.TEXTURE_2D, texBack);
     gl.bindVertexArray(vNone); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     if (geo.verts && !(geo.isPhoto && !(photo && photo.w))) {
       gl.useProgram(solid.p); gl.bindVertexArray(vQuads);
       gl.uniformMatrix4fv(solid.u.uM, false, M); gl.uniform4fv(solid.u.uL, lPos); gl.uniform3fv(solid.u.uC, lCol); gl.uniform3fv(solid.u.uEye, eye);
-      gl.uniform2f(solid.u.uPlace, set.ground === 'snow' ? 1 : 0, set.photo ? set.photo.dim : 1);
+      gl.uniform2f(solid.u.uPlace, set.ground === 'snow' ? 1 : set.ground === 'grass' ? 0 : -1, set.photo ? set.photo.dim : 1);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.drawArrays(gl.TRIANGLES, 0, geo.verts);
     }
@@ -707,6 +732,6 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return { p: into(g), hit: false, near: 1e9 }; }
     return { p: O.map((v, i) => v + d[i] * best), hit: true, near: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * best };
   }
-  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, home, get view() { const v = cam.held ? cam : eased; return { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom }; }, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
+  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, home, get view() { const v = cam.held ? cam : eased; return { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom }; }, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set backUrl(f) { backUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };
 })();

@@ -16,7 +16,7 @@
   const get = (u, o) => fetch(q('/api/virtual' + u), Object.assign({ credentials: 'same-origin' }, o || {}));
 
   const scene = window.VirtualScene($('c'));
-  if (scene) { scene.photoUrl = (rev) => q('/api/virtual/photo?rev=' + rev); scene.modelUrl = (rev) => q('/api/virtual/model?rev=' + rev); }
+  if (scene) { scene.photoUrl = (rev) => q('/api/virtual/photo?rev=' + rev); scene.backUrl = (rev) => q('/api/virtual/backdrop?rev=' + rev); scene.modelUrl = (rev) => q('/api/virtual/model?rev=' + rev); }
   let state = null, layout = null, layoutKey = '';
   // In the admin's preview: no start screen, silent until unmuted, and the
   // scene being edited arrives by message, ahead of being saved.

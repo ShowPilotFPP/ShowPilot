@@ -55,6 +55,15 @@ Under **House**, pick what stands behind your lights:
 - **My photo**: a picture of the front of your house. Use the same one as your xLights background and line it up with the sliders.
 - **No house**.
 
+### Ground and background
+
+Every show starts with plain ground and a starry sky. Choose what fits yours:
+
+- **Ground**: plain, snow or grass. If your 3D house comes with its own yard, that yard is drawn on top.
+- **Background**: a starry sky, a moon and pine trees, or **My picture**. A wide picture works best, with the horizon along its bottom edge. **Brightness** makes a daytime picture dark enough for a night show.
+
+Neither is there with **My photo**: the photo is the whole scene.
+
 ### Getting a 3D model of your house
 
 - **From xLights**: if your layout already has a 3D house in it, press **Use the house from xLights**. It comes from the show player, so upload once with FPP Connect and **Models** ticked first. It lands where it is in xLights.

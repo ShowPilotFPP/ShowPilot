@@ -963,6 +963,9 @@ app.get('/health', (req, res) => {
   res.status(connected ? 200 : 503).json({ ok: connected, version: pkg.version, showPlayerConnected: connected });
 });
 
+// Anything nothing above answered. Keep this last.
+app.use(require('./lib/not-found').handler);
+
 // ============================================================
 // Socket.IO
 // ============================================================

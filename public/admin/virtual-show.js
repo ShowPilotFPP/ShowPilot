@@ -42,7 +42,20 @@
   function push() {
     const f = root() && root().querySelector('iframe'); if (!f || !f.contentWindow || !data) return;
     const s = data.settings;
-    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, hidden: s.hidden, photo: s.photo })) }, location.origin);
+    f.contentWindow.postMessage({ virtualScene: JSON.parse(JSON.stringify({ scene: s.scene === 'photo' && s.photo.rev ? 'photo' : s.scene === 'model' && s.model.rev ? 'model' : 'yard', ground: s.ground, house: s.house, model: s.model, glow: s.glow, sizes: s.sizes, pixel: s.pixel, heights: s.heights, view: s.view, hidden: s.hidden, photo: s.photo })) }, location.origin);
+  }
+  // The starting view: turn the preview the way it should open, then save that.
+  window.addEventListener('message', (e) => {
+    const v = e.origin === location.origin && e.data && e.data.virtualView, f = root() && root().querySelector('iframe');
+    if (!v || !data || !f || e.source !== f.contentWindow) return;
+    if (v === 'walking') return note('Stop walking first: the starting view is the one you get by dragging and zooming.', true);
+    note(''); set({ view: v }); viewLine();
+  });
+  function viewLine() {
+    const el = document.getElementById('vsView'), v = data && data.settings.view, f = root().querySelector('iframe'); if (!el) return;
+    el.replaceChildren(btn('Start from this view', () => f.contentWindow.postMessage({ virtualView: true }, location.origin)),
+      v ? btn('Back to straight on', () => { set({ view: null }); viewLine(); }) : '',
+      h('span', { class: 'sd-help' }, v ? 'The show opens with the view you picked.' : 'Drag and zoom the preview to how the show should open.'));
   }
   const deep = (patch, on) => Object.assign({}, patch, patch.photo ? { photo: Object.assign({}, on.photo, patch.photo) } : {}, patch.model ? { model: Object.assign({}, on.model, patch.model) } : {});
   function set(patch) {
@@ -243,7 +256,7 @@
     if (!root() || !data) return;
     if (!document.getElementById('vsLeft')) {
       root().replaceChildren(h('style', {}, CSS), h('div', { id: 'vsNote', style: 'display:none', role: 'status' }),
-        h('div', { class: 'vs-top' }, h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Preview'), h('iframe', { src: '/virtual?preview=1', title: 'Preview of the virtual show', allow: 'autoplay', onload: () => push() }), h('div', { class: 'sd-help' }, 'Changes show right away. Silent until you unmute it. ', h('a', { href: '/virtual', target: '_blank', rel: 'noopener' }, 'Open it full size'))), h('div', { id: 'vsHouse' })), h('div', { id: 'vsLeft' })));
+        h('div', { class: 'vs-top' }, h('div', {}, h('div', { class: 'card' }, h('h2', {}, 'Preview'), h('iframe', { src: '/virtual?preview=1', title: 'Preview of the virtual show', allow: 'autoplay', onload: () => push() }), h('div', { class: 'sd-help' }, 'Changes show right away. Silent until you unmute it. ', h('a', { href: '/virtual', target: '_blank', rel: 'noopener' }, 'Open it full size')), h('div', { class: 'vs-line', id: 'vsView' })), h('div', { id: 'vsHouse' })), h('div', { id: 'vsLeft' })));
     }
     if (!saved) push();
     if (saved && root().contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) force = false;   // a save never pulls a slider away
@@ -253,7 +266,7 @@
     if (!force && act && root().contains(act) && /^(INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') return;   // don't pull a control away mid-use
     renderedKey = key;
     const top = (root().querySelector('.vs-songs') || {}).scrollTop || 0;
-    document.getElementById('vsHouse').replaceChildren(houseCard());
+    viewLine(); document.getElementById('vsHouse').replaceChildren(houseCard());
     document.getElementById('vsLeft').replaceChildren(layoutCard(), songsCard(), restCard(), whoCard(), lookCard());
     root().querySelector('.vs-songs').scrollTop = top;
   }

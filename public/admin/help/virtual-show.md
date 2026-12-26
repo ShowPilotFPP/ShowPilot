@@ -16,6 +16,8 @@ Press **Get the layout again** when you move or add props. If channels changed, 
 
 With the show on, they see the song that's playing now, live. **Let people pick a song when they like** also lets them play any song that's ready. Drag to look around, pinch or scroll to zoom.
 
+**The starting view:** drag and zoom the preview to how the show should open, then press **Start from this view**. The round target button at the bottom of the show brings people back to it. **Back to straight on** undoes it.
+
 **Walking around:** press an arrow key, or the walking button. Up and down walk, left and right turn, **A** and **D** step sideways, Shift goes faster, and dragging looks around. On a phone, move with the round pad. Esc or the reset button goes back to the normal view. People can go anywhere on the property but not through the house. If your 3D house comes with its yard, the edges of that yard are the property lines; otherwise it's an area around the house. There's no walking with **My photo**, since a photo is flat.
 
 ## After the show

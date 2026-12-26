@@ -545,6 +545,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cam = { yaw: 0, pitch: 0, zoom: 1, held: false, t0: 0 };
   const eased = { yaw: 0, pitch: 0, zoom: 1, x: 0 };
+  let start = { yaw: 0, pitch: 0, zoom: 1 }, opened = false;    // where it starts, and what reset goes back to
   // ---- walking: at eye height, inside the property, not through the house ----
   // place = { x0, x1, z0, z1 (the property lines), eye, floor(x, z), solid(x, z) }
   const me = { on: false, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, at: 0, fwd: 0, side: 0, turn: 0, fast: false };
@@ -607,7 +608,15 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     me.y += (land.floor(me.x, me.z) + land.eye - me.y) * Math.min(1, dt * 9);
   }
 
-  function reset() { if (me.on) { me.on = false; me.fwd = me.side = me.turn = 0; } cam.yaw = 0; cam.pitch = 0; cam.zoom = 1; cam.held = false; cam.t0 = performance.now(); }
+  function reset() { if (me.on) { me.on = false; me.fwd = me.side = me.turn = 0; } Object.assign(cam, start); cam.held = false; cam.t0 = performance.now(); limit(); }
+  // The owner's starting view, or null for straight on. Someone who is looking
+  // around isn't pulled away by a change, unless force (the admin preview).
+  function home(v, force) {
+    const n = v || { yaw: 0, pitch: 0, zoom: 1 }, changed = ['yaw', 'pitch', 'zoom'].some((k) => n[k] !== start[k]);
+    start = { yaw: n.yaw, pitch: n.pitch, zoom: n.zoom };
+    if (changed && force) reset(); else if (!cam.held && !me.on) { Object.assign(cam, start); limit(); }
+    if (!opened) { opened = true; eased.yaw = cam.yaw; eased.pitch = cam.pitch; eased.zoom = cam.zoom; }
+  }
   const fingers = new Map(); let pinch = 0;
   canvas.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} pinch = 0; });
   canvas.addEventListener('pointermove', (e) => {
@@ -636,7 +645,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     const show = asp < 1 ? 64 : 108;
     const t = still ? 0 : (now - cam.t0) / 1000;
     let yaw = cam.yaw, pitch = cam.pitch, x = 0;
-    if (!cam.held) { yaw = Math.sin(t / 11) * (geo.isPhoto ? 0.03 : 0.13); pitch = 0; x = asp < 1 ? Math.sin(t / 9) * 17 : 0; } else x = asp < 1 ? Math.max(-22, Math.min(22, -cam.yaw * 40)) : 0;
+    if (!cam.held) { yaw = cam.yaw + Math.sin(t / 11) * (geo.isPhoto ? 0.03 : 0.13); x = asp < 1 ? Math.max(-22, Math.min(22, Math.sin(t / 9) * 17 - cam.yaw * 40)) : 0; } else x = asp < 1 ? Math.max(-22, Math.min(22, -cam.yaw * 40)) : 0;
     const e = 0.10; eased.yaw += (yaw - eased.yaw) * e; eased.pitch += (pitch - eased.pitch) * e; eased.zoom += (cam.zoom - eased.zoom) * e; eased.x += (x - eased.x) * e;
     let dist = Math.max(show / 2 / Math.tan(fov / 2) / asp, geo.top * 0.62 / Math.tan(fov / 2));
     dist = (dist + (asp < 1 ? 0 : geo.front * 0.35)) * eased.zoom;
@@ -698,6 +707,6 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return { p: into(g), hit: false, near: 1e9 }; }
     return { p: O.map((v, i) => v + d[i] * best), hit: true, near: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * best };
   }
-  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
+  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, home, get view() { const v = cam.held ? cam : eased; return { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom }; }, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };
 })();

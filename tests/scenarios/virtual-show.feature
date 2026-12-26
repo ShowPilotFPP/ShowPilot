@@ -70,6 +70,19 @@ Scenario: A sequence of the owner's choice shows while nothing plays
   Then the virtual show says "Alpha"
   And the virtual show doesn't show its resting sequence
 
+Scenario: The show opens with the owner's view, and the reset button goes back to it
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  And the virtual show is public
+  And the virtual show starts from a view of the owner's choice
+  When someone far away opens the virtual show
+  And they press Watch
+  Then the virtual show has the owner's view
+  When they look somewhere else in the virtual show
+  And they press the virtual show's reset button
+  Then the virtual show has the owner's view
+
 Scenario: The owner's own house is what people see
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the virtual show is private

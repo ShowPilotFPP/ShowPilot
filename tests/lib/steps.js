@@ -1306,6 +1306,16 @@ const STEPS = [
     fn: async (ctx, n, sec) => { await ctx.player.call('POST', '/playing', { sequence: n, seconds_played: Number(sec) }); } },
   { doc: 'the virtual show shows | doesn\'t show its resting sequence', re: /^the virtual show (shows|doesn't show) its resting sequence$/i,
     fn: async (ctx, how) => eventually(async () => { const v = await ctx.pages.get('virtual show').evaluate(() => window.__virtual()); assert(v.resting === /^shows/i.test(how) && v.frame >= 0, JSON.stringify(v)); }, { timeout: 15000 }) },
+  { doc: 'the virtual show starts from a view of the owner\'s choice', re: /^the virtual show starts from a view of the owner's choice$/i,
+    fn: async (ctx) => {
+      const bad = (await adminOk(ctx, 'PUT', '/virtual', { view: { yaw: 'x', pitch: 0, zoom: 1 } })).settings.view; assert(bad === null, 'a broken view was kept');
+      const v = (await adminOk(ctx, 'PUT', '/virtual', { view: { yaw: 0.8, pitch: 0.3, zoom: 0.6 } })).settings.view; assert(v && v.yaw === 0.8, JSON.stringify(v));
+    } },
+  { doc: 'the virtual show has the owner\'s view   (it sways a little)', re: /^the virtual show has the owner's view$/i,
+    fn: async (ctx) => eventually(async () => { const { view: v } = await ctx.pages.get('virtual show').evaluate(() => window.__virtual()); assert(Math.abs(v.yaw - 0.8) < 0.2 && Math.abs(v.pitch - 0.3) < 0.02 && Math.abs(v.zoom - 0.6) < 0.02, JSON.stringify(v)); }, { timeout: 15000 }) },
+  { doc: 'they look somewhere else in the virtual show', re: /^they look somewhere else in the virtual show$/i,
+    fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.mouse.move(300, 200); await p.mouse.down(); await p.mouse.move(700, 120, { steps: 6 }); await p.mouse.up(); await eventually(async () => { const { view: v } = await p.evaluate(() => window.__virtual()); assert(v.yaw < 0, JSON.stringify(v)); }); } },
+  { doc: 'they press the virtual show\'s reset button', re: /^they press the virtual show's reset button$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#center'); } },
   { doc: 'the show player goes quiet', re: /^the show player goes quiet$/i, fn: async (ctx) => { await new Promise((ok) => setTimeout(ok, 5500)); await ctx.player.call('POST', '/playing', { sequence: '' }); } },
   { doc: 'the virtual show runs "X" live, without sound, past its end', re: new RegExp(`^the virtual show runs ${q} live, without sound, past its end$`, 'i'),
     fn: async (ctx, n) => {

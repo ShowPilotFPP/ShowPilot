@@ -1,8 +1,11 @@
 // Virtual show: the 3D scene (plain WebGL2, no library).
 //
 //   const scene = VirtualScene(canvas)
-//   scene.setLayout({size, models:[{name, px, xyz:[x,y,z,…]}]}, sceneSettings)
-//   scene.setColors(Uint8Array of r,g,b per pixel)   one picture of the show
+//   scene.setLayout({size, models:[{name, px, xyz:[x,y,z,…], head}]}, sceneSettings)
+//   scene.setColors(Uint8Array of r,g,b per pixel, beams)   one picture of the show
+//     head: this prop is a moving head { length, width, y, turn }. With beams,
+//     its first pixel is the color of its beam and the next two are its pan and
+//     tilt (lib/virtual-show-worker.js, headReader); without, they mean nothing.
 //   scene.draw(nowMs)
 //
 // Pixels are glowing points at the exact spots xLights reports. A flat (2D)
@@ -174,6 +177,10 @@ vec3 N = normalize(n + vec3(0., 1e-5, 0.)); if (dot(N, uEye - p) < 0.) N = -N;
 vec3 amb = uLight * (mix(vec3(.10, .125, .19), vec3(.15, .19, .29), N.y * .5 + .5) + vec3(.08, .09, .125) * max(dot(N, normalize(vec3(-.45, .55, .75))), 0.));
 o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
 
+  // A moving head's beam: light in the air, gone at its far end.
+  const beam = program(`layout(location=0) in vec4 aPos; layout(location=1) in vec3 aCol; uniform mat4 uM; out float far; out vec3 c; void main() { far = aPos.w; c = aCol; gl_Position = uM * vec4(aPos.xyz, 1.); }`,
+    `in float far; in vec3 c; out vec4 o; uniform float uGlow; void main() { float a = 1. - far; o = vec4(c * uGlow * a * a, 1.); }`);
+
   // ---- matrices ----
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
   const persp = (f, asp, n, fr) => { const t = 1 / Math.tan(f / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0]); };
@@ -199,12 +206,16 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   let count = 0, set = null, geo = null;
   let clusterOf = null, weightOf = null, colors = null, nClusters = 0;
   const lPos = new Float32Array(LIGHTS * 4), lCol = new Float32Array(LIGHTS * 3);
-  const bPos = gl.createBuffer(), bCol = gl.createBuffer(), bSize = gl.createBuffer(), bQuads = gl.createBuffer();
-  const vDots = gl.createVertexArray(), vQuads = gl.createVertexArray(), vNone = gl.createVertexArray();
+  const bPos = gl.createBuffer(), bCol = gl.createBuffer(), bSize = gl.createBuffer(), bQuads = gl.createBuffer(), bBeams = gl.createBuffer();
+  let heads = [], rays = 0;              // the moving heads, and how many corners their beams have now
+  const vBeams = gl.createVertexArray(), vDots = gl.createVertexArray(), vQuads = gl.createVertexArray(), vNone = gl.createVertexArray();
   gl.bindVertexArray(vDots);
   gl.bindBuffer(gl.ARRAY_BUFFER, bPos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, bCol); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.UNSIGNED_BYTE, true, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, bSize); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(vBeams);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bBeams);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16);
   gl.bindVertexArray(vQuads);
   gl.bindBuffer(gl.ARRAY_BUFFER, bQuads);
   [[3, 0], [3, 12], [2, 24], [3, 32], [1, 44]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 48, at); });
@@ -450,7 +461,9 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     clusterOf = new Uint16Array(count); weightOf = new Float32Array(count); colors = new Uint8Array(count * 3);
     let clusters = [];
     let i = 0, top = 0;
+    heads = []; rays = 0;
     for (const q of ms) {
+      const lamp = i, head = q.m.head;
       const gap = s.sizes === 'auto' ? spacing(q.m.xyz) * k : 0;
       const big = q.m.px * W / PREVIEW * (s.pixel || 1);
       const flood = q.m.px >= 20 && q.n <= 12;
@@ -468,13 +481,14 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
       for (let j = 0; j < q.n; j++, i++) {
         const p = to ? null : spot(q, j), x = to ? to[j][0] : (p[0] - midX) * k, y = to ? to[j][1] : (p[1] + q.dy) * k * (q.house ? lift : 1), z = to ? to[j][2] : (p[2] + q.dz) * k + (on ? on[j] : 0) + (q.house && flood ? 0.6 : 0);
         pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-        size[i] = q.off ? 0 : dot;
+        size[i] = q.off || (head && j) ? 0 : head ? Math.max(0.5, dot) : dot;
         if (q.off) { clusterOf[i] = 65535; continue; }
         top = Math.max(top, y);
         const c = first + Math.min(parts - 1, Math.floor((q.m.xyz[j * 3] - q.b.x0) / Math.max(1e-6, q.b.x1 - q.b.x0) * parts));
-        clusterOf[i] = c; weightOf[i] = flood ? 160 : 1;
+        clusterOf[i] = c; weightOf[i] = head ? (j ? 0 : 12) : flood ? 160 : 1;
         const C = clusters[c]; C.x += x; C.y += y; C.z += z; C.n++; C.w += weightOf[i]; if (flood) C.flood = Math.max(C.flood || 0, big);
       }
+      if (head && !q.off && q.n >= 3) heads.push(Head(head, lamp, [pos[lamp * 3], pos[lamp * 3 + 1], pos[lamp * 3 + 2]], k));
     }
     clusters.forEach((c, id) => { c.ids = [id]; if (c.n) { c.x /= c.n; c.y /= c.n; c.z /= c.n; } });
     clusters = clusters.filter((c) => c.n);
@@ -552,10 +566,39 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     im.src = photoUrl(rev);
   }
 
+  // Where a moving head's beam starts, how it's turned as a whole (xLights: z,
+  // then y, then x) and how far it reaches.
+  function Head(h, lamp, p, k) {
+    const [x, y, z] = h.turn.map((v) => v * Math.PI / 180), cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
+    const T = [[cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx], [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx], [-sy, cy * sx, cy * cx]], into = (v) => T.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+    const up = into([0, h.y * k, 0]);
+    return { lamp, into, at: p.map((v, i) => v + up[i]), length: Math.max(8, Math.min(160, h.length * k)), spread: Math.tan(Math.max(1.5, Math.min(100, h.width)) * Math.PI / 360) };
+  }
+  // The beams of this picture: three cones in each other, so the edge is soft.
+  const SIDES = 14, CONES = [1.15, 0.75, 0.4];
+  let beamData = new Float32Array(0);
+  function aim() {
+    if (beamData.length < heads.length * SIDES * CONES.length * 21) beamData = new Float32Array(heads.length * SIDES * CONES.length * 21);
+    let n = 0;
+    for (const h of heads) {
+      const o = h.lamp * 3, r = colors[o] / 255, g = colors[o + 1] / 255, b = colors[o + 2] / 255; if (r + g + b < 0.02) continue;
+      const p = (colors[o + 3] * 256 + colors[o + 4]) / 65535 * Math.PI * 2, t = (colors[o + 6] * 256 + colors[o + 7]) / 65535 * Math.PI * 2;
+      const d = h.into([Math.cos(t) * Math.cos(p), -Math.sin(t), -Math.cos(t) * Math.sin(p)]), a = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const cross = (m, q) => [m[1] * q[2] - m[2] * q[1], m[2] * q[0] - m[0] * q[2], m[0] * q[1] - m[1] * q[0]], u0 = cross(d, a), l = Math.hypot(...u0), u = u0.map((v) => v / l), v = cross(d, u);
+      for (const w of CONES) {
+        const R = h.length * h.spread * w, ring = (s) => { const c = Math.cos(s / SIDES * Math.PI * 2) * R, e = Math.sin(s / SIDES * Math.PI * 2) * R; return [0, 1, 2].map((i) => h.at[i] + d[i] * h.length + u[i] * c + v[i] * e); };
+        for (let s = 0; s < SIDES; s++) for (const [q, far] of [[h.at, 0], [ring(s), 1], [ring(s + 1), 1]]) { beamData.set([q[0], q[1], q[2], far, r * 0.3, g * 0.3, b * 0.3], n * 7); n++; }
+      }
+    }
+    rays = n; if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, bBeams); gl.bufferData(gl.ARRAY_BUFFER, beamData.subarray(0, n * 7), gl.DYNAMIC_DRAW); }
+  }
   const sum = new Float32Array(LIGHTS * 3);
-  function setColors(src) {
+  // beams: true, or false for a song added before the moving heads were known.
+  function setColors(src, beams) {
     if (!count) return;
     colors.set(src.length > colors.length ? src.subarray(0, colors.length) : src);
+    if (beams === false) for (const h of heads) colors.fill(0, h.lamp * 3, h.lamp * 3 + 3);
+    if (beams) aim(); else rays = 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, bCol); gl.bufferSubData(gl.ARRAY_BUFFER, 0, colors);
     sum.fill(0);
     for (let i = 0; i < count; i++) { const c = clusterOf[i]; if (c === 65535) continue; const w = weightOf[i]; sum[c * 3] += colors[i * 3] * w; sum[c * 3 + 1] += colors[i * 3 + 1] * w; sum[c * 3 + 2] += colors[i * 3 + 2] * w; }
@@ -707,6 +750,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     gl.uniform1f(dots.u.uHalo, 0); gl.drawArrays(gl.POINTS, 0, count);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
     gl.uniform1f(dots.u.uHalo, 1); gl.drawArrays(gl.POINTS, 0, count);
+    if (rays) { gl.useProgram(beam.p); gl.bindVertexArray(vBeams); gl.uniformMatrix4fv(beam.u.uM, false, M); gl.uniform1f(beam.u.uGlow, set.glow); gl.drawArrays(gl.TRIANGLES, 0, rays); }
     gl.depthMask(true); gl.bindVertexArray(null);
   }
   // What's under a point of the page: a spot on the model (or on the ground
@@ -732,6 +776,6 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     if (best > 1) { const t = a[1] / (a[1] - b[1]); if (!(t > 0 && t < 1)) return null; const g = a.map((v, i) => v + (b[i] - v) * t); if (Math.abs(g[0]) > 150 || Math.abs(g[2]) > 150) return null; return { p: into(g), hit: false, near: 1e9 }; }
     return { p: O.map((v, i) => v + d[i] * best), hit: true, near: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * best };
   }
-  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, home, get view() { const v = cam.held ? cam : eased; return { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom }; }, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set backUrl(f) { backUrl = f; }, set modelUrl(f) { modelUrl = f; } };
+  return { setLayout, setColors, get sizes() { return sizes; }, draw, reset, home, get view() { const v = cam.held ? cam : eased; return { yaw: v.yaw, pitch: v.pitch, zoom: v.zoom }; }, spotAt, hold() { cam.held = true; }, walk, go, get walking() { return me.on; }, get canWalk() { return !!geo && !geo.isPhoto; }, get me() { return { x: me.x, y: me.y, z: me.z, yaw: me.yaw, land }; }, get count() { return count; }, get beams() { return rays / (SIDES * CONES.length * 3); }, get colors() { return colors; }, set photoUrl(f) { photoUrl = f; }, set backUrl(f) { backUrl = f; }, set modelUrl(f) { modelUrl = f; } };
 };
 })();

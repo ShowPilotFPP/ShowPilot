@@ -87,6 +87,46 @@
   const btn = (t, f, cls, o) => h('button', Object.assign({ type: 'button', class: cls === undefined ? 'secondary' : cls, onclick: f }, o || {}), t);
   const card = (t, ...k) => h('div', { class: 'card' }, h('h2', {}, t), k);
 
+  // Moving heads: the show player is only told where they hang. Which channel
+  // turns them and which is the color is in the owner's xLights layout file; it's
+  // read here, in the browser, and only those settings are sent on.
+  function readHeads(text) {
+    const doc = new DOMParser().parseFromString(text, 'text/xml');
+    if (doc.querySelector('parsererror') || !doc.querySelector('models')) throw new Error('That isn’t an xLights layout. Choose xlights_rgbeffects.xml from your xLights show folder.');
+    const all = [...doc.querySelectorAll('models > model')].filter((m) => /^DmxMovingHead/.test(m.getAttribute('DisplayAs') || ''));
+    if (!all.length) throw new Error('There are no moving heads in that layout.');
+    const heads = all.map((m) => {
+      const num = (e, k, d) => { const v = parseFloat(e && e.getAttribute(k)); return Number.isFinite(v) ? v : d; }, a = (k, d) => num(m, k, d), child = (t) => [...m.children].find((c) => c.tagName === t);
+      const motor = (t, c) => { const e = child(t); return { c: num(e, 'ChannelCoarse', c), f: num(e, 'ChannelFine', 0), range: num(e, 'RangeOfMotion', 180), zero: num(e, 'OrientZero', 0), rev: !!e && /^(1|true)$/i.test(e.getAttribute('Reverse') || ''), slew: num(e, 'SlewLimit', 0) }; };
+      if (!child('PanMotor') || !child('TiltMotor')) return null;       // saved by an xLights from before 2024
+      const list = (f) => { const out = []; for (let i = 0; i < 60; i++) { const v = f(i); if (v) out.push(v); } return out; };
+      const type = ['rgb', 'wheel', 'cmy'][a('DmxColorType', 0)] || 'none', chans = (...k) => k.map((n) => a('Dmx' + n + 'Channel', 0));
+      const slots = list((i) => { const c = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(m.getAttribute('DmxColorWheelColor' + i) || ''); return c && m.hasAttribute('DmxColorWheelDMX' + i) ? [a('DmxColorWheelDMX' + i, 0), c.slice(1).map((x) => parseInt(x, 16))] : null; });
+      const ranges = list((i) => (m.hasAttribute('DmxShutterRangeType' + i) ? [m.getAttribute('DmxShutterRangeType' + i), a('DmxShutterRangeMin' + i, 0), a('DmxShutterRangeMax' + i, 255)] : null));
+      // The beam is as many times longer than the head as its setting says.
+      const adv = m.getAttribute('DisplayAs') === 'DmxMovingHeadAdv', scale = ['X', 'Y', 'Z'].map((s) => a('Scale' + s, 1)), mesh = ['HeadMesh', 'YokeMesh', 'BaseMesh'].map(child).find((e) => e && e.getAttribute('ObjFile'));
+      const size = Math.max(...['Width', 'Height', 'Depth'].map((k, i) => (adv ? num(mesh, k, 1) : 1) * scale[i]));
+      return { name: m.getAttribute('name') || '', pan: motor('PanMotor', 1), tilt: motor('TiltMotor', 3), dimmer: a('MhDimmerChannel', 0), orient: a('DmxBeamOrient', 0),
+        shutter: { c: a('DmxShutterChannel', 0), open: a('DmxShutterOpen', 1), closed: ranges.length ? ranges.filter((r) => r[0] === 'Closed').map((r) => [r[1], r[2]]) : null },
+        color: { type, ch: type === 'wheel' ? chans('ColorWheel') : type === 'cmy' ? chans('Cyan', 'Magenta', 'Yellow', 'White') : chans('Red', 'Green', 'Blue', 'White'), dimmer: type === 'wheel' ? a('DmxDimmerChannel', 0) : 0, slots },
+        length: a('DmxBeamLength', 4) * size / (adv ? 1 : 2), width: a('DmxBeamWidth', adv ? 4 : 30), y: adv ? a('DmxBeamYOffset', 17) * scale[1] : 0, turn: ['X', 'Y', 'Z'].map((k) => a('Rotate' + k, 0)) };
+    }).filter(Boolean);
+    if (!heads.length) throw new Error('The moving heads in that file were saved by an older xLights. Open the layout in a current one, save it and try again.');
+    return heads;
+  }
+  function headsPart() {
+    const file = h('input', { type: 'file', accept: '.xml,.xbkp', style: 'display:none', id: 'vsHeadsFile', onchange: async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      if (f.size > 100e6) return note('That file is too big to be an xLights layout.', true);
+      try { await act('POST', '/heads', { heads: readHeads(await f.text()) }); } catch (x) { note(x.message, true); }
+    } });
+    const d = data.heads, n = d ? d.names.length : 0, old = data.songs.filter((q) => q.beams === 'old').length;
+    return h('details', { open: !!root().querySelector('#vsHeads[open]'), id: 'vsHeads' }, h('summary', {}, `Moving heads (${d ? n : 'not set up'})`),
+      help('To draw their beams, ShowPilot needs to know which channels turn them and set their color. The show player doesn’t have that; your xLights layout does. Choose xlights_rgbeffects.xml from your xLights show folder. Only the moving heads’ settings are taken from it.'),
+      h('div', { class: 'vs-line' }, file, btn(d ? 'Choose the file again…' : 'Choose file…', () => file.click(), d ? 'secondary' : ''), d ? btn('Remove', () => act('DELETE', '/heads')) : null),
+      d ? help(n ? 'Set up: ' + d.names.join(', ') + '.' : 'None of the moving heads in that file are in the layout above. Upload from xLights with Models ticked, then get the layout again.') : null,
+      n && old ? h('div', { class: 'vs-warn' }, `Press Add all songs again to see the beams: ${old === 1 ? 'one song was' : old + ' songs were'} added before this.`) : null);
+  }
   // Which props to draw. A tick counts right away. The list isn't rebuilt for
   // it (see render), so it stays where it is and quick clicks all land.
   function propsPart(l) {
@@ -111,7 +151,7 @@
     kids.push(h('div', { class: 'vs-line' }, btn(busy ? 'Getting the layout…' : l ? 'Get the layout again' : 'Get the layout', () => act('POST', '/layout'), l ? 'secondary' : '', { disabled: !!data.job || !data.player }),
       h('span', {}, l ? `${l.nodes.toLocaleString()} pixels in ${l.models.filter((m) => !m.big).length} props` : data.player ? 'No layout yet' : 'Waiting for the show player to check in')));
     if (data.layoutError) kids.push(h('div', { class: 'vs-bad' }, data.layoutError));
-    if (l) kids.push(propsPart(l));
+    if (l) kids.push(propsPart(l), headsPart());
     return card('1. Layout', kids);
   }
   const WORDS = { ready: 'Ready', waiting: 'Waiting', none: '', old: 'Needs adding again (the layout changed)', error: '' };
@@ -127,7 +167,7 @@
       sure === 'again' ? help('Every song is copied from the show player again, one after the other. That can take a while. The ones that are ready keep working until their new copy is in.') : null,
       data.waiting ? h('div', { class: 'sd-help' }, 'The rest are added when nothing is playing, so the show player isn’t slowed down.') : null,
       h('div', { class: 'vs-songs' }, list.map((q) => h('div', { class: 'vs-song', 'data-song': q.title }, h('div', {}, h('div', {}, q.title), h('div', { class: q.state === 'error' ? 'vs-bad' : 'sd-help' },
-        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null,
+        q.state === 'working' ? `${data.job.stage} ${data.job.pct || 0}%` : q.state === 'error' ? q.error : [q.artist, WORDS[q.state], q.state === 'ready' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.state === 'ready' && !q.music ? 'no music file' : '', q.state === 'ready' && q.beams === 'old' ? 'add again for the moving heads' : ''].filter(Boolean).join(' · ')), q.state === 'ready' && q.missing.length ? h('div', { class: 'sd-help', title: q.missing.join(', ') }, `No lights for ${q.missing.slice(0, 3).join(', ')}${q.missing.length > 3 ? ` and ${q.missing.length - 3} more` : ''}: none of your FPPs has them in this sequence.`) : null,
         q.state === 'ready' && q.error ? h('div', { class: 'vs-bad' }, 'Adding it again didn’t work, so this is the copy from before. ' + q.error) : null),
         q.state === 'working' || q.state === 'waiting' ? null : h('div', { class: 'vs-line' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)))));
   }
@@ -303,7 +343,7 @@
     const lists = ['.vs-songs', '.vs-props'], tops = lists.map((c) => (root().querySelector(c) || {}).scrollTop || 0);
     viewLine();
     // The layout card is only built again when something in it changed.
-    const left = document.getElementById('vsLeft'), lk = JSON.stringify([data.layout, data.layoutError, data.player, data.job && data.job.kind]);
+    const left = document.getElementById('vsLeft'), lk = JSON.stringify([data.layout, data.layoutError, data.heads, data.player, data.job && data.job.kind, data.songs.filter((q) => q.beams === 'old').length]);
     const cards = [songsCard(), whoCard(), houseCard(), lookCard(), restCard(), lyricsCard()];
     if (lk === layoutKey && left.firstElementChild) { while (left.children.length > 1) left.lastElementChild.remove(); left.append(...cards); if (syncProps) syncProps(); }
     else { layoutKey = lk; syncProps = null; left.replaceChildren(layoutCard(), ...cards); }

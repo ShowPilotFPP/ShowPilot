@@ -5,7 +5,8 @@ const http = require('http');
 const zlib = require('zlib');
 
 // A flat front-yard layout: candy canes in front, trees with stars, a roof
-// line, wall floods, a green-first prop, and a matrix far too big to draw.
+// line, wall floods, a green-first prop, a moving head (one white dot per
+// channel, as xLights writes it), and a matrix far too big to draw.
 function buildMap() {
   const out = ['# Preview Size', '5258,2616'];
   let ch = 0;
@@ -23,6 +24,8 @@ function buildMap() {
   [[1508, 374], [1968, 385], [2998, 385], [4252, 407], [4830, 385]].forEach(([x, y], i) => { model(`Star ${i + 1}`, star(x, y + 480, 80)); model(`Tree ${i + 1}`, tree(x, y, 470, 122, 11, 15), i === 0 ? 'GRB' : 'RGB'); });
   model('Med Star', star(2458, 1160, 112)); model('Med Tree', tree(2453, 361, 774, 201, 15, 19));
   model('LG Star', star(3589, 1436, 112)); model('LG Tree', tree(3597, 342, 1076, 278, 19, 25));
+  out.push("# Model: 'Head 1', 8 nodes"); models.push({ name: 'Head 1', start: ch, nodes: 8, colors: 'W' });
+  for (let i = 0; i < 8; i++) out.push(`2600,1900,0,${ch++},1,White,2`);
   [551, 1486, 3655, 5041].forEach((x, i) => model(`Flood ${i + 1}`, [[x, 1362]], 'RGB', 100));
   const channels = ch;
   model('Big Matrix', Array.from({ length: 25500 }, (_, i) => [731 + i % 200, 1982 + Math.floor(i / 200)]));
@@ -74,6 +77,13 @@ function buildWav(seconds) {
 // The lights that go with it: everything white for 100 ms at every second.
 const flash = (row, f, ms) => { if (ms % 1000 < 100) row.fill(255); };
 
+// The owner's xLights layout, as far as the moving head goes: pan on channels
+// 1+2, tilt on 3, dimmer 4, red, green and blue on 5 to 7.
+const RGBEFFECTS = `<?xml version="1.0"?><xrgb><models><model name="Roof Line" DisplayAs="Single Line"/>
+<model name="Head 1" DisplayAs="DmxMovingHeadAdv" MhDimmerChannel="4" DmxColorType="0" DmxRedChannel="5" DmxGreenChannel="6" DmxBlueChannel="7" DmxBeamLength="20" DmxBeamWidth="6" ScaleX="1" ScaleY="1" ScaleZ="1">
+<PanMotor ChannelCoarse="1" ChannelFine="2" RangeOfMotion="540" OrientZero="0" Reverse="0" SlewLimit="0"/><TiltMotor ChannelCoarse="3" ChannelFine="0" RangeOfMotion="180" OrientZero="0" Reverse="0" SlewLimit="0"/>
+<HeadMesh ObjFile="Head.obj" Width="20" Height="30" Depth="20"/></model></models></xrgb>`;
+
 function startPlayer(files) {   // { '/api/…': Buffer | string }
   const asked = [];
   const server = http.createServer((req, res) => {
@@ -85,4 +95,4 @@ function startPlayer(files) {   // { '/api/…': Buffer | string }
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ url: 'http://127.0.0.1:' + server.address().port, asked, files, close: () => server.close() })));
 }
-module.exports = { buildMap, buildFseq, buildShare, buildWav, flash, startPlayer };
+module.exports = { RGBEFFECTS, buildMap, buildFseq, buildShare, buildWav, flash, startPlayer };

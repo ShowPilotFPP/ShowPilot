@@ -88,6 +88,14 @@ If lights catch on a tree or bush in front of the house, turn off **Put the hous
 
 Big models are cut down to about 220,000 triangles so phones can draw them. The work is done in your browser and the original file isn't kept.
 
+## Moving heads
+
+The show player knows where your moving heads hang, but not which channels turn them or set their color. Your xLights layout does. Open **Moving heads**, press **Choose file** and pick **xlights_rgbeffects.xml** from your xLights show folder. The file is read in your browser, and only the moving heads' settings are taken from it. Then press **Add all songs again**. Do both again after you change a moving head in xLights.
+
+The beams follow pan, tilt, dimmer, shutter and color. Gobos, prisms, zoom, focus and strobing aren't drawn.
+
+If a song says **No lights for** a moving head, none of your FPPs has its channels. A head without a controller in xLights is one example. Upload that sequence in full to the show player, then add the song again.
+
 ## Props the wrong size?
 
 An xLights picture isn't to scale, so a big tree can come out twice its real height next to a candy cane. Under **How tall are they really?**, type the height in feet of the ones that look wrong. Props with the same name and a number (Tree 1, Tree 2) share one box, and a star on top counts with its tree. Empty the box to go back to the xLights size, which is the gray number.

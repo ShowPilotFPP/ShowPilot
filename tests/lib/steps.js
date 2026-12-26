@@ -1311,7 +1311,7 @@ const STEPS = [
     re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
     fn: async (ctx, list) => {
       let d = await adminOk(ctx, 'POST', '/virtual/layout');
-      assert(d.layout && d.layout.nodes === 2724, `pixels in the layout: ${d.layout && d.layout.nodes}`);
+      assert(d.layout && d.layout.nodes === 2732, `pixels in the layout: ${d.layout && d.layout.nodes}`);
       for (const n of names(list)) await adminOk(ctx, 'POST', '/virtual/songs/' + d.songs.find((x) => x.title === n).id);
       await eventually(async () => {
         d = await adminOk(ctx, 'GET', '/virtual');
@@ -1367,6 +1367,21 @@ const STEPS = [
       }
       await p.setViewportSize({ width: 1400, height: 900 });
     } },
+  { doc: 'the admin gives the virtual show the xLights file with the moving head in it', re: /^the admin gives the virtual show the xLights file with the moving head in it$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'virtual show'), F = require('./virtualfixture'); await p.waitForSelector('#vsHeadsFile', { state: 'attached', timeout: 10000 });
+      await p.setInputFiles('#vsHeadsFile', { name: 'xlights_rgbeffects.xml', mimeType: 'text/xml', buffer: Buffer.from(F.RGBEFFECTS) });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.heads && d.heads.names.join() === 'Head 1', JSON.stringify(d.heads)); assert(d.songs.filter((s) => s.state === 'ready').every((s) => s.beams === 'old'), 'the songs aren\'t marked as needing to be added again'); }, { timeout: 5000 });
+    } },
+  { doc: 'the admin adds all the virtual show\'s songs again   (and they have the moving heads)', re: /^the admin adds all the virtual show's songs again$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show'), press = (t) => p.click(`#vsRoot button:text-is("${t}")`);
+      const before = (await adminOk(ctx, 'GET', '/virtual')).songs.filter((s) => s.state === 'ready').map((s) => s.id); assert(before.length, 'no songs to add again');
+      await press('Add all songs again'); await press('Yes, copy them all again');
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.filter((s) => before.includes(s.id)); assert(!d.job && !d.queued && q.every((s) => s.state === 'ready' && s.beams === 'ok'), JSON.stringify(q)); }, { timeout: 30000 });
+    } },
+  { doc: 'the virtual show has N moving head beam(s) when the lights flash', re: /^the virtual show has (\d+) moving head beams? when the lights flash$/i,
+    fn: async (ctx, n) => { await ctx.pages.get('virtual show').waitForFunction((k) => window.__virtual().beams === k, Number(n), { timeout: 15000, polling: 'raf' }); } },
   { doc: 'the virtual show plays the player\'s file "X" after the show | when nothing is playing   (30 s, no music, not a ShowPilot song)', re: new RegExp(`^the virtual show plays the player's file ${q} (after the show|when nothing is playing)$`, 'i'),
     fn: async (ctx, n, when) => {
       const key = /after/i.test(when) ? 'after' : 'rest';

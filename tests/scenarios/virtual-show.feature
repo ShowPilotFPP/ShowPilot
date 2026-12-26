@@ -121,3 +121,16 @@ Scenario: Unticking props counts right away and leaves the list where it is, wit
   And the virtual show has the layout and the song "Alpha"
   When the admin unticks "Candy Cane 2" and "Star 3" from the virtual show's props
   Then the virtual show's preview stays in sight all the way down the page
+
+Scenario: Moving heads get their beams once the owner's xLights file is in and the songs are added again
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  And the virtual show is public and lets people pick songs
+  When the admin gives the virtual show the xLights file with the moving head in it
+  And the admin adds all the virtual show's songs again
+  And someone far away opens the virtual show
+  And they press Watch
+  And they pick "Alpha" from the virtual show's list
+  Then the virtual show has 1 moving head beam when the lights flash

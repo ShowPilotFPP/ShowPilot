@@ -24,6 +24,19 @@ Scenario: The live song plays with its lights in time with the sound
   When the show player plays "Bravo"
   Then the virtual show plays "Bravo" with its sound, live
 
+Scenario: The virtual show's sound follows the show's audio offset, like the viewer page
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  And the virtual show is public
+  And the show's audio offset is 600 ms
+  And the show player plays "Alpha"
+  When someone far away opens the virtual show
+  And they press Watch
+  Then the virtual show plays "Alpha" with its sound, live
+  And the virtual show's sound is 600 ms behind the show player
+
 Scenario: Only the live song is given out, unless people may pick songs
   Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
   And the mode is Voting

@@ -19,6 +19,8 @@
 // sender (a hash of the Cloudflare client IP, kept in memory only for an
 // hour) and GLOBAL_PER_HOUR in total.
 //
+// A new report can also be announced to the maintainer (support-notify.js).
+//
 // Admin (adminRouter, mounted by server.js behind sign-in):
 //   GET  /api/admin/support               list (no bundles)
 //   GET  /api/admin/support/:ref          one report with its bundle (marks it read)
@@ -28,6 +30,7 @@
 'use strict';
 const crypto = require('crypto');
 const express = require('express');
+const { notify } = require('./support-notify');
 
 const PRODUCTS = { showpilot: 'ShowPilot', 'showpilot-plugin': 'ShowPilot FPP plugin' };
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,5}(-[0-9A-Za-z.]{1,20})?$/;
@@ -73,6 +76,7 @@ function createSupport(db) {
   const getOne = db.prepare('SELECT * FROM support_reports WHERE ref = ?');
   const markRead = db.prepare('UPDATE support_reports SET read_at = ? WHERE ref = ? AND read_at IS NULL');
   const del = db.prepare('DELETE FROM support_reports WHERE ref = ?');
+  const unread = db.prepare('SELECT COUNT(*) AS n FROM support_reports WHERE read_at IS NULL');
   const list = db.prepare(`SELECT ref, product, version, email, substr(message, 1, 300) AS message, bytes, received_at, read_at
     FROM support_reports ORDER BY received_at DESC LIMIT 500`);
 
@@ -115,6 +119,7 @@ function createSupport(db) {
     insert.run({ ref, product, version, email: email || null, message, bundle, bytes: Buffer.byteLength(bundle), now: Math.floor(Date.now() / 1000) });
     console.log(`[support] report ${ref} from ${product} ${version || '?'} (${Buffer.byteLength(bundle)} bytes)`);
     res.json({ ok: true, ref });
+    notify({ ref, product: PRODUCTS[product], version: version || '', message: message.slice(0, 300), hasEmail: !!email, unread: unread.get().n });
   });
 
   const adminRouter = express.Router();

@@ -192,3 +192,11 @@ in 15 minutes lock that username for a while.
   the app" can be answered. Cleared when that install's check-in works.
 - **What a phone sees here:** runs `/nearby` and `/directory` for any point
   (or a show's own pin with *Test here*).
+
+## Notifications for new support reports
+
+Put a webhook address (Home Assistant, for example) as the only line of
+`data/support-webhook.txt`. Every new report is then posted there as JSON:
+`ref`, `product`, `version`, `message` (the first 300 characters), `hasEmail`
+and `unread`. The report's log and the sender's email address are never sent.
+Without the file, nothing is sent. Test it with `node support-notify.js`.

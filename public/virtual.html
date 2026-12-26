@@ -44,6 +44,22 @@
   #list button:hover { background: rgba(255, 255, 255, .08); }
   #list small { color: var(--soft); display: block; }
   #turn { font-size: .92rem; }
+  .ib[aria-pressed=true]#words { background: var(--warm); color: #231703; }
+  #words { font-weight: 700; font-size: .95rem; padding: 0; }
+  #list { z-index: 1; }
+  /* The words being sung: in the sky, or above the controls (the owner picks). */
+  #lyrics { position: fixed; left: 50%; transform: translateX(-50%); width: min(92vw, 760px); text-align: center; pointer-events: none; text-shadow: 0 2px 10px #000, 0 0 3px #000, 0 0 22px rgba(0, 0, 0, .55); transition: opacity .35s; }
+  #lyrics.quiet { opacity: 0; }
+  #lyrics.sky { top: max(26px, calc(env(safe-area-inset-top) + 12px)); }
+  #lyrics.bar { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 86px); text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 12px #000, 0 0 24px rgba(0, 0, 0, .8); }
+  #lyNow { font-size: clamp(1.4rem, 3.4vw, 2.1rem); font-weight: 700; line-height: 1.25; text-wrap: balance; }
+  #lyNow span { transition: color .12s; }
+  #lyNow .sung { color: #ffd884; }
+  #lyNext { font-size: clamp(.95rem, 1.7vw, 1.1rem); line-height: 1.3; color: #c9d3ea; margin-top: .35rem; min-height: 1.3em; text-wrap: balance; }
+  @media (orientation: portrait) { #lyrics.sky { top: 9vh; } }
+  #hint:not([hidden]) ~ #lyrics.sky { top: 78px; }
+  #stick:not([hidden]) ~ #lyrics.bar { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 228px); }
+  @media (max-width: 480px) { #bar { gap: 6px; } #bar .ib { width: 40px; height: 40px; } }
   /* A phone held sideways: a slim bar that steps aside (virtual.js). */
   @media (orientation: landscape) and (max-height: 520px) {
     #bar { max-width: 540px; padding: 5px 8px 5px 12px; gap: 6px; bottom: max(8px, env(safe-area-inset-bottom)); border-radius: 12px; transition: opacity .3s, transform .3s; }
@@ -53,9 +69,14 @@
     #line { margin-top: 3px; }
     #list { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); max-height: calc(100% - 84px); }
     #stick { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); }
+    #lyrics.sky { top: max(8px, env(safe-area-inset-top)); }
+    #lyrics.bar, #stick:not([hidden]) ~ #lyrics.bar { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px); }
+    #stick:not([hidden]) ~ #lyrics { width: calc(100vw - 320px); }
+    #lyNow { font-size: 1.2rem; }
+    #lyNext { display: none; }
     #bar.away:not(:has(:focus-visible)) { opacity: 0; transform: translateY(16px); pointer-events: none; }
   }
-  @media (prefers-reduced-motion: reduce) { #bar { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { #bar, #lyrics { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -65,17 +86,19 @@
   <img id="cover" alt="" hidden>
   <div id="what"><div id="title"></div><div id="sub"></div><div id="line" hidden><i></i></div></div>
   <button class="ib" id="songs" title="Songs" aria-label="Songs" hidden><svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M19 5v11"/><circle cx="17" cy="17" r="2.4"/></svg></button>
+  <button class="ib" id="words" title="Show the lyrics" aria-label="Show the lyrics" aria-pressed="false" hidden>Aa</button>
   <button class="ib" id="mute" title="Mute" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5" style="display:none"/></svg></button>
   <button class="ib" id="walk" title="Walk around" aria-label="Walk around" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.2" r="1.7"/><path d="M12.6 8.2 9.4 10v3.4M12.6 8.2l-.8 5.6 3 2.8.8 4.4M11.8 13.8l-1.4 3.4-3 3.8M12.8 8.4l2.4 3 3 .8"/></svg></button>
   <button class="ib" id="center" title="Back to the starting view" aria-label="Back to the starting view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></button>
 </div>
 <div id="stick" hidden aria-hidden="true"><i></i></div>
 <div id="hint" role="status" hidden></div>
+<div id="lyrics" class="sky quiet" aria-hidden="true" hidden><div id="lyNow"></div><div id="lyNext"></div></div>
 <div id="pick" hidden><span id="pickT"></span><button id="pickB" hidden>Undo last</button><button id="pickD" hidden>Done</button><button id="pickX">Cancel</button></div>
 <div id="start" hidden><h1 id="hello"></h1><p id="intro"></p><button id="go">Watch the show</button><p id="turn" hidden>Turn your phone sideways to see the whole show.</p></div>
 <div id="msg" hidden><h1 id="msgT"></h1><p id="msgP"></p></div>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/virtual-scene.js?v=10"></script>
-<script src="/virtual.js?v=11"></script>
+<script src="/virtual.js?v=12"></script>
 </body>
 </html>

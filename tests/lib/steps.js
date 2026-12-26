@@ -1316,6 +1316,20 @@ const STEPS = [
   { doc: 'they look somewhere else in the virtual show', re: /^they look somewhere else in the virtual show$/i,
     fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.mouse.move(300, 200); await p.mouse.down(); await p.mouse.move(700, 120, { steps: 6 }); await p.mouse.up(); await eventually(async () => { const { view: v } = await p.evaluate(() => window.__virtual()); assert(v.yaw < 0, JSON.stringify(v)); }); } },
   { doc: 'they press the virtual show\'s reset button', re: /^they press the virtual show's reset button$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#center'); } },
+  { doc: 'the virtual show\'s lyrics go above the controls', re: /^the virtual show's lyrics go above the controls$/i,
+    fn: async (ctx) => { const s = (await adminOk(ctx, 'PUT', '/virtual', { lyrics: 'bar' })).settings; assert(s.lyrics === 'bar', JSON.stringify(s.lyrics)); } },
+  { doc: 'the virtual show offers lyrics but doesn\'t show them', re: /^the virtual show offers lyrics but doesn't show them$/i,
+    fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.waitForSelector('#words:not([hidden])', { timeout: 15000 }); assert(await p.locator('#lyrics').isHidden(), 'the lyrics are on by themselves'); } },
+  { doc: 'they press Aa in the virtual show', re: /^they press Aa in the virtual show$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#words'); } },
+  { doc: 'the virtual show has the words of "Song" above the controls', re: new RegExp(`^the virtual show has the words of ${q} above the controls$`, 'i'),
+    fn: async (ctx, song) => {
+      const p = ctx.pages.get('virtual show'), row = ctx.sp.db.prepare('SELECT lines_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      const want = JSON.parse(row.lines_json).map((l) => l.w.map((w) => w[2]).join(' '));
+      const id = ctx.sp.db.prepare('SELECT id FROM sequences WHERE name = ?').get(song).id;
+      const got = await p.evaluate((n) => fetch('/api/virtual/lyrics/' + n).then((r) => r.json()), id);
+      assert(JSON.stringify(got.lines.map((l) => l.w.map((w) => w[2]).join(' '))) === JSON.stringify(want), JSON.stringify(got));
+      assert(await p.locator('#lyrics.bar').count() === 1 && !(await p.evaluate(() => document.getElementById('lyrics').hidden)), 'the lyrics are not above the controls');
+    } },
   { doc: 'the show player goes quiet', re: /^the show player goes quiet$/i, fn: async (ctx) => { await new Promise((ok) => setTimeout(ok, 5500)); await ctx.player.call('POST', '/playing', { sequence: '' }); } },
   { doc: 'the virtual show runs "X" live, without sound, past its end', re: new RegExp(`^the virtual show runs ${q} live, without sound, past its end$`, 'i'),
     fn: async (ctx, n) => {

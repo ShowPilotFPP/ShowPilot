@@ -83,6 +83,21 @@ Scenario: The show opens with the owner's view, and the reset button goes back t
   And they press the virtual show's reset button
   Then the virtual show has the owner's view
 
+Scenario: Lyrics start off, and the Aa button shows them where the owner chose
+  Given the show has songs "Lyrics Test", "Bravo" and "Charlie"
+  And the show player has a layout and sequences for "Lyrics Test"
+  And the virtual show has the layout and the song "Lyrics Test"
+  And the virtual show is public and lets people pick songs
+  When the admin uploads the lyrics file "lyrics-test.xsq"
+  And lyrics are on
+  And the virtual show's lyrics go above the controls
+  And someone far away opens the virtual show
+  And they press Watch
+  And they pick "Lyrics Test" from the virtual show's list
+  Then the virtual show offers lyrics but doesn't show them
+  When they press Aa in the virtual show
+  Then the virtual show has the words of "Lyrics Test" above the controls
+
 Scenario: The owner's own house is what people see
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the virtual show is private

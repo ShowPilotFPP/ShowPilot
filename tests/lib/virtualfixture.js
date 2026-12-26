@@ -25,7 +25,7 @@ function buildMap() {
   model('LG Star', star(3589, 1436, 112)); model('LG Tree', tree(3597, 342, 1076, 278, 19, 25));
   [551, 1486, 3655, 5041].forEach((x, i) => model(`Flood ${i + 1}`, [[x, 1362]], 'RGB', 100));
   const channels = ch;
-  model('Big Matrix', Array.from({ length: 20500 }, (_, i) => [731 + i % 200, 1982 + Math.floor(i / 200)]));
+  model('Big Matrix', Array.from({ length: 25500 }, (_, i) => [731 + i % 200, 1982 + Math.floor(i / 200)]));
   return { text: out.join('\n') + '\n', models, channels };
 }
 

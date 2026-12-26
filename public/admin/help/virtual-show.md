@@ -100,4 +100,4 @@ Normally each prop is drawn at its **Pixel Size** from xLights, so a flood set t
 
 A flat xLights layout is stood up into a yard: props lower on your xLights picture come nearer. A 3D layout is used as it is.
 
-Very large matrices (over 20,000 pixels) aren't drawn.
+Matrices over 25,000 pixels aren't drawn, and all props together can have up to 80,000; past that, the largest are left out. A matrix over 20,000 pixels changes a little less often than the rest, because it's a lot to download: two of them can double what each visitor's device loads. If your visitors' connections or your upload speed can't keep up, make the matrix smaller in xLights.

@@ -195,7 +195,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin', 'show display': 'display' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin', 'show display': 'display', 'virtual show': 'virtual' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -1336,6 +1336,36 @@ const STEPS = [
       assert(Object.keys(pins).join() === 'Roof Line' && pins['Roof Line'].length === 2, `placed props: ${JSON.stringify(pins)}`);
       const got = await fetch(ctx.sp.base + '/api/virtual/model' + new URL(ctx.virtualUrl).search);
       assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(b), 'the page does not get the same model back');
+    } },
+  { doc: 'the admin unticks "A" and "B" from the virtual show\'s props   (each counts right away, and the list and the page stay where they are)', re: new RegExp(`^the admin unticks ${LIST} from the virtual show's props$`, 'i'),
+    fn: async (ctx, list) => {
+      const p = await openAdmin(ctx, 'virtual show'), all = names(list);
+      await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.click('#vsProps summary');
+      const at = () => p.evaluate(() => { const e = document.querySelector('.vs-props'); return { list: e.scrollTop, page: document.scrollingElement.scrollTop, same: !!e.sameOne }; });
+      await p.evaluate(() => { document.scrollingElement.scrollTop = 120; const e = document.querySelector('.vs-props'); e.scrollTop = 60; e.sameOne = true; });
+      const from = await at(); assert(from.list > 0 && from.page > 0, 'nothing to scroll: ' + JSON.stringify(from));
+      const stays = async (when) => { const now = await at(); assert(JSON.stringify(now) === JSON.stringify(from), `${when}: ${JSON.stringify(from)} became ${JSON.stringify(now)}`); };
+      // Clicked in the page, so that the browser itself doesn't scroll the list.
+      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.textContent.startsWith(name + ' (')).querySelector('input').click(), n);
+      const saved = (want) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.settings.hidden.sort().join() === want.slice().sort().join(), 'left out: ' + d.settings.hidden); }, { timeout: 5000 });
+      await click(all[0]); await stays('after a tick'); await saved(all.slice(0, 1)); await p.waitForTimeout(400); await stays('after saving');
+      for (const n of all.slice(1)) await click(n);
+      await saved(all); await p.waitForTimeout(6500); await stays('after a refresh');
+      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.textContent.replace(/ \(\d+\)$/, '')));
+      assert(off.sort().join() === all.slice().sort().join(), 'unticked: ' + off);
+    } },
+  { doc: 'the virtual show\'s preview stays in sight all the way down the page', re: /^the virtual show's preview stays in sight all the way down the page$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show');
+      for (const [width, height] of [[1400, 900], [390, 844]]) {
+        await p.setViewportSize({ width, height }); await p.waitForTimeout(600);
+        // The whole way, short of the end of the page itself.
+        for (const part of [0.3, 0.6, 0.9]) {
+          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { y: e.scrollTop, top: b.top, bottom: b.bottom, h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
+          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front, `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
+        }
+      }
+      await p.setViewportSize({ width: 1400, height: 900 });
     } },
   { doc: 'the virtual show plays the player\'s file "X" after the show | when nothing is playing   (30 s, no music, not a ShowPilot song)', re: new RegExp(`^the virtual show plays the player's file ${q} (after the show|when nothing is playing)$`, 'i'),
     fn: async (ctx, n, when) => {

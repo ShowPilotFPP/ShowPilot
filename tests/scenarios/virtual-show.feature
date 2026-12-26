@@ -114,3 +114,10 @@ Scenario: The owner's own house is what people see
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the virtual show is private
   Then the owner adds a 3D house to the virtual show, and a broken one is refused
+
+Scenario: Unticking props counts right away and leaves the list where it is, with the preview in sight
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  When the admin unticks "Candy Cane 2" and "Star 3" from the virtual show's props
+  Then the virtual show's preview stays in sight all the way down the page

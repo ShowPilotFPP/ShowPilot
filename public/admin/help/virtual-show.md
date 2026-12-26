@@ -6,13 +6,15 @@ It's a page of its own. Nothing is added to your viewer page; link to it from th
 
 ## Setting it up
 
-1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Untick props visitors shouldn't see, such as lights inside the house.
+1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Under **Which props to draw**, untick what visitors shouldn't see, such as lights inside the house. Each tick shows in the preview right away.
 2. **Add songs.** Add one song to try it, or **Add all songs**. All songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add all songs**.
 3. **Choose who can watch.** Off (only you, while signed in), people with the private link, or anyone.
 
 The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. Under a song you see which props no FPP has. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the full sequence to the show player.
 
-Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence.
+Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence. **Add all songs again** does every song in one go: it copies them again one after the other, while nothing is playing, and the copies you have keep working until the new ones are in.
+
+The preview stays in sight while you scroll, so you can see what a setting does as you change it.
 
 ## What people see
 

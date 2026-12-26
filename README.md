@@ -143,6 +143,8 @@ If you don't use any location features, plain HTTP is fine.
 | OS        | any modern Linux, macOS 11+, Windows 10+ | Linux for production |
 | FPP       | 10.0+ on a separate device (Pi, BeagleBone, etc.) — required by the ShowPilot plugin | latest stable |
 
+**Generating lyric tracks (optional):** automatic lyric timing needs more memory while it runs: 2 GB minimum, 4 GB recommended. With less than 3 GB it uses a lighter speech model, so the timing is less exact. Everything else runs fine on the amounts above.
+
 **Network:** ShowPilot listens on TCP port 3100 by default. The FPP plugin needs to reach this port. Visitors hit the same port (or whatever you front it with).
 
 ---

@@ -1247,6 +1247,18 @@ const STEPS = [
       await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
       await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
     } },
+  // ---- Page not found (lib/not-found.js) ----
+  { doc: 'a browser that opens "/x" gets | doesn\'t get the page-not-found page', re: new RegExp(`^a browser that opens ${q} (gets|doesn't get) the page-not-found page$`, 'i'),
+    fn: async (ctx, url, how) => {
+      const r = await fetch(ctx.sp.base + encodeURI(url), { headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } }), t = await r.text();
+      if (/^doesn/i.test(how)) return assert(r.status === 200 && !t.includes('<h1>Page not found</h1>'), `HTTP ${r.status}`);
+      assert(r.status === 404 && /text\/html/.test(r.headers.get('content-type')), `HTTP ${r.status} ${r.headers.get('content-type')}`);
+      assert(t.includes('<h1>Page not found</h1>') && t.includes('<a href="/">') && !t.includes('Cannot GET') && !t.includes('no-such-page') && !t.includes('<b>x'), t.slice(-300));
+    } },
+  { doc: 'the API answers "/api/x" with a JSON 404', re: new RegExp(`^the API answers ${q} with a JSON 404$`, 'i'),
+    fn: async (ctx, url) => { const r = await fetch(ctx.sp.base + url, { headers: { accept: 'text/html' } }), t = await r.text(); assert(r.status === 404 && t === '{"error":"Not found."}', `HTTP ${r.status}: ${t.slice(0, 200)}`); } },
+  { doc: 'a missing picture "/x.png" gets a short 404', re: new RegExp(`^a missing picture ${q} gets a short 404$`, 'i'),
+    fn: async (ctx, url) => { const r = await fetch(ctx.sp.base + url, { headers: { accept: 'image/avif,image/webp,*/*;q=0.8' } }), t = await r.text(); assert(r.status === 404 && t === 'Not found', `HTTP ${r.status}: ${t.slice(0, 200)}`); } },
   // ---- Virtual show (tests/lib/virtualfixture.js makes the fake player's files) ----
   { doc: 'the show player has a layout and sequences for "A" and "B"   (30 s songs: lights flash and sound beeps at every second)',
     re: new RegExp(`^the show player has a layout and sequences for ${LIST}$`, 'i'),

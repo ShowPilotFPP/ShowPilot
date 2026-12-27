@@ -1639,8 +1639,15 @@ const STEPS = [
   { doc: 'the virtual show\'s sound is N ms behind the show player   (give or take 150 ms)', re: /^the virtual show's sound is (\d+) ms behind the show player$/i,
     fn: async (ctx, ms) => eventually(async () => {
       const behind = await ctx.pages.get('virtual show').evaluate(async () => {
-        const j = await (await fetch('/api/virtual/state' + location.search, { cache: 'no-store' })).json();
-        return Math.round((j.live.pos + (j.serverNowMs - j.live.atMs) / 1000 - window.__virtual().pos) * 1000);
+        // The answer can wait a second for the page when drawing is slow (GitHub's
+        // machines have no graphics chip), and the show plays on meanwhile. The
+        // browser notes when it really came in: count from there.
+        const u = new URL('/api/virtual/state' + location.search, location.href); u.searchParams.set('t', Math.random());
+        performance.clearResourceTimings();
+        const j = await (await fetch(u, { cache: 'no-store' })).json(), now = performance.now(), pos = window.__virtual().pos;
+        let came; for (let i = 0; i < 40 && !came; i++) { came = performance.getEntriesByName(u.href)[0]; if (!came) await new Promise((ok) => setTimeout(ok, 25)); }
+        if (!came) throw new Error('the browser did not note when the answer came in');
+        return Math.round((j.live.pos + (j.serverNowMs - j.live.atMs + now - came.responseStart) / 1000 - pos) * 1000);
       });
       assert(Math.abs(behind - Number(ms)) <= 150, `it is ${behind} ms behind`);
     }, { timeout: 12000 }) },

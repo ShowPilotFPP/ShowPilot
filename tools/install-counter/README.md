@@ -86,6 +86,8 @@ in total.
 | `GET /` | Stats page: total, platforms, update channels, up to date, versions, trend, map and places |
 | `GET /api/stats` | The same numbers as JSON |
 | `GET /api/live` | Live updates for the stats page (Server-Sent Events; pushes new numbers whenever an install checks in) |
+| `GET /news.json` | News from ShowPilot: the messages showing now |
+| `GET /api/admin/news`, `POST /api/admin/news/save` `end` `delete` | Admin: news messages |
 | `POST /api/shows/checkin` | Listed show's once-a-minute check-in (directory) |
 | `POST /api/shows/remove` | Show whose owner turned listing off (directory) |
 | `GET /api/shows/nearby?lat=&lng=&radius_mi=` | Phone app: listed shows near a point (directory) |
@@ -178,7 +180,7 @@ session is an HttpOnly cookie for 14 days; 5 wrong passwords for a username
 in 15 minutes lock that username for a while.
 
 The page opens with how many shows are in the app and whether anything needs
-attention, then has five tabs (each has its own address, e.g. `/admin#support`):
+attention, then has six tabs (each has its own address, e.g. `/admin#support`):
 
 - **Shows:** a map, a search box, and one line per show that opens for its
   details and actions. States: *Playing now*, *Ready, not playing* (checking in),
@@ -188,10 +190,18 @@ attention, then has five tabs (each has its own address, e.g. `/admin#support`):
   words and what the owner should do (`explain()` in `admin/index.html` matches
   the refusal texts in `directory.js`: change both together), and listed shows
   that went quiet or whose daily address check is failing. A refusal clears when
-  that show's check-in works.
+  that show's check-in works. A refused install whose web address already
+  belongs to a listed show goes under *Copies* and isn't counted as needing
+  attention (usually a test install restored from the show's backup).
 - **Blocked:** hidden from the app; check-ins get `403` and the owner's ShowPilot
   shows "Not listed: this show was removed…". **Unblock** puts it straight back.
 - **Support reports:** read, copy, download, delete.
+- **News:** write, edit, stop or delete a message for the Dashboard of every
+  ShowPilot from 0.33.290-beta.89 on (`news.js`). It can be limited to some
+  platforms, end on a day, and have one https:// button. Installs read
+  `GET /news.json` about every 5 minutes while someone has the admin open; those
+  requests aren't logged or counted. Anyone who can sign in here can post to
+  every install, so keep the admin users few and their passwords strong.
 - **See what a phone sees:** runs `/nearby` and `/directory` for any point, or for
   a show with *See it as a phone does*.
 

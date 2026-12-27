@@ -291,6 +291,13 @@ router.get('/install-count', requireAdmin, (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// News from ShowPilot (lib/news.js): messages that apply to this install.
+router.get('/news', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try { res.json({ messages: await require('../lib/news').current() }); }
+  catch (e) { res.json({ messages: [] }); }
+});
+
 router.put('/config', requireAdmin, (req, res) => {
   const allowed = [
     'show_name',

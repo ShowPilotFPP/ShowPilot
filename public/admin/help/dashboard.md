@@ -10,6 +10,7 @@ Banners appear above the Dashboard only when there's something to act on:
 
 - **An update for the ShowPilot plugin in FPP is available.** Shows the installed and newest plugin versions, with a link to FPP's Plugin Manager. Click **Dismiss** to hide it until the next version comes out. If your plugin is too old to work properly with this ShowPilot, the banner turns red, says why, and can't be dismissed: update the plugin.
 - **A new ShowPilot version is available.** Click **What's new & update** (or **What's new**) to open [Settings › Updates](help:settings-updates), or **Dismiss** to hide it until the next one.
+- **News from ShowPilot.** A short message from the people who make ShowPilot. **Dismiss** hides it for good, on every device. ShowPilot reads the messages from installs.showpilot.dev while the admin is open; nothing about your show is sent, and your visitors never see them.
 - **Unread visitor messages.** Shows how many messages are waiting, and how many are waiting for the message wall. Click **Read them** to open [Messages](help:messages).
 
 ## Show control

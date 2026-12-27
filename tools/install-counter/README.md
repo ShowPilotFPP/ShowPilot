@@ -13,9 +13,12 @@ Cloudflare Tunnel.
 ## What an install sends
 
 ```json
-{ "id": "random-uuid", "product": "showpilot", "version": "0.33.266", "location": "off" }
+{ "id": "random-uuid", "product": "showpilot", "version": "0.33.266", "location": "off", "platform": "linux" }
 ```
 
+- `platform` (from v0.33.290-beta) is `windows`, `macos`, `linux` or `docker`,
+  and nothing more exact. Anything in a Docker container is `docker`. Installs
+  on older versions don't send it and count as "Not reported yet".
 - `id` is random and made on the install the first time; it identifies nothing.
 - `location` is the owner's choice in **Settings → General → Install count**:
   `off` (default), `country`, `region` (state/province) or `city` (town).
@@ -80,9 +83,11 @@ in total.
 | Path | What |
 |---|---|
 | `POST /ping` | Check-in from an install (204, no body) |
-| `GET /` | Stats page: totals, on Master, up to date, versions, map, countries, states, towns, trend |
+| `GET /` | Stats page: total, platforms, update channels, up to date, versions, trend, map and places |
 | `GET /api/stats` | The same numbers as JSON |
 | `GET /api/live` | Live updates for the stats page (Server-Sent Events; pushes new numbers whenever an install checks in) |
+| `GET /news.json` | News from ShowPilot: the messages showing now |
+| `GET /api/admin/news`, `POST /api/admin/news/save` `end` `delete` | Admin: news messages |
 | `POST /api/shows/checkin` | Listed show's once-a-minute check-in (directory) |
 | `POST /api/shows/remove` | Show whose owner turned listing off (directory) |
 | `GET /api/shows/nearby?lat=&lng=&radius_mi=` | Phone app: listed shows near a point (directory) |
@@ -174,21 +179,33 @@ check to a local server instead of the show's real address.
 session is an HttpOnly cookie for 14 days; 5 wrong passwords for a username
 in 15 minutes lock that username for a while.
 
-- **Shows:** every show on record with its state — *Live*, *Online* (checking
-  in, not playing), *Not checking in* (quiet 2.5 min – 1 day: still in the
-  app, shown as not live), *Dropped* (quiet over a day: out of the app,
-  deleted after 30 days) — plus version, pin, listing ID and a flag when the
-  daily ownership check is failing but the 2-day grace keeps it listed.
-- **Check:** runs live against the show: its `show-info` and listing ID, the
-  viewer page, and `/api/now-playing-audio` at its pin. Passing re-verifies the
-  listing.
-- **Remove:** takes it out now. If the owner still has listing on, it comes
-  back on its next check-in (about a minute).
-- **Block:** hides it from the app. Its check-ins get `403` and the owner's
-  ShowPilot shows "Not listed: this show was removed from the ShowPilot app
-  directory…". **Unblock** puts it straight back.
-- **Refused check-ins:** the latest refusal per install and why (bad web
-  address, ownership mismatch, show-info unreachable…), so "my show isn't in
-  the app" can be answered. Cleared when that install's check-in works.
-- **What a phone sees here:** runs `/nearby` and `/directory` for any point
-  (or a show's own pin with *Test here*).
+The page opens with how many shows are in the app and whether anything needs
+attention, then has six tabs (each has its own address, e.g. `/admin#support`):
+
+- **Shows:** a map, a search box, and one line per show that opens for its
+  details and actions. States: *Playing now*, *Ready, not playing* (checking in),
+  *Gone quiet* (2.5 min to 1 day without a check-in: still in the app, shown as
+  not live), *Out of the app* (quiet over a day; deleted after 30 days).
+- **Needs attention:** shows that were turned away, with the reason in plain
+  words and what the owner should do (`explain()` in `admin/index.html` matches
+  the refusal texts in `directory.js`: change both together), and listed shows
+  that went quiet or whose daily address check is failing. A refusal clears when
+  that show's check-in works. A refused install whose web address already
+  belongs to a listed show goes under *Copies* and isn't counted as needing
+  attention (usually a test install restored from the show's backup).
+- **Blocked:** hidden from the app; check-ins get `403` and the owner's ShowPilot
+  shows "Not listed: this show was removed…". **Unblock** puts it straight back.
+- **Support reports:** read, copy, download, delete.
+- **News:** write, edit, stop or delete a message for the Dashboard of every
+  ShowPilot from 0.33.290-beta.89 on (`news.js`). It can be limited to some
+  platforms, end on a day, and have one https:// button. Installs read
+  `GET /news.json` about every 5 minutes while someone has the admin open; those
+  requests aren't logged or counted. Anyone who can sign in here can post to
+  every install, so keep the admin users few and their passwords strong.
+- **See what a phone sees:** runs `/nearby` and `/directory` for any point, or for
+  a show with *See it as a phone does*.
+
+**Test this show** runs live against the show: its `show-info` and listing ID, the
+viewer page, and `/api/now-playing-audio` at its pin. Passing re-verifies the
+listing. **Remove** takes a show out now; if its owner still has listing on, it
+comes back on its next check-in (about a minute).

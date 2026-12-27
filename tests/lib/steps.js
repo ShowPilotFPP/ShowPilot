@@ -853,6 +853,11 @@ const STEPS = [
     fn: async (ctx, v) => {
       require('fs').writeFileSync(require('path').join(ctx.sp.app, 'data', 'test-release.json'), JSON.stringify({ stable: v }));
     } },
+  { doc: 'ShowPilot has news titled "Come say hello"',
+    re: new RegExp(`^ShowPilot has news titled ${q}$`, 'i'),
+    fn: async (ctx, v) => {
+      require('fs').writeFileSync(require('path').join(ctx.sp.app, 'data', 'test-news.json'), JSON.stringify({ messages: [{ id: 'test-1', title: v, text: 'A message.' }] }));
+    } },
   { doc: 'the show player switches the category "Kids" off | on',
     re: new RegExp(`^the show player switches the category ${q} (off|on)$`, 'i'),
     fn: async (ctx, name, onoff) => { await ctx.player.setCategory(name, onoff.toLowerCase() === 'on'); } },

@@ -6072,6 +6072,22 @@
         }).catch(() => {});
       } catch (_) { /* never in the way */ }
     }
+    // Make and model, for the same page. Android browsers hide it unless asked
+    // (https only); an iPad says it's a Mac, but has a touch screen.
+    let spPhoneTold = false;
+    function spTellPhone() {
+      if (spPhoneTold) return;
+      spPhoneTold = true;
+      try {
+        const u = navigator.userAgentData;
+        if (u && u.getHighEntropyValues && u.platform === 'Android') {
+          u.getHighEntropyValues(['model', 'platformVersion'])
+            .then((v) => spListenEvent({ event: 'phone', phone: { model: v.model, version: v.platformVersion } })).catch(() => {});
+        } else if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) {
+          spListenEvent({ event: 'phone', phone: { ipad: true } });
+        }
+      } catch (_) { /* the user agent will do */ }
+    }
     function spSoundStarted() {
       if (spOpened.told || !audioCtx || audioCtx.state !== 'running') return;
       spOpened.told = true;
@@ -7433,6 +7449,7 @@
         const result = await window._ofVerifyLocationForAudio();
         if (!result.allowed) {
           window._ofShowGateModal(result.reason);
+          spTellPhone();
           spListenEvent({ event: 'blocked' });
           return;
         }
@@ -7600,7 +7617,7 @@
     }
 
     function setMode(mode) {
-      if (mode === 'open' && panelMode === 'closed') { spOpened.at = performance.now(); spOpened.told = false; }
+      if (mode === 'open' && panelMode === 'closed') { spOpened.at = performance.now(); spOpened.told = false; spTellPhone(); }
       panelMode = mode;
       // Sticky panel takes ~75px height — push body content up so sticky doesn't
       // cover footer content the user scrolls to. Restored when panel closes/minimizes.

@@ -110,7 +110,7 @@ To sort by something else, click a column heading. Click it again to reverse the
 | `audience.csv` | The visitor charts, set up as they are on the page (night by night or typical night, detail and show hours). |
 | `summary.csv` | The Today, range and All time boxes. |
 | `phone-listeners.csv` | Phones that opened the player and the most at once, per day. |
-| `listening.csv` | Every time a phone listened: when it started and stopped, the kind of phone, and how long sound took. |
+| `listening.csv` | Every time a phone listened: when it started and stopped, the phone, its system and browser, and how long sound took. |
 | `went-through.csv` | How many requests and votes went through, and why the others didn't. |
 | `requests.csv`, `votes.csv`, `plays.csv` | Every request, vote and song played, one per line. |
 | `README.txt` | The dates, the time zone and what each file holds. |
@@ -140,7 +140,7 @@ Pick a night at the top right, or step through them with the arrows. A night run
 
 ### With you right now
 
-One line per phone with the player open: what kind of phone, since when, a block for each song it has heard, and how its sound is doing. Click a phone to see its visit, with the songs and times.
+One line per phone with the player open: its make and model, system and browser, since when, a block for each song it has heard, and how its sound is doing. Click a phone to see its visit, with the songs and times.
 
 | It says | It means |
 |---|---|
@@ -161,6 +161,21 @@ Each bar is one song, as wide as the song is long and as tall as the number of p
 
 How many phones opened your page that night, tapped Listen on Phone, and heard the show, and why some never got sound. **How long they waited** is measured from the player opening to the first sound.
 
+### Phones and browsers
+
+**What phones they have** counts the phones that heard the show that night by make and model. **What they opened your page in** counts browsers and apps; the amber part tapped Listen on Phone and never got sound, so a browser that has trouble stands out.
+
+How much a phone tells depends on the phone:
+
+| Phone | What you see |
+|---|---|
+| Android in Chrome, Samsung Internet or Edge | Make and model, when your page is opened over https. |
+| Android in Firefox | Usually just **Android phone**. |
+| iPhone | Just **iPhone**: Apple doesn't tell websites the model. Facebook and Instagram often do. |
+| The ShowPilot app | **iPhone** or **Android phone**. |
+
+A model without a name ShowPilot knows is shown by its code. Visits from before v0.33.290-beta.84 only know the kind of phone and the browser.
+
 ### Songs that hold a crowd
 
 Of the phones that were there for a song, how many stayed to the end, for this night, the last 30 nights or every night. Leaving in the last 5 seconds counts as staying.
@@ -171,6 +186,6 @@ Of the phones that were there for a song, how many stayed to the end, for this n
 
 Phones and the most at once, for every night. Click one to see it above.
 
-Listening history is kept for good, so you can compare seasons. Nights from before v0.33.290-beta.81 have only the day's totals, and only as far back as they were still kept (90 days). What's stored is the kind of phone and when it listened: no name, address, network or location.
+Listening history is kept for good, so you can compare seasons. Nights from before v0.33.290-beta.81 have only the day's totals, and only as far back as they were still kept (90 days). What's stored is the phone's make and model, its system and browser, and when it listened: no name, address, network or location.
 
 For more on phone audio, see [Phone audio, start to finish](help:phone-audio).

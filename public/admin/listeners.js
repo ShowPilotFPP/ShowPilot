@@ -93,7 +93,8 @@ body:not(.ui-new) #listenRoot { margin-top: 1rem; }
 #listenRoot .ls-phone > button { width: 100%; min-height: 44px; padding: .4rem 0; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .3rem 1rem; box-shadow: none; }
 #listenRoot .ls-phone > button:hover { background: var(--bg-tertiary); }
 #listenRoot .ls-phone > button:focus-visible, .ls-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ls-dev { flex: 0 1 200px; font-weight: 600; }
+.ls-dev { flex: 0 1 240px; line-height: 1.35; } .ls-dev b, .ls-dev small { display: block; } .ls-dev b { font-weight: 600; } .ls-dev small { font-size: .85rem; color: var(--text-muted); }
+.ls-split { display: flex; gap: 2px; margin-top: .3rem; } .ls-split i { height: 10px; border-radius: 4px; }
 .ls-since { flex: 0 0 125px; white-space: nowrap; color: var(--text-muted); }
 .ls-blocks { flex: 1 1 160px; min-width: 0; display: flex; flex-wrap: wrap; gap: 3px; }
 .ls-blocks i { width: 16px; height: 13px; border-radius: 3px; background: var(--rgb-blue); opacity: .55; }
@@ -168,12 +169,13 @@ body:not(.ui-new) #listenRoot { margin-top: 1rem; }
     together: ['With the lights', 'var(--status-success)'], 'catching-up': ['Catching up', 'var(--status-warning)'], quiet: ['Paused, or just quiet', 'var(--text-muted)'],
     loading: ['Loading the song', 'var(--text-muted)'], idle: ['Waiting for a song', 'var(--text-muted)'], blocked: ['Too far away', 'var(--status-warning)'],
   };
+  const browserOf = (p) => (/ app$/.test(p.browser) ? 'the ' : '') + p.browser + (p.version ? ' ' + p.version : '');
   function visitStory(p) {
     const mins = Math.max(1, Math.round((data.now - p.since) / 60000));
     const wait = p.waitMs === null ? '' : ' and heard the show ' + (p.waitMs / 1000).toFixed(1) + ' seconds later';
     const end = { together: ' Its sound is in time with the lights.', 'catching-up': ' Its sound is a little off, and the player is easing it back.', quiet: ' It hasn’t reported its timing for a bit: paused, screen locked, or a song just started.',
       loading: ' No sound yet: the song is still loading.', idle: ' No song with sound has played since.', blocked: ' The location check turned it away.' }[p.state];
-    return 'Opened the player at ' + clock(p.since) + wait + '. Here for ' + count(mins, 'minute') + '.' + end;
+    return p.model + (p.system ? ' on ' + p.system : '') + ', using ' + browserOf(p) + '. Opened the player at ' + clock(p.since) + wait + '. Here for ' + count(mins, 'minute') + '.' + end;
   }
   function nowCard() {
     if (!data.tonight) return null;
@@ -182,7 +184,7 @@ body:not(.ui-new) #listenRoot { margin-top: 1rem; }
       const st = STATES[p.state];
       return h('div', { class: 'ls-phone' },
         h('button', { type: 'button', 'data-phone': p.id, 'aria-expanded': open ? 'true' : 'false', onclick: () => { openPhone = open ? null : p.id; render(); } },
-          h('span', { class: 'ls-dev' }, p.device), h('span', { class: 'ls-since' }, 'since ' + clock(p.since)),
+          h('span', { class: 'ls-dev' }, h('b', null, p.model), h('small', null, [p.system, p.browser + (p.version ? ' ' + p.version : '')].filter(Boolean).join(', '))), h('span', { class: 'ls-since' }, 'since ' + clock(p.since)),
           h('span', { class: 'ls-blocks', 'aria-hidden': 'true' }, p.songs.slice(-40).map((s) => h('i', { class: s.playing ? 'on' : null, title: s.title }))),
           h('span', { class: 'ls-n' }, count(p.songs.length, 'song')), h('span', { class: 'ls-state', style: 'color:' + st[1] }, st[0])),
         open ? h('div', { class: 'ls-visit' }, h('p', null, visitStory(p)),
@@ -294,6 +296,29 @@ body:not(.ui-new) #listenRoot { margin-top: 1rem; }
     return h('div', { class: 'ls-two' }, page, wait);
   }
 
+  function deviceCards() {
+    if (!data.models.length && !data.browsers.length) return null;
+    // The most common ones; the rest together.
+    const some = (list, max) => {
+      if (list.length <= max) return list;
+      const rest = list.slice(max - 1);
+      return list.slice(0, max - 1).concat({ name: count(rest.length, 'other'), heard: rest.reduce((n, r) => n + r.heard, 0), missed: rest.reduce((n, r) => n + r.missed, 0) });
+    };
+    const models = some(data.models, 12);
+    const browsers = some(data.browsers, 12);
+    const mTop = Math.max(1, ...models.map((r) => r.heard));
+    const bTop = Math.max(1, ...browsers.map((r) => r.heard + r.missed));
+    const bar = (n, top, color) => (n ? h('i', { style: 'width:' + (n / top * 98).toFixed(1) + '%;background:var(--rgb-' + color + ')' }) : null);
+    const phones = card(head('What phones they have', 'Phones that heard the show, by make and model.'),
+      models.map((r) => h('div', { class: 'ls-line' }, h('div', null, h('span', null, r.name), h('strong', null, r.heard)), h('div', { class: 'ls-split' }, bar(r.heard, mTop, 'blue')))),
+      models.some((r) => r.name === 'iPhone') ? h('p', { class: 'ls-sub ls-note' }, 'Apple doesn’t tell websites which iPhone it is, so most just say iPhone.') : null);
+    const inWhat = card(head('What they opened your page in', 'Green heard the show. Amber tapped Listen and never got sound.'),
+      browsers.map((r) => h('div', { class: 'ls-line' }, h('div', null, h('span', null, r.name), h('span', null, r.missed ? h('span', { style: 'color:var(--status-warning);margin-right:.75rem' }, r.missed + ' without sound') : null, h('strong', null, r.heard))),
+        h('div', { class: 'ls-split' }, bar(r.heard, bTop, 'green'), bar(r.missed, bTop, 'amber')))),
+      browsers.some((r) => r.missed) ? h('p', { class: 'ls-sub ls-note' }, 'A browser with a lot of amber is worth trying on your own phone.') : null);
+    return h('div', { class: 'ls-two', id: 'listenDevices' }, phones, inWhat);
+  }
+
   function songsCard() {
     const rows = (songList || []).slice().sort((x, y) => (order() === 'best' ? y.stayed - x.stayed : x.stayed - y.stayed) || y.heard - x.heard);
     const side = h('div', { style: 'display:flex;flex-wrap:wrap;gap:.5rem 1rem' },
@@ -317,7 +342,7 @@ body:not(.ui-new) #listenRoot { margin-top: 1rem; }
         h('thead', null, h('tr', null, h('th', { style: 'text-align:left' }, 'Night'), h('th', { class: 'num' }, 'Phones'), h('th', { class: 'num', title: 'Most phones listening at the same time' }, 'Most at once'))),
         h('tbody', null, shown.map((n) => h('tr', null, h('td', null, h('button', { type: 'button', class: 'vctl-link', onclick: () => { goNight(n.night); root().scrollIntoView({ block: 'start' }); } }, dayText(n.night, { year: 'numeric' }))),
           h('td', { class: 'num' }, n.phones), h('td', { class: 'num' }, n.peak))))),
-      h('p', { class: 'ls-sub ls-note' }, 'Kept for good, so you can compare seasons. Only the kind of phone and when it listened is stored, nothing about who it was. Phones signed in to this admin aren’t counted.'));
+      h('p', { class: 'ls-sub ls-note' }, 'Kept for good, so you can compare seasons. Only the phone’s make and model, its browser and when it listened are stored, nothing about who it was. Phones signed in to this admin aren’t counted.'));
   }
 
   const root = () => document.getElementById('listenRoot');
@@ -330,7 +355,7 @@ body:not(.ui-new) #listenRoot { margin-top: 1rem; }
     // Polling redraws the page: leave an open list or a tooltip alone, and keep the focus.
     const f = document.activeElement;
     const keep = f && r.contains(f) ? (f.id ? '#' + f.id : f.dataset.phone ? '[data-phone="' + f.dataset.phone + '"]' : f.dataset.song ? '[data-song="' + f.dataset.song + '"]' : null) : null;
-    r.replaceChildren(...[headCard(), nowCard(), chartCard(), soundCards(), songsCard(), nightsCard()].filter(Boolean));
+    r.replaceChildren(...[headCard(), nowCard(), chartCard(), soundCards(), deviceCards(), songsCard(), nightsCard()].filter(Boolean));
     if (keep) { const e = r.querySelector(keep); if (e) e.focus({ preventScroll: true }); }
   }
   const busy = () => { const r = root(); return !!r && (r.querySelector('.ls-tip') || (document.activeElement && document.activeElement.tagName === 'SELECT' && r.contains(document.activeElement))); };

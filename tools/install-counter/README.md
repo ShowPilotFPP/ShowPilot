@@ -177,21 +177,25 @@ check to a local server instead of the show's real address.
 session is an HttpOnly cookie for 14 days; 5 wrong passwords for a username
 in 15 minutes lock that username for a while.
 
-- **Shows:** every show on record with its state — *Live*, *Online* (checking
-  in, not playing), *Not checking in* (quiet 2.5 min – 1 day: still in the
-  app, shown as not live), *Dropped* (quiet over a day: out of the app,
-  deleted after 30 days) — plus version, pin, listing ID and a flag when the
-  daily ownership check is failing but the 2-day grace keeps it listed.
-- **Check:** runs live against the show: its `show-info` and listing ID, the
-  viewer page, and `/api/now-playing-audio` at its pin. Passing re-verifies the
-  listing.
-- **Remove:** takes it out now. If the owner still has listing on, it comes
-  back on its next check-in (about a minute).
-- **Block:** hides it from the app. Its check-ins get `403` and the owner's
-  ShowPilot shows "Not listed: this show was removed from the ShowPilot app
-  directory…". **Unblock** puts it straight back.
-- **Refused check-ins:** the latest refusal per install and why (bad web
-  address, ownership mismatch, show-info unreachable…), so "my show isn't in
-  the app" can be answered. Cleared when that install's check-in works.
-- **What a phone sees here:** runs `/nearby` and `/directory` for any point
-  (or a show's own pin with *Test here*).
+The page opens with how many shows are in the app and whether anything needs
+attention, then has five tabs (each has its own address, e.g. `/admin#support`):
+
+- **Shows:** a map, a search box, and one line per show that opens for its
+  details and actions. States: *Playing now*, *Ready, not playing* (checking in),
+  *Gone quiet* (2.5 min to 1 day without a check-in: still in the app, shown as
+  not live), *Out of the app* (quiet over a day; deleted after 30 days).
+- **Needs attention:** shows that were turned away, with the reason in plain
+  words and what the owner should do (`explain()` in `admin/index.html` matches
+  the refusal texts in `directory.js`: change both together), and listed shows
+  that went quiet or whose daily address check is failing. A refusal clears when
+  that show's check-in works.
+- **Blocked:** hidden from the app; check-ins get `403` and the owner's ShowPilot
+  shows "Not listed: this show was removed…". **Unblock** puts it straight back.
+- **Support reports:** read, copy, download, delete.
+- **See what a phone sees:** runs `/nearby` and `/directory` for any point, or for
+  a show with *See it as a phone does*.
+
+**Test this show** runs live against the show: its `show-info` and listing ID, the
+viewer page, and `/api/now-playing-audio` at its pin. Passing re-verifies the
+listing. **Remove** takes a show out now; if its owner still has listing on, it
+comes back on its next check-in (about a minute).

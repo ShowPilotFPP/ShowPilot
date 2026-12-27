@@ -2207,7 +2207,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.82</span>
+        <span class="app-version">v0.33.290-beta.83</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -6336,6 +6336,18 @@
           statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-success">Up to date</span></div>`;
         }
 
+        // An update that didn't start and was undone (Windows installs).
+        if (data.updateProblem && data.updateProblem.message) {
+          statusHtml += `<div style="margin-top: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--status-danger); border-radius: 8px; background: var(--status-danger-soft);">
+            ${escapeHtml(data.updateProblem.message)}
+            <div class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">${escapeHtml(new Date(data.updateProblem.at).toLocaleString())}</div></div>`;
+        }
+        if (data.needsWindowsInstaller) {
+          statusHtml += `<div class="muted" style="font-size: 0.85rem; margin-top: 0.5rem;">
+            This copy was set up by hand, so it can't update itself. In-app updates on Windows need ShowPilot installed with its Windows installer.
+          </div>`;
+        }
+
         // Deployment-specific notes.
         if (data.isDocker) {
           statusHtml += `<div class="muted" style="font-size: 0.85rem; margin-top: 0.5rem;">
@@ -6424,6 +6436,21 @@
         box.innerHTML = `<div style="color: var(--status-danger);">Could not load update status: ${escapeHtml(err.message)}</div>`;
         actionRow.style.display = 'flex';
       }
+    }
+
+    // After an update or rollback: reload once the server answers again. It's
+    // usually back within 8 seconds; an update that has to be undone takes longer.
+    function reloadWhenBack(status) {
+      const began = Date.now();
+      const tick = async () => {
+        let up = false;
+        try { up = (await fetch('/api/admin/updates/notice', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(5000) })).status < 500; } catch (e) { /* not back yet */ }
+        if (up) { location.reload(); return; }
+        const s = Math.round((Date.now() - began) / 1000);
+        if (status) status.textContent = s < 300 ? 'Waiting for the server to come back… (' + s + ' s)' : 'The server still isn\'t answering. Check that ShowPilot is running, then reload this page.';
+        setTimeout(tick, 2000);
+      };
+      setTimeout(tick, 8000);
     }
 
     async function checkForUpdates() {
@@ -6712,7 +6739,8 @@
         }
         // Done: the server came back (a new process has no update in progress).
         if (!p.running && (wentAway || !p.startedAt || (p.version && p.version !== from))) {
-          status.textContent = 'Updated to v' + p.version + '. Reloading…';
+          // The same version back: a rebuilt beta, or an update that was undone (the page says so).
+          status.textContent = (p.version !== from ? 'Updated to v' + p.version : 'ShowPilot is back') + '. Reloading…';
           setTimeout(() => location.reload(), 1200);
           return;
         }
@@ -6787,7 +6815,7 @@
           return;
         }
         status.textContent = data.message + ' This page will reload in a moment…';
-        setTimeout(() => { location.reload(); }, 8000);
+        reloadWhenBack(status);
       } catch (err) {
         status.textContent = 'Rollback failed: ' + err.message;
         rollbackBtn.disabled = false;

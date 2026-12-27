@@ -1,0 +1,17 @@
+<!-- ShowPilot's Windows service (run by WinSW, https://github.com/winsw/winsw, MIT license). -->
+<service>
+  <id>ShowPilot</id>
+  <name>ShowPilot</name>
+  <description>Light show viewer control server. Admin page: http://localhost:3100/admin/</description>
+  <executable>%BASE%\..\runtime\node.exe</executable>
+  <arguments>"%BASE%\..\versions\launcher.js" --root "%BASE%\..\versions" --data "%ProgramData%\ShowPilot\data"</arguments>
+  <workingdirectory>%BASE%\..\versions</workingdirectory>
+  <startmode>Automatic</startmode>
+  <stoptimeout>25 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <logpath>%ProgramData%\ShowPilot\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>3</keepFiles>
+  </log>
+</service>

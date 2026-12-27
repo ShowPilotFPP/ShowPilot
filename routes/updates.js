@@ -107,6 +107,10 @@ async function buildStatusResponse({ force }) {
     updaterAvailable: updater.isUpdaterAvailable(),
     supervisor: supervisor.detectSupervisor(),
     isDocker: supervisor.detectSupervisor() === 'docker',
+    // Windows without the installer: no in-app updates.
+    needsWindowsInstaller: updater.needsWindowsInstaller(),
+    // The last update didn't start and was undone (Windows installs): { message, target, at }.
+    updateProblem: updater.lastProblem(),
     isDemoMode: !!config.demoMode,
     lastCheckAt: check.at ? new Date(check.at).toISOString() : null,
     lastCheckError: check.error || null,

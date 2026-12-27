@@ -8,9 +8,11 @@
 // Meant to sit behind a Cloudflare Tunnel (see README.md).
 //
 // What a check-in contains:  a random install ID, the product name, the
-//                            version, and the owner's map choice:
-//                            off | country | region | city.
-// What we store:             a SHA-256 hash of the ID, product, version,
+//                            version, the owner's map choice (off |
+//                            country | region | city) and, from newer
+//                            versions, the platform: windows | macos |
+//                            linux | docker (nothing more exact).
+// What we store:             a SHA-256 hash of the ID, product, version, platform,
 //                            last-seen date, and — ONLY at the level the
 //                            owner opted into — country, state and town,
 //                            read from Cloudflare's visitor-location
@@ -39,6 +41,7 @@ const STATS_KEY = process.env.STATS_KEY || ''; // set to make the stats page pri
 
 const PRODUCTS = ['showpilot'];
 const RETIRED = ['showpilot-lite']; // still answered 204, never stored
+const PLATFORMS = ['windows', 'macos', 'linux', 'docker']; // anything else counts as not reported
 const LEVELS = new Set(['off', 'country', 'region', 'city']);
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,5}(-[0-9A-Za-z.]{1,20})?$/;
@@ -71,6 +74,8 @@ CREATE TABLE IF NOT EXISTS daily (
 );
 `);
 
+if (!db.prepare("SELECT 1 FROM pragma_table_info('installs') WHERE name = 'platform'").get()) db.exec('ALTER TABLE installs ADD COLUMN platform TEXT');
+
 // Retired products: forget their installs and trend lines.
 db.prepare(`DELETE FROM installs WHERE product NOT IN (${PRODUCTS.map(() => '?').join(',')})`).run(...PRODUCTS);
 db.prepare(`DELETE FROM daily WHERE product NOT IN (${PRODUCTS.map(() => '?').join(',')}, 'master')`).run(...PRODUCTS);
@@ -98,9 +103,9 @@ function newer(a, b) {
 }
 
 const upsert = db.prepare(`
-  INSERT INTO installs (id_hash, product, version, country, region, city, lat, lon, first_seen, last_seen)
-  VALUES (@id_hash, @product, @version, @country, @region, @city, @lat, @lon, @now, @now)
-  ON CONFLICT(id_hash) DO UPDATE SET product = @product, version = @version, country = @country,
+  INSERT INTO installs (id_hash, product, version, platform, country, region, city, lat, lon, first_seen, last_seen)
+  VALUES (@id_hash, @product, @version, @platform, @country, @region, @city, @lat, @lon, @now, @now)
+  ON CONFLICT(id_hash) DO UPDATE SET product = @product, version = @version, platform = @platform, country = @country,
     region = @region, city = @city, lat = @lat, lon = @lon, last_seen = @now`);
 
 // Cloudflare headers may be percent-encoded for non-ASCII names.
@@ -157,6 +162,9 @@ function getStats() {
     if (!latest[c] || newer(r.version, latest[c])) latest[c] = r.version;
   }
   const upToDate = byVersion.reduce((a, r) => a + (latest[channelOf(r.version)] === r.version ? r.n : 0), 0);
+  // Versions from before the platform was sent count as unknown.
+  const platforms = Object.fromEntries([...PLATFORMS, 'unknown'].map(p => [p, 0]));
+  for (const r of db.prepare("SELECT COALESCE(platform, 'unknown') AS p, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY p").all(since30)) platforms[r.p] = r.n;
   const countries = {}; let countryHidden = 0;
   for (const r of db.prepare("SELECT COALESCE(country, '') AS country, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY country ORDER BY n DESC").all(since30)) {
     if (r.country) countries[r.country] = r.n; else countryHidden += r.n;
@@ -168,6 +176,7 @@ function getStats() {
     activeLast7Days: db.prepare('SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?').get(now - 7 * DAY).n,
     seenThisYear: db.prepare('SELECT COUNT(*) AS n FROM installs').get().n,
     products,
+    platforms,
     channels,
     latest,
     upToDate,
@@ -208,9 +217,10 @@ app.post('/ping', express.json({ limit: '1kb' }), (req, res) => {
   if (!ID_RE.test(id) || !PRODUCTS.includes(product)) return res.status(400).end();
   const version = VERSION_RE.test(String(b.version || '')) ? String(b.version) : null;
   const level = LEVELS.has(b.location) ? b.location : 'off';
+  const platform = PLATFORMS.includes(b.platform) ? b.platform : null;
   const id_hash = crypto.createHash('sha256').update('showpilot-install:' + id).digest('hex');
   // Lowering or turning off the map option clears the extra detail on this check-in.
-  upsert.run({ id_hash, product, version, ...locationFor(req, level), now: Math.floor(Date.now() / 1000) });
+  upsert.run({ id_hash, product, version, platform, ...locationFor(req, level), now: Math.floor(Date.now() / 1000) });
   res.status(204).end();
   pushSoon();
 });

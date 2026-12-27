@@ -3,74 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShowPilot Installs</title>
+<title>ShowPilot installs</title>
+<meta name="description" content="How many ShowPilot installs are running, what they run on, and where they are.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0a0d14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter+Tight:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="jsvectormap.min.css">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--text:#16181d;--muted:#5d6470;--line:#e3e6eb;--accent:#2563eb;--accent2:#d97706;--map-empty:#e6e9ee}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1115;--card:#171a21;--text:#e8eaef;--muted:#9aa2b1;--line:#2a2f3a;--accent:#60a5fa;--accent2:#fbbf24;--map-empty:#262b35}}
-:root[data-theme="dark"]{--bg:#0f1115;--card:#171a21;--text:#e8eaef;--muted:#9aa2b1;--line:#2a2f3a;--accent:#60a5fa;--accent2:#fbbf24;--map-empty:#262b35}
+/* Same look as showpilot.dev. */
+:root{--bg:#0a0d14;--card:#11161f;--ink:#f4ecdb;--dim:#b6b09c;--line:rgba(244,236,219,.10);--line-2:rgba(244,236,219,.18);--warm:#ffb155;--track:#1e2532;--map:#232b3a;
+  --linux:#ffb155;--docker:#5aa9ff;--windows:#2dc28a;--macos:#f07ab0;--unknown:#8d8b82;
+  --serif:"Fraunces",Georgia,serif;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:1040px;margin:0 auto;padding:28px 16px 48px}
-h1{font-size:1.5rem;margin:0 0 4px}
-.sub{color:var(--muted);margin:0 0 24px;font-size:.9rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
-.kpi .label{color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
-.kpi .value{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
-.kpi .note{color:var(--muted);font-size:.8rem}
-h2{font-size:1rem;margin:0 0 12px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
-@media (max-width:720px){.two{grid-template-columns:1fr}}
-table{width:100%;border-collapse:collapse;font-size:.9rem}
-td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
-th{color:var(--muted);font-weight:500;font-size:.8rem}
-td.n{text-align:right;font-variant-numeric:tabular-nums}
-#map{height:420px;margin-bottom:8px}
-@media (max-width:720px){#map{height:260px}}
-.muted{color:var(--muted);font-size:.85rem}
-.scroll{max-height:320px;overflow:auto}
-svg text{fill:var(--muted);font-size:11px}
-.live{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted);margin-left:8px;vertical-align:middle;font-weight:500}
-.live i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-.live.on i{background:#16a34a;box-shadow:0 0 0 0 rgba(22,163,74,.6);animation:pulse 2s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.6)}70%{box-shadow:0 0 0 8px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
-.bump{animation:bump 1.2s ease-out}
-@keyframes bump{0%{color:var(--accent);transform:scale(1.15)}100%{color:inherit;transform:scale(1)}}
-.kpi .value{display:inline-block;transform-origin:left center}
-@media (prefers-reduced-motion: reduce){.live.on i,.bump{animation:none}}
+body{margin:0;background:radial-gradient(900px 480px at 50% -120px,rgba(255,177,85,.13),transparent 70%) no-repeat var(--bg);color:var(--ink);font:16px/1.55 "Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--warm)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.bar-top{display:flex;justify-content:space-between;align-items:center;padding-top:20px;padding-bottom:20px}
+.brand{font:600 21px/1 var(--serif);letter-spacing:-.02em;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand img{width:28px;height:28px}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--unknown)}
+.live.on i{background:#2dc28a;animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(45,194,138,.6)}70%,100%{box-shadow:0 0 0 8px rgba(45,194,138,0)}}
+
+.hero{text-align:center;padding-top:44px;padding-bottom:56px}
+h1{margin:0;font:500 clamp(24px,3.6vw,36px)/1.15 var(--serif);letter-spacing:-.02em}
+.big{display:block;font-size:clamp(112px,19vw,196px);line-height:.95;font-weight:500;letter-spacing:-.05em;color:var(--warm);font-variant-numeric:lining-nums;text-shadow:0 0 70px rgba(255,177,85,.35)}
+.lead{margin:12px 0 0;color:var(--dim);font-size:18px}
+.lights{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;max-width:760px;margin:40px auto 0;padding:0;list-style:none}
+.lights li{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 14px 1px var(--c);animation:twinkle 4s ease-in-out infinite;animation-delay:var(--d)}
+.lights li.off{box-shadow:none;opacity:.55;animation:none}
+.lights.many{gap:8px}.lights.many li{width:8px;height:8px}
+@keyframes twinkle{50%{opacity:.5}}
+.key{color:var(--dim);font-size:14px;margin:22px 0 0}
+
+main{display:grid;gap:20px;padding-bottom:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;min-width:0}
+h2{margin:0 0 20px;font:500 26px/1.15 var(--serif);letter-spacing:-.02em}
+.say{margin:0 0 14px;color:var(--dim)}.say b{color:var(--ink);font-weight:600}
+.bars{display:grid;gap:18px}
+.bar .t{display:flex;align-items:baseline;gap:10px}
+.bar .t b{font-weight:600;flex:1}
+.bar .t span{font:500 24px/1 var(--serif);font-variant-numeric:lining-nums tabular-nums}
+.bar .d{color:var(--dim);font-size:14px}
+.r{height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin-top:8px}
+.r i{display:block;height:100%;border-radius:4px;background:var(--c,var(--warm));transition:width .6s}
+.bar.dim b,.bar.dim span{color:var(--dim)}
+.fine{color:var(--dim);font-size:14px;margin:18px 0 0}
+.fresh{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--warm);font-size:15px;padding:4px 0;border-radius:4px}
+summary:focus-visible,a:focus-visible{outline:2px solid var(--warm);outline-offset:3px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:8px}
+td,th{padding:8px 8px 8px 0;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+td.n,th.n{text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
+.muted{color:var(--dim)}
+svg.chart{display:block}
+svg.chart text{fill:var(--dim);font-size:13px}
+#map{height:430px;margin:4px 0 22px}
+.jvm-zoom-btn{background:var(--track)!important;color:var(--ink)!important;border-radius:6px!important}
+.places{columns:2;column-gap:44px}
+.places.one{columns:1}
+.places section{break-inside:avoid;margin-bottom:24px}
+.places h3{font:500 20px/1.2 var(--serif);margin:0;display:flex;justify-content:space-between;border-bottom:1px solid var(--line-2);padding-bottom:8px}
+.places ul{list-style:none;margin:6px 0 0;padding:0}
+.places li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:15px;font-variant-numeric:tabular-nums}
+.places small{color:var(--dim);display:block;font-size:14px}
+footer{border-top:1px solid var(--line);margin-top:24px;padding:32px 0 48px;color:var(--dim);font-size:14px}
+footer h2{font-size:20px;color:var(--ink);margin-bottom:10px}
+footer p{max-width:76ch;margin:0 0 12px}
+.big.bump{animation:bump 1.2s ease-out}
+@keyframes bump{0%{transform:scale(1.06);text-shadow:0 0 110px rgba(255,177,85,.9)}}
+@media (max-width:760px){.two{grid-template-columns:1fr}.places{columns:1}.card{padding:22px 20px}#map{height:220px}.hero{padding-top:20px;padding-bottom:40px}.lead{font-size:16.5px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<main>
-  <h1>ShowPilot installs <span class="live" id="live" title="Updates as installs check in"><i></i><span id="liveText">Connecting…</span></span></h1>
-  <p class="sub" id="sub">Loading…</p>
-  <div class="grid">
-    <div class="card kpi"><div class="label">Running now</div><div class="value" id="kActive">–</div><div class="note">checked in within 30 days</div></div>
-    <div class="card kpi"><div class="label">On Master</div><div class="value" id="kMaster">–</div><div class="note">every update as it's ready</div></div>
-    <div class="card kpi"><div class="label">Up to date</div><div class="value" id="kUp">–</div><div class="note" id="kUpNote">on their channel's newest version</div></div>
-    <div class="card kpi"><div class="label">Last 7 days</div><div class="value" id="k7">–</div><div class="note">checked in this week</div></div>
-  </div>
-  <div class="card" style="margin-bottom:16px">
-    <h2>Trend</h2>
-    <div id="trend" class="muted">The trend fills in after the first daily snapshot.</div>
-  </div>
-  <div class="card" style="margin-bottom:16px">
-    <h2>Where shows are</h2>
-    <div id="map"></div>
-    <p class="muted" id="countryNote"></p>
-  </div>
+<div class="wrap bar-top">
+  <a class="brand" href="https://showpilot.dev/"><img src="favicon.svg" alt="">ShowPilot</a>
+  <span class="live" id="live" title="Updates as installs check in"><i></i><span id="liveText">Connecting…</span></span>
+</div>
+<header class="wrap hero">
+  <h1><span class="big" id="kActive">–</span> <span id="hText">ShowPilot installs are running</span></h1>
+  <p class="lead" id="lead">Loading…</p>
+  <ul class="lights" id="lights" aria-hidden="true"></ul>
+  <p class="key" id="key" hidden>One light for every install.</p>
+</header>
+<main class="wrap">
   <div class="two">
-    <div class="card"><h2>By country</h2><div class="scroll"><table id="tCountry"><thead><tr><th>Country</th><th style="text-align:right">Installs</th></tr></thead><tbody></tbody></table></div></div>
-    <div class="card"><h2>By state / region</h2><div class="scroll"><table id="tRegion"><thead><tr><th>Region</th><th style="text-align:right">Installs</th></tr></thead><tbody></tbody></table></div></div>
-    <div class="card"><h2>By town</h2><div class="scroll"><table id="tTown"><thead><tr><th>Town</th><th style="text-align:right">Installs</th></tr></thead><tbody></tbody></table></div></div>
-    <div class="card"><h2>By version</h2><div class="scroll"><table id="tVersion"><thead><tr><th>Version</th><th>Channel</th><th style="text-align:right">Installs</th></tr></thead><tbody></tbody></table></div></div>
+    <section class="card">
+      <h2>What they run on</h2>
+      <div id="platforms" class="bars"></div>
+      <p class="fine" id="platformNote"></p>
+    </section>
+    <section class="card">
+      <h2>Which updates they get</h2>
+      <div id="channels" class="bars"></div>
+      <div class="fresh">
+        <p class="say" id="upText" style="margin:0"></p>
+        <details><summary>See every version</summary>
+          <table id="tVersion"><thead><tr><th>Version</th><th>Updates</th><th class="n">Installs</th></tr></thead><tbody></tbody></table>
+        </details>
+      </div>
+    </section>
   </div>
-  <p class="muted">Installs send one anonymous check-in a day: a random ID, the product and its version. Location (country, state or town) is only counted for owners who turned it on, at the level they picked, and is approximate. No IP addresses, show names or URLs are kept.</p>
+  <section class="card">
+    <h2>Installs over time</h2>
+    <div id="trend" class="muted">The chart fills in after the second daily count.</div>
+  </section>
+  <section class="card">
+    <h2>Where they are</h2>
+    <p class="say" id="countryNote"></p>
+    <div id="map"></div>
+    <div id="places" class="places"></div>
+  </section>
 </main>
+<footer><div class="wrap">
+  <h2>How the count works</h2>
+  <p>Each install says "I'm running" once a day, and counts here if it did so in the last 30 days. It sends a random ID, its version and, from newer versions, what it runs on. Places only include owners who chose to share them, and are approximate. No IP addresses, show names or web addresses are kept with the count, and any owner can turn it off.</p>
+  <p>Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Docker is a trademark of Docker, Inc. Windows is a trademark of the Microsoft group of companies. macOS is a trademark of Apple Inc. ShowPilot is an independent project and is not affiliated with, sponsored or endorsed by any of them.</p>
+</div></footer>
 <script src="jsvectormap.min.js"></script>
 <script src="world.js"></script>
 <script>
@@ -99,67 +156,116 @@ svg text{fill:var(--muted);font-size:11px}
       const values = {}; for (const [c,n] of entries) values[c] = n;
       map = new jsVectorMap({
         selector: '#map', map: 'world', zoomButtons: true, zoomOnScroll: false,
-        regionStyle: { initial: { fill: css('--map-empty'), stroke: css('--card'), strokeWidth: 0.4 }, hover: { fillOpacity: 0.8 } },
-        // Light to dark blue by installs (square-root so small countries still show).
+        regionStyle: { initial: { fill: css('--map'), stroke: css('--card'), strokeWidth: 0.4 }, hover: { fillOpacity: 0.8 } },
+        // Dim to bright amber by installs (square-root so small countries still show).
         // ZZ is not a real region: it pins the low end of the scale at 0.
-        visualizeData: { scale: ['#bfdbfe', '#1d4ed8'], values: Object.assign({ ZZ: 0 }, Object.fromEntries(entries.map(([c, n]) => [c, Math.sqrt(n)]))) },
+        visualizeData: { scale: ['#4a3a2a', '#a8652a'], values: Object.assign({ ZZ: 0 }, Object.fromEntries(entries.map(([c, n]) => [c, Math.sqrt(n)]))) },
         markers: s.towns.map(t => ({ name: t.city + (t.region ? ', ' + t.region : '') + ' — ' + t.n + (t.n === 1 ? ' install' : ' installs'), coords: [t.lat, t.lon] })),
-        markerStyle: { initial: { fill: css('--accent2'), stroke: css('--card'), strokeWidth: 1.5, r: 5 }, hover: { fill: css('--accent2'), stroke: css('--text') } },
+        markerStyle: { initial: { fill: '#ffe2b8', stroke: css('--bg'), strokeWidth: 1.5, r: 5 }, hover: { fill: css('--warm'), stroke: css('--ink') } },
         onRegionTooltipShow(e, tip, code) { tip.text(tip.text() + ' — ' + (values[code] || 0) + ((values[code] || 0) === 1 ? ' install' : ' installs')); },
       });
     } catch (e) { $('map').textContent = 'Map could not load.'; }
   }
 
   function drawTrend(s) {
-    const days = [...new Set(s.trend.map(t => t.day))];
-    if (days.length < 2) return;
-    const W = 960, H = 160, P = 24, max = Math.max(1, ...s.trend.map(t => t.active));
-    const x = i => P + i * (W - 2*P) / (days.length - 1), y = v => H - P - v * (H - 2*P) / max;
-    const line = (prod, color) => {
-      // A line starts on its first saved day (On Master was added later).
-      const firstI = days.findIndex(d => s.trend.some(t => t.day === d && t.product === prod));
-      if (firstI < 0) return '';
-      const pts = days.map((d,i) => { if (i < firstI) return null; const t = s.trend.find(t => t.day === d && t.product === prod); return x(i) + ',' + y(t ? t.active : 0); }).filter(Boolean).join(' ');
-      if (!pts.includes(' ')) { const [cx, cy] = pts.split(','); return '<circle cx="' + cx + '" cy="' + cy + '" r="3" fill="' + color + '"/>'; }
-      return '<polyline fill="none" stroke="' + color + '" stroke-width="2" points="' + pts + '"/>';
-    };
-    $('trend').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Active installs over time">'
-      + '<line x1="' + P + '" y1="' + (H-P) + '" x2="' + (W-P) + '" y2="' + (H-P) + '" stroke="' + css('--line') + '"/>'
-      + line('showpilot', css('--accent')) + line('master', css('--accent2'))
-      + '<text x="' + P + '" y="' + (H-6) + '">' + days[0] + '</text><text x="' + (W-P) + '" y="' + (H-6) + '" text-anchor="end">' + days[days.length-1] + '</text>'
-      + '<text x="' + P + '" y="14">max ' + max + '</text></svg>'
-      + '<div class="muted"><span style="color:' + css('--accent') + '">■</span> All installs &nbsp; <span style="color:' + css('--accent2') + '">■</span> On Master</div>';
+    const all = s.trend.filter(t => t.product === 'showpilot');
+    if (all.length < 2) return;
+    const W = Math.max(300, Math.min(900, $('trend').clientWidth || 900)), H = 240, L = 34, R = 14, T = 16, B = 26;
+    const top = Math.max(...all.map(t => t.active), 1);
+    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(n => top / n <= 4) || 10000;
+    const max = Math.ceil(top / step) * step;
+    const x = i => L + i * (W - L - R) / (all.length - 1), y = v => H - B - v * (H - T - B) / max;
+    const date = d => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const pts = all.map((t, i) => x(i).toFixed(1) + ',' + y(t.active).toFixed(1)).join(' ');
+    let g = '';
+    for (let v = 0; v <= max; v += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + css('--line') + '"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+    const mid = Math.floor((all.length - 1) / 2), end = all.length - 1;
+    $('trend').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" class="chart" role="img" aria-label="Installs running went from ' + all[0].active + ' on ' + date(all[0].day) + ' to ' + all[end].active + ' on ' + date(all[end].day) + '">' + g
+      + '<polygon fill="' + css('--warm') + '" opacity=".12" points="' + x(0) + ',' + y(0) + ' ' + pts + ' ' + x(end) + ',' + y(0) + '"/>'
+      + '<polyline fill="none" stroke="' + css('--warm') + '" stroke-width="2.5" stroke-linejoin="round" points="' + pts + '"/>'
+      + '<circle cx="' + x(end) + '" cy="' + y(all[end].active) + '" r="4" fill="' + css('--warm') + '"/>'
+      + '<text x="' + L + '" y="' + (H - 6) + '">' + date(all[0].day) + '</text>'
+      + (all.length > 6 ? '<text x="' + x(mid) + '" y="' + (H - 6) + '" text-anchor="middle">' + date(all[mid].day) + '</text>' : '')
+      + '<text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">' + date(all[end].day) + '</text></svg>';
   }
 
-  let first = true;
+  // rows: [name, count, description, color, dim]
+  function bars(id, rows, total) {
+    $(id).innerHTML = rows.map(([name, n, d, c, dim]) => '<div class="bar' + (dim ? ' dim' : '') + '"' + (c ? ' style="--c:var(--' + c + ')"' : '') + '><div class="t"><b>' + esc(name) + '</b><span>' + n + '</span></div>'
+      + (d ? '<div class="d">' + esc(d) + '</div>' : '') + '<div class="r"><i style="width:' + (total ? n / total * 100 : 0).toFixed(1) + '%"></i></div></div>').join('');
+  }
+
+  // One light per install, colored by what it runs on (first 300).
+  function drawLights(s, order) {
+    const pf = s.platforms || { unknown: s.active }, all = [];
+    for (const k of [...order, 'unknown']) for (let i = 0; i < (pf[k] || 0); i++) all.push(k);
+    // Mix the colors along the string, the same way every time.
+    const mixed = all.map((k, i) => [(i * 0.61803398875) % 1, k]).sort((a, b) => a[0] - b[0]).slice(0, 300);
+    const none = !order.some(k => pf[k]);   // nobody has reported yet: light them all warm white
+    const el = $('lights'), html = mixed.map(([d, k]) => '<li' + (k === 'unknown' && !none ? ' class="off"' : '') + ' style="--c:' + (none ? '#ffe2b8' : 'var(--' + k + ')') + ';--d:-' + (d * 40 % 4).toFixed(2) + 's"></li>').join('');
+    el.classList.toggle('many', mixed.length > 120);
+    if (el.dataset.k !== html) { el.innerHTML = html; el.dataset.k = html; }
+    $('key').hidden = !mixed.length;
+    $('key').textContent = none ? 'One light for every install.' : 'One light for every install, colored by what it runs on.';
+  }
+
+  const PLATFORM_NAMES = { linux: 'Linux', docker: 'Docker', windows: 'Windows', macos: 'macOS' };
+  const channelOf = v => /-master\./.test(v) ? 'Master' : /-beta/.test(v) ? 'Beta' : v === 'unknown' ? '' : 'Stable';
+
+  function drawPlaces(s, entries) {
+    $('places').classList.toggle('one', entries.length < 2);
+    $('places').innerHTML = entries.map(([c, n]) => {
+      const regions = s.regions.filter(r => r.country === c);
+      const inRegions = regions.reduce((a, r) => a + r.n, 0);
+      return '<section><h3><span>' + esc(cname(c)) + '</span><span>' + n + '</span></h3><ul>'
+        + regions.map(r => { const t = s.towns.filter(t => t.country === c && t.region === r.region).map(t => t.city + (t.n > 1 ? ' (' + t.n + ')' : '')); return '<li><span>' + esc(r.region) + (t.length ? '<small>' + esc(t.join(', ')) + '</small>' : '') + '</span><span>' + r.n + '</span></li>'; }).join('')
+        + (n > inRegions && regions.length ? '<li class="muted"><span>State not shared</span><span>' + (n - inRegions) + '</span></li>' : '') + '</ul></section>';
+    }).join('');
+  }
+
+  let first = true, last = null;
   function render(s) {
-    $('sub').textContent = 'Updated ' + new Date(s.generatedAt).toLocaleTimeString() + ' · ' + s.seenThisYear + (s.seenThisYear === 1 ? ' install' : ' installs') + ' seen in the past year';
+    last = s;
     setNum('kActive', s.active, first);
-    setNum('kMaster', (s.channels && s.channels.master) || 0, first);
-    setNum('kUp', s.upToDate || 0, first);
-    $('kUpNote').textContent = 'of ' + (s.withVersion || 0) + ' on their channel\u2019s newest version';
-    setNum('k7', s.activeLast7Days, first);
+    $('hText').textContent = s.active === 1 ? 'ShowPilot install is running' : 'ShowPilot installs are running';
+    const all = s.trend.filter(t => t.product === 'showpilot');
+    const cut = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const then = all.filter(t => t.day <= cut).pop();
+    const diff = then ? s.active - then.active : 0;
+    $('lead').textContent = (diff > 0 ? 'That\u2019s ' + diff + ' more than a month ago. ' : diff < 0 ? 'That\u2019s ' + -diff + ' fewer than a month ago. ' : '') + s.activeLast7Days + ' of them checked in this week.';
 
-    const entries = Object.entries(s.countries).sort((a,b)=>b[1]-a[1]);
-    const shared = entries.reduce((a,[,n])=>a+n,0);
-    $('countryNote').textContent = shared + ' of ' + s.active + (s.active === 1 ? ' install shares its location' : ' installs share their location') + (s.countryHidden ? ' (' + s.countryHidden + ' keep it private).' : '.') + (s.towns.length ? ' Dots are towns.' : '');
-    const cb = document.querySelector('#tCountry tbody');
-    cb.innerHTML = (entries.length ? entries.map(([c,n]) => '<tr><td>' + esc(cname(c)) + '</td><td class="n">' + n + '</td></tr>').join('') : '<tr><td colspan="2" class="muted">No one has shared a country yet.</td></tr>')
-      + (s.countryHidden ? '<tr><td class="muted">Not shared</td><td class="n muted">' + s.countryHidden + '</td></tr>' : '');
-    document.querySelector('#tRegion tbody').innerHTML = s.regions.length ? s.regions.map(r => '<tr><td>' + esc(r.region) + ', ' + esc(r.country) + '</td><td class="n">' + r.n + '</td></tr>').join('') : '<tr><td colspan="2" class="muted">No one has shared a state yet.</td></tr>';
-    document.querySelector('#tTown tbody').innerHTML = s.towns.length ? s.towns.map(t => '<tr><td>' + esc(t.city) + (t.region ? ', ' + esc(t.region) : '') + ', ' + esc(t.country) + '</td><td class="n">' + t.n + '</td></tr>').join('') : '<tr><td colspan="2" class="muted">No one has shared a town yet.</td></tr>';
-    document.querySelector('#tVersion tbody').innerHTML = s.versions.length ? s.versions.map(v => { const ch = /-master\./.test(v.version) ? 'Master' : /-beta/.test(v.version) ? 'Beta' : v.version === 'unknown' ? '' : 'Stable'; const isNew = s.latest && Object.values(s.latest).includes(v.version); return '<tr><td>' + esc(v.version) + (isNew ? ' <span class="muted">· newest</span>' : '') + '</td><td>' + ch + '</td><td class="n">' + v.n + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="muted">No installs yet.</td></tr>';
+    const pf = s.platforms || {}, un = pf.unknown || 0;
+    const order = Object.keys(PLATFORM_NAMES).sort((a, b) => (pf[b] || 0) - (pf[a] || 0));
+    drawLights(s, order);
+    bars('platforms', order.map(k => [PLATFORM_NAMES[k], pf[k] || 0, '', k]).concat(un ? [['Not reported yet', un, '', 'unknown', true]] : []), s.active);
+    $('platformNote').textContent = un ? 'Older versions don\u2019t say what they run on. They move into a group when they update.' : '';
 
+    const ch = s.channels || {}, nw = s.latest || {}, newest = c => nw[c] ? ' Newest: ' + nw[c] : '';
+    bars('channels', [
+      ['Stable', ch.stable || 0, 'Finished releases only.' + newest('stable')],
+      ['Master', ch.master || 0, 'Every fix as soon as it\u2019s ready.' + newest('master')],
+      ['Beta', ch.beta || 0, 'Testing new features early.' + newest('beta')]], s.withVersion);
+
+    const w = s.withVersion || 0, up = s.upToDate || 0;
+    $('upText').innerHTML = w ? '<b>' + up + ' of ' + w + '</b> ' + (up === 1 ? 'has' : 'have') + ' the newest version of the updates they chose.' + (w > up ? ' The other ' + (w - up) + ' ' + (w - up === 1 ? 'is' : 'are') + ' on an older one.' : '') : 'No versions reported yet.';
+    document.querySelector('#tVersion tbody').innerHTML = s.versions.map(v => '<tr><td>' + esc(v.version) + (Object.values(nw).includes(v.version) ? ' <span class="muted">newest</span>' : '') + '</td><td>' + channelOf(v.version) + '</td><td class="n">' + v.n + '</td></tr>').join('');
+
+    const entries = Object.entries(s.countries).sort((a, b) => b[1] - a[1]);
+    const shared = entries.reduce((a, [, n]) => a + n, 0);
+    $('countryNote').textContent = shared ? shared + ' of ' + s.active + (shared === 1 ? ' owner shares' : ' owners share') + ' where their show is.' + (s.countryHidden ? ' The other ' + s.countryHidden + ' keep it private, so they aren\u2019t on the map.' : '') + (s.towns.length ? ' Dots are towns.' : '') : 'No one has shared where their show is yet.';
+
+    drawPlaces(s, entries);
     drawMap(s, entries);
     drawTrend(s);
     first = false;
   }
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => last && drawTrend(last), 150); });
 
   function setLive(on, text) { $('live').classList.toggle('on', on); $('liveText').textContent = text; }
 
   async function load() {
     const r = await fetch('api/stats' + location.search, { cache: 'no-store' });
-    if (!r.ok) { $('sub').textContent = 'Could not load stats.'; return; }
+    if (!r.ok) { $('lead').textContent = 'The numbers could not load. Try again in a minute.'; return; }
     render(await r.json());
   }
 

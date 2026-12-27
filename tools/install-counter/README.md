@@ -13,9 +13,12 @@ Cloudflare Tunnel.
 ## What an install sends
 
 ```json
-{ "id": "random-uuid", "product": "showpilot", "version": "0.33.266", "location": "off" }
+{ "id": "random-uuid", "product": "showpilot", "version": "0.33.266", "location": "off", "platform": "linux" }
 ```
 
+- `platform` (from v0.33.290-beta) is `windows`, `macos`, `linux` or `docker`,
+  and nothing more exact. Anything in a Docker container is `docker`. Installs
+  on older versions don't send it and count as "Not reported yet".
 - `id` is random and made on the install the first time; it identifies nothing.
 - `location` is the owner's choice in **Settings → General → Install count**:
   `off` (default), `country`, `region` (state/province) or `city` (town).
@@ -80,7 +83,7 @@ in total.
 | Path | What |
 |---|---|
 | `POST /ping` | Check-in from an install (204, no body) |
-| `GET /` | Stats page: totals, on Master, up to date, versions, map, countries, states, towns, trend |
+| `GET /` | Stats page: total, platforms, update channels, up to date, versions, trend, map and places |
 | `GET /api/stats` | The same numbers as JSON |
 | `GET /api/live` | Live updates for the stats page (Server-Sent Events; pushes new numbers whenever an install checks in) |
 | `POST /api/shows/checkin` | Listed show's once-a-minute check-in (directory) |

@@ -55,6 +55,10 @@ on:
       # Every update on main (v0.33.276+) publishes :master, the Docker
       # side of the Master update channel. Releases are tags (:latest).
       - main
+    # Docs only: nothing to run. Not every .md file, because the admin's help
+    # pages (public/admin/help) are part of the app.
+    # Release tags always build: GitHub doesn't apply this to tags.
+    paths-ignore: [README.md, PRIMER.md, CLAUDE.md, CONTRIBUTORS.md, DEPLOY.md]
   # Allow manual triggering from the Actions UI for testing or re-publishing
   workflow_dispatch:
 

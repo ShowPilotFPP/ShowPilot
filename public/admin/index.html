@@ -589,6 +589,14 @@
     }
     .tpl-ref-link { align-self: center; font-size: 0.85rem; color: var(--text-muted); text-decoration: none; padding: 0.3rem 0.5rem; white-space: nowrap; }
     .tpl-ref-link:hover { color: var(--accent); }
+    /* News from ShowPilot (beta.89) */
+    .news-card { margin: 0 0 1rem; padding: 1rem 1.15rem 1.1rem; border-radius: 12px; border: 1px solid var(--accent); background: var(--accent-soft); line-height: 1.5; }
+    .news-card .news-from { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--text-muted); }
+    .news-card .news-from img { width: 16px; height: 16px; }
+    .news-card h3 { margin: 0.3rem 0 0.2rem; font-size: 1.1rem; }
+    .news-card p { margin: 0; max-width: 75ch; white-space: pre-line; overflow-wrap: anywhere; }
+    .news-card .news-acts { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem; }
+    .news-card .news-acts a { text-decoration: none; }
     /* Updates page: What's new (v0.33.259) */
     .whats-new { margin-top: 0.9rem; padding: 0.75rem 0.9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); max-height: 420px; overflow-y: auto; }
     .whats-new-head { font-weight: 600; margin-bottom: 0.35rem; }
@@ -2207,7 +2215,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.88</span>
+        <span class="app-version">v0.33.290-beta.89</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2294,6 +2302,8 @@
         <!-- Newer ShowPilot available (beta.19+): filled by renderShowPilotUpdate() -->
         <div id="showPilotUpdateBanner" data-hosted-hide class="dash-banner" role="status" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--status-success); background: var(--status-success-soft); font-size: 0.9rem; line-height: 1.45;"></div>
         <div id="showPlayerUpdateBanner" class="dash-banner" role="status" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--status-warning); background: var(--status-warning-soft); font-size: 0.9rem; line-height: 1.45;"></div>
+        <!-- News from ShowPilot (beta.89+): filled by renderNews() -->
+        <div id="newsBanner" data-hosted-hide class="dash-banner news-card" role="status" style="display:none;"></div>
         <div id="fppDashCard" class="dash-banner" role="status" onclick="switchMainTab('fpp')" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated); font-size: 0.9rem; line-height: 1.45;"></div>
         <div id="messagesBanner" class="dash-banner" role="status" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--accent-soft); font-size: 0.9rem; line-height: 1.45;"></div>
 
@@ -7038,6 +7048,7 @@
           if (count > 0) msg += `• ${section}: ${count} rows\n`;
         }
         if (result.coverArtRestored > 0) msg += `• cover art: ${result.coverArtRestored} files\n`;
+        if (result.appListingLeftOff) msg += '\n' + APP_LISTING_LEFT_OFF + '\n';
         if (result.requiresRestart) {
           if (result.willAutoRestart) {
             msg += '\n⚠ Server is restarting now (secrets changed). The page will become unresponsive briefly. Reload after a few seconds and log in with credentials from the backup.';
@@ -7357,6 +7368,8 @@
         if (!r.ok || !data.ok) {
           throw new Error(data.error || ('HTTP ' + r.status));
         }
+        // Said after signing in: this page reloads before anyone could read it.
+        if (data.result?.appListingLeftOff) { try { localStorage.setItem('sp_restore_note', 'listing'); } catch (e) { /* private window */ } }
         if (data.result?.willAutoRestart) {
           msgEl.textContent = 'Restore complete. Server is restarting — page will reload in 5 seconds.';
           // Wait for the server to come back, then reload
@@ -7467,7 +7480,7 @@
       setVal('cfg_show_name', c.show_name || '');
       setChk('cfg_install_count_enabled', c.install_count_enabled !== 0);
       setVal('cfg_install_count_location', c.install_count_location || 'off');
-      loadInstallCountStatus().then(async st => { await maybeShowInstallCountNotice(c, st); _installNudgeArm(c, st); });
+      loadInstallCountStatus().then(async st => { await maybeShowRestoreNote(); await maybeShowInstallCountNotice(c, st); _installNudgeArm(c, st); });
 
       // Populate safeguard settings
       setVal('cfg_jukebox_queue_depth', c.jukebox_queue_depth);
@@ -8806,6 +8819,14 @@
       await saveSetting(key, value);
       loadAppListingStatus();
     }
+    // A restore leaves "List my show in the ShowPilot app" as it was on this server.
+    const APP_LISTING_LEFT_OFF = 'Your show was listed in the ShowPilot app when this backup was made, but listing is off on this server, so a copy can\'t get in the way of your real show. If this is your show\'s new home, turn it on in Settings → ShowPilot App.';
+    async function maybeShowRestoreNote() {
+      let note = null;
+      try { note = localStorage.getItem('sp_restore_note'); localStorage.removeItem('sp_restore_note'); } catch (e) { return; }
+      if (note === 'listing') await showAlert(APP_LISTING_LEFT_OFF);
+    }
+
     async function loadInstallCountStatus() {
       const r = await api('/install-count');
       if (!r.ok) return null;
@@ -13348,6 +13369,31 @@
       const el = document.getElementById('showPilotUpdateBanner');
       if (el) el.style.display = 'none';
     }
+    // News from ShowPilot (lib/news.js): one message at a time, plain text.
+    // Dismissing it is saved on the user, so it stays gone on every device.
+    let _newsAskedAt = 0, _news = [];
+    async function loadNews(force) {
+      if (!force && Date.now() - _newsAskedAt < 5 * 60000) return;
+      _newsAskedAt = Date.now();
+      const r = await api('/news');
+      if (r.ok) { _news = r.data.messages || []; renderNews(); }
+    }
+    function renderNews() {
+      const el = document.getElementById('newsBanner');
+      if (!el) return;
+      const gone = (SPPrefs.get('sp_news_dismissed') || '').split(',');
+      const m = _news.find((x) => !gone.includes(x.id));
+      if (!m) { el.style.display = 'none'; el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="news-from"><img src="/favicons/favicon-monogram.svg" alt="">News from ShowPilot</div><h3>' + escapeHtml(m.title) + '</h3><p>' + escapeHtml(m.text) + '</p><div class="news-acts">'
+        + (m.link ? '<a href="' + escapeAttr(m.link.url) + '" target="_blank" rel="noopener noreferrer"><button type="button" tabindex="-1">' + escapeHtml(m.link.label) + '</button></a>' : '')
+        + '<button type="button" class="secondary" onclick="dismissNews(\'' + escapeAttr(m.id) + '\')">Dismiss</button></div>';
+      el.style.display = '';
+    }
+    function dismissNews(id) {
+      const gone = (SPPrefs.get('sp_news_dismissed') || '').split(',').filter((x) => x && x !== id);
+      SPPrefs.set('sp_news_dismissed', [...gone, id].slice(-50).join(','));
+      renderNews();
+    }
     function dismissShowPlayerUpdate(key) {
       try { SPPrefs.set('sp_player_update_dismissed', key); } catch (e) {}
       const el = document.getElementById('showPlayerUpdateBanner');
@@ -13360,6 +13406,7 @@
       const d = r.data;
       renderShowPlayerUpdate(d.update);
       loadShowPilotUpdate();
+      loadNews();
       const dot = document.getElementById('headerPluginDot');
       const text = document.getElementById('headerPluginText');
       const conn = document.getElementById('pluginConnStatus');

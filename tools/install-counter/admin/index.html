@@ -125,6 +125,18 @@ main{padding-bottom:64px;min-height:50vh}
 .res .nm{flex:1}
 .res.hit{background:rgba(255,177,85,.09)}
 
+textarea{font:inherit;color:var(--ink);background:var(--inset);border:1px solid var(--line-2);border-radius:12px;padding:10px 14px;width:100%;min-height:130px;resize:vertical}
+input[type=date],input[type=url]{font:inherit;color:var(--ink);background:var(--inset);border:1px solid var(--line-2);border-radius:12px;padding:10px 14px;width:100%;min-width:0}
+.write{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;margin-bottom:36px}
+.write .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+fieldset{border:0;padding:0;margin:0 0 16px}legend{padding:0;margin-bottom:8px;font-size:14px;color:var(--dim)}
+.picks{display:flex;flex-wrap:wrap;gap:8px 18px}.picks label{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.card-n{border:1px solid rgba(255,177,85,.5);background:rgba(255,177,85,.08);border-radius:14px;padding:16px 18px}
+.card-n .from{font-size:13px;color:var(--dim);display:flex;gap:8px;align-items:center}.card-n .from img{width:16px;height:16px}
+.card-n h3{font:600 18px/1.3 "Inter Tight",system-ui,sans-serif;letter-spacing:0;margin:6px 0 4px;overflow-wrap:anywhere}
+.card-n p{margin:0;white-space:pre-line;overflow-wrap:anywhere}.card-n .fake{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.card-n .fake span{border:1px solid var(--line-2);border-radius:8px;padding:6px 14px;font-weight:600;font-size:14px}.card-n .fake span.go{background:var(--warm);color:#1c1204;border-color:var(--warm)}
+.side h2{font-size:20px;margin-bottom:12px}.side>p{color:var(--dim);font-size:15px}
 .auth{min-height:100vh;display:grid;place-items:center;padding:24px 20px}
 .auth form{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:32px}
 .auth img{width:44px;height:44px}
@@ -150,7 +162,7 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
   .body{padding:4px 16px 20px}
   .facts{grid-template-columns:1fr;gap:0}.facts dd{margin-bottom:10px}
   .where{grid-template-columns:1fr 1fr}.where .r{grid-column:span 2}
-  .cols{grid-template-columns:1fr}
+  .cols,.write,.write .pair{grid-template-columns:1fr}
   .acts .gap{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -209,6 +221,29 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
       <div id="support"></div>
     </section>
 
+    <section id="p-news" role="tabpanel" aria-labelledby="t-news" hidden>
+      <p class="intro">Write a message and it appears on the Dashboard of every ShowPilot that can show news. Only show owners see it, never their visitors.</p>
+      <form class="write" id="nForm">
+        <div>
+          <label class="field">Title<input id="nTitle" type="text" maxlength="100" required></label>
+          <label class="field">Message<textarea id="nText" maxlength="800" required></textarea></label>
+          <div class="pair">
+            <label class="field">Button words (optional)<input id="nLabel" type="text" maxlength="40" placeholder="Read more"></label>
+            <label class="field">Button link (optional)<input id="nUrl" type="url" maxlength="300" placeholder="https://"></label>
+          </div>
+          <fieldset><legend>Who sees it (none ticked means everyone)</legend><div class="picks" id="nPlat">
+            <label><input type="checkbox" value="windows"> Windows</label><label><input type="checkbox" value="macos"> macOS</label><label><input type="checkbox" value="linux"> Linux</label><label><input type="checkbox" value="docker"> Docker</label>
+          </div></fieldset>
+          <label class="field" style="max-width:220px">Last day to show it (optional)<input id="nUntil" type="date"></label>
+          <div class="acts"><button class="primary" type="submit" id="nPost">Post it</button><button type="button" id="nCancel" hidden>Cancel editing</button></div>
+          <div class="err" id="nErr" role="alert"></div>
+        </div>
+        <div class="side"><h2>How it looks</h2><div class="card-n" id="nPrev"></div><p id="nReach"></p></div>
+      </form>
+      <h2 class="group">Posted</h2>
+      <div id="news"></div>
+    </section>
+
     <section id="p-phone" role="tabpanel" aria-labelledby="t-phone" hidden>
       <p class="intro">Pick a spot to see exactly what the ShowPilot app would show someone standing there.</p>
       <div class="where">
@@ -258,9 +293,9 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const STATUS = { live: 'Playing now', online: 'Ready, not playing', silent: 'Gone quiet', dropped: 'Out of the app' };
-  const TABS = [['shows', 'Shows'], ['attention', 'Needs attention'], ['blocked', 'Blocked'], ['support', 'Support reports'], ['phone', 'See what a phone sees']];
+  const TABS = [['shows', 'Shows'], ['attention', 'Needs attention'], ['blocked', 'Blocked'], ['support', 'Support reports'], ['news', 'News'], ['phone', 'See what a phone sees']];
 
-  let data = null, sup = null, me = '', tab = 'shows', timer = null, map = null, mapKey = '';
+  let data = null, sup = null, news = null, editing = null, me = '', tab = 'shows', timer = null, map = null, mapKey = '';
   const diag = new Map();      // idHash -> 'loading' | result
   const open = new Set();      // rows that are open: idHash, or 'sup:' + ref
   const reports = new Map();   // ref -> 'loading' | report with its details
@@ -283,7 +318,8 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
   const host = (u) => { try { return new URL(u).host; } catch (e) { return u || ''; } };
 
   // Themed yes/no box. Resolves null (cancelled) or the reason text.
-  function ask({ title, text, yes, reason }) {
+  function ask({ title, text, yes, reason, calm }) {
+    $('askYes').className = calm ? 'primary' : 'solid-danger';
     $('askT').textContent = title; $('askP').textContent = text; $('askYes').textContent = yes;
     $('askL').hidden = !reason; $('askI').value = '';
     return new Promise((resolve) => {
@@ -368,8 +404,8 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
 
   async function load() {
     try {
-      const r = await Promise.all([api('/directory'), api('/support')]);
-      data = r[0]; sup = r[1];
+      const r = await Promise.all([api('/directory'), api('/support'), api('/news')]);
+      data = r[0]; sup = r[1]; news = r[2];
     } catch (e) { if (e.message !== 'auth') toast('Couldn\'t load: ' + e.message); return; }
     render();
   }
@@ -381,6 +417,11 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
 
   // ---------- Page ----------
   const problem = (s) => s.status === 'silent' || s.status === 'dropped' || !!s.verifyError;
+  // A refused show whose web address already belongs to a show in the app is a
+  // copy of it (a test install restored from its backup, say). The real one is fine.
+  const base = (u) => String(u || '').toLowerCase().replace(/\/+$/, '');
+  const original = (r) => /different ShowPilot answers/.test(r.reason) && r.apiBaseUrl
+    ? data.shows.find(s => s.idHash !== r.idHash && s.status !== 'dropped' && base(s.apiBaseUrl) === base(r.apiBaseUrl)) : null;
   // Replace a list only when it changed, so refreshing doesn't disturb
   // what's being read or selected.
   function put(id, html) { const el = $(id); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
@@ -388,17 +429,17 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
   function render() {
     if (!data) return;
     const inApp = data.shows.filter(s => s.status !== 'dropped').length, live = data.shows.filter(s => s.status === 'live').length;
-    const need = data.rejects.length + data.shows.filter(problem).length, fresh = sup.reports.filter(r => !r.readAt).length;
+    const need = data.rejects.filter(r => !original(r)).length + data.shows.filter(problem).length, fresh = sup.reports.filter(r => !r.readAt).length;
     $('upd').textContent = 'Updated ' + new Date(data.now * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     $('head').innerHTML = '<b>' + inApp + '</b> ' + (inApp === 1 ? 'show is' : 'shows are') + ' in the app';
     $('lead').textContent = (live ? many(live, 'is', 'are') + ' playing right now. ' : 'None are playing right now. ')
       + (need ? many(need, 'show needs', 'shows need') + ' your attention.' : 'Nothing needs your attention.')
       + (fresh ? ' ' + many(fresh, 'new support report.', 'new support reports.') : '');
-    const n = { shows: [data.shows.length], attention: [need, need], blocked: [data.blocked.length], support: [fresh ? fresh + ' new' : sup.reports.length, fresh] };
+    const n = { shows: [data.shows.length], attention: [need, need], blocked: [data.blocked.length], news: [news.messages.filter(m => m.showing).length], support: [fresh ? fresh + ' new' : sup.reports.length, fresh] };
     put('tabs', TABS.map(([k, l]) => '<button type="button" role="tab" id="t-' + k + '" data-tab="' + k + '" aria-controls="p-' + k + '" aria-selected="' + (tab === k) + '" tabindex="' + (tab === k ? 0 : -1) + '">' + l
       + (n[k] && n[k][0] ? '<i' + (n[k][1] ? ' class="hot"' : '') + '>' + n[k][0] + '</i>' : '') + '</button>').join(''));
     for (const [k] of TABS) $('p-' + k).hidden = tab !== k;
-    renderShows(); renderAttention(); renderBlocked(); renderSupport();
+    renderShows(); renderAttention(); renderBlocked(); renderSupport(); renderNews();
     if (tab === 'shows') drawMap();
   }
   function go(k) { tab = k; history.replaceState(null, '', k === 'shows' ? location.pathname : '#' + k); render(); }
@@ -478,7 +519,8 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
 
   // What a refusal means and what the owner can do about it.
   function explain(r) {
-    const t = r.reason;
+    const t = r.reason, o = original(r);
+    if (o) return ['A copy of ' + o.name + '. The real one is in the app.', 'Another ShowPilot is using the same web address, most likely a test copy restored from this show\'s backup. Dismiss this. If it comes back, turn off "List my show in the ShowPilot app" on the copy.'];
     if (/different ShowPilot answers/.test(t)) return ['Its web address leads to a different ShowPilot.', 'The owner should check the Public web address in Settings → General.'];
     if (/says it is not listed/.test(t)) return ['The ShowPilot at its web address says it isn\'t listed.', 'The address may belong to another copy of ShowPilot. The owner should check the Public web address in Settings → General.'];
     if (/could not read/.test(t)) return ['We couldn\'t reach its web address.', 'The site may be down, or it may only work on the owner\'s own network. The owner should open it on a phone with Wi-Fi off.'];
@@ -492,17 +534,23 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
   function renderAttention() {
     const probs = sorted(data.shows.filter(problem));
     if (!data.rejects.length && !probs.length) { put('attention', '<div class="empty"><b>All clear</b>Every show is checking in, and none were turned away.</div>'); return; }
-    put('attention', (data.rejects.length ? '<h2 class="group">Turned away</h2><p class="intro">These shows tried to get into the app and couldn\'t. They\'re let in as soon as the problem is fixed.</p><div class="rows">' + data.rejects.map(r => {
-      const [what, fix] = explain(r);
-      return row(r.idHash, 'data-id="' + r.idHash + '"', 'dropped', esc(r.name || 'Unnamed show'), esc(r.town || host(r.apiBaseUrl)), esc(what), ago(data.now - r.lastAt),
-        '<div class="warnbox"><p><b>' + esc(what) + '</b></p><p>' + esc(fix) + '</p></div>'
-        + '<dl class="facts">' + (r.apiBaseUrl ? fact('Web address', link(r.apiBaseUrl)) : '')
-        + fact('In the app', r.listed ? 'Yes, from an earlier check-in' : 'No')
-        + fact('Tried', many(r.count, 'time', 'times') + ' since ' + dateTime(r.firstAt) + ', last ' + ago(data.now - r.lastAt))
-        + fact('Version', esc(product(r.product, r.version))) + fact('Exact reason', esc(r.reason)) + '</dl>' + diagHtml(r.idHash)
-        + '<div class="acts">' + checkBtn(r.idHash) + '<button type="button" data-act="dismiss">Dismiss</button><span class="gap"></span><button type="button" class="danger" data-act="block">Block</button></div>');
-    }).join('') + '</div>' : '')
-      + (probs.length ? '<h2 class="group">Having trouble</h2><p class="intro">These shows were working, and something changed.</p><div class="rows">' + probs.map(s => showRow(s, true)).join('') + '</div>' : ''));
+    const copies = data.rejects.filter(original), away = data.rejects.filter(r => !original(r));
+    const group = (title, intro, rows) => rows.length ? '<h2 class="group">' + title + '</h2><p class="intro">' + intro + '</p><div class="rows">' + rows.join('') + '</div>' : '';
+    put('attention', group('Turned away', 'These shows tried to get into the app and couldn\'t. They\'re let in as soon as the problem is fixed.', away.map(r => rejectRow(r, 'dropped')))
+      + group('Having trouble', 'These shows were working, and something changed.', probs.map(s => showRow(s, true)))
+      + (!away.length && !probs.length ? '<div class="empty"><b>All clear</b>Every show is checking in.</div>' : '')
+      + group('Copies', 'These were kept out because the real show is already in the app. Nothing is wrong.', copies.map(r => rejectRow(r, ''))));
+  }
+  function rejectRow(r, light) {
+    const [what, fix] = explain(r), o = original(r);
+    return row(r.idHash, 'data-id="' + r.idHash + '"', light, esc(r.name || 'Unnamed show'), esc(r.town || host(r.apiBaseUrl)), esc(what), ago(data.now - r.lastAt),
+      '<div class="warnbox"><p><b>' + esc(what) + '</b></p><p>' + esc(fix) + '</p></div>'
+      + '<dl class="facts">' + (r.apiBaseUrl ? fact('Web address', link(r.apiBaseUrl)) : '')
+      + fact('In the app', r.listed ? 'Yes, from an earlier check-in' : o ? 'Not this copy. The real ' + esc(o.name) + ' is.' : 'No')
+      + fact('Tried', many(r.count, 'time', 'times') + ' since ' + dateTime(r.firstAt) + ', last ' + ago(data.now - r.lastAt))
+      + fact('Version', esc(product(r.product, r.version))) + fact('Exact reason', esc(r.reason)) + '</dl>' + diagHtml(r.idHash)
+      + '<div class="acts">' + (o ? '<button type="button" class="primary" data-act="dismiss">Dismiss</button>' + '<button type="button" data-act="check">Test it anyway</button>' : checkBtn(r.idHash) + '<button type="button" data-act="dismiss">Dismiss</button>')
+      + '<span class="gap"></span><button type="button" class="danger" data-act="block">Block</button></div>');
   }
 
   function renderBlocked() {
@@ -566,6 +614,53 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
     }
   }
 
+  // ---------- News ----------
+  const PLAT = { windows: 'Windows', macos: 'macOS', linux: 'Linux', docker: 'Docker' };
+  const picked = () => Array.from(document.querySelectorAll('#nPlat input:checked')).map(x => x.value);
+  const cardHtml = (m) => '<div class="from"><img src="favicon.svg" alt="">News from ShowPilot</div><h3>' + esc(m.title) + '</h3><p>' + esc(m.text) + '</p><div class="fake">'
+    + (m.linkUrl ? '<span class="go">' + esc(m.linkLabel || 'Read more') + '</span>' : '') + '<span>Dismiss</span></div>';
+  function reachOf(p) { return p.length ? p.reduce((a, k) => a + news.reach[k], 0) : news.reach.all; }
+  function preview() {
+    if (!news) return;
+    put('nPrev', cardHtml({ title: $('nTitle').value || 'Your title', text: $('nText').value || 'Your message', linkUrl: $('nUrl').value, linkLabel: $('nLabel').value }));
+    const n = reachOf(picked());
+    $('nReach').textContent = (n ? many(n, 'install', 'installs') + ' can show this right now.' : 'No installs can show this yet.') + ' Others see it once they update, if it\'s still up.';
+    $('nPost').textContent = editing ? 'Save changes' : 'Post it';
+    $('nCancel').hidden = !editing;
+  }
+  function fill(m) {
+    editing = m ? m.id : null; m = m || { title: '', text: '', linkLabel: '', linkUrl: '', until: '', platforms: [] };
+    $('nTitle').value = m.title; $('nText').value = m.text; $('nLabel').value = m.linkLabel; $('nUrl').value = m.linkUrl; $('nUntil').value = m.until;
+    document.querySelectorAll('#nPlat input').forEach(x => { x.checked = m.platforms.includes(x.value); });
+    $('nErr').textContent = ''; preview();
+  }
+  function renderNews() {
+    preview();
+    put('news', !news.messages.length ? '<div class="empty"><b>Nothing posted yet</b>Your first message goes in the box above.</div>'
+      : '<div class="rows">' + news.messages.map(m => row('news:' + m.id, 'data-news="' + esc(m.id) + '"', m.showing ? 'live' : '', esc(m.title), esc(m.platforms.length ? m.platforms.map(p => PLAT[p]).join(', ') + ' only' : 'Everyone'),
+        m.showing ? '<b>Showing now</b>' + (m.until ? ' until ' + esc(m.until) : '') : m.endedAt ? 'Ended ' + date(m.endedAt) : 'Ended after ' + esc(m.until), date(m.postedAt),
+        '<div class="card-n">' + cardHtml(m) + '</div><div class="acts">' + (m.showing ? '<button type="button" data-nact="edit">Edit</button><button type="button" data-nact="end">Stop showing it</button>' : '')
+        + '<span class="gap"></span><button type="button" class="danger" data-nact="delete">Delete</button></div>')).join('') + '</div>');
+  }
+  $('nForm').addEventListener('input', preview);
+  $('nCancel').addEventListener('click', () => fill(null));
+  $('nForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('nErr').textContent = '';
+    const body = { id: editing || undefined, title: $('nTitle').value, text: $('nText').value, linkLabel: $('nLabel').value, linkUrl: $('nUrl').value, until: $('nUntil').value, platforms: picked() };
+    const who = body.platforms.length ? body.platforms.map(p => PLAT[p]).join(', ') + ' installs' : 'every install';
+    if (!editing && await ask({ title: 'Post this to ' + who + '?', text: 'It shows on their Dashboard the next time they open it, usually within about 10 minutes. You can edit it or stop it later.', yes: 'Post it', calm: true }) === null) return;
+    try { news = await api('/news/save', body); toast(editing ? 'Saved' : 'Posted'); fill(null); render(); }
+    catch (err) { if (err.message !== 'auth') $('nErr').textContent = err.message; }
+  });
+  async function newsAct(id, what) {
+    const m = news.messages.find(x => x.id === id); if (!m) return;
+    if (what === 'edit') { fill(m); $('nForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('nTitle').focus({ preventScroll: true }); return; }
+    if (what === 'end' && await ask({ title: 'Stop showing this?', text: 'It disappears from everyone\'s Dashboard. You can\'t turn the same message back on.', yes: 'Stop showing it' }) === null) return;
+    if (what === 'delete' && await ask({ title: 'Delete this message?', text: 'It disappears from everyone\'s Dashboard and from this list.', yes: 'Delete message' }) === null) return;
+    news = await api('/news/' + what, { id }); open.delete('news:' + id); if (editing === id) fill(null);
+    toast(what === 'end' ? 'Stopped' : 'Deleted'); render();
+  }
+
   // ---------- Actions ----------
   async function act(id, what) {
     const s = data.shows.find(x => x.idHash === id) || data.rejects.find(x => x.idHash === id) || {};
@@ -617,13 +712,15 @@ dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
     if (t) return go(t.dataset.tab);
     const b = e.target.closest('[data-act]');
     if (b) return act(b.closest('[data-id]').dataset.id, b.dataset.act).catch(oops);
+    const w = e.target.closest('[data-nact]');
+    if (w) return newsAct(w.closest('[data-news]').dataset.news, w.dataset.nact).catch(oops);
     const s = e.target.closest('[data-sup]');
     if (s) return supAct(s.closest('[data-ref]').dataset.ref, s.dataset.sup).catch(oops);
   });
   // Remember which rows are open; opening a report loads its details.
   document.addEventListener('toggle', (e) => {
     const r = e.target; if (!r.classList || !r.classList.contains('row')) return;
-    const ref = r.dataset.ref, key = ref ? 'sup:' + ref : r.dataset.id;
+    const ref = r.dataset.ref, key = ref ? 'sup:' + ref : r.dataset.news ? 'news:' + r.dataset.news : r.dataset.id;
     if (r.open) open.add(key); else open.delete(key);
     if (r.open && ref && !reports.has(ref)) { reports.set(ref, 'loading'); getReport(ref).then(render).catch(err => { reports.delete(ref); oops(err); }); }
   }, true);

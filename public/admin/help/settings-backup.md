@@ -39,6 +39,8 @@ Pick what to do with each part:
 | **Merge** | Adds items from the backup and updates ones with the same name (same sequence name, template name or username). Items only on this server are kept. Not offered for Settings, which is one set of values. |
 | **Skip** | Leaves that part alone. |
 
+One setting is never changed by a restore: **List my show in the ShowPilot app**. It stays as it was on this server, so a test copy made from your backup doesn't try to list itself in place of your real show.
+
 Settings default to **Replace**; the others default to **Merge**. The counts help you decide: **In both**, **Only in backup** and **Only in destination** (this server).
 
 > **Tip:** If you skip templates and none of the restored ones is active, ShowPilot makes one active so your viewer page still works.
@@ -62,5 +64,6 @@ Shown when the backup has artwork. **Restore** writes the images to this server,
 2. Install ShowPilot on the new server.
 3. On a brand-new install, the sign-in page offers to restore from a backup before you sign in for the first time. That restores everything, secrets included, and replaces the starting admin account with your own. Or sign in, go to **Backup & Restore**, and choose what to restore.
 4. Point your show player at the new server. If you restored the secrets, the show token stays the same.
+5. If your show was in the ShowPilot app, turn **List my show in the ShowPilot app** on again in [Settings › ShowPilot App](help:settings-showpilot-app), and turn it off on the old server if that's still running.
 
 A backup from an older ShowPilot loads into a newer one. A backup from a newer ShowPilot than the one you're restoring onto may be refused; update first.

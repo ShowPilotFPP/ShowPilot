@@ -33,6 +33,7 @@ const Database = require('better-sqlite3');
 const { createDirectory } = require('./directory');
 const { createAdminAuth } = require('./admin-auth');
 const { createSupport } = require('./support');
+const { createNews } = require('./news');
 
 const PORT = Number(process.env.PORT || 3040);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -209,6 +210,15 @@ app.use(support.router);
 const directory = createDirectory(db);
 app.use(directory.router);
 
+// News from ShowPilot (news.js): written in /admin, read by every install.
+const NEWS_SINCE = '0.33.290-beta.89';   // the first version that shows it
+const news = createNews(db, (platforms) => {
+  const since = Math.floor(Date.now() / 1000) - ACTIVE_DAYS * DAY;
+  return db.prepare('SELECT version, platform FROM installs WHERE last_seen >= ? AND version IS NOT NULL').all(since)
+    .filter((r) => !newer(NEWS_SINCE, r.version) && (!platforms.length || platforms.includes(r.platform))).length;
+});
+app.use(news.router);
+
 app.post('/ping', express.json({ limit: '1kb' }), (req, res) => {
   const b = req.body || {};
   const id = String(b.id || '').toLowerCase();
@@ -275,6 +285,7 @@ const adminAuth = createAdminAuth(db);
 app.use('/api/admin', adminAuth.router);
 app.use('/api/admin', adminAuth.requireSession, directory.adminRouter);
 app.use('/api/admin', adminAuth.requireSession, support.adminRouter);
+app.use('/api/admin', adminAuth.requireSession, news.adminRouter);
 app.get('/admin', (req, res) => {
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
   if (!adminAuth.hasUsers()) return res.status(404).type('text').send('The admin page is off until an admin user exists. On the server, in this app\'s folder, run:  node admin-user.js add <username>');

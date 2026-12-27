@@ -40,13 +40,15 @@
 
   // ---- where the show player is in its song ----
   // Its own messages, about two a second. A late one only ever says too
-  // little, so the one that is furthest along is right.
+  // little, so the one that is furthest along is right. Except the first ones
+  // of a song (startGuess), which come before there is any sound: those count
+  // only until a real one is in (lib/audio-position-relay.js).
   let reads = [];
   function heardFrom(m) {
     if (!m || !m.playing || !m.filename || !m.serverTimestamp || !(m.positionSec >= 0)) return;
     const file = m.filename.toLowerCase();
     if (reads.length && reads[0].file !== file) reads = [];
-    reads.push({ file, pos: m.positionSec, at: m.serverTimestamp }); if (reads.length > 20) reads.shift();
+    reads.push({ file, pos: m.positionSec, at: m.serverTimestamp, guess: !!m.startGuess }); if (reads.length > 20) reads.shift();
   }
   function playerAt(file) {
     const now = serverNow(), of = (x) => x.pos + Math.max(0, now - x.at) / 1000;
@@ -55,6 +57,7 @@
     let ok = reads.filter((x) => now - x.at < 5000 && now - x.at > -1000);
     if (!ok.length) return null;
     if (Math.max(...ok.map(of)) - of(newest) > 1.5) ok = reads = [newest];   // it went back
+    if (ok.some((x) => !x.guess)) ok = ok.filter((x) => !x.guess);
     return { pos: Math.max(...ok.map(of)), n: ok.length, age: now - newest.at };
   }
   let started = preview, muted = preview;

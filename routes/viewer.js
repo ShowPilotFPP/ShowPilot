@@ -1301,6 +1301,19 @@ router.post('/sync-report', (req, res) => {
 });
 
 // Lightweight metadata endpoint — viewer page polls this to know what to play
+// The next song's details, so the web player can start it the moment FPP does
+// (gapless) instead of asking first. Same fields as for the current song.
+function nextSongInfo(seq) {
+  return {
+    sequenceName: seq.name,
+    displayName: seq.display_name || seq.name,
+    artist: seq.artist || '',
+    imageUrl: bustCoverUrl(seq.image_url) || null,
+    durationSec: seq.duration_seconds || null,
+    mediaName: seq.media_name,
+  };
+}
+
 router.get('/now-playing-audio', (req, res) => {
   // A whole-page block (lib/visitor-guard.js) also stops the audio.
   if (visitorGuard.pageBlocked(req)) return res.status(403).json({ playing: false, error: visitorGuard.BLOCKED_MSG, blocked: true });
@@ -1427,12 +1440,14 @@ router.get('/now-playing-audio', (req, res) => {
     const silentName = liveOverride ? seq.name : np.sequence_name;
     let nextScheduled = null;
     let nextStreamUrl = null;
+    let nextSong = null;
     try {
       const nextName = getNextUp(cfg, silentName);
       const nextSeq = nextName ? getSequenceByName(nextName) : null;
       if (nextSeq && nextSeq.media_name && nextSeq.name !== silentName) {
         nextScheduled = nextSeq.name;
         nextStreamUrl = `/api/audio-stream/${encodeURIComponent(nextSeq.name)}${audioVersionParam(nextSeq.name)}`;
+        nextSong = nextSongInfo(nextSeq);
       }
     } catch (_) {
       // Non-fatal — the player just loads the next song when it starts.
@@ -1445,6 +1460,7 @@ router.get('/now-playing-audio', (req, res) => {
       imageUrl: (seq && bustCoverUrl(seq.image_url)) || null,
       nextScheduled,
       nextStreamUrl,
+      nextSong,
       nextStartsAtMs: nextScheduled ? getNextStartAt(nextScheduled) : null,
       ...visualConfig,
     });
@@ -1467,12 +1483,14 @@ router.get('/now-playing-audio', (req, res) => {
   // wrong guess (e.g. a vote leader that changes) only costs a download.
   let nextScheduled = null;
   let nextStreamUrl = null;
+  let nextSong = null;
   try {
     const nextName = getNextUp(cfg, npSequenceName);
     const nextSeq = nextName ? getSequenceByName(nextName) : null;
     if (nextSeq && nextSeq.media_name && nextSeq.name !== seq.name) {
       nextScheduled = nextSeq.name;
       nextStreamUrl = `/api/audio-stream/${encodeURIComponent(nextSeq.name)}${audioVersionParam(nextSeq.name)}`;
+      nextSong = nextSongInfo(nextSeq);
     }
   } catch (_) {
     // Non-fatal — the player just loads the next song when it starts.
@@ -1526,6 +1544,7 @@ router.get('/now-playing-audio', (req, res) => {
     streamUrl: `/api/audio-stream/${encodeURIComponent(seq.name)}${versionParam}`,
     nextScheduled,
     nextStreamUrl,
+    nextSong,
     // Server time when the next song starts, from FPP's playlist (plugin
     // v0.14.30+); null when unknown. Players start it on time with this.
     nextStartsAtMs: nextScheduled ? getNextStartAt(nextScheduled) : null,

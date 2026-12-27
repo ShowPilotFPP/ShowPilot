@@ -6244,7 +6244,7 @@
     // the paused state directly instead.
     function spPauseFromMediaSession() {
       if (userPaused) { spAnchorPause(); return; }
-      if (currentSource || (htmlAudio && !htmlAudio.paused)) { playBtn.onclick(); return; }
+      if (currentSource || changingSong() || (htmlAudio && !htmlAudio.paused)) { playBtn.onclick(); return; }
       userPaused = true;
       trackChangeAt = 0;
       setPlayIcon(false);
@@ -6477,7 +6477,7 @@
           prefetchRetryAt.delete(key);
           decodedBufferCache.set(key, decoded);
           pruneBufferCache();
-          if (elActive() && decodedBufferCache.has(key)) elWav(decoded).catch(() => {});
+          if (elActive() && decodedBufferCache.has(key)) elMakeReady(decoded);
           console.info('[ShowPilot] prefetch complete:', key);
           return decoded;
         })
@@ -6805,7 +6805,9 @@
       if (fppSamples.length && fppSamples[fppSamples.length - 1].file !== msg.filename) {
         fppSamples = [];
       }
-      fppSamples.push({ p: msg.positionSec, ts: msg.serverTimestamp, file: msg.filename });
+      // startGuess: 'corrected' or 'unknown' on a song's first readings, which
+      // FPP sends before there is any sound (lib/audio-position-relay.js).
+      fppSamples.push({ p: msg.positionSec, ts: msg.serverTimestamp, file: msg.filename, guess: msg.startGuess || null });
       if (fppSamples.length > 20) fppSamples.shift();
     }
 
@@ -6915,11 +6917,22 @@
       let best = -Infinity;
       let n = 0;
       let newestTs = 0;
+      // A song's first readings are guesses: they only count until the first
+      // real one is in. (They used to count for 5 s, and being ahead they won:
+      // songs started ahead of the show and jumped back 5 s later.)
+      const usable = (s) => (!currentTrackMediaName || s.file === currentTrackMediaName) &&
+        serverNow - s.ts <= FPP_SAMPLE_WINDOW_MS && serverNow - s.ts >= -2000;
+      const last = fppSamples[fppSamples.length - 1];
+      const startedOver = last.guess && fppSamples.some(s => !s.guess);   // same song again
+      if (startedOver) fppSamples = fppSamples.slice(fppSamples.map(s => !s.guess).lastIndexOf(true) + 1);
+      const haveReal = fppSamples.some(s => !s.guess && usable(s));
+      let guess = null;
       for (const s of fppSamples) {
-        if (currentTrackMediaName && s.file !== currentTrackMediaName) continue;
+        if (!usable(s) || (haveReal && s.guess)) continue;
         const age = serverNow - s.ts;
-        if (age > FPP_SAMPLE_WINDOW_MS || age < -1000) continue;
-        const implied = s.p + Math.max(0, age) / 1000;
+        // A corrected guess can lie a moment ahead: the sound isn't there yet.
+        const implied = s.p + (s.guess ? age : Math.max(0, age)) / 1000;
+        if (s.guess) guess = s.guess;
         if (implied > best) best = implied;
         if (s.ts > newestTs) newestTs = s.ts;
         n++;
@@ -6931,9 +6944,9 @@
       const newestImplied = newest.p + Math.max(0, serverNow - newest.ts) / 1000;
       if (best - newestImplied > 1.5) {
         fppSamples = [newest];
-        return { pos: newestImplied, n: 1, newestAgeMs: serverNow - newest.ts };
+        return { pos: newestImplied, n: 1, newestAgeMs: serverNow - newest.ts, guess: newest.guess };
       }
-      return { pos: best, n, newestAgeMs: serverNow - newestTs };
+      return { pos: best, n, newestAgeMs: serverNow - newestTs, guess };
     }
 
     // OS-reported delay between scheduling a sample and hearing it. Clamped:
@@ -6973,6 +6986,78 @@
       tick();
     }
 
+    // ---- No gap between songs ----
+    // FPP (10.5 and later) plays songs back to back without a gap. It says a
+    // song is over about 0.1 s before its sound is, and announces the next one
+    // right after. The phone used to cut the song there, ask the server what
+    // was next, and come in more than half a second into it. Now the song plays
+    // out, and if the next one is already loaded and is the one the server
+    // expected, it starts straight from FPP's announcement, on time.
+    let nextSong = null;           // details of the song in nextStreamKey (server: nextSong)
+    let knownStart = null;         // { sequence, file, until } a song started this way
+    let spTail = null;             // { src, gain, p, buffer, timer } the end of the last song
+
+    // Between two songs, one playing out or the next about to be heard: for
+    // the Pause button that's playing.
+    function changingSong() {
+      return !!spTail || !!(knownStart && !currentSource && performance.now() < knownStart.until);
+    }
+    function tailDrop() {
+      const t = spTail;
+      if (!t) return;
+      spTail = null;
+      clearTimeout(t.timer);
+      if (t.src) { try { t.src.onended = null; t.src.stop(); } catch (_) {} try { t.src.disconnect(); } catch (_) {} }
+      if (t.gain) { try { t.gain.disconnect(); } catch (_) {} }
+      if (t.p) elDrop(t.p);
+    }
+    // Fade the last song's end out, starting when the next song is heard.
+    function tailCut(inMs, fadeMs) {
+      const t = spTail;
+      if (!t) return;
+      const left = Math.max(0, inMs);
+      if (t.gain && audioCtx) {
+        const at = audioCtx.currentTime + left / 1000;
+        try { t.gain.gain.cancelScheduledValues(at); t.gain.gain.setValueAtTime(1, at); t.gain.gain.linearRampToValueAtTime(0, at + fadeMs / 1000); } catch (_) {}
+      }
+      if (t.p) setTimeout(() => { if (spTail === t) elFade(t.p, 0, fadeMs); }, left);
+      clearTimeout(t.timer);
+      t.timer = setTimeout(() => { if (spTail === t) tailDrop(); }, left + fadeMs + 60);
+    }
+    // The show player's song just ended by itself: let the phone's copy, which
+    // is a little behind, play to its end. False when it was stopped mid-song.
+    function playOutTail() {
+      if (!currentSource || !currentBuffer || !audioCtx || userPaused) return false;
+      const est = estimateFppPosNow();
+      if (!est || est.guess || est.pos < currentBuffer.duration - 1) return false;
+      const left = currentBuffer.duration - renderedPosAt(audioCtx.currentTime);
+      if (!(left > 0 && left < 4)) return false;
+      tailDrop();
+      const t = spTail = { src: currentSource, gain: currentSourceGain, p: elNow, buffer: currentBuffer, timer: null };
+      t.src.onended = null;
+      t.timer = setTimeout(() => { if (spTail === t) tailDrop(); }, left * 1000 + 400);
+      currentSource = null; currentSourceGain = null; elNow = null;
+      stopAudio(true);
+      return true;
+    }
+    function startKnownNext(msg) {
+      const n = nextSong;
+      if (!n || userPaused || n.mediaName !== msg.filename || n.streamUrl !== nextStreamKey) return;
+      if (!decodedBufferCache.has(n.streamUrl) || !audioCtx || audioCtx.state !== 'running') return;
+      if (_gateLatchedBlocked !== null) return;
+      knownStart = { sequence: n.sequenceName, file: n.mediaName, until: performance.now() + 4000 };
+      const data = Object.assign({}, n, { known: true, elapsedSec: 0, serverNowMs: spNow() + clockOffset });
+      vlog('known next song', { song: n.sequenceName });
+      // After this message's own reading is stored (see the fppPosition handler).
+      Promise.resolve().then(() => { if (nextSong === n) handleTrackChange(data); });
+    }
+    // An answer the server gave before the change, arriving after it.
+    function staleAnswer(data) {
+      const k = knownStart, live = lastLiveFpp;
+      if (!k || performance.now() > k.until || !live || !live.playing || live.filename !== k.file) { knownStart = null; return false; }
+      return !data.playing || data.sequenceName !== k.sequence;
+    }
+
     function onFppLiveEvent(msg) {
       if (!msg || typeof msg.playing !== 'boolean') return;
       const prev = lastLiveFpp;
@@ -6985,8 +7070,12 @@
       const changed = !prev || prev.playing !== msg.playing || prev.filename !== msg.filename;
       if (msg.playing === false) {
         if (currentSource) {
-          console.log('[ShowPilot] Show player stopped — stopping audio');
-          stopAudio();
+          if (playOutTail()) {
+            console.log('[ShowPilot] Song over on the show player — playing out its end');
+          } else {
+            console.log('[ShowPilot] Show player stopped — stopping audio');
+            stopAudio();
+          }
           // Any restart, even of the same song, must count as a new track.
           currentSequence = null;
         }
@@ -6997,6 +7086,8 @@
         console.log('[ShowPilot] Show player switched to', msg.filename, '— syncing now');
         vChangeSeenAt = performance.now(); vChangeFile = msg.filename;
         vlog('song change seen', { file: msg.filename, p: msg.positionSec, ageMs: Math.round(spNow() + clockOffset - (msg.serverTimestamp || 0)) });
+        if (currentSource) playOutTail();
+        startKnownNext(msg);
         startFastSync();
       }
     }
@@ -7144,6 +7235,7 @@
     // least two fresh readings so one odd reading can't trigger it. After
     // the start checks, the normal rules apply again.
     const SETTLE_THRESHOLD_MS = 30;
+    const START_GUESS_WAIT_MS = 1500;   // longest wait for a song's first real reading
     // Late settle (beta): for the first 10 s after a start, the running check
     // also fixes >= 30 ms at once (crossfade). A player that just opened has a
     // fresh audio output whose delay reading keeps settling for a few
@@ -7195,6 +7287,8 @@
     const EL_JUMP_MS = 45;           // drift that gets fixed (instead of 150 ms + speed nudges)
     const EL_JUMP_AFTER_MS = 2000;   // ... once it has lasted this long
     const EL_JUMP_FADE_MS = 80;
+    const EL_START_FADE_MS = 350;    // a song eases in
+    const EL_ON_TIME_MS = 120;       // a gapless start this close is left to the drift check (early readings are noisy)
     // For the first seconds after play() the reported position wanders by
     // tens of ms while the sound itself is steady (measured), so small drift
     // is only believed after this long. Bigger errors are fixed right away.
@@ -7217,6 +7311,24 @@
     // Time from play() until the element's position really moves. Learned as
     // we go, so later starts and jumps land right the first time.
     let elStartLag = 0.08, elStartLagKnown = false;
+    // The same for a gapless start, a player's very first play(). It can't
+    // practise silently first, so it's learned on its own.
+    let elFreshLag = 0.06, elFreshLagKnown = false;
+    // Both are kept on the phone, so the first song of a visit is right too.
+    const EL_STORE = 'sp_el_timing';
+    if (spElOut) {
+      try {
+        const v = JSON.parse(localStorage.getItem(EL_STORE) || 'null');
+        if (v && v.lag >= 0 && v.lag <= 0.8) { elStartLag = v.lag; elStartLagKnown = true; }
+        if (v && v.fresh >= 0 && v.fresh <= 0.8) { elFreshLag = v.fresh; elFreshLagKnown = true; }
+        if (v && Math.abs(v.bias) <= 120) { elBiasMs = v.bias; elBiasKnown = true; }
+      } catch (_) {}
+    }
+    function elStore() {
+      const v = { lag: +elStartLag.toFixed(3), bias: Math.round(elBiasMs) };
+      if (elFreshLagKnown) v.fresh = +elFreshLag.toFixed(3);
+      try { localStorage.setItem(EL_STORE, JSON.stringify(v)); } catch (_) {}
+    }
     const elWavs = new Map();        // AudioBuffer -> Promise<blob URL>
 
     function elActive() { return spElOut && !elFailed; }
@@ -7229,7 +7341,9 @@
       const off = driftMs - elNow.landedMs;
       if (Math.abs(off) > 120) return;   // the show itself moved
       elBiasMs += elBiasKnown ? off / 2 : off;
+      elBiasMs = Math.max(-120, Math.min(120, elBiasMs));
       elBiasKnown = true;
+      elStore();
       vlog('element settled', { driftMs, landedMs: Math.round(elNow.landedMs), biasMs: Math.round(elBiasMs) });
     }
 
@@ -7276,6 +7390,8 @@
     function elPruneWavs(all) {
       const keep = new Set(all ? [] : decodedBufferCache.values());
       if (!all && currentBuffer) keep.add(currentBuffer);
+      if (!all && spTail) keep.add(spTail.buffer);
+      if (elReady && !keep.has(elReady.buffer)) { elDrop(elReady); elReady = null; }
       for (const [buf, p] of elWavs) {
         if (keep.has(buf)) continue;
         elWavs.delete(buf);
@@ -7348,7 +7464,7 @@
     }
     function elStop() {
       elGen++;
-      if (elTimer) { clearInterval(elTimer); elTimer = null; }
+      if (elTimer && !(spTail && spTail.p)) { clearInterval(elTimer); elTimer = null; }
       elDrop(elNow); elDrop(elNext);
       elNow = elNext = null;
       elDriftSince = 0; elSmallJumps = 0;
@@ -7372,6 +7488,32 @@
         }
       }
       if (elNext) elSample(elNext);
+      if (spTail && spTail.p) elApplyVolume(spTail.p);
+    }
+    // A silent player for this song. The next song's is made ahead, so it can
+    // start at once.
+    let elReady = null;
+    async function elMake(buffer) {
+      const url = await elWav(buffer);
+      const el = new Audio();
+      el.preload = 'auto';
+      el.volume = 0;
+      const p = { el, buffer, fade: 0, madeAt: performance.now(), readings: [], movingSince: 0, startedAt: 0, landedMs: 0, biasDone: false };
+      const loaded = elWait(el, 'loadedmetadata', 8000);
+      el.src = url;
+      await loaded;
+      return p;
+    }
+    function elMakeReady(buffer) {
+      elMake(buffer).then((p) => {
+        if (elReady) elDrop(elReady);
+        elReady = null;
+        if ([...decodedBufferCache.values()].includes(buffer) && buffer !== currentBuffer) elReady = p; else elDrop(p);
+      }).catch(() => {});
+    }
+    async function elTake(buffer) {
+      if (elReady && elReady.buffer === buffer) { const p = elReady; elReady = null; return p; }
+      return elMake(buffer);
     }
     function elWait(el, event, ms) {
       return new Promise((resolve, reject) => {
@@ -7389,17 +7531,11 @@
     // where it landed first. Resolves to the player, or null if cancelled.
     async function elLineUp(buffer, target, quick) {
       const gen = elGen;
-      const url = await elWav(buffer);
-      if (gen !== elGen) return null;
-      const el = new Audio();
-      el.preload = 'auto';
-      el.volume = 0;
-      const p = { el, fade: 0, madeAt: performance.now(), readings: [], movingSince: 0, startedAt: 0, landedMs: 0, biasDone: false };
+      const p = await elTake(buffer);
+      if (gen !== elGen) { elDrop(p); return null; }
+      const el = p.el;
       elNext = p;
       if (!elTimer) elTimer = setInterval(elTick, 40);
-      const loaded = elWait(el, 'loadedmetadata', 8000);
-      el.src = url;
-      await loaded;
       for (let attempt = 1; ; attempt++) {
         if (gen !== elGen) return null;
         // Aim a little ahead, then press play when the show gets there.
@@ -7435,18 +7571,94 @@
       }
     }
 
-    // Start a song at pos (what should be heard at page time atMs).
+    // Right behind another song, with everything known (this phone's timing
+    // and FPP's usual start delay): play it from its very first moment, heard
+    // at once. Checked against the first real reading; only an error that would
+    // really be heard is worth a jump. False: not possible, start it as usual.
+    async function elStartOnTime(buffer, target, gen) {
+      const est = estimateFppPosNow();
+      if (!elBiasKnown || !est || est.guess === 'unknown') return false;
+      if (!(elReady && elReady.buffer === buffer) || target() + elFreshLag > 0.2) return false;
+      const p = await elTake(buffer);
+      if (gen !== elGen) { elDrop(p); return true; }
+      elNext = p;
+      if (!elTimer) elTimer = setInterval(elTick, 40);
+      // Too little notice for its first moment: start just after it.
+      let at = target() + elFreshLag + 0.08;
+      if (at < 0) at = 0;
+      p.startedAt = at;
+      // Seek even to 0: it wakes the player up. Without it, play() took
+      // 120-280 ms instead of a steady 30-60.
+      const seeked = elWait(p.el, 'seeked', 5000);
+      p.el.currentTime = at;
+      await seeked;
+      if (gen !== elGen) return true;
+      const waitMs = (at - target() - elFreshLag) * 1000;
+      if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
+      if (gen !== elGen) return true;
+      const lateMs = (target() + elFreshLag - at) * 1000;
+      tailCut((at - target()) * 1000, 40);
+      p.fade = 1;
+      elNext = null; elNow = p;
+      elApplyVolume(p);
+      await p.el.play();
+      const until = performance.now() + START_GUESS_WAIT_MS;
+      for (let e; p.readings.length < 6 || ((e = estimateFppPosNow()) && e.guess);) {
+        await new Promise(r => setTimeout(r, 20));
+        if (gen !== elGen || elNow !== p) return true;
+        if (performance.now() > until) {
+          if (!p.readings.length) throw new Error('no sound after play()');
+          break;
+        }
+      }
+      const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;
+      p.landedMs = errMs;
+      if (Math.abs(errMs) < 600) {
+        const off = (errMs + lateMs) / 1000;
+        elFreshLag = Math.max(0, Math.min(0.8, elFreshLag - off / (elFreshLagKnown ? 4 : 2)));
+        elFreshLagKnown = true;
+        elStore();
+      }
+      vlog('element started on time', { fromMs: Math.round(at * 1000), errMs: Math.round(errMs), lateMs: Math.round(lateMs), firstPlayLagMs: Math.round(elFreshLag * 1000) });
+      if (Math.abs(errMs) > EL_ON_TIME_MS) elJump(target());
+      return true;
+    }
+
+    // Start a song at pos (what should be heard at page time atMs). It plays
+    // silently first. FPP's first readings of a song are only guesses, so it's
+    // checked against the first real one (they come at about half a second)
+    // and moved if needed while nobody can hear it, and then it eases in.
     function elStart(buffer, pos, atMs) {
       elStop();
       const gen = elGen;
-      const target = () => pos + (performance.now() - atMs) / 1000;
-      elLineUp(buffer, target, true).then((p) => {
+      const target = () => {
+        const e = estimateFppPosNow();
+        return e ? e.pos - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000) + listenerOffsetSec
+          : pos + (performance.now() - atMs) / 1000;
+      };
+      (async () => {
+        const until = atMs + START_GUESS_WAIT_MS;
+        if (await elStartOnTime(buffer, target, gen)) return;
         if (gen !== elGen) return;
-        if (!p) { elDrop(elNext); elNext = null; return; }   // too close to the end
-        elNext = null; elNow = p;
-        smoothedDriftMs = 0;
-        elFade(p, 1, 60);
-      }).catch((e) => { if (gen === elGen) elFallBack(e && (e.name + ': ' + e.message)); });
+        for (let round = 1; ; round++) {
+          const p = await elLineUp(buffer, target, true);
+          if (gen !== elGen) return;
+          if (!p) { elDrop(elNext); elNext = null; return; }   // too close to the end
+          for (let e; (e = estimateFppPosNow()) && e.guess && performance.now() < until;) {
+            await new Promise(r => setTimeout(r, 20));
+            if (gen !== elGen) return;
+          }
+          const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;
+          vlog('element start check', { round, errMs: Math.round(errMs) });
+          if (Math.abs(errMs) >= EL_JUMP_MS && round < 3) { elDrop(p); continue; }
+          p.landedMs = errMs;
+          elNext = null; elNow = p;
+          smoothedDriftMs = 0;
+          elFade(p, 1, EL_START_FADE_MS);
+          tailCut(0, EL_START_FADE_MS);
+          return;
+        }
+      })().catch((e) => { if (gen === elGen) elFallBack(e && (e.name + ': ' + e.message)); });
     }
     // Jump to pos (what should be heard now): line up a second player in
     // silence while the first keeps playing, then a short crossfade.
@@ -7825,8 +8037,9 @@
       // show at its LIVE position, not where the listener paused.
       // (Before this, Pause stopped audio and immediately re-synced, and
       // the 15s watchdog restarted it a few seconds later.)
-      if (!userPaused && (currentSource || (htmlAudio && !htmlAudio.paused))) {
+      if (!userPaused && (currentSource || changingSong() || (htmlAudio && !htmlAudio.paused))) {
         userPaused = true;
+        trackChangeToken++;   // a song about to start doesn't
         stopAudio();
         setKeepAwake(false); // paused on purpose: let the phone sleep
         trackChangeAt = 0;
@@ -8446,7 +8659,7 @@
       try { spAnchorStop(); } catch (_) {}
       try { spAnnounceStopAll(); } catch (_) {}
       if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; elShadowOut = null; }
-      try { elStop(); elPruneWavs(true); elDuck = null; } catch (_) {}
+      try { tailDrop(); nextSong = null; knownStart = null; elStop(); elPruneWavs(true); elDuck = null; } catch (_) {}
       rateTrim = 0; rateTrimLastCtx = 0;
       currentBuffer = null;
       // Buffers were decoded for the context just closed; free the memory.
@@ -8645,6 +8858,8 @@
           return;
         }
 
+        if (staleAnswer(data)) return;
+
         // Update language picker regardless of play state — variants are
         // sequence-specific and should show as soon as the panel is open,
         // even before audio starts or between songs. Must run before the
@@ -8686,6 +8901,7 @@
               nk += (nk.includes('?') ? '&' : '?') + 'lang=' + encodeURIComponent(selectedLang);
             }
             if (nk !== nextStreamKey) { nextStreamKey = nk; pruneBufferCache(); }
+            nextSong = data.nextSong ? Object.assign({ streamUrl: nk }, data.nextSong) : null;
             prefetchAudio(nk);
           }
           setupMarquee(titleEl, titleWrap);
@@ -8749,6 +8965,7 @@
             nextStreamKey = newNextKey;
             pruneBufferCache();
           }
+          nextSong = newNextKey && data.nextSong ? Object.assign({ streamUrl: newNextKey }, data.nextSong) : null;
           if (nextStreamKey && currentBuffer) prefetchAudio(nextStreamKey);
           // Same track — just update timing anchor in case server has new info
           if (data.trackStartedAtMs) trackStartedAtMs = data.trackStartedAtMs;
@@ -8830,10 +9047,12 @@
         statusEl.textContent = _pt('Paused');
         return;
       }
-      statusEl.textContent = 'Loading audio…';
-      setPlayIcon(false);
+      if (!data.known) {
+        statusEl.textContent = 'Loading audio…';
+        setPlayIcon(false);
+      }
 
-      stopAudio();
+      stopAudio(true);   // the last song's end keeps playing until this one is heard
       const myTrackToken = ++trackChangeToken;
       trackChangeAt = Date.now();
       // Still loading 15 s later (same song, nothing ready): report it once.
@@ -8878,7 +9097,7 @@
         }
 
         console.info('[ShowPilot] audio source: CACHE (WebAudio)', chosenUrl);
-        statusEl.textContent = 'Loading audio…';
+        if (!data.known) statusEl.textContent = 'Loading audio…';
 
         // Use the prefetched buffer if there is one (or wait for a prefetch
         // of this song that's still running), otherwise fetch+decode now.
@@ -8998,6 +9217,18 @@
         await waitForTimingReady(1500);
         if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
 
+        // Only guesses so far, and the server hasn't measured yet how early
+        // they are here (first song since it started): wait for a real
+        // reading, about half a second, instead of starting wrong and jumping.
+        // (An <audio> element does its own waiting, see elStart.)
+        if (!elActive()) {
+          const guessUntil = performance.now() + START_GUESS_WAIT_MS;
+          for (let e; (e = estimateFppPosNow()) && e.guess === 'unknown' && performance.now() < guessUntil;) {
+            await new Promise(r => setTimeout(r, 25));
+            if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
+          }
+        }
+
         const outputLatencySec = getOutputLatencySec();
         const serverNow = spNow() + clockOffset;
 
@@ -9015,7 +9246,6 @@
           fastStartPos = Math.max(0, (serverNow - trackStartedAtMs) / 1000)
             - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000);
         }
-        if (fastStartPos < 0) fastStartPos = 0;
         if (fastStartPos >= audioBuffer.duration) {
           statusEl.textContent = 'Waiting for next track…';
           return;
@@ -9029,10 +9259,13 @@
         // already passed starts late by however much, and nothing measures
         // that afterwards; phones with 20-40 ms render blocks could miss 50.
         const FAST_START_LEAD = 0.12;
-        const fastStartCtxTime = audioCtx.currentTime + FAST_START_LEAD;
         fastStartPos += FAST_START_LEAD + outputLatencySec;
-        // A negative listener offset ("music is early") can push this below
-        // the start of the song at song start; clamp (v0.33.213+).
+        const elStartPos = fastStartPos - FAST_START_LEAD, elStartAt = performance.now();
+        // Below 0 the song isn't due yet (the show's audio offset, a listener
+        // offset, FPP's own start delay): start it from the top when it is.
+        // It used to start at once, that much ahead, and then jump back.
+        const notDueSec = Math.min(3, Math.max(0, -fastStartPos));
+        const fastStartCtxTime = audioCtx.currentTime + FAST_START_LEAD + notDueSec;
         if (fastStartPos < 0) fastStartPos = 0;
         if (fastStartPos >= audioBuffer.duration) {
           statusEl.textContent = 'Waiting for next track…';
@@ -9068,14 +9301,15 @@
         // power), so a start mid-song never clicks.
         try {
           srcGain.gain.setValueAtTime(0, audioCtx.currentTime);
-          srcGain.gain.setValueCurveAtTime(equalPowerCurves().up, fastStartCtxTime, 0.06);
+          srcGain.gain.setValueCurveAtTime(equalPowerCurves().up, fastStartCtxTime, fastStartPos === 0 ? 0.005 : 0.06);
         } catch (_) {
           srcGain.gain.value = 1;
         }
         srcNode.connect(srcGain);
         srcGain.connect(gainNode);
         srcNode.start(fastStartCtxTime, fastStartPos);
-        if (elActive()) elStart(audioBuffer, fastStartPos - FAST_START_LEAD, performance.now());
+        if (elActive()) elStart(audioBuffer, elStartPos, elStartAt);
+        else tailCut((fastStartCtxTime - audioCtx.currentTime) * 1000, 40);
 
         currentSource = srcNode;
         currentSourceGain = srcGain;
@@ -9404,7 +9638,8 @@
       statusEl.textContent = '';
     }
 
-    function stopAudio() {
+    function stopAudio(keepTail) {
+      if (keepTail !== true) tailDrop();
       playGeneration++; // cancel any in-flight scheduled play
       elStop();
       fppStatus = null;

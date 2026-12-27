@@ -1008,6 +1008,14 @@ server.listen(config.port, config.host, () => {
   console.log(`Viewer page:     http://${config.host}:${config.port}/`);
   console.log(`Admin:           http://${config.host}:${config.port}/admin/`);
 
+  // Windows install: tell the launcher this version started, so it keeps it.
+  if (process.env.SHOWPILOT_LAUNCHER === '1') {
+    const record = () => require('./lib/windows-update').recordResult(require('./lib/db'));
+    record();
+    process.on('message', (m) => { if (m && m.type === 'update-result') record(); });
+    if (process.send) process.send({ type: 'ready' });
+  }
+
   // Start audio position relay — connects to daemon WebSocket on FPP Pi
   // and fans FPP's live playback position to all viewer phones via Socket.io.
   // Phones use this to keep their audio in sync with the show speakers.
@@ -1056,6 +1064,12 @@ function gracefulExit(signal, code) {
 }
 process.on('SIGTERM', () => gracefulExit('SIGTERM', 0));
 process.on('SIGINT',  () => gracefulExit('SIGINT',  0));
+// Windows has no SIGTERM: the launcher asks instead, and if the launcher
+// itself is gone, don't stay behind holding the port.
+if (process.env.SHOWPILOT_LAUNCHER === '1') {
+  process.on('message', (m) => { if (m && m.type === 'shutdown') gracefulExit('shutdown', 0); });
+  process.on('disconnect', () => gracefulExit('disconnect', 0));
+}
 // Synchronous-only on 'exit' — can't delay or do anything async here.
 // shutdownHook is async-shaped but its only effect (kill -TERM) is sync.
 process.on('exit', () => {

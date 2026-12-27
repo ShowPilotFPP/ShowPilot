@@ -30,9 +30,9 @@ Leave it blank if your ShowPilot isn't reachable from the internet. To set one u
 
 ## Install count
 
-Once a day, ShowPilot sends one anonymous check-in that says "one more install is running". It helps the people who make ShowPilot see how many shows use it and which versions they run.
+Once a day, ShowPilot sends one anonymous check-in that says "one more install is running". It helps the people who make ShowPilot see how many shows use it, which versions they run and what they run on.
 
-What is sent is only a random ID made on this install, the product name, the version, and your map choice below. No show name, web address, IP address or settings are sent, and nothing comes back. The line **Exactly what's sent** shows the actual message, word for word.
+What is sent is only a random ID made on this install, the product name, the version, what it runs on (Windows, macOS, Linux or Docker, nothing more exact), and your map choice below. No show name, web address, IP address or settings are sent, and nothing comes back. The line **Exactly what's sent** shows the actual message, word for word.
 
 The first time you open the admin after this feature arrives, a short notice asks whether to **Keep it on** or **Turn it off**. You can change your answer here at any time.
 

@@ -785,6 +785,8 @@ Test servers (`NODE_ENV=test`, started by `tests/lib/harness.js`) never reach th
 
 Once a day each install POSTs `{id, product, version, location}` to the install counter (`lib/install-count.js`). `id` is random (`config.install_id`, not in backups), `product` is `showpilot` or `showpilot-lite`, `location` is the owner's opt-in map level (`off` default / `country` / `region` / `city`) — the install sends no location itself. On by default with a one-time notice; off in Settings → General → Install count, `installCount: false` in config.js, or `SHOWPILOT_NO_INSTALL_COUNT=1` / `DO_NOT_TRACK=1`. Demo mode never sends. The counter (Node app behind a Cloudflare Tunnel, reads Cloudflare visitor-location headers) is in `tools/install-counter/` — stores a hash of the ID, never IPs, replies 204, forgets installs after ~13 months.
 
+**Platforms (2026-12):** installs from v0.33.290-beta.88 also send `platform` (`windows` / `macos` / `linux` / `docker`; Docker wins over the system inside it). The counter stores it in `installs.platform` (added on start to older databases); older versions send nothing and show as "Not reported yet". `/api/stats` has `platforms`. The stats page was redesigned to match the website: one light per install colored by platform, plain-word sections, places grouped by country. When the message changes, update the README, the help page, the Settings text and the first-run notice too: they promise exactly what is sent.
+
 ## ShowPilot app listing (main v0.33.278-master.14+ / Lite v0.5.126+)
 
 **Current design (main v0.33.279-beta.8+ / Lite v0.5.132+), replacing the older notes below where they differ:**

@@ -4,17 +4,24 @@
 # Two-stage build:
 #   Stage 1 (builder) — installs build tools, compiles native deps
 #                       (better-sqlite3, bcrypt). Heavy.
-#   Stage 2 (runtime) — Alpine + Node + the compiled node_modules. Lean.
+#   Stage 2 (runtime) — Debian (slim) + Node + the compiled node_modules.
 #
-# Final image is roughly 130-150 MB. better-sqlite3 needs python3 + make +
-# g++ at build time; we don't include them in the runtime image.
+# Debian, not Alpine: automatic lyrics (onnxruntime) and the fast version of
+# the free announcement voices only come as builds for regular (glibc) Linux.
+# better-sqlite3 needs python3 + make + g++ at build time; we don't include
+# them in the runtime image.
+#
+# Both stages must use the same base, so the compiled parts match. The node
+# user is UID 1000 on both Debian and Alpine: people's data folders rely on it.
 # ============================================================
 
 # ---------- Stage 1: build native dependencies ----------
-FROM node:20-alpine AS builder
+FROM node:22-trixie-slim AS builder
 
 # Build tools for better-sqlite3 / bcrypt native compilation
-RUN apk add --no-cache python3 make g++
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
 
@@ -34,12 +41,21 @@ RUN if [ -f package-lock.json ]; then \
     fi
 
 # ---------- Stage 2: runtime ----------
-FROM node:20-alpine
+FROM node:22-trixie-slim
 
 # Minimal runtime deps. tini is a tiny init that handles signals correctly —
 # without it, SIGTERM from `docker stop` doesn't reach the Node process
 # cleanly, and the container takes 10s to die instead of 1s.
-RUN apk add --no-cache tini ffmpeg
+#
+# The rest came with Alpine but not with Debian slim:
+#   ca-certificates — cloudflared (Cloudflare Tunnel) checks certificates with it
+#   procps          — pgrep, used to clean up a leftover cloudflared
+#   tzdata          — so a TZ setting works for every program
+#   wget            — people's own compose health checks may call it
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tini ffmpeg ca-certificates procps tzdata wget \
+ && rm -rf /var/lib/apt/lists/* \
+ && { [ -e /sbin/tini ] || ln -s /usr/bin/tini /sbin/tini; }
 
 WORKDIR /app
 
@@ -60,7 +76,7 @@ RUN rm -f config.js
 RUN mkdir -p /app/data /app/data/covers
 VOLUME ["/app/data"]
 
-# Run as non-root for safety. node:20-alpine ships a `node` user (UID 1000).
+# Run as non-root for safety. the Node image ships a `node` user (UID 1000).
 RUN chown -R node:node /app
 USER node
 
@@ -72,5 +88,5 @@ EXPOSE 3100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "require('http').get('http://127.0.0.1:3100/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
 
-ENTRYPOINT ["/sbin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "server.js"]

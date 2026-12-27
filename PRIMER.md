@@ -36,6 +36,8 @@ Design rules (keep them when adding themes):
 - Tested in jsdom: all 15 themes render animated and static with the right theme class, `none` clears the layer, no script errors (both repos). A live preview of every theme lives on the maintainer's design canvas.
 
 
+**Where it runs (maintainer decision, docs corrected 2026-12):** never on the FPP device. FPP plays the show from an SD card, and many phones reading songs from that card at once cause stalls and dropouts; that's why ShowPilot keeps its own copy of the songs (`lib/audio-cache.js`). Only the retired Lite edition, which had no phone audio, was made for the same device. Docs and the website recommend a PC, mini PC, VM or LXC with an SSD. A separate Pi 4/5 with an SSD is mentioned for small shows only; its listener limit is untested, so don't state a number or list a Pi as a standard choice.
+
 ## Architecture
 
 **Stack:**

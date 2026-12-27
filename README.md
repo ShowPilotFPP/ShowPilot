@@ -90,7 +90,7 @@ You get an admin with a live dashboard, a tablet show-remote mode (Cockpit), sta
 
 ### Self-hosted, owned, free
 
-- **No cloud dependency** — runs on a Pi, a NAS, a VM, anywhere with Node.js
+- **No cloud dependency** — runs on a mini PC, a NAS, a VM, anywhere with Node.js
 - **SQLite database** — single file, easy backup, no separate database server
 - **Open source** — MIT-licensed, hackable, no vendor lock-in
 - **No telemetry** — your data stays on your hardware
@@ -140,6 +140,7 @@ If you don't use any location features, plain HTTP is fine.
 | Node.js   | 18.x    | 20.x or 22.x LTS |
 | RAM       | 256 MB  | 512 MB+ |
 | Disk      | 100 MB for app + your data | 1 GB+ if storing many cover art images |
+| Storage   | a hard drive or SSD | SSD, not an SD card: every phone listening is served from it |
 | OS        | any modern Linux, macOS 11+, Windows 10+ | Linux for production |
 | FPP       | 10.0+ on a separate device (Pi, BeagleBone, etc.) — required by the ShowPilot plugin | latest stable |
 
@@ -151,7 +152,11 @@ If you don't use any location features, plain HTTP is fine.
 
 ## Install — Linux (Debian / Ubuntu / Raspberry Pi OS)
 
-These instructions cover Debian 11+, Ubuntu 22.04+, Raspberry Pi OS Bookworm+. The exact same commands work on a Raspberry Pi 4/5 if you want to colocate ShowPilot with FPP on a single Pi (4GB+ RAM recommended).
+These instructions cover Debian 11+, Ubuntu 22.04+, Raspberry Pi OS Bookworm+.
+
+> **Don't install ShowPilot on your FPP.** It sends your show's audio to every phone that's listening, and doing that from the SD card your show runs from can cause stalls and dropouts. Give it its own computer: a spare PC, a mini PC, a virtual machine or an LXC.
+>
+> A separate Raspberry Pi 4 or 5 can work for a small show. Boot it from an SSD instead of an SD card. How many listeners a Pi can handle hasn't been tested.
 
 ### 1. Install Node.js 20 LTS
 
@@ -266,7 +271,7 @@ sudo firewall-cmd --reload
 
 ## Install — macOS
 
-Useful for development and testing on a Mac mini or laptop. Production typically runs on a Pi or VPS, but macOS works fine.
+Useful for development and testing on a Mac mini or laptop. For a show, a Linux PC, virtual machine or VPS is the usual choice, but macOS works fine.
 
 ### 1. Install Node.js
 

@@ -353,3 +353,15 @@ Scenario: Show Display has its own page in the menu, and the old Settings link g
   And the show display preview doesn't cover the cards under it when the page scrolls
   When the admin opens the old Show Display link
   Then the Show Display page is showing
+
+Scenario: The owner can let a kiosk page show the display in a frame, and only that page
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show display is on without a key
+  Then the display page may not be framed by other sites
+  And a page on localhost can't show the display in a frame
+  When the admin opens the Show Display page
+  And the admin lets "http://localhost:PORT, *, ftp://x" show the display in a frame
+  Then the admin sees "Left out *, ftp://x"
+  And the display page may be framed by "http://localhost:PORT" only
+  And a page on localhost shows the display in a frame
+  And the viewer page still may not be framed by other sites

@@ -764,6 +764,13 @@ app.get('/', serveViewerPage);
 // Show display (v0.33.290-beta.6+): the page itself; it asks /api/display/state
 // whether it's on and whether its key is right.
 app.get('/display', (req, res) => {
+  // Shown in a frame on another site (beta.91, GitHub #157): only when the
+  // owner turned it on and listed the sites. This page only; every other
+  // page keeps X-Frame-Options: SAMEORIGIN.
+  try {
+    const fh = require('./lib/show-display').frameHeaders();
+    if (fh) { res.removeHeader('X-Frame-Options'); res.set('Content-Security-Policy', fh.csp); }
+  } catch (_) { /* keep the default */ }
   res.set('Cache-Control', 'no-store');
   res.set('X-Robots-Tag', 'noindex');
   res.sendFile(path.join(__dirname, 'public', 'display.html'));

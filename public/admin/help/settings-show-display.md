@@ -160,6 +160,12 @@ The countdown counts down to the next show from these, and `{SHOW_HOURS}` and `{
 
 The show counts as off while the mode is Off, or when no song has played for 10 minutes. Then the display shows what you pick: a countdown, the QR code, the custom slide, the display dimmed, or a black screen. **Protect the screen** moves everything a few pixels now and then, and **Reload the page every night** keeps a screen that runs for weeks fresh.
 
+## Show it inside another page
+
+Some kiosk, sign and dashboard pages show web pages in a frame, like a kiosk plugin on your show player. Browsers only let a site show ShowPilot in a frame when ShowPilot allows it. Turn on **Allow other sites to show it** and list the sites, one per line, as each address starts: `http://` or `https://`, the name, and a port if it has one. For a page on the show player itself, that's `http://localhost`. A site you write some other way (a path after the name, or `*` for every site) is left out, and the page says so.
+
+Only the show display can be framed. Every other ShowPilot page, the viewer page and admin included, stays blocked.
+
 ## Things to know
 
 - The preview uses pretend votes and pop-ups. Changes show there straight away and reach your screens within a few seconds.

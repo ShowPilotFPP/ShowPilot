@@ -221,6 +221,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     left.appendChild(h('div', { class: 'card', id: 'sdLook' }));
     left.appendChild(h('div', { class: 'card', id: 'sdOff' }));
     left.appendChild(h('div', { class: 'card', id: 'sdTimes' }));
+    left.appendChild(h('div', { class: 'card', id: 'sdEmbed' }));
     left.appendChild(h('div', { class: 'card' },
       h('h3', { style: 'margin-top:0;' }, 'Good to know'),
       h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
@@ -264,7 +265,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     const os = $('sdOffSw'); os.textContent = '';
     os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
     const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
-    renderAddr(); renderScreens(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderTimes(); renderSaveBar();
+    renderAddr(); renderScreens(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderTimes(); renderEmbed(); renderSaveBar();
   }
   function card(id, title, help, ...kids) {
     const c = $(id); c.textContent = '';
@@ -656,6 +657,19 @@ footer .sp-qr img { width: 200px; height: 200px; }
       row('Protect the screen', 'Moves everything a few pixels now and then so nothing burns into the TV.', sw(s.burnProtect, 'Protect the screen', (v) => set('burnProtect', v))),
       row('Reload the page every night', 'At 4 a.m., to keep a screen that runs for weeks fresh.', sw(s.nightlyReload, 'Reload the page every night', (v) => set('nightlyReload', v))));
   }
+  // ---- Showing it inside another page (beta.91, GitHub #157) ----
+  function renderEmbed() {
+    if (!$('sdEmbed')) return;
+    const list = h('textarea', { id: 'sdEmbedOrigins', rows: '3', spellcheck: 'false', placeholder: 'http://localhost', 'aria-label': 'Sites allowed to show it', style: 'width:100%;font-family:var(--font-mono, monospace);font-size:0.85rem;', disabled: !s.embed,
+      onchange: (e) => { s.embedOrigins = e.target.value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean); changed(); } });
+    list.value = (s.embedOrigins || []).join('\n');
+    card('sdEmbed', 'Show it inside another page', 'For a kiosk, sign or dashboard page that shows the display in a frame, like a kiosk plugin on your show player. Other pages of ShowPilot can never be framed.',
+      row('Allow other sites to show it', null, sw(!!s.embed, 'Allow other sites to show it', (v) => { s.embed = v; changed(); renderEmbed(); }, 'sdEmbedOn')),
+      h('div', { style: 'margin-top:0.4rem;' },
+        h('div', { class: 'sd-help', style: 'margin-bottom:0.3rem;' }, 'Only these sites, one per line, as the address starts: http:// or https://, the name, and a port if it has one. For a page on the show player itself, http://localhost.'),
+        list,
+        s.embed && !(s.embedOrigins || []).length ? h('div', { class: 'sd-help', style: 'color:var(--status-warning, #b45309);margin-top:0.3rem;' }, 'Add at least one site: until then, no other site can show it.') : null));
+  }
   // ---- Show times (beta.26+): each day of the week, and special dates ----
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   function renderTimes() {
@@ -734,6 +748,13 @@ footer .sp-qr img { width: 200px; height: 200px; }
     const urlsWere = JSON.stringify(Object.keys(urlsBefore || {}).sort());
     s.screens = (s.screens || []).map(x => { const y = (data.settings.screens || []).find(z => z.id === x.id); return y ? { ...x, key: y.key, layout: y.layout, ...(y.look ? { look: y.look } : {}) } : x; });
     if (urlsWere !== JSON.stringify(Object.keys(data.screenUrls || {}).sort())) renderScreens();
+    // Sites the server didn't accept (beta.91): say which, and show the list it kept.
+    const gave = s.embedOrigins || [], kept = data.settings.embedOrigins || [];
+    if (JSON.stringify(gave) !== JSON.stringify(kept)) {
+      const bad = gave.filter(x => !kept.includes(String(x).trim().toLowerCase().replace(/\/+$/, '')));
+      s.embedOrigins = kept; renderEmbed();
+      if (bad.length) say('Left out ' + bad.join(', ') + ': write each site as http:// or https://, its name, and a port if it has one, like http://localhost or https://signs.example.com.', true);
+    }
     if (wasOn !== data.settings.enabled) say(data.settings.enabled ? 'The show display is on. Open its address on your screen.' : 'The show display is off. Screens show a note saying so.');
   }
   async function newKey() {

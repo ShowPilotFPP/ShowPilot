@@ -1956,6 +1956,56 @@ const STEPS = [
       });
       assert(t.includes(text), `"${name}" doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
     }, { timeout: 20000 }) },
+  { doc: 'the admin lets "http://localhost:PORT, *" show the display in a frame   (Show Display → Show it inside another page; PORT = the test server\'s port)',
+    re: new RegExp(`^the admin lets ${q} show the display in a frame$`, 'i'),
+    fn: async (ctx, list) => {
+      const port = new URL(ctx.sp.base).port;
+      const p = pageOf(ctx, 'admin');
+      const on = p.locator('#sdEmbedOn');
+      await on.scrollIntoViewIfNeeded();
+      if (!(await on.isChecked())) await on.check();
+      const box = p.locator('#sdEmbedOrigins');
+      await box.waitFor({ state: 'visible' });
+      await eventually(async () => assert(!(await box.isDisabled()), 'the list is still greyed out'));
+      await box.fill(list.replace(/PORT/g, port).split(/\s*,\s*/).join('\n'));
+      await box.blur();
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the display page may be framed by "http://localhost:PORT" only | may not be framed by other sites   (its response headers)',
+    re: new RegExp(`^the display page (?:may be framed by ${q} only|may not be framed by other sites)$`, 'i'),
+    fn: async (ctx, who) => {
+      const r = await fetch(ctx.sp.base + '/display');
+      const xfo = r.headers.get('x-frame-options'), csp = r.headers.get('content-security-policy') || '';
+      if (who) {
+        const o = who.replace(/PORT/g, new URL(ctx.sp.base).port);
+        assert(!xfo && csp === "frame-ancestors 'self' " + o, `X-Frame-Options: ${xfo}, CSP: ${csp}`);
+      } else assert(/sameorigin/i.test(xfo || '') && !/frame-ancestors/.test(csp), `X-Frame-Options: ${xfo}, CSP: ${csp}`);
+    } },
+  { doc: 'the viewer page still may not be framed by other sites',
+    re: /^the viewer page still may not be framed by other sites$/i,
+    fn: async (ctx) => {
+      for (const u of ['/', '/admin/', '/virtual']) {
+        const r = await fetch(ctx.sp.base + u, { redirect: 'manual' });
+        assert(/sameorigin/i.test(r.headers.get('x-frame-options') || ''), `${u}: X-Frame-Options is ${r.headers.get('x-frame-options')}`);
+      }
+    } },
+  { doc: 'a page on localhost shows the display in a frame | can\'t show the display in a frame   (a real browser, http://localhost framing http://127.0.0.1)',
+    re: /^a page on localhost (shows|can't show) the display in a frame$/i,
+    fn: async (ctx, what) => {
+      const port = new URL(ctx.sp.base).port;
+      const c = await (await ctx.browser()).newContext();
+      try {
+        const page = await c.newPage();
+        await page.goto('http://localhost:' + port + '/robots.txt').catch(() => {});
+        await page.evaluate((src) => { document.body.innerHTML = ''; const f = document.createElement('iframe'); f.src = src; f.style.width = '960px'; f.style.height = '540px'; document.body.appendChild(f); }, 'http://127.0.0.1:' + port + '/display?demo=1');
+        await page.waitForTimeout(3000);
+        const fr = await (await page.$('iframe')).contentFrame();
+        // A blocked frame is Chrome's error page; a shown one runs the display's own script.
+        const loaded = !!fr && await fr.evaluate(() => location.host.startsWith('127.0.0.1') && !!document.querySelector('script') && document.title !== '').catch(() => false);
+        if (what === 'shows') assert(loaded, 'the frame is empty (' + (fr && fr.url()) + ')');
+        else assert(!loaded, 'the frame shows the display');
+      } finally { await c.close(); }
+    } },
   { doc: 'the admin adds a screen on the Show Display page and it gets its own link',
     re: /^the admin adds a screen on the Show Display page and it gets its own link$/i,
     fn: async (ctx) => {

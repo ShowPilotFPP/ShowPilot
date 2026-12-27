@@ -1505,6 +1505,26 @@ const STEPS = [
       }
       await p.setViewportSize({ width: 1400, height: 900 });
     } },
+  { doc: 'the virtual show\'s preview stays in sight on a phone, also with something too wide on the page   (Chromium\'s phone mode, swiped with a finger)', re: /^the virtual show's preview stays in sight on a phone, also with something too wide on the page$/i,
+    fn: async (ctx) => {
+      // A phone sizes the page after the widest thing on it, and then "the top"
+      // is above the screen. Only the visual viewport shows that.
+      const c = await (await ctx.browser()).newContext({ viewport: { width: 384, height: 686 }, hasTouch: true, isMobile: true });
+      try {
+        await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
+        for (const where of ['', '#vsRoot', 'body']) {
+          const p = await c.newPage(); await p.goto(ctx.sp.base + '/admin/?section=virtual'); await p.waitForSelector('#vsRoot iframe'); await p.waitForTimeout(800);
+          if (where) await p.evaluate((w) => { const d = document.createElement('div'); d.style.cssText = 'width:560px;height:9px'; document.querySelector(w).append(d); }, where);
+          const touch = await c.newCDPSession(p), send = (type, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 379, y }] });
+          for (let i = 0; i < 3; i++) {
+            await send('touchStart', 620); for (let y = 600; y >= 140; y -= 20) { await send('touchMove', y); await p.waitForTimeout(12); } await p.waitForTimeout(120); await send('touchEnd'); await p.waitForTimeout(150);
+            const r = await p.evaluate(() => { const v = visualViewport, b = document.querySelector('#vsRoot iframe').getBoundingClientRect(); return { y: v.pageTop, top: b.top - v.offsetTop, bottom: b.bottom - v.offsetTop, h: v.height }; });
+            assert(r.y > 300 * (i + 1) && r.top >= 0 && r.bottom <= r.h, `too wide in "${where}", swipe ${i + 1}: ${JSON.stringify(r)}`);
+          }
+          await p.close();
+        }
+      } finally { await c.close(); }
+    } },
   { doc: 'the admin gives the virtual show the xLights file with the moving head in it', re: /^the admin gives the virtual show the xLights file with the moving head in it$/i,
     fn: async (ctx) => {
       const p = await openAdmin(ctx, 'virtual show'), F = require('./virtualfixture'); await p.waitForSelector('#vsHeadsFile', { state: 'attached', timeout: 10000 });

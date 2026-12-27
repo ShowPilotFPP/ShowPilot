@@ -134,6 +134,7 @@ Scenario: Unticking props counts right away and leaves the list where it is, wit
   And the virtual show has the layout and the song "Alpha"
   When the admin unticks "Candy Cane 2" and "Star 3" from the virtual show's props
   Then the virtual show's preview stays in sight all the way down the page
+  And the virtual show's preview stays in sight on a phone, also with something too wide on the page
 
 Scenario: Moving heads get their beams once the owner's xLights file is in and the songs are added again
   Given the show has songs "Alpha", "Bravo" and "Charlie"

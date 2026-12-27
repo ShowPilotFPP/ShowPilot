@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- minimum-scale: when anything on a page is wider than a phone's screen, the
+       phone's browser otherwise sizes the page for zooming all the way out, and
+       what sticks to the top or bottom ends up off the screen. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
   <title>ShowPilot Admin</title>
   <!-- v0.33.209: new admin layout = this page restyled (ui-new.css) and
        reorganized (ui-new.js), applied after sign-in unless the user chose
@@ -25,7 +28,7 @@
   <script src="/admin/home-assistant.js?v=1"></script>
   <script src="/admin/show-display.js?v=18"></script>
   <script src="/admin/virtual-model.js?v=2"></script>
-  <script src="/admin/virtual-show.js?v=14"></script>
+  <script src="/admin/virtual-show.js?v=15"></script>
   <script src="/admin/visitors.js?v=4"></script>
   <script src="/admin/listeners.js?v=2"></script>
   <script src="/admin/sections.js?v=3"></script>
@@ -2215,7 +2218,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.89</span>
+        <span class="app-version">v0.33.290-beta.90</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>

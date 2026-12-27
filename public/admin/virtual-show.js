@@ -313,6 +313,10 @@
       row('Bigger or smaller', null, range('Pixel size', s.pixel, 0.4, 4, (v) => set({ pixel: v }))),
       row('Glow', null, range('Glow', s.glow, 0.4, 2, (v) => set({ glow: v }))));
   }
+  // The last rule (phones): nothing too wide may count toward the page's size, or
+  // the browser sizes the page for zooming out and the preview sticks to a top
+  // that's off the screen. The page's minimum-scale does the same, but Firefox
+  // for Android ignores that when "Zoom on all websites" is on.
   const CSS = `#vsRoot .sd-help{color:var(--text-muted);font-size:.85rem;margin:.15rem 0}#vsRoot input[type=search],#vsRoot input[readonly]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.55rem .7rem;font:inherit;font-size:.9rem}#vsRoot a{color:var(--accent)}#vsRoot .vs-top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
 #vsRoot .vs-stage{position:sticky;top:calc(var(--sps-topbar,0px) + 12px);z-index:5}#vsRoot .vs-stage>.card{margin-bottom:0}
 #vsRoot iframe{width:100%;aspect-ratio:16/10;max-height:calc(100vh - var(--sps-topbar,0px) - 13rem);min-height:9rem;border:1px solid var(--border);border-radius:10px;background:#070b18;display:block}
@@ -325,7 +329,8 @@
 #vsRoot .vs-sub{font-weight:600;margin-top:1rem}#vsRoot .vs-line select{width:auto;flex:1;min-width:10rem}#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
 #vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-row>.vs-name:last-child{flex:0 0 min(13rem,50%)}#vsRoot .vs-sl input[type=number]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;font:inherit}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}
 #vsNote{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin-bottom:1rem}@media(max-width:1000px){#vsRoot .vs-top{grid-template-columns:minmax(0,1fr)}#vsRoot .vs-stage{top:var(--sps-topbar,0px)}#vsRoot .vs-stage>.card{padding:.6rem}#vsRoot .vs-stage h2,#vsRoot .vs-stage .sd-help{display:none}#vsRoot .vs-stage .vs-line{margin:.4rem 0 0}#vsRoot iframe{max-height:34vh}}
-@media(max-height:480px){#vsRoot .vs-stage{position:static}}`;
+@media(max-height:480px){#vsRoot .vs-stage{position:static}}
+@media(max-width:768px){#appView:has(.tab-pane.active #vsRoot){overflow-x:clip}}`;
   function render(force, saved) {
     if (!root() || !data) return;
     if (!document.getElementById('vsLeft')) {

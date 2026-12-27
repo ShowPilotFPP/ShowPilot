@@ -6412,6 +6412,7 @@
       for (const key of decodedBufferCache.keys()) {
         if (key !== currentStreamKey && key !== nextStreamKey) decodedBufferCache.delete(key);
       }
+      if (spElOut) elPruneWavs();
     }
 
     // v0.33.286: a song normalized on the show player carries its volume
@@ -6460,6 +6461,7 @@
           prefetchRetryAt.delete(key);
           decodedBufferCache.set(key, decoded);
           pruneBufferCache();
+          if (elActive() && decodedBufferCache.has(key)) elWav(decoded).catch(() => {});
           console.info('[ShowPilot] prefetch complete:', key);
           return decoded;
         })
@@ -7013,6 +7015,7 @@
     const outTimingForcedReported = outTimingQuery === 'reported' || (IS_IOS && outTimingQuery !== 'measured');
     function sampleOutputDelay() {
       if (!audioCtx || audioCtx.state !== 'running' || typeof audioCtx.getOutputTimestamp !== 'function') return;
+      if (elActive()) return;   // the element's position needs no speaker delay
       if (outTimingCtx !== audioCtx) { outDelaySamples.length = 0; outTimingCtx = audioCtx; }
       // A new context's first readings drift by ~100 ms while its output
       // warms up (seen in Chrome): skip its first 0.8 s.
@@ -7058,6 +7061,7 @@
       return (d >= 0 && d <= 0.8) ? d : null;
     }
     function outputTimingSource() {
+      if (elActive()) return 'audio element';
       if (outTimingForcedReported) return 'reported (forced)';
       return measuredOutputDelaySec() !== null ? 'measured' : 'reported';
     }
@@ -7066,7 +7070,7 @@
     // player opens ever waits; both are ready long before later songs.
     async function waitForTimingReady(maxMs) {
       const until = performance.now() + maxMs;
-      const outputReady = () => outTimingForcedReported || !audioCtx ||
+      const outputReady = () => elActive() || outTimingForcedReported || !audioCtx ||
         typeof audioCtx.getOutputTimestamp !== 'function' || audioCtx.state !== 'running' || outTimingK() !== null;
       const clockReady = () => clockLocked || !audioSock || !audioSock.connected;
       while (!(outputReady() && clockReady()) && performance.now() < until) {
@@ -7075,6 +7079,8 @@
     }
 
     function getOutputLatencySec() {
+      // An <audio> element's position is already what is being heard.
+      if (elActive()) return listenerOffsetSec;
       const l = (audioCtx && (audioCtx.outputLatency || audioCtx.baseLatency)) || 0;
       // Test build: cap raised from 0.4 to 0.8 s (same as the measured path);
       // car stereos and some Bluetooth speakers really do report 400+ ms.
@@ -7135,10 +7141,328 @@
     let lateSettleUntilCtx = 0;
     let lateSettleCount = 0;
     function startCheckThreshold(est) {
-      return (est && est.n >= 2 && est.newestAgeMs < 1500) ? SETTLE_THRESHOLD_MS : JUMP_THRESHOLD_MS;
+      return (est && est.n >= 2 && est.newestAgeMs < 1500 && !elActive()) ? SETTLE_THRESHOLD_MS : JUMP_THRESHOLD_MS;
+    }
+
+    // ---- Sound from an <audio> element (Firefox on Android) ----
+    // Firefox for Android plays Web Audio through a very small low-latency
+    // buffer, and on some phones (seen on a Galaxy S24 Ultra; Chrome is fine
+    // on the same phone) it keeps running dry: the song drops out for exactly
+    // 1024 or 2048 samples, every few seconds. Each dropout also leaves the
+    // phone that much behind the show, so the sync loop kept jumping to catch
+    // up. <audio> elements use a large buffer there and don't have this
+    // (Mozilla bug 2087144). So on Firefox for Android the song is HEARD from
+    // an <audio> element, and the Web Audio copy keeps running silently: the
+    // decorations that react to the music and the measuring tools still use it.
+    // The sync logic is the same one; only where the position is read
+    // (renderedPosAt) and the jump (crossfadeTo) use the element instead. If
+    // the element can't play, the Web Audio copy is made audible again
+    // (elFallBack).
+    // No speed nudges here: every playbackRate change on a playing element
+    // makes Firefox skip 10-20 ms of the song, and currentTime doesn't show
+    // it (measured from recordings of its output: 190 ms off after a few
+    // seconds of nudging, while the player read 0). At normal speed the two
+    // clocks part by about 1 ms every 6 s, so instead a drift that stays over
+    // EL_JUMP_MS is fixed with one crossfade, about once a song at most.
+    // The element plays a WAV made from the decoded song, so the gain is
+    // already in it and seeking is exact (an MP3 seek can be off by a lot).
+    // ?ffout=0 turns this off, ?ffout=1 turns it on in any browser (testing).
+    const spElOut = (() => {
+      let q = null;
+      try { q = new URLSearchParams(window.location.search).get('ffout'); } catch (_) {}
+      if (q === '0' || isAppMode()) return false;
+      if (q === '1') return true;
+      const ua = navigator.userAgent || '';
+      return /Android/i.test(ua) && /Firefox\//.test(ua);
+    })();
+    const EL_POS_WINDOW_MS = 2000;   // readings kept for the position estimate
+    const EL_JUMP_MS = 45;           // drift that gets fixed (instead of 150 ms + speed nudges)
+    const EL_JUMP_AFTER_MS = 2000;   // ... once it has lasted this long
+    const EL_JUMP_FADE_MS = 80;
+    // For the first seconds after play() the reported position wanders by
+    // tens of ms while the sound itself is steady (measured), so small drift
+    // is only believed after this long. Bigger errors are fixed right away.
+    const EL_SETTLE_MS = 5000;
+    const EL_OK_MS = 25;             // close enough: no second try while still silent
+    const EL_TRIES = 3;
+    let elFailed = false;            // element output gave up: Web Audio is heard
+    let elShadowOut = null;          // last gain of the Web Audio song: 0 while the element is heard
+    let elNow = null;                // the player being heard
+    let elNext = null;               // the one being lined up, still silent
+    let elGen = 0;                   // raised by elStop(): anything in progress gives up
+    let elTimer = null;
+    let elDriftSince = 0;            // when the drift went over EL_JUMP_MS
+    let elSmallJumps = 0;            // small fixes this song: each one waits longer for the next
+    // How much the settled position differs from the reading a line-up is
+    // judged by, learned after each one, so the next lands where the settled
+    // reading agrees (otherwise it could "fix" the same offset forever).
+    let elBiasMs = 0, elBiasKnown = false;
+    let elDuck = null;               // announcement dip, in audio-context time
+    // Time from play() until the element's position really moves. Learned as
+    // we go, so later starts and jumps land right the first time.
+    let elStartLag = 0.08, elStartLagKnown = false;
+    const elWavs = new Map();        // AudioBuffer -> Promise<blob URL>
+
+    function elActive() { return spElOut && !elFailed; }
+    function elSettled() {
+      return !!(elNow && elNow.movingSince && performance.now() - elNow.movingSince > EL_SETTLE_MS);
+    }
+    function elLearnBias(driftMs) {
+      if (!elNow || elNow.biasDone || !elSettled()) return;
+      elNow.biasDone = true;
+      const off = driftMs - elNow.landedMs;
+      if (Math.abs(off) > 120) return;   // the show itself moved
+      elBiasMs += elBiasKnown ? off / 2 : off;
+      elBiasKnown = true;
+      vlog('element settled', { driftMs, landedMs: Math.round(elNow.landedMs), biasMs: Math.round(elBiasMs) });
+    }
+
+    // Decoded song -> 16-bit WAV blob URL, a second of sound at a time with
+    // pauses, so the page doesn't freeze while a 4-minute song is written.
+    function elWav(buffer) {
+      if (elWavs.has(buffer)) return elWavs.get(buffer);
+      const p = (async () => {
+        const ch = Math.min(2, buffer.numberOfChannels), sr = buffer.sampleRate, len = buffer.length;
+        const bytes = len * ch * 2;
+        const head = new DataView(new ArrayBuffer(44));
+        const str = (o, t) => { for (let i = 0; i < t.length; i++) head.setUint8(o + i, t.charCodeAt(i)); };
+        str(0, 'RIFF'); head.setUint32(4, 36 + bytes, true); str(8, 'WAVE');
+        str(12, 'fmt '); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, ch, true);
+        head.setUint32(24, sr, true); head.setUint32(28, sr * ch * 2, true); head.setUint16(32, ch * 2, true); head.setUint16(34, 16, true);
+        str(36, 'data'); head.setUint32(40, bytes, true);
+        const parts = [head.buffer];
+        const data = [];
+        for (let c = 0; c < ch; c++) data.push(buffer.getChannelData(c));
+        let sliceT0 = performance.now();
+        for (let at = 0; at < len; at += sr) {
+          const n = Math.min(sr, len - at);
+          const out = new Int16Array(n * ch);
+          for (let c = 0; c < ch; c++) {
+            const d = data[c];
+            for (let i = 0, o = c; i < n; i++, o += ch) {
+              const v = d[at + i];
+              out[o] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767);
+            }
+          }
+          parts.push(out.buffer);
+          if (performance.now() - sliceT0 > 12) {
+            await new Promise(r => setTimeout(r, 0));
+            sliceT0 = performance.now();
+          }
+        }
+        return URL.createObjectURL(new Blob(parts, { type: 'audio/wav' }));
+      })();
+      elWavs.set(buffer, p);
+      p.catch(() => { if (elWavs.get(buffer) === p) elWavs.delete(buffer); });
+      return p;
+    }
+    // Free the WAVs of songs that are neither playing nor next.
+    function elPruneWavs(all) {
+      const keep = new Set(all ? [] : decodedBufferCache.values());
+      if (!all && currentBuffer) keep.add(currentBuffer);
+      for (const [buf, p] of elWavs) {
+        if (keep.has(buf)) continue;
+        elWavs.delete(buf);
+        p.then(u => URL.revokeObjectURL(u)).catch(() => {});
+      }
+    }
+
+    // Position of an element. currentTime only moves every ~10-40 ms, and
+    // nearly always reads a little OLD, so the most advanced of the recent
+    // readings are the best estimate (same idea as estimateFppPosNow). The
+    // top tenth is skipped: now and then one reads tens of ms ahead.
+    // Readings are kept relative to the page clock (elPlayed).
+    function elPlayed(p, t) { return (t - p.madeAt) / 1000; }
+    function elSample(p) {
+      const t = performance.now();
+      const el = p.el;
+      if (el.paused || el.seeking || el.ended) { p.readings.length = 0; p.movingSince = 0; return; }
+      const c = el.currentTime;
+      if (!p.movingSince) {
+        if (c < p.startedAt + 0.03) return;   // play() called, sound not moving yet
+        p.movingSince = t;
+      }
+      if (t - p.movingSince < 80) return;     // first moments are not settled
+      p.readings.push({ t, d: c - elPlayed(p, t) });
+      while (p.readings.length && t - p.readings[0].t > EL_POS_WINDOW_MS) p.readings.shift();
+    }
+    function elPosOf(p) {
+      if (!p || !p.readings.length) return null;
+      const d = p.readings.map(r => r.d).sort((a, b) => b - a);
+      return d[Math.floor(d.length / 10)] + elPlayed(p, performance.now());
+    }
+
+    // Volume: this player's own fade x the song volume (mute, and the tools
+    // that silence the song for a moment) x the dip under an announcement.
+    function elDuckNow() {
+      if (!elDuck || !audioCtx) return 1;
+      const t = audioCtx.currentTime, k = elDuck;
+      if (t < k.t0) return 1;
+      if (t < k.t1) return 1 + (k.low - 1) * (t - k.t0) / (k.t1 - k.t0);
+      if (t < k.t2) return k.low;
+      if (t < k.t3) return k.low + (1 - k.low) * (t - k.t2) / (k.t3 - k.t2);
+      elDuck = null;
+      return 1;
+    }
+    function elApplyVolume(p) {
+      const v = p.fade * (gainNode ? gainNode.gain.value : (isMuted ? 0 : 1)) * elDuckNow();
+      try { p.el.volume = Math.max(0, Math.min(1, v)); } catch (_) {}
+    }
+    function elFade(p, to, ms) {
+      const from = p.fade, t0 = performance.now(), id = (p.fadeId = (p.fadeId || 0) + 1);
+      return new Promise((resolve) => {
+        const step = () => {
+          if (p.fadeId !== id) return resolve();
+          const x = Math.min(1, (performance.now() - t0) / ms);
+          p.fade = to > from
+            ? from + (to - from) * Math.sin(x * Math.PI / 2)
+            : to + (from - to) * Math.cos(x * Math.PI / 2);
+          elApplyVolume(p);
+          if (x >= 1) return resolve();
+          setTimeout(step, 8);
+        };
+        step();
+      });
+    }
+    function elDrop(p) {
+      if (!p) return;
+      p.fadeId = (p.fadeId || 0) + 1;
+      try { p.el.onended = null; p.el.pause(); } catch (_) {}
+      try { p.el.removeAttribute('src'); p.el.load(); } catch (_) {}
+    }
+    function elStop() {
+      elGen++;
+      if (elTimer) { clearInterval(elTimer); elTimer = null; }
+      elDrop(elNow); elDrop(elNext);
+      elNow = elNext = null;
+      elDriftSince = 0; elSmallJumps = 0;
+    }
+    function elFallBack(why) {
+      console.warn('[ShowPilot] element output failed (' + why + ') — using Web Audio');
+      elStop();
+      elFailed = true;
+      if (elShadowOut) { try { elShadowOut.gain.value = 1; } catch (_) {} }
+      try { spReportProblem('audio-element-failed', currentSequence, String(why).slice(0, 120)); } catch (_) {}
+    }
+    function elTick() {
+      if (elNow) {
+        elSample(elNow);
+        elApplyVolume(elNow);
+        // The phone paused it (a call, another app): carry on when allowed.
+        // The sync loop then sees how far behind it is and jumps.
+        if (elNow.el.paused && !elNow.el.ended && !userPaused && performance.now() - (elNow.retryAt || 0) > 2000) {
+          elNow.retryAt = performance.now();
+          try { const q = elNow.el.play(); if (q && q.catch) q.catch(() => {}); } catch (_) {}
+        }
+      }
+      if (elNext) elSample(elNext);
+    }
+    function elWait(el, event, ms) {
+      return new Promise((resolve, reject) => {
+        const off = () => { clearTimeout(t); el.removeEventListener(event, ok); el.removeEventListener('error', bad); };
+        const ok = () => { off(); resolve(); };
+        const bad = () => { off(); reject(new Error('media error ' + (el.error ? el.error.code : '?'))); };
+        const t = setTimeout(() => { off(); reject(new Error(event + ' timed out')); }, ms);
+        el.addEventListener(event, ok); el.addEventListener('error', bad);
+      });
+    }
+
+    // Line up a new, silent player with target() (the song position that
+    // should be heard right now, in seconds). quick: hand it over as soon as
+    // it moves (a song start, nothing is playing yet) instead of checking
+    // where it landed first. Resolves to the player, or null if cancelled.
+    async function elLineUp(buffer, target, quick) {
+      const gen = elGen;
+      const url = await elWav(buffer);
+      if (gen !== elGen) return null;
+      const el = new Audio();
+      el.preload = 'auto';
+      el.volume = 0;
+      const p = { el, fade: 0, madeAt: performance.now(), readings: [], movingSince: 0, startedAt: 0, landedMs: 0, biasDone: false };
+      elNext = p;
+      if (!elTimer) elTimer = setInterval(elTick, 40);
+      const loaded = elWait(el, 'loadedmetadata', 8000);
+      el.src = url;
+      await loaded;
+      for (let attempt = 1; ; attempt++) {
+        if (gen !== elGen) return null;
+        // Aim a little ahead, then press play when the show gets there.
+        const at = Math.max(0, target() + elStartLag + 0.12);
+        if (at >= buffer.duration - 0.2) return null;
+        p.readings.length = 0; p.movingSince = 0; p.startedAt = at;
+        const seeked = elWait(el, 'seeked', 5000);
+        el.currentTime = at;
+        await seeked;
+        const waitMs = (at - target() - elStartLag) * 1000;
+        if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
+        if (gen !== elGen) return null;
+        // A busy page can get here late; don't mistake that for start lag.
+        const lateMs = (target() + elStartLag - at) * 1000;
+        await el.play();
+        const need = quick && elStartLagKnown ? 1 : 6;
+        const until = performance.now() + 4000;
+        while (p.readings.length < need) {
+          if (gen !== elGen) return null;
+          if (performance.now() > until) throw new Error('no sound after play()');
+          await new Promise(r => setTimeout(r, 15));
+        }
+        const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;   // + ahead, - behind
+        if (Math.abs(errMs) < 600) {
+          const off = (errMs + lateMs) / 1000;
+          elStartLag = Math.max(0, Math.min(0.8, elStartLag - (elStartLagKnown ? off / 2 : off)));
+          elStartLagKnown = true;
+        }
+        vlog('element lined up', { attempt, errMs: Math.round(errMs), lateMs: Math.round(lateMs), startLagMs: Math.round(elStartLag * 1000) });
+        p.landedMs = errMs;
+        if (Math.abs(errMs) <= EL_OK_MS || attempt >= EL_TRIES || (quick && Math.abs(errMs) < EL_JUMP_MS)) return p;
+        el.pause();
+      }
+    }
+
+    // Start a song at pos (what should be heard at page time atMs).
+    function elStart(buffer, pos, atMs) {
+      elStop();
+      const gen = elGen;
+      const target = () => pos + (performance.now() - atMs) / 1000;
+      elLineUp(buffer, target, true).then((p) => {
+        if (gen !== elGen) return;
+        if (!p) { elDrop(elNext); elNext = null; return; }   // too close to the end
+        elNext = null; elNow = p;
+        smoothedDriftMs = 0;
+        elFade(p, 1, 60);
+      }).catch((e) => { if (gen === elGen) elFallBack(e && (e.name + ': ' + e.message)); });
+    }
+    // Jump to pos (what should be heard now): line up a second player in
+    // silence while the first keeps playing, then a short crossfade.
+    // Returns false if there is nothing to jump from or one is under way.
+    function elJump(pos) {
+      if (!elNow || elNext || !currentBuffer) return false;
+      const gen = elGen, atMs = performance.now(), old = elNow;
+      const target = () => pos + (performance.now() - atMs) / 1000;
+      elNext = old;   // taken until elLineUp puts the new player here
+      elLineUp(currentBuffer, target, false).then((p) => {
+        if (gen !== elGen) return;
+        if (!p) { if (elNext !== old) elDrop(elNext); elNext = null; return; }
+        elNext = null; elNow = p;
+        smoothedDriftMs = 0;
+        if (audioCtx) lastCrossfadeAtCtx = audioCtx.currentTime;
+        elFade(p, 1, EL_JUMP_FADE_MS);
+        elFade(old, 0, EL_JUMP_FADE_MS).then(() => elDrop(old));
+      }).catch((e) => {
+        if (gen !== elGen) return;
+        // The first player is still going: keep it, try again later.
+        console.warn('[ShowPilot] element jump failed:', e && e.message);
+        if (elNext && elNext !== old) elDrop(elNext);
+        elNext = null;
+      });
+      return true;
     }
 
     function renderedPosAt(ctxTime) {
+      if (elNow && elActive() && audioCtx) {
+        const pos = elPosOf(elNow);
+        if (pos !== null) return pos + (ctxTime - audioCtx.currentTime);
+      }
       return trackScheduledAtPositionSec
         + Math.max(0, ctxTime - trackScheduledAtAudioCtx) * currentRate;
     }
@@ -7209,6 +7533,7 @@
         d.linearRampToValueAtTime(low, Math.max(now + 0.01, when));
         d.setValueAtTime(low, end);
         d.linearRampToValueAtTime(1, end + fu);
+        elDuck = { t0: Math.max(now, when - fd), t1: Math.max(now + 0.01, when), t2: end, t3: end + fu, low };
       } catch (_) {}
       src.start(when, offset);
       spAnnPlaying.set(ev.id, { src, g });
@@ -7229,6 +7554,7 @@
           spDuck.gain.cancelScheduledValues(now);
           spDuck.gain.setValueAtTime(spDuck.gain.value, now);
           spDuck.gain.linearRampToValueAtTime(1, now + 0.3);
+          if (elDuck) elDuck = { t0: now - 1, t1: now - 0.5, t2: now, t3: now + 0.3, low: elDuckNow() };
         } catch (_) {}
       }
     }
@@ -7253,7 +7579,7 @@
             song: String(r.song || '').slice(0, 120), positionSec: n(r.heardSec, 2),
             driftMs: n(r.driftMs), speedPercent: n(r.speedPct, 3),
             osLatencyMs: n(r.latencyMs), hardwareTimestamps: r.timing === 'measured',
-            outputPath: 'web-audio' + (r.timing ? ' (' + r.timing + ')' : ''),
+            outputPath: (elActive() ? 'audio-element' : 'web-audio') + (r.timing ? ' (' + r.timing + ')' : ''),
             listenerOffsetMs: n(r.listenerOffsetMs), showOffsetMs: n(r.showOffsetMs),
             routeType: null, clockRttMs: n(r.clockRttMs), muted: !!r.muted,
           }),
@@ -7278,6 +7604,10 @@
 
     function setSourceRate(rate) {
       if (!audioCtx || !currentSource) return;
+      if (elActive()) {
+        currentRate = 1.0;   // never nudged, see spElOut
+        return;
+      }
       const now = audioCtx.currentTime;
       if (now > trackScheduledAtAudioCtx) {
         trackScheduledAtPositionSec = renderedPosAt(now);
@@ -7310,6 +7640,7 @@
     function crossfadeTo(targetPos) {
       if (!audioCtx || !currentBuffer || !currentSource || !currentSourceGain) return false;
       if (targetPos < 0 || targetPos >= currentBuffer.duration - 0.1) return false;
+      if (elActive() && !elJump(targetPos)) return false;   // the silent copy follows below
       const FADE = 0.08;
       const now = audioCtx.currentTime;
       const LEAD = 0.04;                // lead so the whole fade is scheduled ahead (cloud-link: was 10 ms, too short for 20-40 ms render blocks)
@@ -7686,7 +8017,12 @@
         spDuck = audioCtx.createGain();
         spDuck.gain.value = 1;
         gainNode.connect(spDuck);
-        spDuck.connect(audioCtx.destination);
+        // Firefox on Android: the song is heard from an <audio> element
+        // (see spElOut), so this copy is silent unless that fails.
+        elShadowOut = audioCtx.createGain();
+        elShadowOut.gain.value = elActive() ? 0 : 1;
+        spDuck.connect(elShadowOut);
+        elShadowOut.connect(audioCtx.destination);
         // The phone stopped the sound while a song was playing (screen off,
         // a call, another app took the audio): report it (viewer problems).
         try {
@@ -8092,7 +8428,8 @@
       keepAliveSrc = null;
       try { spAnchorStop(); } catch (_) {}
       try { spAnnounceStopAll(); } catch (_) {}
-      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; elShadowOut = null; }
+      try { elStop(); elPruneWavs(true); elDuck = null; } catch (_) {}
       rateTrim = 0; rateTrimLastCtx = 0;
       currentBuffer = null;
       // Buffers were decoded for the context just closed; free the memory.
@@ -8721,6 +9058,7 @@
         srcNode.connect(srcGain);
         srcGain.connect(gainNode);
         srcNode.start(fastStartCtxTime, fastStartPos);
+        if (elActive()) elStart(audioBuffer, fastStartPos - FAST_START_LEAD, performance.now());
 
         currentSource = srcNode;
         currentSourceGain = srcGain;
@@ -9051,6 +9389,7 @@
 
     function stopAudio() {
       playGeneration++; // cancel any in-flight scheduled play
+      elStop();
       fppStatus = null;
       smoothedDriftMs = 0;
       calibrationSamples = []; // recalibrate every song
@@ -9251,7 +9590,7 @@
           const propagationMs = Math.round(spNow() - clientTimeOfUpdate);
           debugEl.textContent = [
             `drift:       ${driftMs >= 0 ? '+' : ''}${driftMs}ms`,
-            `engine:      ${htmlAudio._isWebAudio ? 'WebAudio' : 'HTML5'}`,
+            `engine:      ${elActive() ? 'audio element' : htmlAudio._isWebAudio ? 'WebAudio' : 'HTML5'}`,
             `fppPos:      ${fppPositionNow.toFixed(3)}s`,
             `audioPos:    ${htmlAudio.currentTime.toFixed(3)}s`,
             `staleness:   ${msSinceFppUpdate}ms`,
@@ -9312,6 +9651,7 @@
           currentBuffer && currentSource && currentSourceGain;
 
         const pNowQ = performance.now();
+        if (elActive() && loopEst && loopEst.n >= 3) elLearnBias(correctionDriftMs);
         if (quickResyncUntil && pNowQ > quickResyncUntil) quickResyncUntil = 0;
         if (canCorrect && quickResyncUntil && pNowQ >= quickResyncFrom) {
           quickResyncUntil = 0;
@@ -9328,7 +9668,7 @@
           rateTrimLastCtx = 0;
           const holdRate = 1.0 + rateTrim;
           if (currentSource && Math.abs(currentRate - holdRate) >= RATE_MIN_STEP) setSourceRate(holdRate);
-        } else if (audioCtx.currentTime < lateSettleUntilCtx && lateSettleCount < LATE_SETTLE_MAX &&
+        } else if (!elActive() && audioCtx.currentTime < lateSettleUntilCtx && lateSettleCount < LATE_SETTLE_MAX &&
                    Math.abs(correctionDriftMs) >= SETTLE_THRESHOLD_MS && Math.abs(correctionDriftMs) <= JUMP_THRESHOLD_MS &&
                    msSinceLastCrossfade > LATE_SETTLE_GAP_MS) {
           const targetPos = loopEst.pos
@@ -9342,8 +9682,13 @@
             smoothedDriftMs = 0;
             lastAppliedRate = 1.0;
           }
-        } else if (Math.abs(correctionDriftMs) > JUMP_THRESHOLD_MS) {
-          if (msSinceLastCrossfade > CROSSFADE_COOLDOWN_MS) {
+        } else if (Math.abs(correctionDriftMs) > (elActive() && elSettled() ? EL_JUMP_MS : JUMP_THRESHOLD_MS)) {
+          if (!elDriftSince) elDriftSince = pNowQ;
+          const small = elActive() && Math.abs(correctionDriftMs) <= JUMP_THRESHOLD_MS;
+          if (small ? (pNowQ - elDriftSince >= EL_JUMP_AFTER_MS &&
+                       msSinceLastCrossfade > CROSSFADE_COOLDOWN_MS * Math.pow(2, Math.min(3, elSmallJumps)))
+                    : msSinceLastCrossfade > CROSSFADE_COOLDOWN_MS) {
+            if (small) elSmallJumps++;
             const targetPos = loopEst.pos
               - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000)
               + loopLatencySec;
@@ -9355,7 +9700,10 @@
               lastAppliedRate = 1.0;
             }
           }
+        } else if (elActive()) {
+          elDriftSince = 0;   // close enough (or not settled yet), and no speed nudges here
         } else {
+          elDriftSince = 0;
           // Learn the clock-speed difference (integral term).
           const nowCtx = audioCtx.currentTime;
           if (rateTrimLastCtx > 0 && Math.abs(correctionDriftMs) < RATE_TRIM_LEARN_MS) {

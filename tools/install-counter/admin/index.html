@@ -4,204 +4,165 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Show Directory Admin</title>
+<title>ShowPilot show directory</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<meta name="theme-color" content="#0e1014">
+<meta name="theme-color" content="#0a0d14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter+Tight:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="jsvectormap.min.css">
 <style>
-:root{
-  --bg:#f4f5f8;--surface:#fff;--inset:#f7f8fa;--text:#14171c;--muted:#5f6673;--faint:#8a919d;--line:#e2e5ea;--line2:#eceef2;
-  --accent:#2563eb;--on-accent:#fff;--accent-soft:#e8effd;--ok:#15803d;--ok-soft:#e6f5eb;--online:#2563eb;--online-soft:#e8effd;
-  --warn:#b45309;--warn-soft:#fdf2e1;--bad:#c42b2b;--bad-soft:#fdecec;--info:#556275;--info-soft:#eef1f5;
-  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.04);
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0e1014;--surface:#161a21;--inset:#1b2029;--text:#e9ebf0;--muted:#a1a9b7;--faint:#727b8a;--line:#262c37;--line2:#20252e;
-  --accent:#6ea2ff;--on-accent:#0b1426;--accent-soft:#1a2740;--ok:#4ade80;--ok-soft:#132a1c;--online:#6ea2ff;--online-soft:#1a2740;
-  --warn:#fbbf24;--warn-soft:#2c2412;--bad:#f87171;--bad-soft:#2f1719;--info:#a7b3c6;--info-soft:#202632;--shadow:none}}
-:root[data-theme="dark"]{
-  --bg:#0e1014;--surface:#161a21;--inset:#1b2029;--text:#e9ebf0;--muted:#a1a9b7;--faint:#727b8a;--line:#262c37;--line2:#20252e;
-  --accent:#6ea2ff;--on-accent:#0b1426;--accent-soft:#1a2740;--ok:#4ade80;--ok-soft:#132a1c;--online:#6ea2ff;--online-soft:#1a2740;
-  --warn:#fbbf24;--warn-soft:#2c2412;--bad:#f87171;--bad-soft:#2f1719;--info:#a7b3c6;--info-soft:#202632;--shadow:none}
+/* Same look as showpilot.dev and the installs page. */
+:root{--bg:#0a0d14;--card:#11161f;--inset:#0d1119;--ink:#f4ecdb;--dim:#b6b09c;--line:rgba(244,236,219,.10);--line-2:rgba(244,236,219,.20);--warm:#ffb155;--track:#1e2532;--map:#232b3a;
+  --live:#2dc28a;--online:#5aa9ff;--quiet:#ffb155;--bad:#ff7b72;--serif:"Fraunces",Georgia,serif;color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+body{margin:0;background:radial-gradient(900px 420px at 50% -140px,rgba(255,177,85,.12),transparent 70%) no-repeat var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--warm)}
 [hidden]{display:none!important}
-
-/* Top bar */
-.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1080px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
-.brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
-.brand img{width:28px;height:28px}
-.brand b{font-size:1.05rem;letter-spacing:-.01em}
-.brand span{color:var(--faint);font-size:.82rem;display:block;line-height:1.2}
-.top .upd{color:var(--faint);font-size:.8rem;white-space:nowrap}
-@media (max-width:640px){.top .upd{display:none}}
-
-main{max-width:1080px;margin:0 auto;padding:24px 16px 64px}
-
-/* Buttons */
-button,.btn{font:inherit;font-size:.86rem;font-weight:500;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;line-height:1.3}
-button:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-button.ghost{background:transparent;border-color:transparent;color:var(--muted)}
-button.ghost:hover{background:var(--inset);color:var(--text)}
-button.ghost.danger{color:var(--bad)}
-button.ghost.danger:hover{background:var(--bad-soft)}
-button.solid-danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.02em;margin:0}
+button{font:600 14.5px/1.3 "Inter Tight",system-ui,sans-serif;color:var(--ink);background:none;border:1px solid var(--line-2);border-radius:999px;padding:9px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+button:hover{border-color:var(--warm)}
 button:disabled{opacity:.55;cursor:default}
-button svg{width:15px;height:15px;flex:none}
-.icon-btn{padding:6px 8px}
-input[type=text],input[type=password],input[type=search],input[type=number]{font:inherit;font-size:.92rem;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);min-width:0;width:100%}
+button.primary{background:var(--warm);border-color:var(--warm);color:#1c1204}
+button.danger{color:var(--bad);border-color:rgba(255,123,114,.35)}
+button.danger:hover{border-color:var(--bad)}
+button.solid-danger{background:var(--bad);border-color:var(--bad);color:#2a0907}
+button.plain{border:0;padding:6px 0;color:var(--warm)}
+:focus-visible{outline:2px solid var(--warm);outline-offset:2px}
+input[type=text],input[type=password],input[type=search],input[type=number]{font:inherit;color:var(--ink);background:var(--inset);border:1px solid var(--line-2);border-radius:12px;padding:10px 14px;width:100%;min-width:0}
+input::placeholder{color:#8f8a7b}
 
-/* User menu */
+.top{display:flex;align-items:center;gap:14px;padding-top:18px;padding-bottom:18px}
+.brand{font:600 21px/1.1 var(--serif);letter-spacing:-.02em;display:flex;align-items:center;gap:10px;flex:1;color:var(--ink);text-decoration:none}
+.brand img{width:28px;height:28px}
+.upd{color:var(--dim);font-size:14px}
 .menu{position:relative}
-.menu summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:.86rem;font-weight:500}
+.menu summary{list-style:none;cursor:pointer;font-weight:600;font-size:14.5px;border:1px solid var(--line-2);border-radius:999px;padding:8px 16px}
 .menu summary::-webkit-details-marker{display:none}
-.avatar{width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:.8rem;text-transform:uppercase}
-.menu .pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;min-width:190px;display:flex;flex-direction:column}
-.menu .pop button{border:0;background:none;justify-content:flex-start;padding:8px 10px;border-radius:6px;font-weight:400}
-.menu .pop button:hover{background:var(--inset)}
-.menu .pop label{display:flex;gap:8px;align-items:center;padding:8px 10px;font-size:.86rem;color:var(--muted)}
+.menu .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:20;background:var(--card);border:1px solid var(--line-2);border-radius:14px;padding:8px;min-width:210px;box-shadow:0 24px 60px -12px rgba(0,0,0,.8)}
+.menu .pop button,.menu .pop label{display:flex;width:100%;border:0;border-radius:8px;padding:10px 12px;font-weight:500;font-size:14.5px;gap:10px;align-items:center;cursor:pointer}
+.menu .pop button:hover,.menu .pop label:hover{background:var(--track)}
+input[type=checkbox]{accent-color:var(--warm);width:16px;height:16px}
 
-/* Stats */
-.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:32px}
-@media (max-width:900px){.stats{grid-template-columns:repeat(3,1fr)}}
-@media (max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}}
-.stat{display:block;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);font-weight:400}
-.stat .l{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.8rem}
-.stat .v{font-size:1.75rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:4px}
-.stat.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.hero{padding-top:28px;padding-bottom:30px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.1}
+h1 b{font-weight:500;color:var(--warm)}
+.lead{color:var(--dim);font-size:18px;margin:10px 0 0}
 
-.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none;display:inline-block}
-.dot.live{background:var(--ok)}.dot.online{background:var(--online)}.dot.silent{background:var(--warn)}.dot.dropped,.dot.refused,.dot.blocked{background:var(--bad)}
-.dot.live.pulse{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent);animation:pulse 2s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media (prefers-reduced-motion:reduce){.dot.live.pulse{animation:none}}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line-2);overflow-x:auto;scrollbar-width:none;margin-bottom:24px}
+.tabs button{border:0;border-radius:0;padding:12px 14px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button:first-child{padding-left:0}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--warm)}
+.tabs button:focus-visible{outline-offset:-3px}
+.tabs i{font-style:normal;font-variant-numeric:tabular-nums;color:var(--dim);font-weight:500}
+.tabs i.hot{background:var(--warm);color:#1c1204;border-radius:999px;padding:1px 8px;font-weight:600;font-size:13px}
+main{padding-bottom:64px;min-height:50vh}
+.intro{color:var(--dim);margin:0 0 18px;max-width:72ch}
 
-/* Sections */
-.sec{margin-bottom:40px}
-.sec-head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.sec-head h2{margin:0;font-size:1.12rem;letter-spacing:-.01em}
-.sec-head .count{color:var(--faint);font-weight:500;margin-left:6px}
-.sec-head p{margin:2px 0 0;color:var(--muted);font-size:.85rem}
-.sec-head .grow{flex:1;min-width:220px}
+#map{height:300px;margin-bottom:8px}
+.jvm-zoom-btn{background:var(--track)!important;color:var(--ink)!important;border-radius:6px!important}
+.tools{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.tools input{flex:1 1 260px;max-width:360px}
+.key{display:flex;gap:8px 18px;flex-wrap:wrap;color:var(--dim);font-size:14px;margin:0}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.light{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block;background:var(--c);--c:#6d6a61}
+.live>.light,.light.live{--c:var(--live);box-shadow:0 0 12px 1px var(--c)}
+.online>.light,.light.online{--c:var(--online)}
+.silent>.light,.light.silent{--c:var(--quiet)}
+.dropped>.light,.light.dropped,.light.bad{--c:var(--bad)}
 
-.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-.search{position:relative;flex:1;min-width:220px;max-width:360px}
-.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--faint)}
-.search input{padding-left:34px}
-.seg{display:flex;gap:4px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px}
-.seg button{border:0;background:none;padding:5px 10px;border-radius:7px;color:var(--muted);font-weight:500}
-.seg button[aria-pressed=true]{background:var(--inset);color:var(--text);box-shadow:var(--shadow)}
-.seg button .n{color:var(--faint);font-weight:400;margin-left:2px}
+.rows{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.row+.row{border-top:1px solid var(--line)}
+.row>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:11px minmax(0,1fr) minmax(0,.9fr) 150px 14px;gap:4px 16px;align-items:center;padding:15px 20px}
+.row>summary::-webkit-details-marker{display:none}
+.row>summary:hover,.row[open]>summary{background:rgba(244,236,219,.03)}
+.row>summary:focus-visible{outline-offset:-3px}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.nm small{display:block;font-weight:400;color:var(--dim);font-size:14px}
+.st{font-size:15px;color:var(--dim);overflow-wrap:anywhere}
+.st b{font-weight:600;color:var(--ink)}
+.when{text-align:right;color:var(--dim);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chev{width:9px;height:9px;border-right:2px solid var(--dim);border-bottom:2px solid var(--dim);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+.row[open] .chev{transform:rotate(-135deg) translate(-2px,-2px)}
+.body{padding:6px 20px 22px 47px;display:grid;gap:18px}
+.facts{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 18px;margin:0;font-size:15px}
+.facts dt{color:var(--dim)}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.facts dd small{color:var(--dim);font-size:14px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.acts .gap{flex:1}
+.warnbox{border:1px solid rgba(255,177,85,.35);background:rgba(255,177,85,.07);border-radius:12px;padding:12px 16px;font-size:15px}
+.warnbox p{margin:0}.warnbox p+p{margin-top:4px;color:var(--dim)}
+.group{margin:28px 0 10px;font-size:22px}
+.group:first-child{margin-top:0}
 
-/* Show cards */
-.list{display:flex;flex-direction:column;gap:12px}
-.item{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;position:relative}
-.item::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--faint)}
-.item.live::before{background:var(--ok)}.item.online::before{background:var(--online)}.item.silent::before{background:var(--warn)}.item.dropped::before,.item.refused::before,.item.blocked::before{background:var(--bad)}
-.item-head{display:flex;gap:16px;align-items:flex-start;padding:16px 18px 14px 22px;flex-wrap:wrap}
-.item-title{flex:1;min-width:240px}
-.item-title h3{margin:0;font-size:1.06rem;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.pill{display:inline-flex;align-items:center;gap:6px;font-size:.74rem;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--info-soft);color:var(--info);letter-spacing:.01em}
-.pill.live{background:var(--ok-soft);color:var(--ok)}.pill.online{background:var(--online-soft);color:var(--online)}.pill.silent{background:var(--warn-soft);color:var(--warn)}.pill.dropped,.pill.bad{background:var(--bad-soft);color:var(--bad)}
-.lines{margin-top:6px;display:flex;flex-direction:column;gap:2px;font-size:.9rem;color:var(--muted)}
-.lines div{display:flex;align-items:center;gap:7px;min-width:0}
-.lines svg{width:14px;height:14px;flex:none;color:var(--faint)}
-.lines .np{color:var(--text)}
-.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.tag{font-size:.74rem;padding:2px 8px;border-radius:6px;background:var(--inset);color:var(--muted);border:1px solid var(--line2)}
-.tag.ok{color:var(--ok);background:var(--ok-soft);border-color:transparent}
-.tag.warn{color:var(--warn);background:var(--warn-soft);border-color:transparent}
-.tag.bad{color:var(--bad);background:var(--bad-soft);border-color:transparent}
-.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.acts .sep{width:1px;height:22px;background:var(--line);margin:0 2px}
-@media (max-width:560px){.acts .sep{display:none}.acts button{padding:6px 10px}}
-
-.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 20px;padding:14px 18px 16px 22px;background:var(--inset);border-top:1px solid var(--line2)}
-@media (max-width:760px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.fact{min-width:0}
-.fact .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--faint);font-weight:600}
-.fact .v{font-size:.9rem;margin-top:2px;overflow-wrap:anywhere}
-.fact .v small{color:var(--muted);font-size:.8rem}
-.fact.wide{grid-column:span 2}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.84rem}
-.sup-msg{white-space:pre-wrap;word-break:break-word;margin:.35rem 0 0;color:var(--text)}
-.sup-bundle{max-height:480px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.78rem;line-height:1.45;margin:.75rem 0 0;padding:.75rem;border:1px solid var(--border, #333);border-radius:8px}
-
-/* Diagnosis */
-.diag{border-top:1px solid var(--line2);padding:14px 18px 16px 22px}
-.diag-h{display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--muted);margin-bottom:10px}
-.diag-h b{color:var(--text);font-size:.9rem}
-.diag-h .grow{flex:1}
-.checks{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
-.checks li{display:grid;grid-template-columns:24px 170px 1fr;gap:10px;align-items:start;font-size:.88rem}
-.checks .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:.75rem;font-weight:800;background:var(--info-soft);color:var(--info)}
-.checks .ok .ic{background:var(--ok-soft);color:var(--ok)}
-.checks .warn .ic{background:var(--warn-soft);color:var(--warn)}
-.checks .bad .ic{background:var(--bad-soft);color:var(--bad)}
-.checks .lab{font-weight:600;padding-top:1px}
-.checks .det{color:var(--muted);padding-top:1px}
-.checks .bad .det{color:var(--text)}
-@media (max-width:640px){.checks li{grid-template-columns:24px 1fr}.checks .det{grid-column:2}}
-.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite;display:inline-block}
+.checks{list-style:none;margin:0;padding:16px 18px;background:var(--inset);border-radius:12px;display:grid;gap:12px;font-size:15px}
+.checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 10px}
+.checks .ic{font-weight:700;color:var(--dim)}
+.checks .ok .ic{color:var(--live)}.checks .warn .ic{color:var(--quiet)}.checks .bad .ic{color:var(--bad)}
+.checks b{font-weight:600}
+.checks .det{grid-column:2;color:var(--dim);overflow-wrap:anywhere}
+.sum{font-weight:600;margin:0}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--warm);animation:spin .8s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
+.empty{border:1px dashed var(--line-2);border-radius:18px;padding:36px 24px;text-align:center;color:var(--dim)}
+.empty b{display:block;color:var(--ink);font:500 22px/1.2 var(--serif);margin-bottom:6px}
 
-.blockform{display:flex;gap:8px;flex-wrap:wrap;padding:14px 18px 16px 22px;border-top:1px solid var(--line2);background:var(--bad-soft)}
-.blockform input{flex:1;min-width:200px}
-.blockform p{width:100%;margin:0;font-size:.84rem;color:var(--text)}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.bundle{max-height:440px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--inset);border-radius:12px;padding:16px;margin:0}
+.new{color:#1c1204;background:var(--warm);border-radius:999px;font-size:12.5px;font-weight:600;padding:1px 9px;margin-left:8px;white-space:nowrap}
 
-.empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--muted);font-size:.92rem}
+.where{display:grid;grid-template-columns:1fr 1fr 150px auto auto;gap:12px;align-items:end}
+.where label,.field{display:grid;gap:6px;font-size:14px;color:var(--dim)}
+.where button{height:44px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:28px}
+.cols h2{font-size:22px}.cols p{color:var(--dim);font-size:15px;margin:4px 0 12px}
+.res{display:flex;gap:12px;align-items:center;padding:12px 18px}
+.res+.res{border-top:1px solid var(--line)}
+.res .nm{flex:1}
+.res.hit{background:rgba(255,177,85,.09)}
 
-/* Phone test */
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:18px}
-.where{display:grid;grid-template-columns:1fr 1fr 110px auto auto;gap:8px;align-items:end}
-@media (max-width:760px){.where{grid-template-columns:1fr 1fr}.where .r{grid-column:span 2}}
-.where label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted);font-weight:500}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
-@media (max-width:760px){.cols{grid-template-columns:1fr}}
-.cols h3{font-size:.9rem;margin:0 0 2px}
-.cols p.muted{margin:0 0 8px}
-.res{display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
-.res div{display:flex;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid var(--line2);font-size:.88rem}
-.res div:first-child{border-top:0}
-.res div.hit{background:var(--ok-soft)}
-.res .nm{flex:1;min-width:0}
-.res .nm small{display:block;color:var(--muted);font-size:.78rem}
-.res .d{color:var(--muted);font-variant-numeric:tabular-nums}
-.muted{color:var(--muted);font-size:.85rem}
-.foot{color:var(--faint);font-size:.82rem;max-width:760px}
-
-/* Sign-in */
-.auth{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
-.auth-card{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.12);padding:28px}
-.auth-card img{width:40px;height:40px}
-.auth-card h1{font-size:1.3rem;margin:14px 0 2px;letter-spacing:-.01em}
-.auth-card p{margin:0 0 20px;color:var(--muted);font-size:.9rem}
-.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:.84rem;font-weight:500}
-.auth-card button.primary{width:100%;justify-content:center;padding:10px;font-size:.95rem;margin-top:4px}
-.err{color:var(--bad);font-size:.86rem;min-height:1.3em;margin-top:10px}
-
-dialog{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);padding:24px;width:min(400px,calc(100% - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3)}
-dialog::backdrop{background:rgba(10,12,16,.5)}
-dialog h2{margin:0 0 16px;font-size:1.1rem}
-dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
-
-.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;opacity:0;transition:.2s;pointer-events:none;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.auth{min-height:100vh;display:grid;place-items:center;padding:24px 20px}
+.auth form{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:32px}
+.auth img{width:44px;height:44px}
+.auth h1{font-size:30px;margin:14px 0 4px}
+.auth p{margin:0 0 22px;color:var(--dim)}
+.field{margin-bottom:16px}
+.auth button{width:100%;justify-content:center;padding:12px}
+.err{color:var(--bad);font-size:14.5px;min-height:1.4em;margin-top:10px}
+dialog{border:1px solid var(--line-2);border-radius:18px;background:var(--card);color:var(--ink);padding:28px;width:min(440px,calc(100% - 32px));box-shadow:0 30px 80px rgba(0,0,0,.7)}
+dialog::backdrop{background:rgba(5,7,11,.7)}
+dialog h2{font-size:24px;margin-bottom:12px}
+dialog p{margin:0 0 18px;color:var(--dim)}
+dialog .row-b{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;font-weight:500;opacity:0;transition:.2s;pointer-events:none;max-width:calc(100% - 32px);z-index:50}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:760px){
+  .upd{display:none}
+  #map{height:190px}
+  .row>summary{grid-template-columns:11px minmax(0,1fr) 14px;padding:14px 16px}
+  .st,.when{grid-column:2;text-align:left}
+  .live>.when,.online>.when{display:none}
+  .chev{grid-column:3;grid-row:1}
+  .body{padding:4px 16px 20px}
+  .facts{grid-template-columns:1fr;gap:0}.facts dd{margin-bottom:10px}
+  .where{grid-template-columns:1fr 1fr}.where .r{grid-column:span 2}
+  .cols{grid-template-columns:1fr}
+  .acts .gap{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <section class="auth" id="auth" hidden>
-  <form class="auth-card" id="loginForm" autocomplete="on">
+  <form id="loginForm" autocomplete="on">
     <img src="favicon.svg" alt="">
-    <h1>Show Directory</h1>
-    <p>Sign in to manage the shows listed in the ShowPilot app.</p>
+    <h1>Show directory</h1>
+    <p>Sign in to manage the shows in the ShowPilot app.</p>
     <label class="field">Username<input id="lUser" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="field">Password<input id="lPass" type="password" name="password" autocomplete="current-password" required></label>
     <button class="primary" type="submit" id="lBtn">Sign in</button>
@@ -210,67 +171,58 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 </section>
 
 <div id="app" hidden>
-  <header class="top">
-    <div class="top-in">
-      <div class="brand"><img src="favicon.svg" alt=""><div><b>Show Directory</b><span>ShowPilot app listings</span></div></div>
-      <span class="upd" id="upd"></span>
-      <button class="icon-btn" id="refresh" type="button" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
-      <details class="menu" id="menu">
-        <summary><span class="avatar" id="avatar">?</span><span id="who"></span></summary>
-        <div class="pop">
-          <label><input type="checkbox" id="auto" checked> Auto-refresh</label>
-          <button type="button" id="chpw">Change password</button>
-          <button type="button" id="logout">Sign out</button>
-        </div>
-      </details>
-    </div>
+  <header class="wrap top">
+    <a class="brand" href="/admin"><img src="favicon.svg" alt="">Show directory</a>
+    <span class="upd" id="upd"></span>
+    <button id="refresh" type="button">Refresh</button>
+    <details class="menu" id="menu">
+      <summary id="who"></summary>
+      <div class="pop">
+        <label><input type="checkbox" id="auto" checked> Refresh by itself</label>
+        <button type="button" id="chpw">Change password</button>
+        <button type="button" id="logout">Sign out</button>
+      </div>
+    </details>
   </header>
+  <div class="wrap hero"><h1 id="head">Loading…</h1><p class="lead" id="lead"></p></div>
+  <main class="wrap">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Sections"></div>
 
-  <main>
-    <div class="stats" id="stats"></div>
-
-    <section class="sec" id="secShows">
-      <div class="sec-head"><div class="grow"><h2>Shows<span class="count" id="showCount"></span></h2><p>Every show that has checked in. Click a show's Check to test it live.</p></div></div>
-      <div class="toolbar">
-        <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search name, town, address, web address"></div>
-        <div class="seg" id="filters" role="group" aria-label="Filter shows"></div>
+    <section id="p-shows" role="tabpanel" aria-labelledby="t-shows">
+      <div id="map" aria-hidden="true"></div>
+      <div class="tools">
+        <input id="q" type="search" placeholder="Find a show, town or web address" aria-label="Find a show">
+        <p class="key" id="key"></p>
       </div>
-      <div class="list" id="shows"></div>
+      <div id="shows"></div>
     </section>
 
-    <section class="sec" id="secRejects">
-      <div class="sec-head"><div class="grow"><h2>Refused check-ins<span class="count" id="rejCount"></span></h2><p>Shows that tried to list and were turned away, with the reason. Cleared when their next check-in works.</p></div></div>
-      <div class="list" id="rejects"></div>
+    <section id="p-attention" role="tabpanel" aria-labelledby="t-attention" hidden><div id="attention"></div></section>
+
+    <section id="p-blocked" role="tabpanel" aria-labelledby="t-blocked" hidden>
+      <p class="intro">Blocked shows are hidden from the app until you unblock them. Their owners see "Not listed" with a removal message.</p>
+      <div id="blocked"></div>
     </section>
 
-    <section class="sec" id="secBlocked">
-      <div class="sec-head"><div class="grow"><h2>Blocked<span class="count" id="blkCount"></span></h2><p>Hidden from the app. Their owners see "Not listed" with a removal message. Unblocking puts them straight back.</p></div></div>
-      <div class="list" id="blocked"></div>
+    <section id="p-support" role="tabpanel" aria-labelledby="t-support" hidden>
+      <p class="intro">Reports people sent with "Send to support". Private details are taken out before they're sent. They stay here until you delete them.</p>
+      <div id="support"></div>
     </section>
 
-    <section class="sec" id="secSupport">
-      <div class="sec-head"><div class="grow"><h2>Support reports<span class="count" id="supCount"></span></h2><p>Sent with "Send to support" from ShowPilot or the FPP plugin (cleaned on the sender's server first). Kept until you delete them.</p></div></div>
-      <div class="list" id="support"></div>
-    </section>
-
-    <section class="sec" id="secWhere">
-      <div class="sec-head"><div class="grow"><h2>What a phone sees here</h2><p>Asks the same endpoints the app uses, for any spot.</p></div></div>
-      <div class="panel">
-        <div class="where">
-          <label>Latitude<input id="wLat" type="text" inputmode="decimal" placeholder="36.0895"></label>
-          <label>Longitude<input id="wLng" type="text" inputmode="decimal" placeholder="-93.7381"></label>
-          <label class="r">Map radius (mi)<input id="wR" type="number" min="1" max="100" value="25"></label>
-          <button class="primary" id="wGo" type="button">Run</button>
-          <button id="wMe" type="button">Use my location</button>
-        </div>
-        <div class="cols" id="wOut" hidden>
-          <div><h3>Home screen</h3><p class="muted">Shows within their fixed listing distance</p><div id="wNearby"></div></div>
-          <div><h3>Directory map</h3><p class="muted" id="wDirNote"></p><div id="wDir"></div></div>
-        </div>
+    <section id="p-phone" role="tabpanel" aria-labelledby="t-phone" hidden>
+      <p class="intro">Pick a spot to see exactly what the ShowPilot app would show someone standing there.</p>
+      <div class="where">
+        <label>Latitude<input id="wLat" type="text" inputmode="decimal" placeholder="40.7128"></label>
+        <label>Longitude<input id="wLng" type="text" inputmode="decimal" placeholder="-74.0060"></label>
+        <label class="r">Map distance (miles)<input id="wR" type="number" min="1" max="100" value="25"></label>
+        <button class="primary" id="wGo" type="button">Show me</button>
+        <button id="wMe" type="button">Use my location</button>
+      </div>
+      <div class="cols" id="wOut" hidden>
+        <div><h2>Home screen</h2><p>Shows this phone is standing at</p><div id="wNearby"></div></div>
+        <div><h2>Directory map</h2><p id="wDirNote"></p><div id="wDir"></div></div>
       </div>
     </section>
-
-    <p class="foot"><b>Remove</b> takes a show out now; if its owner still lists it, it comes back on its next check-in (about a minute). <b>Block</b> hides it until you unblock it. <b>Check</b> tests its show info, viewer page and phone audio live, and re-verifies the listing when it passes.</p>
   </main>
 </div>
 
@@ -282,50 +234,66 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
     <label class="field">New password<input id="pwNew" type="password" autocomplete="new-password" minlength="10" required></label>
     <label class="field">New password again<input id="pwNew2" type="password" autocomplete="new-password" minlength="10" required></label>
     <div class="err" id="pwErr" role="alert"></div>
-    <div class="row"><button type="button" id="pwCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+    <div class="row-b"><button type="button" id="pwCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="ask" aria-labelledby="askT">
+  <form id="askForm" method="dialog">
+    <h2 id="askT"></h2>
+    <p id="askP"></p>
+    <label class="field" id="askL" hidden>Reason (only you see this)<input id="askI" type="text" maxlength="200"></label>
+    <div class="row-b"><button type="button" id="askNo">Cancel</button><button class="solid-danger" type="submit" id="askYes"></button></div>
   </form>
 </dialog>
 
 <div class="toast" id="toast" role="status"></div>
 
+<script src="jsvectormap.min.js"></script>
+<script src="world.js"></script>
 <script>
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ICON = {
-    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
-    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
-    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>',
-  };
-  const STATUS = {
-    live: 'Live', online: 'Online', silent: 'Not checking in', dropped: 'Dropped from app',
-  };
-  const STATUS_NOTE = {
-    live: 'Checking in and playing', online: 'Checking in, nothing playing',
-    silent: 'Quiet for 2.5 minutes to a day. Still in the app, shown as not live.', dropped: 'Quiet for over a day. Out of the app; deleted after 30 days.',
-  };
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const STATUS = { live: 'Playing now', online: 'Ready, not playing', silent: 'Gone quiet', dropped: 'Out of the app' };
+  const TABS = [['shows', 'Shows'], ['attention', 'Needs attention'], ['blocked', 'Blocked'], ['support', 'Support reports'], ['phone', 'See what a phone sees']];
 
-  let data = null, me = '', filter = 'all', timer = null;
-  const diag = new Map();        // idHash -> 'loading' | result
-  const blockOpen = new Set();
+  let data = null, sup = null, me = '', tab = 'shows', timer = null, map = null, mapKey = '';
+  const diag = new Map();      // idHash -> 'loading' | result
+  const open = new Set();      // rows that are open: idHash, or 'sup:' + ref
+  const reports = new Map();   // ref -> 'loading' | report with its details
 
+  const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.classList.add('on');
-    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2800);
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200);
   }
   function ago(sec) {
-    if (sec == null || !isFinite(sec)) return '–';
-    if (sec < 60) return Math.max(0, Math.round(sec)) + ' s ago';
+    if (sec == null || !isFinite(sec)) return 'never';
+    if (sec < 90) return 'just now';
     if (sec < 5400) return Math.round(sec / 60) + ' min ago';
-    if (sec < 172800) return Math.round(sec / 3600) + ' h ago';
+    if (sec < 172800) return many(Math.round(sec / 3600), 'hour', 'hours') + ' ago';
     return Math.round(sec / 86400) + ' days ago';
   }
-  const date = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '–';
-  const dateTime = (ts) => ts ? new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '–';
+  const date = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const dateTime = (ts) => ts ? new Date(ts * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const product = (p, v) => (p === 'showpilot-lite' ? 'ShowPilot Lite' : 'ShowPilot') + (v ? ' ' + v : '');
   const host = (u) => { try { return new URL(u).host; } catch (e) { return u || ''; } };
+
+  // Themed yes/no box. Resolves null (cancelled) or the reason text.
+  function ask({ title, text, yes, reason }) {
+    $('askT').textContent = title; $('askP').textContent = text; $('askYes').textContent = yes;
+    $('askL').hidden = !reason; $('askI').value = '';
+    return new Promise((resolve) => {
+      const d = $('ask'); let answer = null;
+      $('askForm').onsubmit = (e) => { e.preventDefault(); answer = $('askI').value; d.close(); };
+      $('askNo').onclick = () => d.close();
+      d.onclose = () => resolve(answer);
+      d.showModal(); (reason ? $('askI') : $('askNo')).focus();
+    });
+  }
 
   async function api(path, body) {
     const opts = { credentials: 'same-origin', headers: {} };
@@ -361,7 +329,7 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
   });
   function signedIn(name) {
     me = name;
-    $('who').textContent = name; $('avatar').textContent = name.slice(0, 1); $('pwUser').value = name;
+    $('who').textContent = name; $('pwUser').value = name;
     $('auth').hidden = true; $('app').hidden = false;
     load(); startAuto();
   }
@@ -386,11 +354,8 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('#menu')) $('menu').open = false; });
 
-  // ---------- Data ----------
-  // ---------- Support reports ----------
-  let sup = null;
-  const supOpen = new Map(); // ref -> 'loading' | report with bundle
-  const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+
+  // ---------- Loading ----------
   async function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
     const ta = document.createElement('textarea');
@@ -400,201 +365,211 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
     ta.remove();
     if (!ok) throw new Error('the browser blocked copying');
   }
-  async function loadSupport() {
-    try { sup = await api('/support'); } catch (e) { if (e.message !== 'auth') $('support').innerHTML = '<div class="empty">Couldn\'t load reports: ' + esc(e.message) + '</div>'; return; }
-    renderSupport();
-  }
-  function renderSupport() {
-    const unread = sup.reports.filter(r => !r.readAt).length;
-    $('supCount').textContent = sup.reports.length + (unread ? ' · ' + unread + ' new' : '');
-    if (!sup.reports.length) { $('support').innerHTML = '<div class="empty">No support reports.</div>'; return; }
-    $('support').innerHTML = sup.reports.map(r => {
-      const o = supOpen.get(r.ref);
-      const body = o === 'loading' ? '<div class="sup-bundle"><span class="spin"></span> Loading…</div>'
-        : o ? '<div class="sup-msg">' + esc(o.message) + '</div><pre class="sup-bundle">' + esc(o.bundle) + '</pre>' : '';
-      return '<article class="item" data-ref="' + esc(r.ref) + '"><div class="item-head"><div class="item-title">'
-        + '<h3>' + esc(r.ref) + (r.readAt ? '' : '<span class="pill live">New</span>') + '</h3>'
-        + '<div class="lines"><div style="color:var(--text)"><span>' + esc(o && o !== 'loading' ? '' : r.message) + '</span></div></div>'
-        + '<div class="tags"><span class="tag">' + esc(r.productName + (r.version ? ' ' + r.version : '')) + '</span>'
-        + (r.email ? '<span class="tag"><a href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('ShowPilot support ' + r.ref) + '">' + esc(r.email) + '</a></span>' : '<span class="tag">No email</span>') + '</div></div>'
-        + '<div class="acts"><button type="button" data-sup="view">' + (o ? 'Hide' : 'View') + '</button>'
-        + '<button type="button" data-sup="copy">Copy</button>'
-        + '<button type="button" data-sup="download">Download</button><span class="sep"></span>'
-        + '<button type="button" class="ghost danger" data-sup="delete">Delete</button></div></div>'
-        + '<div class="facts">' + fact('Received', dateTime(r.receivedAt)) + fact('Size', kb(r.bytes)) + '</div>'
-        + body + '</article>';
-    }).join('');
-  }
-  $('support').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-sup]');
-    if (!b) return;
-    const ref = b.closest('[data-ref]').dataset.ref;
-    if (b.dataset.sup === 'view') {
-      if (supOpen.has(ref)) { supOpen.delete(ref); renderSupport(); return; }
-      supOpen.set(ref, 'loading'); renderSupport();
-      try { supOpen.set(ref, await api('/support/' + encodeURIComponent(ref))); const r = sup.reports.find(x => x.ref === ref); if (r && !r.readAt) r.readAt = 1; }
-      catch (err) { supOpen.delete(ref); if (err.message !== 'auth') toast('Couldn\'t open ' + ref + ': ' + err.message); }
-      renderSupport();
-    } else if (b.dataset.sup === 'copy') {
-      // The whole report (message and details first, as in Download).
-      try {
-        let o = supOpen.get(ref);
-        if (!o || o === 'loading') o = await api('/support/' + encodeURIComponent(ref));
-        const text = ['Support report ' + o.ref, 'From: ' + o.productName + (o.version ? ' ' + o.version : ''),
-          'Received: ' + new Date(o.receivedAt * 1000).toISOString(), 'Reply to: ' + (o.email || '(no email given)'),
-          '', 'Message:', o.message, '', '-'.repeat(60), '', o.bundle].join('\n');
-        await copyText(text);
-        toast('Copied ' + ref);
-        const r = sup.reports.find(x => x.ref === ref);
-        if (r && !r.readAt) { r.readAt = 1; renderSupport(); }
-      } catch (err) { if (err.message !== 'auth') toast('Couldn\'t copy: ' + err.message); }
-    } else if (b.dataset.sup === 'download') {
-      window.location.href = '/api/admin/support/' + encodeURIComponent(ref) + '/download';
-    } else if (b.dataset.sup === 'delete') {
-      if (!confirm('Delete support report ' + ref + '? This can\'t be undone.')) return;
-      try { await api('/support/delete', { ref }); supOpen.delete(ref); sup.reports = sup.reports.filter(x => x.ref !== ref); renderSupport(); toast('Deleted ' + ref); }
-      catch (err) { if (err.message !== 'auth') toast('Couldn\'t delete: ' + err.message); }
-    }
-  });
 
   async function load() {
-    if (!supOpen.size) loadSupport();
-    try { data = await api('/directory'); }
-    catch (e) { if (e.message !== 'auth') toast('Couldn\'t load: ' + e.message); return; }
+    try {
+      const r = await Promise.all([api('/directory'), api('/support')]);
+      data = r[0]; sup = r[1];
+    } catch (e) { if (e.message !== 'auth') toast('Couldn\'t load: ' + e.message); return; }
     render();
   }
   function startAuto() {
     stopAuto();
-    if ($('auto').checked) timer = setInterval(() => {
-      if (!document.hidden && !blockOpen.size && !$('pwDialog').open) load();
-    }, 15000);
+    if ($('auto').checked) timer = setInterval(() => { if (!document.hidden && !$('pwDialog').open && !$('ask').open) load(); }, 15000);
   }
   function stopAuto() { if (timer) clearInterval(timer); timer = null; }
 
+  // ---------- Page ----------
   const problem = (s) => s.status === 'silent' || s.status === 'dropped' || !!s.verifyError;
+  // Replace a list only when it changed, so refreshing doesn't disturb
+  // what's being read or selected.
+  function put(id, html) { const el = $(id); if (el._h !== html) { el._h = html; el.innerHTML = html; } }
 
   function render() {
-    const c = { all: data.shows.length, live: 0, online: 0, silent: 0, dropped: 0, problems: 0 };
-    for (const s of data.shows) { c[s.status]++; if (problem(s)) c.problems++; }
-    $('upd').textContent = 'Updated ' + new Date(data.now * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-
-    const tiles = [
-      ['live', 'Live', c.live], ['online', 'Online', c.online], ['silent', 'Not checking in', c.silent],
-      ['dropped', 'Dropped', c.dropped], ['refused', 'Refused', data.rejects.length], ['blocked', 'Blocked', data.blocked.length],
-    ];
-    $('stats').innerHTML = tiles.map(([k, l, n]) =>
-      '<button class="stat' + (filter === k ? ' on' : '') + '" type="button" data-stat="' + k + '"><span class="l"><span class="dot ' + k + (k === 'live' && n ? ' pulse' : '') + '"></span>' + l + '</span><span class="v">' + n + '</span></button>').join('');
-
-    const segs = [['all', 'All', c.all], ['live', 'Live', c.live], ['online', 'Online', c.online], ['silent', 'Not checking in', c.silent], ['dropped', 'Dropped', c.dropped], ['problems', 'Needs a look', c.problems]];
-    $('filters').innerHTML = segs.map(([f, l, n]) => '<button type="button" data-filter="' + f + '" aria-pressed="' + (filter === f) + '">' + l + '<span class="n">' + n + '</span></button>').join('');
-    $('showCount').textContent = c.all;
-    $('rejCount').textContent = data.rejects.length;
-    $('blkCount').textContent = data.blocked.length;
-    renderShows(); renderRejects(); renderBlocked();
+    if (!data) return;
+    const inApp = data.shows.filter(s => s.status !== 'dropped').length, live = data.shows.filter(s => s.status === 'live').length;
+    const need = data.rejects.length + data.shows.filter(problem).length, fresh = sup.reports.filter(r => !r.readAt).length;
+    $('upd').textContent = 'Updated ' + new Date(data.now * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('head').innerHTML = '<b>' + inApp + '</b> ' + (inApp === 1 ? 'show is' : 'shows are') + ' in the app';
+    $('lead').textContent = (live ? many(live, 'is', 'are') + ' playing right now. ' : 'None are playing right now. ')
+      + (need ? many(need, 'show needs', 'shows need') + ' your attention.' : 'Nothing needs your attention.')
+      + (fresh ? ' ' + many(fresh, 'new support report.', 'new support reports.') : '');
+    const n = { shows: [data.shows.length], attention: [need, need], blocked: [data.blocked.length], support: [fresh ? fresh + ' new' : sup.reports.length, fresh] };
+    put('tabs', TABS.map(([k, l]) => '<button type="button" role="tab" id="t-' + k + '" data-tab="' + k + '" aria-controls="p-' + k + '" aria-selected="' + (tab === k) + '" tabindex="' + (tab === k ? 0 : -1) + '">' + l
+      + (n[k] && n[k][0] ? '<i' + (n[k][1] ? ' class="hot"' : '') + '>' + n[k][0] + '</i>' : '') + '</button>').join(''));
+    for (const [k] of TABS) $('p-' + k).hidden = tab !== k;
+    renderShows(); renderAttention(); renderBlocked(); renderSupport();
+    if (tab === 'shows') drawMap();
   }
+  function go(k) { tab = k; history.replaceState(null, '', k === 'shows' ? location.pathname : '#' + k); render(); }
+
+  function drawMap() {
+    const list = data.shows.filter(s => s.status !== 'dropped');
+    $('map').hidden = !list.length;
+    const key = JSON.stringify(list.map(s => [s.idHash, s.status, s.lat, s.lng, s.name]));
+    if (key === mapKey || !list.length) return;
+    mapKey = key;
+    try {
+      if (map) { map.destroy(); map = null; }
+      $('map').innerHTML = '';
+      const color = { live: css('--live'), online: css('--online'), silent: css('--quiet') };
+      map = new jsVectorMap({
+        selector: '#map', map: 'world', zoomButtons: true, zoomOnScroll: false, showTooltip: true,
+        regionStyle: { initial: { fill: css('--map'), stroke: css('--bg'), strokeWidth: 0.4 }, hover: { fillOpacity: 1 } },
+        markers: list.map(s => ({ name: s.name + ' (' + STATUS[s.status].toLowerCase() + ')', coords: [s.lat, s.lng], style: { initial: { fill: color[s.status] } } })),
+        markerStyle: { initial: { stroke: css('--bg'), strokeWidth: 1.5, r: 6 }, hover: { stroke: css('--ink'), cursor: 'pointer' } },
+        onRegionTooltipShow(e) { e.preventDefault(); },
+        onMarkerClick(e, i) { const s = list[Number(i)]; $('q').value = ''; open.add(s.idHash); renderShows(); const r = document.querySelector('#shows [data-id="' + s.idHash + '"]'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+      });
+    } catch (e) { $('map').hidden = true; }
+  }
+
+  const fact = (k, v) => '<dt>' + k + '</dt><dd>' + v + '</dd>';
+  const mapLink = (s) => '<a href="https://www.openstreetmap.org/?mlat=' + s.lat + '&mlon=' + s.lng + '#map=16/' + s.lat + '/' + s.lng + '" target="_blank" rel="noopener noreferrer">Open on a map</a>';
+  const link = (u) => /^https?:\/\//i.test(u) ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(host(u)) + '</a>' : esc(u);
+  function row(key, attr, cls, name, small, status, when, body) {
+    return '<details class="row" ' + attr + (open.has(key) ? ' open' : '') + '><summary class="' + cls + '"><span class="light"></span><span class="nm">' + name + (small ? '<small>' + small + '</small>' : '') + '</span>'
+      + '<span class="st">' + status + '</span><span class="when">' + when + '</span><span class="chev"></span></summary><div class="body">' + body + '</div></details>';
+  }
+  const checkBtn = (id) => '<button type="button" class="primary" data-act="check"' + (diag.get(id) === 'loading' ? ' disabled><span class="spin"></span> Testing…' : '>Test this show') + '</button>';
+
+  function showRow(s, trouble) {
+    const place = [s.address, s.town].filter(Boolean).map(esc).join(', ');
+    const status = s.status === 'live' && s.nowPlaying ? '<b>Playing</b> ' + esc(s.nowPlaying) : (s.status === 'live' ? '<b>Playing now</b>' : STATUS[s.status]);
+    const bad = trouble && s.verifyError && s.status !== 'silent' && s.status !== 'dropped';
+    return row(s.idHash, 'data-id="' + s.idHash + '"', bad ? 'silent' : s.status, esc(s.name), esc(s.town || s.address || host(s.viewerUrl)), bad ? 'We couldn\'t confirm its web address' : status, ago(data.now - s.lastSeen),
+      why(s)
+      + '<dl class="facts">'
+      + fact('Web page', link(s.viewerUrl))
+      + fact('Place', (place ? place + '. ' : '') + mapLink(s) + ' <small>' + (s.fuzzed ? '(rounded to about a mile)' : '(exact spot)') + '</small>')
+      + fact('In the app for', 'Phones within ' + s.reachMi + (s.reachMi === 1 ? ' mile' : ' miles'))
+      + fact('Phone audio', s.hasAudio ? 'On' : 'Off')
+      + fact('Version', esc(product(s.product, s.version)))
+      + fact('Last heard from', ago(data.now - s.lastSeen))
+      + fact('Address confirmed', ago(data.now - s.verifiedAt) + ' <small>(checked once a day, so nobody can list someone else\'s show)</small>')
+      + fact('Listed since', date(s.firstSeen))
+      + (s.apiBaseUrl.replace(/\/+$/, '') !== s.viewerUrl.replace(/\/+$/, '') ? fact('App connects to', esc(s.apiBaseUrl)) : '')
+      + fact('Listing ID', esc(s.publicId))
+      + '</dl>' + diagHtml(s.idHash)
+      + '<div class="acts">' + checkBtn(s.idHash) + '<button type="button" data-act="where">See it as a phone does</button><span class="gap"></span>'
+      + '<button type="button" class="danger" data-act="remove">Remove</button><button type="button" class="danger" data-act="block">Block</button></div>');
+  }
+  // Why a show needs a look, in plain words ('' when it doesn't).
+  function why(s) {
+    const box = (a, b) => '<div class="warnbox"><p><b>' + a + '</b></p><p>' + b + '</p></div>';
+    let h = '';
+    if (s.status === 'silent') h += box('It stopped checking in ' + ago(data.now - s.lastSeen) + '.', 'It\'s still in the app but shown as not playing. ShowPilot may be turned off, or its internet may be down. After a day of silence it leaves the app.');
+    if (s.status === 'dropped') h += box('It\'s been silent for over a day, so it\'s out of the app.', 'It comes back by itself when ShowPilot is running again. If it stays silent for 30 days it\'s deleted.');
+    if (s.verifyError) h += box('We couldn\'t confirm its web address ' + ago(data.now - s.verifyErrorAt) + '.', 'It stays in the app for up to 2 days after its last good check. Details: ' + esc(s.verifyError));
+    return h;
+  }
+  const order = { live: 0, online: 1, silent: 2, dropped: 3 };
+  const sorted = (l) => l.slice().sort((a, b) => (order[a.status] - order[b.status]) || a.name.localeCompare(b.name));
 
   function renderShows() {
+    if (!data) return;
     const q = $('q').value.trim().toLowerCase();
-    let list = data.shows.filter(s => filter === 'all' || (filter === 'problems' ? problem(s) : s.status === filter));
-    if (q) list = list.filter(s => [s.name, s.town, s.address, s.apiBaseUrl, s.viewerUrl, s.version].join(' ').toLowerCase().includes(q));
-    const order = { live: 0, online: 1, silent: 2, dropped: 3 };
-    list.sort((a, b) => (order[a.status] - order[b.status]) || a.name.localeCompare(b.name));
-    $('shows').innerHTML = list.length ? list.map(showCard).join('')
-      : '<div class="empty">' + (data.shows.length ? 'No shows match this filter.' : 'No shows have checked in yet.') + '</div>';
+    const list = sorted(data.shows.filter(s => !q || [s.name, s.town, s.address, s.apiBaseUrl, s.viewerUrl, s.version, s.nowPlaying].join(' ').toLowerCase().includes(q)));
+    put('key', Object.keys(STATUS).map(k => [k, data.shows.filter(s => s.status === k).length]).filter(x => x[1]).map(([k, n]) => '<span><i class="light ' + k + '"></i>' + STATUS[k] + ' ' + n + '</span>').join(''));
+    put('shows', list.length ? '<div class="rows">' + list.map(s => showRow(s)).join('') + '</div>'
+      : data.shows.length ? '<div class="empty"><b>No match</b>No show has that in its name, town or web address.</div>'
+      : '<div class="empty"><b>No shows yet</b>A show appears here when its owner turns on listing in ShowPilot.</div>');
   }
 
-  function actions(id, kind) {
-    const d = diag.get(id);
-    const check = '<button type="button" data-act="check"' + (d === 'loading' ? ' disabled' : '') + '>' + (d === 'loading' ? '<span class="spin"></span> Checking' : 'Check') + '</button>';
-    if (kind === 'show') return check + '<button type="button" data-act="where">Test here</button><span class="sep"></span>'
-      + '<button type="button" class="ghost danger" data-act="remove">Remove</button><button type="button" class="ghost danger" data-act="block">Block</button>';
-    if (kind === 'reject') return check + '<button type="button" data-act="dismiss">Dismiss</button><span class="sep"></span><button type="button" class="ghost danger" data-act="block">Block</button>';
-    return check + '<button type="button" class="primary" data-act="unblock">Unblock</button>';
+  // What a refusal means and what the owner can do about it.
+  function explain(r) {
+    const t = r.reason;
+    if (/different ShowPilot answers/.test(t)) return ['Its web address leads to a different ShowPilot.', 'The owner should check the Public web address in Settings → General.'];
+    if (/says it is not listed/.test(t)) return ['The ShowPilot at its web address says it isn\'t listed.', 'The address may belong to another copy of ShowPilot. The owner should check the Public web address in Settings → General.'];
+    if (/could not read/.test(t)) return ['We couldn\'t reach its web address.', 'The site may be down, or it may only work on the owner\'s own network. The owner should open it on a phone with Wi-Fi off.'];
+    if (/apiBaseUrl must be/.test(t)) return ['It doesn\'t have a public https:// web address.', 'Phones can\'t reach it. The owner should set a working https:// Public web address in Settings → General.'];
+    if (/viewerUrl must be/.test(t)) return ['Its viewer page and its web address don\'t match.', 'The owner should check the Public web address in Settings → General.'];
+    if (/bad location/.test(t)) return ['It didn\'t send a location.', 'The owner should set the show\'s location in ShowPilot.'];
+    if (/name is required/.test(t)) return ['It didn\'t send a name.', 'The owner should fill in the show name in ShowPilot.'];
+    return ['It was turned away.', t];
   }
 
-  function showCard(s) {
-    const map = 'https://www.openstreetmap.org/?mlat=' + s.lat + '&mlon=' + s.lng + '#map=16/' + s.lat + '/' + s.lng;
-    const where = [s.address, s.address ? '' : s.town].filter(Boolean).join(' · ');
-    const tags = [
-      '<span class="tag">' + esc(product(s.product, s.version)) + '</span>',
-      s.hasAudio ? '<span class="tag ok">Phone audio</span>' : '<span class="tag">No phone audio</span>',
-      s.fuzzed ? '<span class="tag">Rounded pin</span>' : '<span class="tag ok">Exact pin</span>',
-      s.verifyError ? '<span class="tag warn" title="' + esc(s.verifyError) + '">Ownership check failing</span>' : '',
-    ].join('');
-    return '<article class="item ' + s.status + '" data-id="' + s.idHash + '">'
-      + '<div class="item-head"><div class="item-title">'
-      + '<h3>' + esc(s.name) + '<span class="pill ' + s.status + '" title="' + esc(STATUS_NOTE[s.status]) + '"><span class="dot ' + s.status + (s.status === 'live' ? ' pulse' : '') + '"></span>' + STATUS[s.status] + '</span></h3>'
-      + '<div class="lines">'
-      + (s.live && s.nowPlaying ? '<div class="np">' + ICON.music + '<span>' + esc(s.nowPlaying) + '</span></div>' : '')
-      + (where ? '<div>' + ICON.pin + '<span>' + esc(where) + (s.address && s.town ? ' <span style="color:var(--faint)">(' + esc(s.town) + ')</span>' : '') + '</span></div>' : '')
-      + '<div>' + ICON.globe + '<a href="' + esc(s.viewerUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(host(s.viewerUrl)) + '</a></div>'
-      + '</div><div class="tags">' + tags + '</div></div>'
-      + '<div class="acts">' + actions(s.idHash, 'show') + '</div></div>'
-      + '<div class="facts">'
-      + fact('Last check-in', ago(data.now - s.lastSeen))
-      + fact('Ownership verified', ago(data.now - s.verifiedAt))
-      + fact('First seen', date(s.firstSeen))
-      + fact('Seen by phones within', s.reachMi + ' mi')
-      + fact('Map pin', '<a href="' + map + '" target="_blank" rel="noopener noreferrer" class="mono">' + s.lat + ', ' + s.lng + '</a>', true)
-      + fact('Listing ID', '<span class="mono">' + esc(s.publicId) + '</span>', true)
-      + (s.apiBaseUrl.replace(/\/+$/, '') !== s.viewerUrl.replace(/\/+$/, '') ? fact('API address', '<span class="mono">' + esc(s.apiBaseUrl) + '</span>', true) : '')
-      + '</div>'
-      + blockForm(s.idHash, s.name)
-      + diagHtml(s.idHash)
-      + '</article>';
+  function renderAttention() {
+    const probs = sorted(data.shows.filter(problem));
+    if (!data.rejects.length && !probs.length) { put('attention', '<div class="empty"><b>All clear</b>Every show is checking in, and none were turned away.</div>'); return; }
+    put('attention', (data.rejects.length ? '<h2 class="group">Turned away</h2><p class="intro">These shows tried to get into the app and couldn\'t. They\'re let in as soon as the problem is fixed.</p><div class="rows">' + data.rejects.map(r => {
+      const [what, fix] = explain(r);
+      return row(r.idHash, 'data-id="' + r.idHash + '"', 'dropped', esc(r.name || 'Unnamed show'), esc(r.town || host(r.apiBaseUrl)), esc(what), ago(data.now - r.lastAt),
+        '<div class="warnbox"><p><b>' + esc(what) + '</b></p><p>' + esc(fix) + '</p></div>'
+        + '<dl class="facts">' + (r.apiBaseUrl ? fact('Web address', link(r.apiBaseUrl)) : '')
+        + fact('In the app', r.listed ? 'Yes, from an earlier check-in' : 'No')
+        + fact('Tried', many(r.count, 'time', 'times') + ' since ' + dateTime(r.firstAt) + ', last ' + ago(data.now - r.lastAt))
+        + fact('Version', esc(product(r.product, r.version))) + fact('Exact reason', esc(r.reason)) + '</dl>' + diagHtml(r.idHash)
+        + '<div class="acts">' + checkBtn(r.idHash) + '<button type="button" data-act="dismiss">Dismiss</button><span class="gap"></span><button type="button" class="danger" data-act="block">Block</button></div>');
+    }).join('') + '</div>' : '')
+      + (probs.length ? '<h2 class="group">Having trouble</h2><p class="intro">These shows were working, and something changed.</p><div class="rows">' + probs.map(s => showRow(s, true)).join('') + '</div>' : ''));
   }
-  const fact = (k, v, raw) => '<div class="fact"><div class="k">' + k + '</div><div class="v">' + (raw ? v : esc(v)) + '</div></div>';
 
-  function blockForm(id, name) {
-    if (!blockOpen.has(id)) return '';
-    return '<form class="blockform" data-blockform><p>Block <b>' + esc(name || 'this show') + '</b>? It disappears from the app and its owner sees a removal message.</p>'
-      + '<input type="text" maxlength="200" placeholder="Reason (only admins see this)">'
-      + '<button type="button" data-act="cancelblock">Cancel</button><button type="submit" class="solid-danger">Block show</button></form>';
+  function renderBlocked() {
+    put('blocked', !data.blocked.length ? '<div class="empty"><b>Nobody is blocked</b>To block a show, open it in the Shows tab.</div>'
+      : '<div class="rows">' + data.blocked.map(b => row(b.idHash, 'data-id="' + b.idHash + '"', 'dropped', esc(b.name || 'Unnamed show'), esc(host(b.apiBaseUrl)), esc(b.reason || 'No reason given'), 'Blocked ' + date(b.blockedAt),
+        '<dl class="facts">' + fact('Reason', esc(b.reason || 'None given')) + (b.apiBaseUrl ? fact('Web address', link(b.apiBaseUrl)) : '')
+        + fact('Blocked', dateTime(b.blockedAt)) + fact('Last tried to get in', b.lastAttemptAt ? ago(data.now - b.lastAttemptAt) : 'Not since you blocked it')
+        + fact('If you unblock it', b.kept ? 'It\'s back in the app at once' : 'It\'s back the next time it checks in') + '</dl>' + diagHtml(b.idHash)
+        + '<div class="acts"><button type="button" class="primary" data-act="unblock">Unblock</button></div>')).join('') + '</div>');
   }
 
   function diagHtml(id) {
     const d = diag.get(id);
     if (!d) return '';
-    if (d === 'loading') return '<div class="diag"><div class="diag-h"><span class="spin"></span> Testing the show live…</div></div>';
-    if (d.error) return '<div class="diag"><ul class="checks"><li class="bad"><span class="ic">✕</span><span class="lab">Check failed</span><span class="det">' + esc(d.error) + '</span></li></ul></div>';
-    const icon = { ok: '✓', warn: '!', bad: '✕', info: 'i' };
+    if (d === 'loading') return '<p class="sum" role="status"><span class="spin"></span> Testing it the way a phone would…</p>';
+    if (d.error) return '<div class="warnbox"><p><b>The test didn\'t run.</b></p><p>' + esc(d.error) + '</p></div>';
+    const icon = { ok: '✓', warn: '!', bad: '✕', info: 'i' }, word = { ok: 'Good', warn: 'Warning', bad: 'Problem', info: 'Note' };
     const bad = d.checks.filter(c => c.level === 'bad').length, warn = d.checks.filter(c => c.level === 'warn').length;
-    const sum = bad ? bad + ' problem' + (bad > 1 ? 's' : '') : warn ? warn + ' warning' + (warn > 1 ? 's' : '') : 'All good';
-    return '<div class="diag"><div class="diag-h"><b>Check results</b><span>· ' + sum + ' · ' + new Date(d.at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</span><span class="grow"></span>'
-      + '<button type="button" class="ghost" data-act="closediag">Hide</button></div><ul class="checks">'
-      + d.checks.map(c => '<li class="' + c.level + '"><span class="ic">' + icon[c.level] + '</span><span class="lab">' + esc(c.label) + '</span><span class="det">' + esc(c.detail) + '</span></li>').join('')
-      + '</ul></div>';
+    const sum = bad ? many(bad, 'problem', 'problems') + ' found' : warn ? 'Working, with ' + many(warn, 'warning', 'warnings') : 'Everything works';
+    return '<div><p class="sum">' + sum + ' <button type="button" class="plain" data-act="closediag" style="margin-left:10px">Hide</button></p><ul class="checks">'
+      + d.checks.map(c => '<li class="' + c.level + '"><span class="ic" role="img" aria-label="' + word[c.level] + '">' + icon[c.level] + '</span><b>' + esc(c.label) + '</b><span class="det">' + esc(c.detail) + '</span></li>').join('') + '</ul></div>';
   }
 
-  function renderRejects() {
-    if (!data.rejects.length) { $('rejects').innerHTML = '<div class="empty">None. Every recent check-in was accepted.</div>'; return; }
-    $('rejects').innerHTML = data.rejects.map(r =>
-      '<article class="item refused" data-id="' + r.idHash + '"><div class="item-head"><div class="item-title">'
-      + '<h3>' + esc(r.name || '(no name)') + '<span class="pill bad">Refused' + (r.count > 1 ? ' ×' + r.count : '') + '</span></h3>'
-      + '<div class="lines"><div style="color:var(--text)">' + ICON.alert + '<span>' + esc(r.reason) + '</span></div>'
-      + (r.apiBaseUrl ? '<div>' + ICON.globe + '<span class="mono">' + esc(r.apiBaseUrl) + '</span></div>' : '') + '</div>'
-      + '<div class="tags"><span class="tag">' + esc(product(r.product, r.version)) + '</span>' + (r.town ? '<span class="tag">' + esc(r.town) + '</span>' : '')
-      + (r.listed ? '<span class="tag ok">Still listed</span>' : '<span class="tag bad">Not in the app</span>') + '</div></div>'
-      + '<div class="acts">' + actions(r.idHash, 'reject') + '</div></div>'
-      + '<div class="facts">' + fact('Last refused', ago(data.now - r.lastAt)) + fact('First refused', ago(data.now - r.firstAt)) + fact('Times in a row', String(r.count)) + fact('Error code', r.status ? String(r.status) : '–') + '</div>'
-      + blockForm(r.idHash, r.name) + diagHtml(r.idHash) + '</article>').join('');
+  // ---------- Support reports ----------
+  const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  function renderSupport() {
+    if (!sup) return;
+    put('support', !sup.reports.length ? '<div class="empty"><b>No reports</b>Anything sent with "Send to support" lands here.</div>'
+      : '<div class="rows">' + sup.reports.map(r => {
+        const o = reports.get(r.ref), full = o && o !== 'loading';
+        const first = r.message.split('\n')[0];
+        return row('sup:' + r.ref, 'data-ref="' + esc(r.ref) + '"', r.readAt ? '' : 'silent', esc(first.length > 90 ? first.slice(0, 90) + '…' : first) + (r.readAt ? '' : '<span class="new">New</span>'), esc(r.ref),
+          esc(r.productName + (r.version ? ' ' + r.version : '')), dateTime(r.receivedAt),
+          '<p class="msg">' + esc(full ? o.message : r.message) + '</p>'
+          + '<dl class="facts">' + fact('Reply to', r.email ? '<a href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('ShowPilot support ' + r.ref) + '">' + esc(r.email) + '</a>' : 'They didn\'t leave an email') + fact('Size', kb(r.bytes)) + '</dl>'
+          + (full ? '<pre class="bundle" tabindex="0" aria-label="Report details">' + esc(o.bundle) + '</pre>' : '<p class="sum"><span class="spin"></span> Loading the details…</p>')
+          + '<div class="acts"><button type="button" class="primary" data-sup="copy">Copy report</button><button type="button" data-sup="download">Download</button><span class="gap"></span><button type="button" class="danger" data-sup="delete">Delete</button></div>');
+      }).join('') + '</div>');
   }
-
-  function renderBlocked() {
-    if (!data.blocked.length) { $('blocked').innerHTML = '<div class="empty">No blocked shows.</div>'; return; }
-    $('blocked').innerHTML = data.blocked.map(b =>
-      '<article class="item blocked" data-id="' + b.idHash + '"><div class="item-head"><div class="item-title">'
-      + '<h3>' + esc(b.name || '(no name)') + '<span class="pill bad">Blocked</span></h3>'
-      + '<div class="lines">' + (b.reason ? '<div style="color:var(--text)">' + ICON.alert + '<span>' + esc(b.reason) + '</span></div>' : '')
-      + (b.apiBaseUrl ? '<div>' + ICON.globe + '<span class="mono">' + esc(b.apiBaseUrl) + '</span></div>' : '') + '</div></div>'
-      + '<div class="acts">' + actions(b.idHash, 'blocked') + '</div></div>'
-      + '<div class="facts">' + fact('Blocked', dateTime(b.blockedAt)) + fact('Last tried to list', b.lastAttemptAt ? ago(data.now - b.lastAttemptAt) : 'Not since')
-      + fact('On unblock', b.kept ? 'Back at once' : 'Back on next check-in') + '</div>'
-      + diagHtml(b.idHash) + '</article>').join('');
+  async function getReport(ref) {
+    let o = reports.get(ref);
+    if (!o || o === 'loading') { o = await api('/support/' + encodeURIComponent(ref)); reports.set(ref, o); }
+    const r = sup.reports.find(x => x.ref === ref);
+    if (r && !r.readAt) r.readAt = 1;
+    return o;
+  }
+  async function supAct(ref, what) {
+    if (what === 'copy') {
+      const o = await getReport(ref);
+      await copyText(['Support report ' + o.ref, 'From: ' + o.productName + (o.version ? ' ' + o.version : ''),
+        'Received: ' + new Date(o.receivedAt * 1000).toISOString(), 'Reply to: ' + (o.email || '(no email given)'),
+        '', 'Message:', o.message, '', '-'.repeat(60), '', o.bundle].join('\n'));
+      toast('Copied ' + ref);
+    } else if (what === 'download') {
+      window.location.href = '/api/admin/support/' + encodeURIComponent(ref) + '/download';
+    } else if (what === 'delete') {
+      if (await ask({ title: 'Delete this report?', text: ref + ' will be gone for good.', yes: 'Delete report' }) === null) return;
+      await api('/support/delete', { ref });
+      reports.delete(ref); open.delete('sup:' + ref); sup.reports = sup.reports.filter(x => x.ref !== ref);
+      toast('Deleted ' + ref); render();
+    }
   }
 
   // ---------- Actions ----------
-  async function act(id, what, el) {
+  async function act(id, what) {
+    const s = data.shows.find(x => x.idHash === id) || data.rejects.find(x => x.idHash === id) || {};
+    const name = s.name || 'this show';
     if (what === 'check') {
       diag.set(id, 'loading'); render();
       try { diag.set(id, await api('/directory/check', { idHash: id })); }
@@ -602,87 +577,60 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
       return load();
     }
     if (what === 'closediag') { diag.delete(id); return render(); }
-    if (what === 'where') {
-      const s = data.shows.find(x => x.idHash === id); if (!s) return;
-      $('wLat').value = s.lat; $('wLng').value = s.lng;
-      $('secWhere').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return where(s.publicId);
-    }
+    if (what === 'where') { $('wLat').value = s.lat; $('wLng').value = s.lng; go('phone'); $('tabs').scrollIntoView({ block: 'start' }); return where(s.publicId); }
     if (what === 'remove') {
-      if (!el.dataset.armed) {
-        el.dataset.armed = '1'; el.className = 'solid-danger'; el.textContent = 'Confirm remove';
-        setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.className = 'ghost danger'; el.textContent = 'Remove'; } }, 4000);
-        return;
-      }
-      await api('/directory/remove', { idHash: id });
-      diag.delete(id); toast('Removed. It returns on its next check-in if its owner still lists it.');
-      return load();
+      if (await ask({ title: 'Remove ' + name + '?', text: 'It leaves the app now. If its owner still has listing turned on, it comes back in about a minute. To keep it out, block it instead.', yes: 'Remove show' }) === null) return;
+      await api('/directory/remove', { idHash: id }); diag.delete(id); open.delete(id); toast('Removed ' + name); return load();
     }
     if (what === 'block') {
-      blockOpen.add(id); render();
-      const f = document.querySelector('[data-id="' + id + '"] [data-blockform] input'); if (f) f.focus();
-      return;
+      const reason = await ask({ title: 'Block ' + name + '?', text: 'It leaves the app and stays out until you unblock it. Its owner sees a removal message.', yes: 'Block show', reason: true });
+      if (reason === null) return;
+      await api('/directory/block', { idHash: id, reason }); diag.delete(id); open.delete(id); toast('Blocked ' + name); return load();
     }
-    if (what === 'cancelblock') { blockOpen.delete(id); return render(); }
-    if (what === 'dismiss') { await api('/directory/dismiss', { idHash: id }); diag.delete(id); return load(); }
+    if (what === 'dismiss') { await api('/directory/dismiss', { idHash: id }); diag.delete(id); toast('Dismissed. It comes back here if it\'s turned away again.'); return load(); }
     if (what === 'unblock') {
-      const r = await api('/directory/unblock', { idHash: id });
-      diag.delete(id);
-      toast(r.restored ? 'Unblocked. It\'s back in the app.' : 'Unblocked. It returns on its next check-in.');
-      return load();
+      const r = await api('/directory/unblock', { idHash: id }); diag.delete(id); open.delete(id);
+      toast(r.restored ? 'Unblocked. It\'s back in the app.' : 'Unblocked. It\'s back the next time it checks in.'); return load();
     }
   }
 
   async function where(highlight) {
     const lat = Number($('wLat').value), lng = Number($('wLng').value), r = Math.min(100, Math.max(1, Number($('wR').value) || 25));
-    if (!$('wLat').value || !$('wLng').value || !isFinite(lat) || !isFinite(lng)) { toast('Enter a latitude and longitude.'); return; }
-    $('wOut').hidden = false; $('wDirNote').textContent = 'Every listed show within ' + r + ' mi';
+    if (!$('wLat').value || !$('wLng').value || !isFinite(lat) || !isFinite(lng)) { toast('Enter a latitude and longitude first.'); return; }
+    $('wOut').hidden = false; $('wDirNote').textContent = 'Every show within ' + many(r, 'mile', 'miles');
     $('wNearby').innerHTML = $('wDir').innerHTML = '<div class="empty"><span class="spin"></span></div>';
     const q = 'lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng);
-    const list = (shows) => {
-      if (!shows.length) return '<div class="empty">No shows here.</div>';
-      const miss = highlight && !shows.some(s => s.id === highlight);
-      return '<div class="res">' + shows.map(s => '<div' + (highlight && s.id === highlight ? ' class="hit"' : '') + '><span class="dot ' + (s.live ? 'live' : '') + '"></span><span class="nm">' + esc(s.name)
-        + '<small>' + esc(s.town || '') + (s.town ? ' · ' : '') + (s.fuzzed ? 'rounded pin' : 'exact pin') + '</small></span><span class="d">' + s.distanceMi + ' mi</span></div>').join('') + '</div>'
-        + (miss ? '<p class="muted" style="margin-top:8px">That show isn\'t in this list.</p>' : '');
-    };
+    const list = (shows) => (shows.length ? '<div class="rows">' + shows.map(s => '<div class="res' + (highlight && s.id === highlight ? ' hit' : '') + '"><span class="light ' + (s.live ? 'live' : 'online') + '"></span><span class="nm">' + esc(s.name)
+      + '<small>' + esc(s.live ? 'Playing now' : 'Not playing') + (s.town ? ', ' + esc(s.town) : '') + '</small></span><span class="when">' + s.distanceMi + ' mi</span></div>').join('') + '</div>' : '<div class="empty">No shows here.</div>')
+      + (highlight && shows.length && !shows.some(s => s.id === highlight) ? '<p>The show you picked isn\'t in this list.</p>' : '');
     try {
-      const [a, b] = await Promise.all([
-        fetch('/api/shows/nearby?' + q).then(x => x.json()),
-        fetch('/api/shows/directory?' + q + '&radius_mi=' + r).then(x => x.json()),
-      ]);
-      $('wNearby').innerHTML = list(a.shows || []);
-      $('wDir').innerHTML = list(b.shows || []);
-    } catch (e) {
-      $('wNearby').innerHTML = $('wDir').innerHTML = '<div class="empty">Couldn\'t load: ' + esc(e.message) + '</div>';
-    }
+      const get = async (u) => { const x = await fetch(u); const j = await x.json(); if (!x.ok) throw new Error(j.error || 'HTTP ' + x.status); return j; };
+      const [a, b] = await Promise.all([get('/api/shows/nearby?' + q), get('/api/shows/directory?' + q + '&radius_mi=' + r)]);
+      $('wNearby').innerHTML = list(a.shows || []); $('wDir').innerHTML = list(b.shows || []);
+    } catch (e) { $('wNearby').innerHTML = $('wDir').innerHTML = '<div class="empty">Couldn\'t load: ' + esc(e.message) + '</div>'; }
   }
 
   // ---------- Events ----------
+  const oops = (err) => { if (err.message !== 'auth') toast('That didn\'t work: ' + err.message); };
   document.addEventListener('click', (e) => {
-    const st = e.target.closest('[data-stat]');
-    if (st) {
-      const k = st.dataset.stat;
-      if (k === 'refused') { $('secRejects').scrollIntoView({ behavior: 'smooth' }); return; }
-      if (k === 'blocked') { $('secBlocked').scrollIntoView({ behavior: 'smooth' }); return; }
-      filter = filter === k ? 'all' : k; render(); $('secShows').scrollIntoView({ behavior: 'smooth' }); return;
-    }
-    const f = e.target.closest('[data-filter]');
-    if (f) { filter = f.dataset.filter; render(); return; }
+    const t = e.target.closest('[data-tab]');
+    if (t) return go(t.dataset.tab);
     const b = e.target.closest('[data-act]');
-    if (b) {
-      const row = b.closest('[data-id]');
-      if (row) act(row.dataset.id, b.dataset.act, b).catch(err => { if (err.message !== 'auth') toast(err.message); });
-    }
+    if (b) return act(b.closest('[data-id]').dataset.id, b.dataset.act).catch(oops);
+    const s = e.target.closest('[data-sup]');
+    if (s) return supAct(s.closest('[data-ref]').dataset.ref, s.dataset.sup).catch(oops);
   });
-  document.addEventListener('submit', (e) => {
-    const form = e.target.closest('[data-blockform]');
-    if (!form) return;
-    e.preventDefault();
-    const id = form.closest('[data-id]').dataset.id;
-    api('/directory/block', { idHash: id, reason: form.querySelector('input').value })
-      .then(() => { blockOpen.delete(id); diag.delete(id); toast('Blocked. It\'s hidden from the app.'); return load(); })
-      .catch(err => { if (err.message !== 'auth') toast(err.message); });
+  // Remember which rows are open; opening a report loads its details.
+  document.addEventListener('toggle', (e) => {
+    const r = e.target; if (!r.classList || !r.classList.contains('row')) return;
+    const ref = r.dataset.ref, key = ref ? 'sup:' + ref : r.dataset.id;
+    if (r.open) open.add(key); else open.delete(key);
+    if (r.open && ref && !reports.has(ref)) { reports.set(ref, 'loading'); getReport(ref).then(render).catch(err => { reports.delete(ref); oops(err); }); }
+  }, true);
+  $('tabs').addEventListener('keydown', (e) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    const i = TABS.findIndex(x => x[0] === tab), k = TABS[(i + d + TABS.length) % TABS.length][0];
+    go(k); $('t-' + k).focus();
   });
   $('refresh').addEventListener('click', load);
   $('auto').addEventListener('change', startAuto);
@@ -692,9 +640,10 @@ dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
     if (!navigator.geolocation) { toast('This browser can\'t share a location.'); return; }
     navigator.geolocation.getCurrentPosition((p) => {
       $('wLat').value = p.coords.latitude.toFixed(5); $('wLng').value = p.coords.longitude.toFixed(5); where(null);
-    }, () => toast('Location not available.'), { enableHighAccuracy: true, timeout: 10000 });
+    }, () => toast('Your location isn\'t available.'), { enableHighAccuracy: true, timeout: 10000 });
   });
 
+  if (TABS.some(x => '#' + x[0] === location.hash)) tab = location.hash.slice(1);
   api('/me').then(r => signedIn(r.username)).catch(e => { if (e.message !== 'auth') showAuth('Couldn\'t reach the directory: ' + e.message); });
 })();
 </script>

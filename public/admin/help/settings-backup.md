@@ -43,10 +43,11 @@ Settings default to **Replace**; the others default to **Merge**. The counts hel
 
 > **Tip:** If you skip templates and none of the restored ones is active, ShowPilot makes one active so your viewer page still works.
 
-### Secrets (config.js)
+### Secrets (login key and show token)
 
 **Replace** puts the backup's show token and sign-in key on this server, so your show player keeps working without pasting a new token. The rest of this server's own setup (its port, where the database lives) is left as it is. **Keep current secrets**, the default, leaves them alone.
 
+Some backups made by older versions don't contain them, mostly from Docker and Windows installs. Then this server keeps its own, and you paste its show token into your show player.
 Replacing secrets signs out every admin and needs a server restart. If ShowPilot runs under a process manager or in Docker, it restarts by itself a moment after the restore. Otherwise the message tells you the command to restart it. After the restart, sign in with the usernames and passwords from the backup.
 
 ### Cover-art images

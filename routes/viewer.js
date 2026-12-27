@@ -1300,7 +1300,6 @@ router.post('/sync-report', (req, res) => {
   console.log(`[sync] ${label.padEnd(20)} drift ${n(b.drift)}ms  clock ${n(b.clock)}ms  rtt ${b.rtt == null ? 'n/a' : n(b.rtt) + 'ms'}  timing ${String(b.timing || '?').replace(/[^\w ()-]/g, '').slice(0, 20)}  stale ${n(b.stale)}ms  late-by ${n(b.propagation)}ms  speed ${n(b.speed, 2)}%  outDelay ${b.outDelay == null ? 'n/a' : n(b.outDelay) + 'ms'}  pos ${n(b.fppPos, 2)}/${n(b.audioPos, 2)}s  ${track}`);
 });
 
-// Lightweight metadata endpoint — viewer page polls this to know what to play
 // The next song's details, so the web player can start it the moment FPP does
 // (gapless) instead of asking first. Same fields as for the current song.
 function nextSongInfo(seq) {
@@ -1314,6 +1313,7 @@ function nextSongInfo(seq) {
   };
 }
 
+// Lightweight metadata endpoint — viewer page polls this to know what to play
 router.get('/now-playing-audio', (req, res) => {
   // A whole-page block (lib/visitor-guard.js) also stops the audio.
   if (visitorGuard.pageBlocked(req)) return res.status(403).json({ playing: false, error: visitorGuard.BLOCKED_MSG, blocked: true });

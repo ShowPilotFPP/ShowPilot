@@ -55,6 +55,10 @@ on:
       # Every update on main (v0.33.276+) publishes :master, the Docker
       # side of the Master update channel. Releases are tags (:latest).
       - main
+    # Docs only: nothing to run. Not every .md file, because the admin's help
+    # pages (public/admin/help) are part of the app.
+    # Release tags always build: GitHub doesn't apply this to tags.
+    paths-ignore: [README.md, PRIMER.md, CLAUDE.md, CONTRIBUTORS.md, DEPLOY.md]
   # Allow manual triggering from the Actions UI for testing or re-publishing
   workflow_dispatch:
 
@@ -127,6 +131,37 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      # Nothing is published unless people's data survives the move to this
+      # image (v0.33.290-beta.87, tests/docker): fill today's image with a
+      # show, switch to the new one, compare every file and database row; then
+      # restore a backup from another kind of server.
+      - name: Build for testing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: showpilot:check
+          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
+
+      - name: Data survives the move from :latest
+        run: BACK=0 tests/docker/check.sh "$REGISTRY/$IMAGE_LC:latest" showpilot:check volume kill
+
+      - name: Data survives the move from :beta and back
+        if: github.ref == 'refs/heads/beta'
+        run: tests/docker/check.sh "$REGISTRY/$IMAGE_LC:beta" showpilot:check bind stop
+
+      - name: Restore a backup from another kind of server
+        run: tests/docker/restore-check.sh showpilot:check
+
+      # Voices, ffmpeg, the tunnel program and lyrics. These download from
+      # other sites, so a problem here is shown but doesn't hold up the image.
+      - name: Engines (doesn't block publishing)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: ENGINES=1 LYRICS=1 BACK=0 tests/docker/check.sh "$REGISTRY/$IMAGE_LC:latest" showpilot:check
 
       - name: Build and push by digest
         id: build

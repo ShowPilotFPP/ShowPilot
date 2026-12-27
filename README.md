@@ -90,7 +90,7 @@ You get an admin with a live dashboard, a tablet show-remote mode (Cockpit), sta
 
 ### Self-hosted, owned, free
 
-- **No cloud dependency** — runs on a Pi, a NAS, a VM, anywhere with Node.js
+- **No cloud dependency** — runs on a mini PC, a NAS, a VM, anywhere with Node.js
 - **SQLite database** — single file, easy backup, no separate database server
 - **Open source** — MIT-licensed, hackable, no vendor lock-in
 - **No telemetry** — your data stays on your hardware
@@ -137,9 +137,10 @@ If you don't use any location features, plain HTTP is fine.
 
 | Component | Minimum | Recommended |
 |-----------|---------|-------------|
-| Node.js   | 18.x    | 20.x or 22.x LTS |
+| Node.js   | 18.x    | 20.x or 22.x LTS (the Windows installer brings its own) |
 | RAM       | 256 MB  | 512 MB+ |
 | Disk      | 100 MB for app + your data | 1 GB+ if storing many cover art images |
+| Storage   | a hard drive or SSD | SSD, not an SD card: every phone listening is served from it |
 | OS        | any modern Linux, macOS 11+, Windows 10+ | Linux for production |
 | FPP       | 10.0+ on a separate device (Pi, BeagleBone, etc.) — required by the ShowPilot plugin | latest stable |
 
@@ -151,7 +152,11 @@ If you don't use any location features, plain HTTP is fine.
 
 ## Install — Linux (Debian / Ubuntu / Raspberry Pi OS)
 
-These instructions cover Debian 11+, Ubuntu 22.04+, Raspberry Pi OS Bookworm+. The exact same commands work on a Raspberry Pi 4/5 if you want to colocate ShowPilot with FPP on a single Pi (4GB+ RAM recommended).
+These instructions cover Debian 11+, Ubuntu 22.04+, Raspberry Pi OS Bookworm+.
+
+> **Don't install ShowPilot on your FPP.** It sends your show's audio to every phone that's listening, and doing that from the SD card your show runs from can cause stalls and dropouts. Give it its own computer: a spare PC, a mini PC, a virtual machine or an LXC.
+>
+> A separate Raspberry Pi 4 or 5 can work for a small show. Boot it from an SSD instead of an SD card. How many listeners a Pi can handle hasn't been tested.
 
 ### 1. Install Node.js 20 LTS
 
@@ -266,7 +271,7 @@ sudo firewall-cmd --reload
 
 ## Install — macOS
 
-Useful for development and testing on a Mac mini or laptop. Production typically runs on a Pi or VPS, but macOS works fine.
+Useful for development and testing on a Mac mini or laptop. For a show, a Linux PC, virtual machine or VPS is the usual choice, but macOS works fine.
 
 ### 1. Install Node.js
 
@@ -308,11 +313,31 @@ To run as a background service, use `launchd` — see [Running as a service](#ru
 
 ## Install — Windows
 
-Tested on Windows 10 and 11.
+### Windows installer (beta, recommended)
 
-### 1. Install Node.js
+**[Download ShowPilot-Setup.exe](https://github.com/ShowPilotFPP/ShowPilot/releases/download/windows-beta/ShowPilot-Setup.exe)** for 64-bit Windows 10 (version 1809 or later) and Windows 11. It brings everything ShowPilot needs, so there's no Node.js or command line to deal with.
 
-Download the **LTS** installer from [nodejs.org](https://nodejs.org/en/download) and run it. Accept defaults — make sure "Automatically install the necessary tools" is checked (it installs build tools needed by `better-sqlite3`).
+1. Run the installer. It isn't signed yet, so Windows warns you: choose **More info**, then **Run anyway**.
+2. Leave the Windows Firewall box ticked, so your show player and visitors can reach ShowPilot on port 3100.
+3. Open `http://localhost:3100/admin/` (there's a **ShowPilot Admin** shortcut in the Start menu) and sign in with `admin` / `admin`. You'll be asked to choose your own password.
+
+ShowPilot runs in the background as a Windows service and starts with the PC, before anyone signs in. Updates and **Roll back** work from **Settings → Updates**; if a new version doesn't start, ShowPilot puts the previous version and your data back.
+
+**Good to know**
+
+- **It installs a beta version of ShowPilot** and gets its updates from the beta channel for now. If you use it for a live show, keep your current setup ready to switch back to.
+- Turn off sleep on the PC, so ShowPilot stays up during your show.
+- Cloudflare Tunnel can't be set up from the admin page on Windows yet.
+- The Audio Normalizer and Announcements need [ffmpeg](https://ffmpeg.org/download.html), installed separately for all users and on the system PATH.
+- Your show's data is in `C:\ProgramData\ShowPilot`. Uninstalling keeps it. To change the port or other options, put a `config.js` in that folder (see [Configuration reference](#configuration-reference)) and restart the ShowPilot service.
+
+### By hand
+
+If you don't want a beta, or would rather set it up yourself. A copy set up this way can't update itself from the admin page: to update, repeat the download and `npm install` in step 2, then restart it.
+
+#### 1. Install Node.js
+
+Download the **version 22** Windows installer (`.msi`) from [nodejs.org](https://nodejs.org/en/download) and run it with the default options. Pick 22, not the newest one: the database module ShowPilot uses has no ready-made Windows version for Node 24, so the install would need extra build tools.
 
 Open PowerShell and verify:
 
@@ -321,7 +346,7 @@ node --version
 npm --version
 ```
 
-### 2. Install ShowPilot
+#### 2. Install ShowPilot
 
 Pick a folder (e.g. `C:\ShowPilot`):
 
@@ -339,7 +364,7 @@ Remove-Item showpilot.tar.gz
 npm install --omit=dev
 ```
 
-### 3. Start it
+#### 3. Start it
 
 ```powershell
 npm start
@@ -564,6 +589,8 @@ launchctl load ~/Library/LaunchAgents/com.showpilot.plist
 
 ### Windows — NSSM
 
+Only needed if you set ShowPilot up by hand; the Windows installer does this for you.
+
 [NSSM](https://nssm.cc/download) wraps any program as a Windows service.
 
 ```powershell
@@ -594,7 +621,7 @@ nssm start ShowPilot
 - **Stable** (default): only full releases. Fewer, bigger updates, each with release notes.
 - **Master**: every fix and feature as soon as it's ready, like FPP's master. Versions look like `0.33.277-master.3`.
 
-You can switch any time; going back to Stable offers the latest release. Docker: run `:latest` for Stable or `:master` for Master.
+You can switch any time; going back to Stable offers the latest release. Docker: run `:latest` for Stable or `:master` for Master. The Windows installer version updates from the beta channel until Windows support is in a full release.
 
 ### From a release tarball
 

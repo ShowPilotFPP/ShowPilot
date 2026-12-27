@@ -10,7 +10,11 @@ name: Scenario tests
 on:
   push:
     branches: [beta]
+    # Docs only: nothing to run. Not every .md file, because the admin's help
+    # pages (public/admin/help) are part of the app.
+    paths-ignore: [README.md, PRIMER.md, CLAUDE.md, CONTRIBUTORS.md, DEPLOY.md]
   pull_request:
+    paths-ignore: [README.md, PRIMER.md, CLAUDE.md, CONTRIBUTORS.md, DEPLOY.md]
   workflow_dispatch:
 
 concurrency:

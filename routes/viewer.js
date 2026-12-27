@@ -63,7 +63,9 @@ router.post('/pick-blocked', (req, res) => {
   } catch (e) { /* ignore */ }
 });
 // Listen on Phone: sound started, or the location check turned the phone away
-// before the player opened (lib/listen-visits.js). Body: { event, waitMs }.
+// before the player opened (lib/listen-visits.js). Body: { event, waitMs,
+// phone }. 'phone' comes when Listen is tapped: the make and model, where
+// the phone tells.
 router.post('/listen-event', (req, res) => {
   res.status(204).end();
   try {
@@ -71,7 +73,8 @@ router.post('/listen-event', (req, res) => {
     const b = req.body || {};
     if (!id || getConfig().audio_enabled === 0 || !countsAsViewer(req)) return;
     const visits = require('../lib/listen-visits');
-    if (b.event === 'sound') visits.sound(id, b.waitMs);
+    if (b.event === 'phone') visits.phone(id, req.get('user-agent'), b.phone);
+    else if (b.event === 'sound') visits.sound(id, b.waitMs);
     else if (b.event === 'blocked') visits.blocked(id, req.get('user-agent'));
   } catch (e) { /* ignore */ }
 });

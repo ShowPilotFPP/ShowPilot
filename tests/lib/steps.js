@@ -493,6 +493,25 @@ const STEPS = [
       const r = await fetch(ctx.sp.base + '/api/listen-event', { method: 'POST', headers, body: JSON.stringify({ event: 'sound', waitMs: Number(sec) * 1000 }) });
       assert(r.status === 204, `listen event → HTTP ${r.status}`);
     } },
+  { doc: 'phone 1 is a "SM-S928U" on Android "16.0.0" in Chrome   (what the page finds out; then it listens and hears sound)',
+    re: new RegExp(`^phone (\\w+) is a ${q} on android ${q} in chrome$`, 'i'),
+    fn: async (ctx, phone, model, version) => {
+      const headers = { 'content-type': 'application/json', cookie: phoneCookie(ctx, phone), 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' };
+      const post = (body) => fetch(ctx.sp.base + '/api/listen-event', { method: 'POST', headers, body: JSON.stringify(body) });
+      await post({ event: 'phone', phone: { model, version } });
+      await fetch(ctx.sp.base + '/api/now-playing-audio', { headers });
+      await post({ event: 'sound', waitMs: 900 });
+    } },
+  { doc: 'a phone whose browser says "Mozilla/5.0 (...)" is listed as "iPhone 16 Pro, iOS 26.1, Facebook app"',
+    re: new RegExp(`^a phone whose browser says ${q} is listed as ${q}$`, 'i'),
+    fn: async (ctx, ua, want) => {
+      ctx.uaPhones = (ctx.uaPhones || 0) + 1;
+      await fetch(ctx.sp.base + '/api/now-playing-audio', { headers: { cookie: phoneCookie(ctx, 'ua' + ctx.uaPhones), 'user-agent': ua } });
+      const l = (await adminOk(ctx, 'GET', '/stats/listening')).live;
+      const d = l.sort((x, y) => y.id - x.id)[0];
+      const got = [d.model, d.system, d.browser + (d.version ? ' ' + d.version : '')].filter(Boolean).join(', ');
+      assert(got === want, `listed as "${got}"`);
+    } },
   { doc: 'phone 1 opens the player and gets no sound   (no browser)',
     re: /^phone (\w+) opens the player and gets no sound$/i,
     fn: async (ctx, phone) => { await http(ctx, 'GET', '/api/now-playing-audio', { cookie: phoneCookie(ctx, phone) }); } },
@@ -558,8 +577,9 @@ const STEPS = [
     re: new RegExp(`^the listeners tab shows (\\d+) phones? there now(?:, the first (?:an? )?${q} with (\\d+) songs?)?$`, 'i'),
     fn: async (ctx, n, dev, songs) => eventually(async () => {
       const l = (await adminOk(ctx, 'GET', '/stats/listening')).live;
-      assert(l.length === Number(n), `${l.length} phones: ${l.map(x => x.device).join('; ')}`);
-      if (dev) assert(l[0].device === dev && l[0].songs.length === Number(songs), `${l[0].device}, ${l[0].songs.length} songs`);
+      assert(l.length === Number(n), `${l.length} phones: ${l.map(x => x.model).join('; ')}`);
+      const name = l[0] && [l[0].model, l[0].system, l[0].browser + (l[0].version ? ' ' + l[0].version : '')].filter(Boolean).join(', ');
+      if (dev) assert(name === dev && l[0].songs.length === Number(songs), `${name}, ${l[0].songs.length} songs`);
     }) },
   { doc: 'the admin points at "A" in the listeners chart',
     re: new RegExp(`^the admin points at ${q} in the listeners chart$`, 'i'),

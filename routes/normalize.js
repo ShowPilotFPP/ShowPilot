@@ -61,14 +61,7 @@ function showActive() {
   } catch (_) { return false; }
 }
 
-function installHint() {
-  if (process.env.SHOWPILOT_DOCKER || require('fs').existsSync('/.dockerenv')) {
-    return 'Update to the latest ShowPilot Docker image (it includes ffmpeg).';
-  }
-  if (process.platform === 'win32') return 'Install ffmpeg (for example: winget install ffmpeg) and restart ShowPilot.';
-  if (process.platform === 'darwin') return 'Install ffmpeg (brew install ffmpeg) and restart ShowPilot.';
-  return 'Install ffmpeg (sudo apt-get install -y ffmpeg) and restart ShowPilot.';
-}
+const { installHint } = require('../lib/ffmpeg-path');
 
 const fail = (res, code, msg) => res.status(code).json({ error: msg });
 

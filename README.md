@@ -327,8 +327,8 @@ ShowPilot runs in the background as a Windows service and starts with the PC, be
 
 - **It installs a beta version of ShowPilot** and gets its updates from the beta channel for now. If you use it for a live show, keep your current setup ready to switch back to.
 - Turn off sleep on the PC, so ShowPilot stays up during your show.
-- Cloudflare Tunnel can't be set up from the admin page on Windows yet.
-- The Audio Normalizer and Announcements need [ffmpeg](https://ffmpeg.org/download.html), installed separately for all users and on the system PATH.
+- **Everything the features need is included:** ffmpeg (Audio Normalizer, Announcements, automatic lyric timing), Microsoft's Visual C++ runtime (automatic lyric timing) and Cloudflare's `cloudflared` (Cloudflare Tunnel, and the `cloudflared` command in Command Prompt). The last two are separate programs in Windows' list of apps, and stay if you uninstall ShowPilot.
+- **Installed before v0.33.290-beta.92?** Download the installer again and run it over your copy to get them. Your show and settings stay. Updating from the admin page doesn't add them.
 - Your show's data is in `C:\ProgramData\ShowPilot`. Uninstalling keeps it. To change the port or other options, put a `config.js` in that folder (see [Configuration reference](#configuration-reference)) and restart the ShowPilot service.
 
 ### By hand

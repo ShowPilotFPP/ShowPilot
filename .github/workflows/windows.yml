@@ -49,6 +49,17 @@ jobs:
           $svc = Get-CimInstance Win32_Service -Filter "Name='ShowPilot'"
           $svc | Format-List Name, State, StartMode, StartName, PathName
           if ($svc.StartName -ne 'NT SERVICE\ShowPilot' -or $svc.StartMode -ne 'Auto') { throw 'service is not set up as intended' }
+      - name: What the setup log says about the other installers
+        run: Select-String -Path "$env:RUNNER_TEMP\setup*.log" -Pattern 'vc_redist|msiexec|cloudflared is already|Not installed' | ForEach-Object { $_.Line }
+      - name: cloudflared is a command in cmd
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          cmd /c "cloudflared --version"
+          if ($LASTEXITCODE -ne 0) { throw 'cloudflared is not a command' }
+      - name: Everything the features need (real downloads)
+        run: |
+          & "$env:ProgramFiles\ShowPilot\runtime\node.exe" tests\windows-tools.js "$env:ProgramFiles\ShowPilot\versions\app"
+          if ($LASTEXITCODE -ne 0) { throw 'a feature does not work on Windows' }
       - name: Updater test (installed service)
         run: node tests/windows-update.js --installed
       - name: Uninstall keeps the data

@@ -2218,7 +2218,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.91</span>
+        <span class="app-version">v0.33.290-beta.92</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -5535,10 +5535,7 @@
         : 'Cloudflare Tunnel runtime is not installed';
 
       const archStr =
-        !s.archSupported && s.platform !== 'linux' ? `${s.platform} ${s.arch || '?'} (unsupported — Linux only)` :
-        s.archSupported                            ? `${s.arch} (supported)` :
-        s.arch                                     ? `${s.arch} (unsupported)` :
-        'Unknown architecture';
+        `${{ win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[s.platform] || s.platform} ${s.arch || ''} (${s.supported ? 'supported' : 'not supported'})`;
       document.getElementById('cfArchLine').textContent = archStr;
 
       // State panel visibility
@@ -5558,14 +5555,8 @@
       // Disable install button on unsupported platforms
       const installBtn = document.getElementById('cfInstallBtn');
       if (installBtn) {
-        installBtn.disabled = !s.archSupported || s.platform !== 'linux';
-        if (!s.archSupported || s.platform !== 'linux') {
-          cfSetStatusMessage('cfInstallStatus',
-            s.platform !== 'linux'
-              ? 'Cloudflare Tunnel only works on Linux hosts.'
-              : 'This host\'s architecture is not supported by Cloudflare\'s prebuilt cloudflared binaries.',
-            'error');
-        }
+        installBtn.disabled = !s.supported;
+        if (!s.supported) cfSetStatusMessage('cfInstallStatus', s.unsupportedReason, 'error');
       }
 
       // If the tunnel is running but not yet connected, auto-show logs so

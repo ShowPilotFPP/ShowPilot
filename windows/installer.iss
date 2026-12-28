@@ -31,6 +31,10 @@ Name: firewall; Description: "Let your show player and visitors reach ShowPilot 
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Setup}\*"; DestDir: "{tmp}"; Flags: deleteafterinstall
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\tools"
 
 [Icons]
 Name: "{group}\ShowPilot Admin"; Filename: "http://localhost:3100/admin/"
@@ -119,9 +123,37 @@ begin
   Need('Starting ShowPilot', Svc, 'start');
 end;
 
+{ Microsoft's and Cloudflare's own installers, run silently. ShowPilot works
+  without them, so a failure is said but doesn't stop the setup. Both stay
+  when ShowPilot is removed: other programs may use them. }
+procedure InstallExtras;
+var Code: Integer; Failed: String;
+begin
+  Failed := '';
+  WizardForm.StatusLabel.Caption := 'Installing the Visual C++ runtime...';
+  Code := Run(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart');
+  { 1638: a newer one is already here. 3010 and 1641: done, restart later. }
+  if (Code <> 0) and (Code <> 1638) and (Code <> 3010) and (Code <> 1641) then Failed := Failed + #13#10 + '- Visual C++ runtime (automatic lyric timing needs it)';
+  { Already there: leave it alone, a tunnel may be running on it. }
+  if FileExists(ExpandConstant('{commonpf32}\cloudflared\cloudflared.exe')) or FileExists(ExpandConstant('{commonpf64}\cloudflared\cloudflared.exe')) then
+    Log('cloudflared is already installed')
+  else begin
+    WizardForm.StatusLabel.Caption := 'Installing cloudflared...';
+    Code := Run(ExpandConstant('{sys}\msiexec.exe'), '/i "' + ExpandConstant('{tmp}\cloudflared.msi') + '" /qn /norestart');
+    if (Code <> 0) and (Code <> 1638) and (Code <> 3010) and (Code <> 1641) then Failed := Failed + #13#10 + '- cloudflared (ShowPilot can still download it: Settings > Public Access)';
+  end;
+  if Failed <> '' then begin
+    Log('Not installed:' + Failed);
+    if not WizardSilent then MsgBox('ShowPilot is installed, but Windows could not install:' + #13#10 + Failed + #13#10#13#10 + 'Restart Windows and run this installer again to try once more.', mbError, MB_OK);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then SetUpService;
+  if CurStep = ssPostInstall then begin
+    InstallExtras;
+    SetUpService;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

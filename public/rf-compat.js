@@ -1791,14 +1791,25 @@
     try { document.querySelectorAll('audio,video').forEach(m => { try { m.pause(); } catch (_) {} }); } catch (_) {}
     location.reload();
   }
+  // The last complete answer, as text. Its `rev` goes along with the next
+  // question, and when nothing has changed since, the server sends only the
+  // caller's own bits instead of the whole song list again.
+  let lastState = null; // { rev, text }
   async function refreshState() {
     try {
       const sentAt = Date.now();
-      const res = await fetch('/api/state', { credentials: 'include' });
+      const res = await fetch('/api/state' + (lastState ? '?rev=' + encodeURIComponent(lastState.rev) : ''), { credentials: 'include' });
       const receivedAt = Date.now(); // headers in; before parsing the body
       if (res.status === 403) { const d = await res.json().catch(() => null); if (d && d.blocked) spGoDark(); return; }
       if (!res.ok) return;
-      const data = await res.json();
+      const text = await res.text();
+      let data = JSON.parse(text);
+      if (data.unchanged) {
+        if (!lastState || lastState.rev !== data.rev) { lastState = null; return; } // answered out of order; the next one is complete
+        data = Object.assign(JSON.parse(lastState.text), data);
+      } else {
+        lastState = data.rev ? { rev: data.rev, text } : null;
+      }
       noteServerTime(data.serverNowMs, sentAt, receivedAt);
       applyStateUpdate(data);
     } catch {}
@@ -6965,6 +6976,30 @@
     let fastSyncTimer = null;
     let fastSyncInFlight = false;
 
+    // ---- The regular check (v0.33.291-beta.4) ----
+    // Song changes and stops arrive over the live connection (above), so
+    // asking the server every second is only a safety net. While live messages
+    // keep coming and the song they name is the one playing here, ask every
+    // ROUTINE_MS. Anything else (no live connection, loading, paused, stopped,
+    // the last seconds of a song, when the next one is settled) asks every
+    // second as before. Must stay well under the server's 15 s for counting a
+    // phone as listening (lib/listeners.js WINDOW_MS).
+    const ROUTINE_MS = 5000;
+    let lastLiveAt = 0;
+    let lastRoutineAt = 0;
+    function allIsWell(now) {
+      const live = lastLiveFpp;
+      return !!live && live.playing && now - lastLiveAt < 3000 && !!currentSource && !userPaused
+        && live.filename === currentTrackMediaName
+        && !(trackDuration > 0 && live.positionSec > trackDuration - 15);
+    }
+    function routineSync() {
+      const now = Date.now();
+      if (allIsWell(now) && now - lastRoutineAt < ROUTINE_MS - 100 && now >= lastRoutineAt) return;
+      lastRoutineAt = now;
+      syncOnce();
+    }
+
     function fastSyncDone() {
       const live = lastLiveFpp;
       if (!live) return true;
@@ -7062,6 +7097,7 @@
       if (!msg || typeof msg.playing !== 'boolean') return;
       const prev = lastLiveFpp;
       lastLiveFpp = msg;
+      lastLiveAt = Date.now();
       if (!pollTimer) return; // player not open
       // Only a CHANGE (stop/start or a different file) triggers fast syncing.
       // Repeats — e.g. the daemon's fallback re-sending "stopped" 4x/second
@@ -8330,9 +8366,9 @@
         // past the polling setup, in case syncOnce() returned synchronously
         // (e.g. show not playing path). Cheap if it already resolved.
         await coldClockSync;
-        // Re-sync periodically — once per second is enough since track-start
-        // anchoring means we don't need continuous position updates.
-        pollTimer = setInterval(syncOnce, 1000);
+        // Re-sync periodically: every second, or every ROUTINE_MS while the
+        // live connection shows all is well (routineSync).
+        pollTimer = setInterval(routineSync, 1000);
         // Drift correction loop (cheap — just compares client clock to expected)
         driftTimer = setInterval(updateDriftDisplay, 250);
 

@@ -915,7 +915,17 @@ ${head}
 }
 
 // Static assets (CSS, JS, any future viewer assets)
-app.use('/', express.static(path.join(__dirname, 'public')));
+// The viewer page's own scripts carry a version (?v=) that changes with the
+// file, so phones and a CDN such as Cloudflare can keep them (v0.33.291-beta.4)
+// instead of fetching about 600 KB from the show's own internet connection for
+// every new visitor.
+app.use('/', express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, file) {
+    if (/^(rf-compat|viewer|sp-mic)\.js$/.test(path.basename(file)) && path.dirname(file) === path.join(__dirname, 'public') && res.req.query.v) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  },
+}));
 
 // Serve cached cover art images
 // Serve cached cover art images.

@@ -264,6 +264,7 @@ function runSafeguards(req, res, requiredMode) {
 // (wrong) clocks. With this endpoint, both phones derive an accurate
 // server-time reference and align to the same target.
 router.get('/time', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.json({ t: Date.now() });
 });
 
@@ -301,7 +302,12 @@ router.get('/state', (req, res) => {
     // page doesn't ask for location
     requiresLocation: gpsCheckApplies(req, shared.cfg),
   });
-  const body = Buffer.from(`${own.slice(0, -1)},"queue":${queue},${shared.json.slice(1)}`);
+  // The page sends the `rev` it already has; when the common part is still the
+  // same it gets only the few bits above and the queue (v0.33.291-beta.4). The
+  // song list is most of the answer and rarely changes. Without `rev` (older
+  // pages, custom templates) the answer is always complete.
+  const rest = req.query.rev === shared.rev ? '"unchanged":true}' : shared.json.slice(1);
+  const body = Buffer.from(`${own.slice(0, -1)},"rev":"${shared.rev}","queue":${queue},${rest}`);
   res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length });
   res.end(body);
 });
@@ -472,6 +478,7 @@ function sharedState() {
   });
   return {
     cfg, json, queue,
+    rev: crypto.createHash('sha1').update(json).digest('hex').slice(0, 12),
     tokens: new Set(queue.map(q => q.viewer_token).filter(Boolean)),
     queueJson: JSON.stringify(queue.map(({ viewer_token, ...rest }) => ({ ...rest, mine: false }))),
   };
@@ -1196,6 +1203,9 @@ router.post('/jukebox/cancel', (req, res) => {
 // so admin can toggle page snow / decoration live without anyone needing to
 // open the audio player. Cheap: just one config read.
 router.get('/visual-config', (req, res) => {
+  // Never kept by a cache in between, even one told to cache everything: these
+  // answers change by the second and can depend on who's asking.
+  res.set('Cache-Control', 'no-store');
   const cfg = getConfig();
   // Audio gate: this endpoint controls whether the launcher BUTTON is visible.
   // It does NOT do location verification — that happens via the dedicated
@@ -1353,6 +1363,7 @@ const songNamed = (name) => hot('song:' + name, () => getSequenceByName(name));
 const nextAfter = (name) => hot('next:' + name, () => getNextUp(getConfig(), name));
 
 router.get('/now-playing-audio', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   // A whole-page block (lib/visitor-guard.js) also stops the audio.
   if (visitorGuard.pageBlocked(req)) return res.status(403).json({ playing: false, error: visitorGuard.BLOCKED_MSG, blocked: true });
   const np = hot('np', getNowPlaying);

@@ -551,6 +551,74 @@ const STEPS = [
       assert(up.status < 400, `audio upload → HTTP ${up.status}`);
       await ctx.player.play(name);
     } },
+  { doc: 'the show player plays "A" live, with "B" after it   (60 s tones, and the live position phones follow)',
+    re: new RegExp(`^the show player plays ${q} live, with ${q} after it$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const tone = (hz) => {
+        const rate = 11025; const n = rate * 60; const wav = Buffer.alloc(44 + n * 2);
+        wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+        wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+        for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(i / rate * hz * 2 * Math.PI) * 4000), 44 + i * 2);
+        return wav;
+      };
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: ctx.player.playlist.map((x, i) => ({ name: x, mediaName: x === a || x === b ? x + '.wav' : undefined, playlistIndex: i + 1, durationSeconds: 60 })) });
+      for (const [name, hz] of [[a, 440], [b, 660]]) {
+        const wav = tone(hz);
+        const hash = require('crypto').createHash('sha256').update(wav).digest('hex');
+        const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(name + '.wav')}`, { method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'audio/wav' }, body: wav });
+        assert(up.ok, `audio upload → HTTP ${up.status}`);
+      }
+      const { Server } = require('ws');
+      const wss = new Server({ port: 0, host: '127.0.0.1' });
+      await new Promise(r => wss.once('listening', r));
+      wss._server.unref();
+      ctx.live = { wss, song: a, at: Date.now() };
+      setInterval(() => {
+        const l = ctx.live; const now = Date.now();
+        for (const c of l.wss.clients) if (l.song) c.send(JSON.stringify({ type: 'position', playing: true, filename: l.song + '.wav', positionSec: (now - l.at) / 1000, serverTimestamp: now }));
+      }, 500).unref();
+      // The plugin's own report, once a second; it notices a new song a little later.
+      ctx.live.reported = a;
+      setInterval(() => { const l = ctx.live; ctx.player.call('POST', '/position', { sequence: l.reported, position: (Date.now() - l.at) / 1000 }).catch(() => {}); }, 1000).unref();
+      ctx.sp.db.prepare("UPDATE config SET plugin_fpp_host = '127.0.0.1', audio_daemon_port = ? WHERE id = 1").run(wss.address().port);
+      await ctx.player.play(a);
+      ctx.live.at = Date.now();
+      await eventually(async () => assert(wss.clients.size > 0, 'ShowPilot has not connected to the live position'), { timeout: 40000 });
+    } },
+  { doc: 'the show player moves on to "B" live   (phones only hear it from the live position at first)',
+    re: new RegExp(`^the show player moves on to ${q} live$`, 'i'),
+    fn: async (ctx, name) => { ctx.live.song = name; ctx.live.at = Date.now(); setTimeout(() => { ctx.live.reported = name; ctx.player.play(name).catch(() => {}); }, 1000); } },
+  { doc: 'the live position stops coming   (the connection to the show player is lost)',
+    re: /^the live position stops coming$/i,
+    fn: async (ctx) => { ctx.live.song = null; } },
+  { doc: 'phone 1 asks what\'s playing between N and M times in 12 seconds',
+    re: /^phone (\w+) asks what's playing between (\d+) and (\d+) times in 12 seconds$/i,
+    fn: async (ctx, phone, lo, hi) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      let n = 0; const count = (r) => { if (r.url().includes('/api/now-playing-audio')) n++; };
+      p.on('request', count); await p.waitForTimeout(12000); p.off('request', count);
+      assert(n >= Number(lo) && n <= Number(hi), `it asked ${n} times`);
+    } },
+  { doc: 'phone 1 gets the song list again at most N time(s) in 10 seconds   (the rest of the answers are short)',
+    re: /^phone (\w+) gets the song list again at most (\d+) times? in 10 seconds$/i,
+    fn: async (ctx, phone, max) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const got = []; const see = (r) => { if (r.url().includes('/api/state')) got.push(r.text().catch(() => '')); };
+      p.on('response', see); await p.waitForTimeout(10000); p.off('response', see);
+      const all = (await Promise.all(got)).filter(Boolean).map(t => JSON.parse(t));
+      assert(all.length >= 3, `only ${all.length} answers`);
+      const full = all.filter(d => d.sequences).length;
+      assert(full <= Number(max), `${full} of ${all.length} answers had the song list`);
+    } },
+  { doc: 'phone 1 is hearing "B" within N seconds   (its sound, not just the title)',
+    re: new RegExp(`^phone (\\w+) is hearing ${q} within (\\d+) seconds$`, 'i'),
+    fn: async (ctx, phone, name, sec) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await eventually(async () => {
+        const got = await p.evaluate(() => ({ title: document.getElementById('of-listen-title').textContent, pos: window.__spListenPos ? window.__spListenPos() : null }));
+        assert(got.title === name && got.pos, JSON.stringify(got));
+      }, { timeout: Number(sec) * 1000 });
+    } },
   { doc: 'on the night 364 night(s) ago, N phones listened from "19:00" to "19:30"   (already over)',
     re: new RegExp(`^on the night (\\d+) nights? ago, (\\d+) phones listened from ${q} to ${q}$`, 'i'),
     fn: async (ctx, n, count, a, b) => {

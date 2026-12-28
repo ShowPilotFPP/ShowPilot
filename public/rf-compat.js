@@ -949,7 +949,20 @@
     return `?lat=${encodeURIComponent(cachedLocation.lat)}&lng=${encodeURIComponent(cachedLocation.lng)}`;
   }
 
-  async function buildBody(baseBody) {
+  // No location, so the pick is never sent: tell ShowPilot, which counts it
+  // for the owner's Stats page (lib/pick-outcomes.js). Nothing about the phone
+  // or where it is goes along.
+  function reportNoLocation(action) {
+    if (!action) return;
+    try {
+      fetch('/api/pick-blocked', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        keepalive: true, body: JSON.stringify({ action }),
+      }).catch(() => {});
+    } catch (_) { /* never in the way */ }
+  }
+
+  async function buildBody(baseBody, action) {
     const body = { ...baseBody };
     if (boot.requiresLocation) {
       try {
@@ -958,6 +971,7 @@
         body.viewerLng = loc.lng;
       } catch (e) {
         showMessage(MSG_IDS.invalidLocation, 9000, e && e.help, e && e.help);
+        reportNoLocation(action);
         throw e;
       }
     }
@@ -1091,6 +1105,289 @@
   if (document.body) runTriggerFromUrl();
   else document.addEventListener('DOMContentLoaded', runTriggerFromUrl);
 
+  // ======= Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) =======
+  // Karaoke lyrics from the show's xLights lyric tracks, for visitors who
+  // can't hear the music (or just want to sing along). When the owner turns
+  // Lyrics on and the song playing has lyrics, an "Aa" (text) button shows in
+  // the Listen on Phone player (#sp-lyrics-player-btn); it opens a sheet
+  // with the whole song, the current line highlighted word by word. (beta.1–3
+  // also had a floating page button; removed in 0.33.290-beta.4.)
+  // Timing: this phone's own audio when it's playing the song (so words match
+  // what it hears), otherwise the show's position (the speakers / FM).
+  // For templates:
+  //   - put <div data-showpilot-lyrics></div> anywhere to show the lyrics
+  //     inline (it hides itself when there are none);
+  //   - open them from your own button: ShowPilotLyrics.open() / .close(); event 'showpilot:lyrics' with
+  //     detail { sequence, has } when the song changes;
+  //   - classes .sp-lyrics-*, colours via --sp-lyrics-* (see the template
+  //     reference).
+  const LYRICS_CSS = `
+.sp-lyrics-backdrop{position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,.45)}
+.sp-lyrics-sheet{position:fixed;left:0;right:0;bottom:var(--sp-lyrics-sheet-bottom,0px);z-index:10003;box-sizing:border-box;max-width:640px;height:min(72vh,620px,calc(100vh - var(--sp-lyrics-sheet-bottom,0px) - 16px));margin:0 auto;display:flex;flex-direction:column;border-radius:18px 18px 0 0;background:var(--sp-lyrics-bg,#0b0d16);color:var(--sp-lyrics-color,#9ca3af);font-family:var(--sp-lyrics-font,system-ui,-apple-system,Segoe UI,Roboto,sans-serif);box-shadow:0 -10px 30px rgba(0,0,0,.4);padding-bottom:env(safe-area-inset-bottom,0px)}
+.sp-lyrics-sheet__head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+.sp-lyrics-sheet__title{flex:1;min-width:0;color:var(--sp-lyrics-title-color,#fff);font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-lyrics-sheet__artist{font-weight:400;opacity:.7;font-size:13px}
+.sp-lyrics-sheet__btn{flex:none;background:rgba(255,255,255,.1);border:0;color:#fff;border-radius:10px;font-size:15px;line-height:1;padding:8px 10px;cursor:pointer;min-height:0;min-width:0;margin:0}
+.sp-lyrics{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 18px 40vh;font-size:var(--sp-lyrics-size,22px);line-height:1.35;font-weight:600;text-align:var(--sp-lyrics-align,center)}
+.sp-lyrics--inline{padding:8px 0;max-height:var(--sp-lyrics-inline-height,40vh);color:var(--sp-lyrics-color,inherit)}
+.sp-lyrics--s{--sp-lyrics-size:17px}.sp-lyrics--l{--sp-lyrics-size:30px}
+.sp-lyrics__line{margin:0 0 .55em;transition:opacity .2s}
+.sp-lyrics__line.is-past{opacity:.45}
+.sp-lyrics__line--backup{font-style:italic;font-weight:500;font-size:.82em;opacity:.8}
+.sp-lyrics__line.is-current{color:var(--sp-lyrics-line-color,#e5e7eb)}
+.sp-lyrics__word.is-sung,.sp-lyrics__word.is-current{color:var(--sp-lyrics-sung-color,#facc15)}
+.sp-lyrics__word.is-current{text-shadow:0 0 12px var(--sp-lyrics-glow,rgba(250,204,21,.55))}
+.sp-lyrics__empty{opacity:.7;font-weight:500;font-size:16px}`;
+  const lyricsState = { on: !!boot.lyricsEnabled, now: null, lines: null, key: '', song: null, sheet: null, raf: 0, userScrollAt: 0, lastCur: -2, size: '' };
+  try { lyricsState.size = localStorage.getItem('sp-lyrics-size') || ''; } catch (_) {}
+  function lyricsCss() {
+    if (document.getElementById('sp-lyrics-style')) return;
+    const st = document.createElement('style');
+    st.id = 'sp-lyrics-style';
+    st.textContent = LYRICS_CSS;
+    const head = document.head || document.documentElement;
+    head.insertBefore(st, head.firstChild);
+  }
+  // Song position in ms right now, or null.
+  function lyricsPosMs() {
+    const n = lyricsState.now;
+    if (!n || !n.sequence) return null;
+    try {
+      const lp = window.__spListenPos && window.__spListenPos();
+      if (lp && lp.sequence === n.sequence && isFinite(lp.sec)) return lp.sec * 1000;
+    } catch (_) {}
+    if (typeof n.posMs !== 'number') return null;
+    return n.posMs + (serverNowMs() - n.serverNowMs);
+  }
+  // All merged tracks show alike (0.33.290-beta.3+); .sp-lyrics__line--backup
+  // is only for a line explicitly marked b = 1 (none are today).
+  const lyricsBacking = (l) => l.b === 1;
+  function lyricsRender(box) {
+    box.textContent = '';
+    const lines = lyricsState.lines;
+    if (!lines || !lines.length) {
+      const e = document.createElement('div');
+      e.className = 'sp-lyrics__empty';
+      e.textContent = 'No lyrics for this song.';
+      box.appendChild(e);
+      return;
+    }
+    lines.forEach((l, i) => {
+      const p = document.createElement('div');
+      p.className = 'sp-lyrics__line' + (lyricsBacking(l) ? ' sp-lyrics__line--backup' : '');
+      p.setAttribute('data-i', String(i));
+      l.w.forEach((w, j) => {
+        if (j) p.appendChild(document.createTextNode(' '));
+        const s = document.createElement('span');
+        s.className = 'sp-lyrics__word';
+        s.textContent = w[2];
+        p.appendChild(s);
+      });
+      box.appendChild(p);
+    });
+    box._spCur = -2;
+  }
+  // Mark past / current lines and sung words in one box; scroll it.
+  function lyricsPaint(box, pos, follow) {
+    const lines = lyricsState.lines;
+    if (!lines || !lines.length || pos == null) return;
+    const kids = box.querySelectorAll('.sp-lyrics__line');
+    let focus = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const el = kids[i];
+      if (!el) break;
+      const cur = pos >= l.s && pos < l.e;
+      const past = pos >= l.e;
+      if (cur && focus < 0 && !lyricsBacking(l)) focus = i;
+      el.classList.toggle('is-current', cur);
+      el.classList.toggle('is-past', past);
+      if (cur || el._spWords) {
+        const ws = el.children;
+        for (let j = 0; j < l.w.length; j++) {
+          const w = l.w[j];
+          if (!ws[j]) break;
+          ws[j].classList.toggle('is-sung', pos >= w[1]);
+          ws[j].classList.toggle('is-current', pos >= w[0] && pos < w[1]);
+        }
+        el._spWords = cur;
+      }
+    }
+    if (focus < 0) { // between lines: aim at the next one
+      for (let i = 0; i < lines.length; i++) if (lines[i].s > pos) { focus = i; break; }
+      if (focus < 0) focus = lines.length - 1;
+    }
+    if (follow && focus !== box._spCur && kids[focus]) {
+      box._spCur = focus;
+      const el = kids[focus];
+      const top = el.offsetTop - box.offsetTop - box.clientHeight * 0.3;
+      try { box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (_) { box.scrollTop = Math.max(0, top); }
+    }
+  }
+  function lyricsInlineBoxes() {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-showpilot-lyrics]'));
+  }
+  function lyricsTick() {
+    lyricsState.raf = 0;
+    const pos = lyricsPosMs();
+    const follow = Date.now() - lyricsState.userScrollAt > 4000;
+    const boxes = lyricsInlineBoxes().map((h) => h.querySelector('.sp-lyrics')).filter(Boolean);
+    if (lyricsState.sheet) boxes.push(lyricsState.sheet.box);
+    if (!boxes.length) return;
+    for (const b of boxes) lyricsPaint(b, pos, follow);
+    lyricsState.raf = requestAnimationFrame(lyricsTick);
+  }
+  function lyricsKick() { if (!lyricsState.raf) lyricsState.raf = requestAnimationFrame(lyricsTick); }
+  function lyricsLift() {
+    // Sit above the phone player bar when it's open.
+    // (The player bar is position:fixed, so offsetParent is always null for
+    // it; go by where it actually is on screen.)
+    let lift = 16;
+    const panel = document.getElementById('of-listen-panel');
+    if (panel) {
+      const cs = getComputedStyle(panel);
+      const r = panel.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      if (cs.display !== 'none' && cs.visibility !== 'hidden' && r.height > 0 && r.top < vh) lift = Math.max(16, Math.round(vh - r.top) + 12);
+    }
+    document.documentElement.style.setProperty('--sp-lyrics-lift', lift + 'px');
+    document.documentElement.style.setProperty('--sp-lyrics-sheet-bottom', (lift > 16 ? lift - 12 : 0) + 'px');
+  }
+  // The phone player grew or shrank (beta.54): keep the lyrics just above it.
+  window.addEventListener('showpilot:player-size', () => { try { lyricsLift(); } catch (_) {} });
+  function lyricsUpdateUi() {
+    if (!document.body) return;
+    const has = !!(lyricsState.on && lyricsState.now && lyricsState.now.has && lyricsState.lines && lyricsState.lines.length);
+    lyricsCss();
+    lyricsLift();
+    // The button lives in the phone player, beside the volume button.
+    const pb = document.getElementById('sp-lyrics-player-btn');
+    if (pb) {
+      if (!pb._spBound) { pb._spBound = true; pb.addEventListener('click', (e) => { e.stopPropagation(); lyricsOpen(); }); }
+      pb.style.display = has ? 'flex' : 'none';
+    }
+    for (const host of lyricsInlineBoxes()) {
+      let box = host.querySelector('.sp-lyrics');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'sp-lyrics sp-lyrics--inline';
+        for (const ev of ['touchstart', 'touchmove', 'wheel']) box.addEventListener(ev, lyricsPauseFollow, { passive: true });
+        host.appendChild(box);
+      }
+      host.style.display = has ? '' : 'none';
+      if (box._spKey !== lyricsState.key) { box._spKey = lyricsState.key; lyricsRender(box); }
+    }
+    if (lyricsState.sheet) {
+      const s = lyricsState.sheet;
+      const n = lyricsState.now || {};
+      s.title.textContent = n.displayName || n.sequence || 'Lyrics';
+      if (n.artist) { const a = document.createElement('div'); a.className = 'sp-lyrics-sheet__artist'; a.textContent = n.artist; s.title.appendChild(a); }
+      if (s.box._spKey !== lyricsState.key) { s.box._spKey = lyricsState.key; lyricsRender(s.box); }
+    }
+    if (has) lyricsKick();
+  }
+  // A finger or wheel scroll stops following the song for 4 s, so people
+  // can read back; our own smooth scrolling doesn't count.
+  function lyricsPauseFollow() { lyricsState.userScrollAt = Date.now(); }
+  function lyricsOpen() {
+    if (lyricsState.sheet) return;
+    lyricsCss();
+    const back = document.createElement('div');
+    back.className = 'sp-lyrics-backdrop';
+    const sh = document.createElement('div');
+    sh.className = 'sp-lyrics-sheet';
+    sh.setAttribute('role', 'dialog');
+    sh.setAttribute('aria-label', 'Lyrics');
+    const head = document.createElement('div');
+    head.className = 'sp-lyrics-sheet__head';
+    const title = document.createElement('div');
+    title.className = 'sp-lyrics-sheet__title';
+    const size = document.createElement('button');
+    size.type = 'button';
+    size.className = 'sp-lyrics-sheet__btn';
+    // Small A + big A (the usual text-size sign), so it isn't mistaken for
+    // the player's "Aa" lyrics button.
+    size.innerHTML = '<span style="font-size:.68em">A</span>A';
+    size.setAttribute('aria-label', 'Text size');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'sp-lyrics-sheet__btn';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Close');
+    head.appendChild(title); head.appendChild(size); head.appendChild(close);
+    const box = document.createElement('div');
+    box.className = 'sp-lyrics' + (lyricsState.size ? ' sp-lyrics--' + lyricsState.size : '');
+    box.setAttribute('aria-live', 'off');
+    for (const ev of ['touchstart', 'touchmove', 'wheel']) box.addEventListener(ev, lyricsPauseFollow, { passive: true });
+    sh.appendChild(head); sh.appendChild(box);
+    size.addEventListener('click', () => {
+      const next = ({ '': 'l', l: 's', s: '' })[lyricsState.size] || '';
+      lyricsState.size = next;
+      try { localStorage.setItem('sp-lyrics-size', next); } catch (_) {}
+      box.className = 'sp-lyrics' + (next ? ' sp-lyrics--' + next : '');
+      box._spCur = -2;
+    });
+    const shut = () => lyricsClose();
+    close.addEventListener('click', shut);
+    back.addEventListener('click', shut);
+    document.body.appendChild(back);
+    document.body.appendChild(sh);
+    lyricsState.sheet = { el: sh, back, box, title };
+    lyricsState.userScrollAt = 0;
+    lyricsUpdateUi();
+    lyricsKick();
+  }
+  function lyricsClose() {
+    const s = lyricsState.sheet;
+    if (!s) return;
+    s.el.remove(); s.back.remove();
+    lyricsState.sheet = null;
+    lyricsUpdateUi();
+  }
+  async function lyricsPoll() {
+    if (!lyricsState.on || document.hidden) return;
+    let d;
+    try {
+      const sentAt = Date.now();
+      const r = await fetch('/api/lyrics/now', { credentials: 'include', cache: 'no-store' });
+      const receivedAt = Date.now();
+      if (!r.ok) return;
+      d = await r.json();
+      noteServerTime(d.serverNowMs, sentAt, receivedAt);
+    } catch (_) { return; }
+    if (!d.enabled) { lyricsState.on = false; lyricsState.now = null; lyricsState.lines = null; lyricsState.key = ''; lyricsClose(); lyricsUpdateUi(); return; }
+    const prevSeq = lyricsState.now && lyricsState.now.sequence;
+    lyricsState.now = d;
+    const key = d.has ? d.sequence + '|' + d.version : '';
+    if (key && key !== lyricsState.key) {
+      try {
+        const r = await fetch('/api/lyrics/song?name=' + encodeURIComponent(d.sequence) + '&v=' + d.version, { credentials: 'include' });
+        const j = r.ok ? await r.json() : null;
+        lyricsState.lines = j && Array.isArray(j.lines) ? j.lines : null;
+      } catch (_) { lyricsState.lines = null; }
+      lyricsState.key = key;
+      lyricsState.userScrollAt = 0;
+    } else if (!key) {
+      lyricsState.lines = null;
+      lyricsState.key = '';
+    }
+    if (prevSeq !== d.sequence) {
+      try { window.dispatchEvent(new CustomEvent('showpilot:lyrics', { detail: { sequence: d.sequence || null, has: !!key } })); } catch (_) {}
+    }
+    lyricsUpdateUi();
+  }
+  window.ShowPilotLyrics = { open: () => lyricsOpen(), close: () => lyricsClose() };
+  function lyricsStart() {
+    if (!lyricsState.on) { for (const h of lyricsInlineBoxes()) h.style.display = 'none'; return; }
+    lyricsPoll();
+    setInterval(lyricsPoll, 3000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) lyricsPoll(); });
+    setInterval(lyricsLift, 400);
+    window.addEventListener('resize', lyricsLift);
+  }
+  if (document.body) lyricsStart();
+  else document.addEventListener('DOMContentLoaded', lyricsStart);
+
   // Globals exposed to template onclick handlers
   window.ShowPilotVote = async function (sequenceName) {
     if (listenOnlyBlocked()) return;
@@ -1125,7 +1422,7 @@
       }
     }
     let body;
-    try { body = await buildBody({ sequenceName }); }
+    try { body = await buildBody({ sequenceName }, 'vote'); }
     catch { return; }
 
     const result = await postJson('/api/vote', body);
@@ -1210,7 +1507,7 @@
     if (listenOnlyBlocked()) return;
     if (cooldownTapBlocked(sequenceName)) return;
     let body;
-    try { body = await buildBody({ sequenceName }); }
+    try { body = await buildBody({ sequenceName }, 'request'); }
     catch { return; }
 
     const result = await postJson('/api/jukebox/add', body);
@@ -1724,6 +2021,11 @@
     // inside the jukebox container (e.g. as the jukebox "Up Next" display) get
     // every copy updated — querySelector would silently skip the second one.
     const nextEls = document.querySelectorAll('[data-showpilot-next], [data-openfalcon-next]');
+    // For the phone player's "Up next" line (beta.49).
+    {
+      const nx = data.nextScheduled ? data.nextScheduledDisplayName || (data.sequences || []).find(s => s.name === data.nextScheduled)?.display_name || data.nextScheduled : '';
+      if (nx !== window.__spNextUp) { window.__spNextUp = nx; try { window.dispatchEvent(new CustomEvent('showpilot:next-up', { detail: { title: nx } })); } catch (_) {} }
+    }
     if (nextEls.length) {
       const nextDisplay = data.nextScheduled
         ? data.nextScheduledDisplayName || (data.sequences || []).find(s => s.name === data.nextScheduled)?.display_name || data.nextScheduled
@@ -3752,6 +4054,7 @@
       #of-listen-panel #of-listen-playpause:active {
         transform: scale(0.95);
       }
+      #of-listen-panel #sp-lyrics-player-btn:hover,
       #of-listen-panel #of-listen-mute:hover,
       #of-listen-panel #of-listen-min:hover,
       #of-listen-panel #of-listen-close:hover {
@@ -3859,6 +4162,15 @@
                        transition: background 0.15s, transform 0.1s;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z"/>
+          </svg>
+        </button>
+        <button id="sp-lyrics-player-btn" class="sp-lyrics-player-btn" aria-label="Lyrics" title="Lyrics"
+                style="background: transparent; border: 0; color: rgba(255,255,255,0.75);
+                       cursor: pointer; flex-shrink: 0; padding: 8px; line-height: 0;
+                       border-radius: 6px; transition: background 0.15s, color 0.15s;
+                       display: none; align-items: center; justify-content: center;">
+          <svg width="22" height="20" viewBox="0 0 24 22" aria-hidden="true">
+            <text x="12" y="16.5" text-anchor="middle" fill="currentColor" font-size="15" font-weight="700" font-family="-apple-system, system-ui, 'Segoe UI', Roboto, sans-serif">Aa</text>
           </svg>
         </button>
         <button id="of-listen-mute" aria-label="Mute"
@@ -4211,47 +4523,19 @@
       document.body.appendChild(cb);
     }
 
-    // ---- Larger two-row player on phones (v0.33.215+) ----
-    // Admin setting player_tall_layout (boot.playerTallLayout), off by default.
-    // On screens <= 600px wide the player becomes two rows: cover + full-width
-    // title/artist, then the controls spread across a second row with a larger
-    // play/pause. Pure CSS on the existing elements (same buttons, handlers and
-    // ids); tablets/desktop keep the single row. Same query as isTallPlayer().
+    // ---- Phone player: big, then shrinks itself (v0.33.290-beta.49, #139) ----
+    // Replaces the optional two-row phone player (v0.33.215, setting
+    // player_tall_layout, now unused). On screens <= 600px wide the player
+    // opens big (readable title and artist, a "Now playing" label, progress,
+    // what's next, large buttons and a labelled audio timing button), then
+    // shrinks to a small bar (cover, title, play/pause, Aa, close) after 8 s
+    // or when the visitor scrolls, unless the owner turned that off
+    // (player_auto_shrink, boot.playerAutoShrink). Tap or swipe the bar up to
+    // open it big again; drag the handle or swipe down to shrink it. Same
+    // buttons, ids and handlers as before: only classes and a few added parts.
     const TALL_QUERY = '(max-width: 600px)';
-    // Always on inside the ShowPilot phone app (app bridge, master.18): every
-    // viewer there is on a phone, and the one-row bar leaves the song title
-    // too little room next to the controls.
-    const playerTallEnabled = !!(window.__SHOWPILOT__ && window.__SHOWPILOT__.playerTallLayout)
-      || !!(window.ShowPilotApp && typeof window.ShowPilotApp.send === 'function');
     function isTallPlayer() {
-      if (!playerTallEnabled) return false;
       try { return window.matchMedia(TALL_QUERY).matches; } catch (_) { return false; }
-    }
-    if (playerTallEnabled) {
-      panel.classList.add('sp-player-tall');
-      if (!document.getElementById('sp-player-tall-styles')) {
-        const st = document.createElement('style');
-        st.id = 'sp-player-tall-styles';
-        st.textContent =
-          '@media ' + TALL_QUERY + '{' +
-            '#of-listen-panel.sp-player-tall{padding-top:14px !important;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px)) !important}' +
-            '#of-listen-panel.sp-player-tall .of-listen-row{display:grid !important;grid-template-columns:48px minmax(0,1fr);column-gap:12px;row-gap:10px}' +
-            '#of-listen-panel.sp-player-tall #of-listen-cover{grid-column:1;grid-row:1}' +
-            '#of-listen-panel.sp-player-tall .of-listen-text{grid-column:2;grid-row:1}' +
-            '#of-listen-panel.sp-player-tall #of-listen-title{font-size:16px}' +
-            '#of-listen-panel.sp-player-tall #of-listen-artist{font-size:13px !important}' +
-            '#of-listen-panel.sp-player-tall .of-listen-controls{display:flex !important;grid-column:1 / -1;grid-row:2;align-items:center;justify-content:space-between;padding:0 4px}' +
-            '#of-listen-panel.sp-player-tall .of-listen-controls > button{min-width:44px;min-height:44px}' +
-            '#of-listen-panel.sp-player-tall #sp-lt-btn{order:1}' +
-            '#of-listen-panel.sp-player-tall #of-listen-mute{order:2}' +
-            '#of-listen-panel.sp-player-tall #of-listen-playpause{order:3;width:52px !important;height:52px !important}' +
-            '#of-listen-panel.sp-player-tall #of-listen-min{order:4}' +
-            '#of-listen-panel.sp-player-tall #of-listen-close{order:5}' +
-            '#of-listen-panel.sp-player-tall #of-listen-not-playing{order:4;flex:1}' +
-            '#of-listen-panel.sp-player-tall.sp-not-playing .of-listen-row{row-gap:0}' +
-          '}';
-        document.head.appendChild(st);
-      }
     }
 
     // ---- Listener audio timing (v0.33.213+) ----
@@ -4327,13 +4611,33 @@
       const reset = ltSheet.querySelector('.sp-lt-reset');
       reset.disabled = ms === 0;
     }
+    // The timing change is heard at once (beta.54). It used to wait for the
+    // drift loop to see it, which needs the show player's live position; on a
+    // server that doesn't get it (or between readings) nothing moved until
+    // the page was reloaded. Now playback jumps by the change itself (a short
+    // crossfade), a quarter second after the slider stops, and the loop
+    // fine-tunes from there.
+    let ltAppliedSec = listenerOffsetSec, ltApplyTimer = null;
+    function ltApplyToPlayback() {
+      ltApplyTimer = null;
+      const d = listenerOffsetSec - ltAppliedSec;
+      if (Math.abs(d) < 0.005) return;
+      let moved = false;
+      try {
+        if (htmlAudio && htmlAudio._isWebAudio) moved = crossfadeTo(htmlAudio.currentTime + d);
+        else if (htmlAudio && !htmlAudio.paused) { htmlAudio.currentTime = htmlAudio.currentTime + d; moved = true; }
+      } catch (_) {}
+      // Not playing (or nothing to move): the next start uses the new timing.
+      ltAppliedSec = listenerOffsetSec;
+      if (moved) { try { smoothedDriftMs = 0; lastAppliedRate = 1.0; } catch (_) {} console.log('[ShowPilot] listener timing applied now: moved ' + Math.round(d * 1000) + ' ms'); }
+    }
     function setListenerOffsetMs(ms) {
       ms = clampOffsetMs(ms);
       const prevSec = listenerOffsetSec;
       listenerOffsetSec = ms / 1000;
       try { if (ms) localStorage.setItem(LT_KEY, String(ms)); else localStorage.removeItem(LT_KEY); } catch (_) {}
       ltUpdateUi();
-      if (Math.round(prevSec * 1000) !== ms) requestQuickResync('timing ' + ms + ' ms');
+      if (Math.round(prevSec * 1000) !== ms) { clearTimeout(ltApplyTimer); ltApplyTimer = setTimeout(ltApplyToPlayback, 250); requestQuickResync('timing ' + ms + ' ms'); }
       try { ltSpkOnManualChange(); } catch (_) {}
       console.log('[ShowPilot] listener audio timing: ' + ms + ' ms');
     }
@@ -5493,6 +5797,160 @@
     // Insert before the close button so the close stays at the right edge.
     closeBtn.parentElement.insertBefore(notPlayingMsg, closeBtn);
 
+    // ---- Phone player parts and behaviour (beta.49, see isTallPlayer) ----
+    const spAutoShrink = !(window.__SHOWPILOT__ && window.__SHOWPILOT__.playerAutoShrink === false);
+    let spBig = true, spShrinkTimer = null, spTouchY = null, spScrollY = 0;
+    panel.classList.add('sp-phone-player', 'sp-player-big');
+    (function spPhoneParts() {
+      if (!document.getElementById('sp-phone-player-styles')) {
+        const st = document.createElement('style');
+        st.id = 'sp-phone-player-styles';
+        const P = '#of-listen-panel.sp-phone-player';
+        st.textContent =
+          '#sp-player-grab,#sp-player-extra,.sp-pl-kicker{display:none}' +
+          '@media ' + TALL_QUERY + '{' +
+            P + '{padding:4px 12px calc(10px + env(safe-area-inset-bottom,0px)) !important;border-radius:18px 18px 0 0;touch-action:none;overscroll-behavior:contain}' +
+            P + ' #sp-player-grab{display:flex;align-items:center;justify-content:center;width:88px;height:22px;margin:0 auto 2px;padding:0;border:0;background:transparent;cursor:pointer}' +
+            P + ' #sp-player-grab span{display:block;width:40px;height:5px;border-radius:3px;background:currentColor;opacity:.35}' +
+            P + ' #of-listen-min,' + P + ' #sp-lt-btn{display:none !important}' +
+            // Big
+            P + '.sp-player-big .of-listen-row{display:grid !important;grid-template-columns:64px minmax(0,1fr) 44px;column-gap:14px;row-gap:14px;align-items:center}' +
+            P + '.sp-player-big #of-listen-cover{grid-column:1;grid-row:1;width:64px !important;height:64px !important;border-radius:10px !important}' +
+            P + '.sp-player-big .of-listen-text{grid-column:2;grid-row:1}' +
+            P + '.sp-player-big .sp-pl-kicker{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.75}' +
+            P + '.sp-player-big #of-listen-title-wrap,' + P + '.sp-player-big #of-listen-artist-wrap{white-space:normal !important}' +
+            P + '.sp-player-big #of-listen-title{font-size:20px;line-height:1.2;white-space:normal !important;animation:none !important}' +
+            P + '.sp-player-big #of-listen-artist{font-size:15px !important;white-space:normal !important;animation:none !important}' +
+            P + '.sp-player-big .of-listen-controls{display:flex !important;grid-column:1 / -1;grid-row:2;align-items:center;justify-content:center;gap:26px}' +
+            P + '.sp-player-big #of-listen-close{grid-column:3;grid-row:1;align-self:start;order:9}' +
+            P + '.sp-player-big .of-listen-controls > #of-listen-close{position:absolute;top:2px;right:0}' +
+            P + '.sp-player-big #sp-lyrics-player-btn{order:1;width:56px;height:56px;border-radius:28px !important;border:1px solid rgba(255,255,255,.16) !important;background:rgba(255,255,255,.07) !important}' +
+            P + '.sp-player-big #of-listen-playpause{order:2;width:72px !important;height:72px !important}' +
+            P + '.sp-player-big #of-listen-playpause svg{width:28px;height:28px}' +
+            P + '.sp-player-big #of-listen-mute{order:3;width:56px;height:56px;border-radius:28px !important;border:1px solid rgba(255,255,255,.16) !important;background:rgba(255,255,255,.07) !important}' +
+            P + '.sp-player-big #sp-player-extra{display:flex;flex-direction:column;gap:12px;margin-top:12px}' +
+            P + '.sp-player-big.sp-not-playing #sp-player-extra,' + P + '.sp-not-playing .sp-pl-kicker{display:none !important}' +
+            P + ' .sp-pl-progress{display:flex;flex-direction:column;gap:4px}' +
+            P + ' .sp-pl-progress .sp-progress-track{height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}' +
+            P + ' .sp-pl-progress .sp-progress-fill{height:100%;width:0;background:var(--sp-progress-color,currentColor);opacity:.9}' +
+            P + ' .sp-pl-progress.sp-progress--idle{display:none}' +
+            P + ' .sp-pl-meta{display:flex;justify-content:space-between;font-size:12px;opacity:.75}' +
+            P + ' #sp-player-next{font-size:14px;opacity:.8}' +
+            P + ' #sp-player-next b{opacity:1}' +
+            P + ' #sp-player-adjust{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:transparent;color:inherit;font:600 15px system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}' +
+            // Small
+            P + '.sp-player-small .of-listen-row{display:flex !important;gap:6px;align-items:center}' +
+            P + '.sp-player-small #of-listen-cover{width:40px !important;height:40px !important;cursor:pointer}' +
+            P + '.sp-player-small .of-listen-text{cursor:pointer}' +
+            P + '.sp-player-small #of-listen-artist-wrap,' + P + '.sp-player-small #of-listen-mute{display:none !important}' +
+            P + '.sp-player-small .of-listen-controls > button{min-width:44px;min-height:44px}' +
+            P + '.sp-player-small #of-listen-playpause{order:1}' +
+            P + '.sp-player-small #sp-lyrics-player-btn{order:2}' +
+            P + '.sp-player-small #of-listen-close{order:3}' +
+          '}' +
+          '@media (prefers-reduced-motion: reduce){#of-listen-panel{transition:none !important}}';
+        document.head.appendChild(st);
+      }
+      const grab = document.createElement('button');
+      grab.type = 'button'; grab.id = 'sp-player-grab';
+      grab.setAttribute('aria-label', _pt('Make the player bigger or smaller'));
+      grab.innerHTML = '<span aria-hidden="true"></span>';
+      grab.addEventListener('click', () => spSetBig(!spBig, true));
+      panel.insertBefore(grab, panel.firstChild);
+      const kicker = document.createElement('div');
+      kicker.className = 'sp-pl-kicker';
+      kicker.textContent = _pt('Now playing');
+      const tw = panel.querySelector('#of-listen-title-wrap');
+      if (tw && tw.parentNode) tw.parentNode.insertBefore(kicker, tw);
+      const extra = document.createElement('div');
+      extra.id = 'sp-player-extra';
+      extra.innerHTML =
+        '<div class="sp-pl-progress" data-showpilot-progress><div class="sp-progress-track"><div class="sp-progress-fill"></div></div>' +
+        '<div class="sp-pl-meta"><span class="sp-pl-status"></span><span><span data-showpilot-progress-time>--:--</span> ' + escapeHtml(_pt('left')) + '</span></div></div>' +
+        '<div id="sp-player-next" style="display:none"></div>';
+      if (listenerTimingEnabled) {
+        const adj = document.createElement('button');
+        adj.type = 'button'; adj.id = 'sp-player-adjust';
+        adj.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>';
+        adj.appendChild(document.createTextNode(_pt('Sound out of time? Adjust')));
+        adj.addEventListener('click', () => { spHoldBig(); ltOpen(); });
+        extra.appendChild(adj);
+      }
+      const row = panel.querySelector('.of-listen-row');
+      if (row && row.parentNode) row.parentNode.insertBefore(extra, row.nextSibling);
+      // Small bar: the cover or the song opens it big.
+      [coverEl, textCol].forEach(el => el && el.addEventListener('click', () => { if (!spBig && isTallPlayer()) spSetBig(true, true); }));
+      // Swipe: down shrinks, up opens (beta.54: the player follows the finger,
+      // and the swipe no longer scrolls or pull-to-refreshes the page).
+      let spDrag = 0;
+      panel.addEventListener('touchstart', (e) => { spTouchY = e.touches && e.touches[0] ? e.touches[0].clientY : null; spDrag = 0; }, { passive: true });
+      panel.addEventListener('touchmove', (e) => {
+        if (spTouchY == null || !isTallPlayer() || !e.touches || !e.touches[0]) return;
+        const dy = e.touches[0].clientY - spTouchY;
+        if (Math.abs(dy) > 6 && e.cancelable) e.preventDefault();
+        spDrag = dy;
+        // Follow the finger: down when big, a little up when small.
+        const off = spBig ? Math.max(0, dy) : Math.max(-40, Math.min(0, dy)) / 2;
+        panel.style.transition = 'none';
+        panel.style.transform = 'translateY(' + off + 'px)';
+      }, { passive: false });
+      const spTouchEnd = () => {
+        if (spTouchY == null) return;
+        const dy = spDrag; spTouchY = null; spDrag = 0;
+        panel.style.transition = '';
+        panel.style.transform = 'translateY(0)';
+        if (!isTallPlayer()) return;
+        if (spBig && dy > 50) spSetBig(false, true);
+        else if (!spBig && dy < -25) spSetBig(true, true);
+      };
+      panel.addEventListener('touchend', spTouchEnd, { passive: true });
+      panel.addEventListener('touchcancel', spTouchEnd, { passive: true });
+      // Scrolling the page shrinks it.
+      spScrollY = window.scrollY || 0;
+      window.addEventListener('scroll', () => {
+        const y = window.scrollY || 0;
+        if (spBig && spAutoShrink && isTallPlayer() && panel.style.display !== 'none' && Math.abs(y - spScrollY) > 40 && !(ltSheet && ltSheet.isConnected)) spSetBig(false, false);
+        if (!spBig || Math.abs(y - spScrollY) > 40) spScrollY = y;
+      }, { passive: true });
+      // Opening the player opens it big.
+      window.addEventListener('showpilot:player-mode', (e) => { if (e.detail && e.detail.mode === 'open') { spSetBig(true, false); } });
+    })();
+    function spArm() {
+      clearTimeout(spShrinkTimer);
+      if (!spAutoShrink || !spBig) return;
+      spShrinkTimer = setTimeout(() => { if (ltSheet && ltSheet.isConnected) return spArm(); spSetBig(false, false); }, 8000);
+    }
+    // The visitor is using the big player: start the 8 s again.
+    function spHoldBig() { if (spBig) spArm(); }
+    function spSetBig(big, byHand) {
+      spBig = !!big;
+      panel.classList.toggle('sp-player-big', spBig);
+      panel.classList.toggle('sp-player-small', !spBig);
+      const g = document.getElementById('sp-player-grab');
+      if (g) g.setAttribute('aria-expanded', spBig ? 'true' : 'false');
+      if (spBig) { spScrollY = window.scrollY || 0; spArm(); } else clearTimeout(spShrinkTimer);
+      try { window.dispatchEvent(new CustomEvent('showpilot:player-size', { detail: { big: spBig, byHand: !!byHand } })); } catch (_) {}
+    }
+    ['#of-listen-playpause', '#of-listen-mute'].forEach(sel => { const b = panel.querySelector(sel); if (b) b.addEventListener('click', () => spHoldBig()); });
+    // The lyrics need the room (beta.54): Aa on a phone shrinks the player
+    // first (this runs before the lyrics open, so they sit above the small bar).
+    { const ab = panel.querySelector('#sp-lyrics-player-btn'); if (ab) ab.addEventListener('click', () => { if (spBig && isTallPlayer()) spSetBig(false, true); }); }
+    // What's up next (from the state poll) and the status line.
+    window.addEventListener('showpilot:next-up', (e) => {
+      const el = document.getElementById('sp-player-next');
+      if (!el) return;
+      const t = e.detail && e.detail.title;
+      el.style.display = t ? '' : 'none';
+      el.textContent = '';
+      if (t) { el.appendChild(document.createTextNode(_pt('Up next') + ': ')); const b = document.createElement('b'); b.textContent = t; el.appendChild(b); }
+    });
+    if (window.__spNextUp) { try { window.dispatchEvent(new CustomEvent('showpilot:next-up', { detail: { title: window.__spNextUp } })); } catch (_) {} }
+    setInterval(() => {
+      const st = panel.querySelector('.sp-pl-status');
+      const src = statusEl && statusEl.textContent;
+      if (st && st.textContent !== (src || '')) st.textContent = src || '';
+    }, 1000);
+
     let _showNotPlaying = false;
 
     function applyShowNotPlaying(notPlaying) {
@@ -5598,7 +6056,43 @@
     const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
     const SVG_VOLUME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4a1 1 0 0 0 1.7-.7V5.7A1 1 0 0 0 11 5L7 9H4a1 1 0 0 0-1 1zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
     const SVG_MUTED  = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4a1 1 0 0 0 1.7-.7V5.7A1 1 0 0 0 11 5L7 9H4a1 1 0 0 0-1 1zm17.7 5.3l-1.4-1.4L21 12.2l-1.7-1.7 1.4-1.4 1.7 1.7 1.7-1.7 1.4 1.4-1.7 1.7 1.7 1.7-1.4 1.4-1.7-1.7-1.7 1.7z" transform="translate(-3.5 0)"/></svg>';
-    function setPlayIcon(playing) { playBtn.innerHTML = playing ? SVG_PAUSE : SVG_PLAY; }
+    function setPlayIcon(playing) {
+      playBtn.innerHTML = playing ? SVG_PAUSE : SVG_PLAY;
+      if (playing) spSoundStarted();
+    }
+    // For the owner's Stats → Listeners (lib/listen-visits.js): the first
+    // sound after the player opens, and how long it took. No wait is sent
+    // when nothing was playing meanwhile (between songs, before the show).
+    const spOpened = { at: null, told: true };
+    function spListenEvent(body) {
+      try {
+        fetch('/api/listen-event', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+          keepalive: true, body: JSON.stringify(body),
+        }).catch(() => {});
+      } catch (_) { /* never in the way */ }
+    }
+    // Make and model, for the same page. Android browsers hide it unless asked
+    // (https only); an iPad says it's a Mac, but has a touch screen.
+    let spPhoneTold = false;
+    function spTellPhone() {
+      if (spPhoneTold) return;
+      spPhoneTold = true;
+      try {
+        const u = navigator.userAgentData;
+        if (u && u.getHighEntropyValues && u.platform === 'Android') {
+          u.getHighEntropyValues(['model', 'platformVersion'])
+            .then((v) => spListenEvent({ event: 'phone', phone: { model: v.model, version: v.platformVersion } })).catch(() => {});
+        } else if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) {
+          spListenEvent({ event: 'phone', phone: { ipad: true } });
+        }
+      } catch (_) { /* the user agent will do */ }
+    }
+    function spSoundStarted() {
+      if (spOpened.told || !audioCtx || audioCtx.state !== 'running') return;
+      spOpened.told = true;
+      spListenEvent({ event: 'sound', waitMs: spOpened.at === null ? null : Math.round(performance.now() - spOpened.at) });
+    }
     function setMuteIcon(muted)   { muteBtn.innerHTML = muted ? SVG_MUTED : SVG_VOLUME; }
 
     // ---- State ----
@@ -5750,7 +6244,7 @@
     // the paused state directly instead.
     function spPauseFromMediaSession() {
       if (userPaused) { spAnchorPause(); return; }
-      if (currentSource || (htmlAudio && !htmlAudio.paused)) { playBtn.onclick(); return; }
+      if (currentSource || changingSong() || (htmlAudio && !htmlAudio.paused)) { playBtn.onclick(); return; }
       userPaused = true;
       trackChangeAt = 0;
       setPlayIcon(false);
@@ -5934,6 +6428,7 @@
       for (const key of decodedBufferCache.keys()) {
         if (key !== currentStreamKey && key !== nextStreamKey) decodedBufferCache.delete(key);
       }
+      if (spElOut) elPruneWavs();
     }
 
     // v0.33.286: a song normalized on the show player carries its volume
@@ -5982,6 +6477,7 @@
           prefetchRetryAt.delete(key);
           decodedBufferCache.set(key, decoded);
           pruneBufferCache();
+          if (elActive() && decodedBufferCache.has(key)) elMakeReady(decoded);
           console.info('[ShowPilot] prefetch complete:', key);
           return decoded;
         })
@@ -6309,7 +6805,9 @@
       if (fppSamples.length && fppSamples[fppSamples.length - 1].file !== msg.filename) {
         fppSamples = [];
       }
-      fppSamples.push({ p: msg.positionSec, ts: msg.serverTimestamp, file: msg.filename });
+      // startGuess: 'corrected' or 'unknown' on a song's first readings, which
+      // FPP sends before there is any sound (lib/audio-position-relay.js).
+      fppSamples.push({ p: msg.positionSec, ts: msg.serverTimestamp, file: msg.filename, guess: msg.startGuess || null });
       if (fppSamples.length > 20) fppSamples.shift();
     }
 
@@ -6419,11 +6917,22 @@
       let best = -Infinity;
       let n = 0;
       let newestTs = 0;
+      // A song's first readings are guesses: they only count until the first
+      // real one is in. (They used to count for 5 s, and being ahead they won:
+      // songs started ahead of the show and jumped back 5 s later.)
+      const usable = (s) => (!currentTrackMediaName || s.file === currentTrackMediaName) &&
+        serverNow - s.ts <= FPP_SAMPLE_WINDOW_MS && serverNow - s.ts >= -2000;
+      const last = fppSamples[fppSamples.length - 1];
+      const startedOver = last.guess && fppSamples.some(s => !s.guess);   // same song again
+      if (startedOver) fppSamples = fppSamples.slice(fppSamples.map(s => !s.guess).lastIndexOf(true) + 1);
+      const haveReal = fppSamples.some(s => !s.guess && usable(s));
+      let guess = null;
       for (const s of fppSamples) {
-        if (currentTrackMediaName && s.file !== currentTrackMediaName) continue;
+        if (!usable(s) || (haveReal && s.guess)) continue;
         const age = serverNow - s.ts;
-        if (age > FPP_SAMPLE_WINDOW_MS || age < -1000) continue;
-        const implied = s.p + Math.max(0, age) / 1000;
+        // A corrected guess can lie a moment ahead: the sound isn't there yet.
+        const implied = s.p + (s.guess ? age : Math.max(0, age)) / 1000;
+        if (s.guess) guess = s.guess;
         if (implied > best) best = implied;
         if (s.ts > newestTs) newestTs = s.ts;
         n++;
@@ -6435,9 +6944,9 @@
       const newestImplied = newest.p + Math.max(0, serverNow - newest.ts) / 1000;
       if (best - newestImplied > 1.5) {
         fppSamples = [newest];
-        return { pos: newestImplied, n: 1, newestAgeMs: serverNow - newest.ts };
+        return { pos: newestImplied, n: 1, newestAgeMs: serverNow - newest.ts, guess: newest.guess };
       }
-      return { pos: best, n, newestAgeMs: serverNow - newestTs };
+      return { pos: best, n, newestAgeMs: serverNow - newestTs, guess };
     }
 
     // OS-reported delay between scheduling a sample and hearing it. Clamped:
@@ -6477,6 +6986,78 @@
       tick();
     }
 
+    // ---- No gap between songs ----
+    // FPP (10.5 and later) plays songs back to back without a gap. It says a
+    // song is over about 0.1 s before its sound is, and announces the next one
+    // right after. The phone used to cut the song there, ask the server what
+    // was next, and come in more than half a second into it. Now the song plays
+    // out, and if the next one is already loaded and is the one the server
+    // expected, it starts straight from FPP's announcement, on time.
+    let nextSong = null;           // details of the song in nextStreamKey (server: nextSong)
+    let knownStart = null;         // { sequence, file, until } a song started this way
+    let spTail = null;             // { src, gain, p, buffer, timer } the end of the last song
+
+    // Between two songs, one playing out or the next about to be heard: for
+    // the Pause button that's playing.
+    function changingSong() {
+      return !!spTail || !!(knownStart && !currentSource && performance.now() < knownStart.until);
+    }
+    function tailDrop() {
+      const t = spTail;
+      if (!t) return;
+      spTail = null;
+      clearTimeout(t.timer);
+      if (t.src) { try { t.src.onended = null; t.src.stop(); } catch (_) {} try { t.src.disconnect(); } catch (_) {} }
+      if (t.gain) { try { t.gain.disconnect(); } catch (_) {} }
+      if (t.p) elDrop(t.p);
+    }
+    // Fade the last song's end out, starting when the next song is heard.
+    function tailCut(inMs, fadeMs) {
+      const t = spTail;
+      if (!t) return;
+      const left = Math.max(0, inMs);
+      if (t.gain && audioCtx) {
+        const at = audioCtx.currentTime + left / 1000;
+        try { t.gain.gain.cancelScheduledValues(at); t.gain.gain.setValueAtTime(1, at); t.gain.gain.linearRampToValueAtTime(0, at + fadeMs / 1000); } catch (_) {}
+      }
+      if (t.p) setTimeout(() => { if (spTail === t) elFade(t.p, 0, fadeMs); }, left);
+      clearTimeout(t.timer);
+      t.timer = setTimeout(() => { if (spTail === t) tailDrop(); }, left + fadeMs + 60);
+    }
+    // The show player's song just ended by itself: let the phone's copy, which
+    // is a little behind, play to its end. False when it was stopped mid-song.
+    function playOutTail() {
+      if (!currentSource || !currentBuffer || !audioCtx || userPaused) return false;
+      const est = estimateFppPosNow();
+      if (!est || est.guess || est.pos < currentBuffer.duration - 1) return false;
+      const left = currentBuffer.duration - renderedPosAt(audioCtx.currentTime);
+      if (!(left > 0 && left < 4)) return false;
+      tailDrop();
+      const t = spTail = { src: currentSource, gain: currentSourceGain, p: elNow, buffer: currentBuffer, timer: null };
+      t.src.onended = null;
+      t.timer = setTimeout(() => { if (spTail === t) tailDrop(); }, left * 1000 + 400);
+      currentSource = null; currentSourceGain = null; elNow = null;
+      stopAudio(true);
+      return true;
+    }
+    function startKnownNext(msg) {
+      const n = nextSong;
+      if (!n || userPaused || n.mediaName !== msg.filename || n.streamUrl !== nextStreamKey) return;
+      if (!decodedBufferCache.has(n.streamUrl) || !audioCtx || audioCtx.state !== 'running') return;
+      if (_gateLatchedBlocked !== null) return;
+      knownStart = { sequence: n.sequenceName, file: n.mediaName, until: performance.now() + 4000 };
+      const data = Object.assign({}, n, { known: true, elapsedSec: 0, serverNowMs: spNow() + clockOffset });
+      vlog('known next song', { song: n.sequenceName });
+      // After this message's own reading is stored (see the fppPosition handler).
+      Promise.resolve().then(() => { if (nextSong === n) handleTrackChange(data); });
+    }
+    // An answer the server gave before the change, arriving after it.
+    function staleAnswer(data) {
+      const k = knownStart, live = lastLiveFpp;
+      if (!k || performance.now() > k.until || !live || !live.playing || live.filename !== k.file) { knownStart = null; return false; }
+      return !data.playing || data.sequenceName !== k.sequence;
+    }
+
     function onFppLiveEvent(msg) {
       if (!msg || typeof msg.playing !== 'boolean') return;
       const prev = lastLiveFpp;
@@ -6489,8 +7070,12 @@
       const changed = !prev || prev.playing !== msg.playing || prev.filename !== msg.filename;
       if (msg.playing === false) {
         if (currentSource) {
-          console.log('[ShowPilot] Show player stopped — stopping audio');
-          stopAudio();
+          if (playOutTail()) {
+            console.log('[ShowPilot] Song over on the show player — playing out its end');
+          } else {
+            console.log('[ShowPilot] Show player stopped — stopping audio');
+            stopAudio();
+          }
           // Any restart, even of the same song, must count as a new track.
           currentSequence = null;
         }
@@ -6501,6 +7086,8 @@
         console.log('[ShowPilot] Show player switched to', msg.filename, '— syncing now');
         vChangeSeenAt = performance.now(); vChangeFile = msg.filename;
         vlog('song change seen', { file: msg.filename, p: msg.positionSec, ageMs: Math.round(spNow() + clockOffset - (msg.serverTimestamp || 0)) });
+        if (currentSource) playOutTail();
+        startKnownNext(msg);
         startFastSync();
       }
     }
@@ -6535,6 +7122,7 @@
     const outTimingForcedReported = outTimingQuery === 'reported' || (IS_IOS && outTimingQuery !== 'measured');
     function sampleOutputDelay() {
       if (!audioCtx || audioCtx.state !== 'running' || typeof audioCtx.getOutputTimestamp !== 'function') return;
+      if (elActive()) return;   // the element's position needs no speaker delay
       if (outTimingCtx !== audioCtx) { outDelaySamples.length = 0; outTimingCtx = audioCtx; }
       // A new context's first readings drift by ~100 ms while its output
       // warms up (seen in Chrome): skip its first 0.8 s.
@@ -6580,6 +7168,7 @@
       return (d >= 0 && d <= 0.8) ? d : null;
     }
     function outputTimingSource() {
+      if (elActive()) return 'audio element';
       if (outTimingForcedReported) return 'reported (forced)';
       return measuredOutputDelaySec() !== null ? 'measured' : 'reported';
     }
@@ -6588,7 +7177,7 @@
     // player opens ever waits; both are ready long before later songs.
     async function waitForTimingReady(maxMs) {
       const until = performance.now() + maxMs;
-      const outputReady = () => outTimingForcedReported || !audioCtx ||
+      const outputReady = () => elActive() || outTimingForcedReported || !audioCtx ||
         typeof audioCtx.getOutputTimestamp !== 'function' || audioCtx.state !== 'running' || outTimingK() !== null;
       const clockReady = () => clockLocked || !audioSock || !audioSock.connected;
       while (!(outputReady() && clockReady()) && performance.now() < until) {
@@ -6597,6 +7186,8 @@
     }
 
     function getOutputLatencySec() {
+      // An <audio> element's position is already what is being heard.
+      if (elActive()) return listenerOffsetSec;
       const l = (audioCtx && (audioCtx.outputLatency || audioCtx.baseLatency)) || 0;
       // Test build: cap raised from 0.4 to 0.8 s (same as the measured path);
       // car stereos and some Bluetooth speakers really do report 400+ ms.
@@ -6644,6 +7235,7 @@
     // least two fresh readings so one odd reading can't trigger it. After
     // the start checks, the normal rules apply again.
     const SETTLE_THRESHOLD_MS = 30;
+    const START_GUESS_WAIT_MS = 1500;   // longest wait for a song's first real reading
     // Late settle (beta): for the first 10 s after a start, the running check
     // also fixes >= 30 ms at once (crossfade). A player that just opened has a
     // fresh audio output whose delay reading keeps settling for a few
@@ -6657,10 +7249,448 @@
     let lateSettleUntilCtx = 0;
     let lateSettleCount = 0;
     function startCheckThreshold(est) {
-      return (est && est.n >= 2 && est.newestAgeMs < 1500) ? SETTLE_THRESHOLD_MS : JUMP_THRESHOLD_MS;
+      return (est && est.n >= 2 && est.newestAgeMs < 1500 && !elActive()) ? SETTLE_THRESHOLD_MS : JUMP_THRESHOLD_MS;
+    }
+
+    // ---- Sound from an <audio> element (Firefox on Android) ----
+    // Firefox for Android plays Web Audio through a very small low-latency
+    // buffer, and on some phones (seen on a Galaxy S24 Ultra; Chrome is fine
+    // on the same phone) it keeps running dry: the song drops out for exactly
+    // 1024 or 2048 samples, every few seconds. Each dropout also leaves the
+    // phone that much behind the show, so the sync loop kept jumping to catch
+    // up. <audio> elements use a large buffer there and don't have this
+    // (Mozilla bug 2087144). So on Firefox for Android the song is HEARD from
+    // an <audio> element, and the Web Audio copy keeps running silently: the
+    // decorations that react to the music and the measuring tools still use it.
+    // The sync logic is the same one; only where the position is read
+    // (renderedPosAt) and the jump (crossfadeTo) use the element instead. If
+    // the element can't play, the Web Audio copy is made audible again
+    // (elFallBack).
+    // No speed nudges here: every playbackRate change on a playing element
+    // makes Firefox skip 10-20 ms of the song, and currentTime doesn't show
+    // it (measured from recordings of its output: 190 ms off after a few
+    // seconds of nudging, while the player read 0). At normal speed the two
+    // clocks part by about 1 ms every 6 s, so instead a drift that stays over
+    // EL_JUMP_MS is fixed with one crossfade, about once a song at most.
+    // The element plays a WAV made from the decoded song, so the gain is
+    // already in it and seeking is exact (an MP3 seek can be off by a lot).
+    // ?ffout=0 turns this off, ?ffout=1 turns it on in any browser (testing).
+    const spElOut = (() => {
+      let q = null;
+      try { q = new URLSearchParams(window.location.search).get('ffout'); } catch (_) {}
+      if (q === '0' || isAppMode()) return false;
+      if (q === '1') return true;
+      const ua = navigator.userAgent || '';
+      return /Android/i.test(ua) && /Firefox\//.test(ua);
+    })();
+    const EL_POS_WINDOW_MS = 2000;   // readings kept for the position estimate
+    const EL_JUMP_MS = 45;           // drift that gets fixed (instead of 150 ms + speed nudges)
+    const EL_JUMP_AFTER_MS = 2000;   // ... once it has lasted this long
+    const EL_JUMP_FADE_MS = 80;
+    const EL_START_FADE_MS = 350;    // a song eases in
+    const EL_ON_TIME_MS = 120;       // a gapless start this close is left to the drift check (early readings are noisy)
+    // For the first seconds after play() the reported position wanders by
+    // tens of ms while the sound itself is steady (measured), so small drift
+    // is only believed after this long. Bigger errors are fixed right away.
+    const EL_SETTLE_MS = 5000;
+    const EL_OK_MS = 25;             // close enough: no second try while still silent
+    const EL_TRIES = 3;
+    let elFailed = false;            // element output gave up: Web Audio is heard
+    let elShadowOut = null;          // last gain of the Web Audio song: 0 while the element is heard
+    let elNow = null;                // the player being heard
+    let elNext = null;               // the one being lined up, still silent
+    let elGen = 0;                   // raised by elStop(): anything in progress gives up
+    let elTimer = null;
+    let elDriftSince = 0;            // when the drift went over EL_JUMP_MS
+    let elSmallJumps = 0;            // small fixes this song: each one waits longer for the next
+    // How much the settled position differs from the reading a line-up is
+    // judged by, learned after each one, so the next lands where the settled
+    // reading agrees (otherwise it could "fix" the same offset forever).
+    let elBiasMs = 0, elBiasKnown = false;
+    let elDuck = null;               // announcement dip, in audio-context time
+    // Time from play() until the element's position really moves. Learned as
+    // we go, so later starts and jumps land right the first time.
+    let elStartLag = 0.08, elStartLagKnown = false;
+    // The same for a gapless start, a player's very first play(). It can't
+    // practise silently first, so it's learned on its own.
+    let elFreshLag = 0.06, elFreshLagKnown = false;
+    // Both are kept on the phone, so the first song of a visit is right too.
+    const EL_STORE = 'sp_el_timing';
+    if (spElOut) {
+      try {
+        const v = JSON.parse(localStorage.getItem(EL_STORE) || 'null');
+        if (v && v.lag >= 0 && v.lag <= 0.8) { elStartLag = v.lag; elStartLagKnown = true; }
+        if (v && v.fresh >= 0 && v.fresh <= 0.8) { elFreshLag = v.fresh; elFreshLagKnown = true; }
+        if (v && Math.abs(v.bias) <= 120) { elBiasMs = v.bias; elBiasKnown = true; }
+      } catch (_) {}
+    }
+    function elStore() {
+      const v = { lag: +elStartLag.toFixed(3), bias: Math.round(elBiasMs) };
+      if (elFreshLagKnown) v.fresh = +elFreshLag.toFixed(3);
+      try { localStorage.setItem(EL_STORE, JSON.stringify(v)); } catch (_) {}
+    }
+    const elWavs = new Map();        // AudioBuffer -> Promise<blob URL>
+
+    function elActive() { return spElOut && !elFailed; }
+    function elSettled() {
+      return !!(elNow && elNow.movingSince && performance.now() - elNow.movingSince > EL_SETTLE_MS);
+    }
+    function elLearnBias(driftMs) {
+      if (!elNow || elNow.biasDone || !elSettled()) return;
+      elNow.biasDone = true;
+      const off = driftMs - elNow.landedMs;
+      if (Math.abs(off) > 120) return;   // the show itself moved
+      elBiasMs += elBiasKnown ? off / 2 : off;
+      elBiasMs = Math.max(-120, Math.min(120, elBiasMs));
+      elBiasKnown = true;
+      elStore();
+      vlog('element settled', { driftMs, landedMs: Math.round(elNow.landedMs), biasMs: Math.round(elBiasMs) });
+    }
+
+    // Decoded song -> 16-bit WAV blob URL, a second of sound at a time with
+    // pauses, so the page doesn't freeze while a 4-minute song is written.
+    function elWav(buffer) {
+      if (elWavs.has(buffer)) return elWavs.get(buffer);
+      const p = (async () => {
+        const ch = Math.min(2, buffer.numberOfChannels), sr = buffer.sampleRate, len = buffer.length;
+        const bytes = len * ch * 2;
+        const head = new DataView(new ArrayBuffer(44));
+        const str = (o, t) => { for (let i = 0; i < t.length; i++) head.setUint8(o + i, t.charCodeAt(i)); };
+        str(0, 'RIFF'); head.setUint32(4, 36 + bytes, true); str(8, 'WAVE');
+        str(12, 'fmt '); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, ch, true);
+        head.setUint32(24, sr, true); head.setUint32(28, sr * ch * 2, true); head.setUint16(32, ch * 2, true); head.setUint16(34, 16, true);
+        str(36, 'data'); head.setUint32(40, bytes, true);
+        const parts = [head.buffer];
+        const data = [];
+        for (let c = 0; c < ch; c++) data.push(buffer.getChannelData(c));
+        let sliceT0 = performance.now();
+        for (let at = 0; at < len; at += sr) {
+          const n = Math.min(sr, len - at);
+          const out = new Int16Array(n * ch);
+          for (let c = 0; c < ch; c++) {
+            const d = data[c];
+            for (let i = 0, o = c; i < n; i++, o += ch) {
+              const v = d[at + i];
+              out[o] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767);
+            }
+          }
+          parts.push(out.buffer);
+          if (performance.now() - sliceT0 > 12) {
+            await new Promise(r => setTimeout(r, 0));
+            sliceT0 = performance.now();
+          }
+        }
+        return URL.createObjectURL(new Blob(parts, { type: 'audio/wav' }));
+      })();
+      elWavs.set(buffer, p);
+      p.catch(() => { if (elWavs.get(buffer) === p) elWavs.delete(buffer); });
+      return p;
+    }
+    // Free the WAVs of songs that are neither playing nor next.
+    function elPruneWavs(all) {
+      const keep = new Set(all ? [] : decodedBufferCache.values());
+      if (!all && currentBuffer) keep.add(currentBuffer);
+      if (!all && spTail) keep.add(spTail.buffer);
+      if (elReady && !keep.has(elReady.buffer)) { elDrop(elReady); elReady = null; }
+      for (const [buf, p] of elWavs) {
+        if (keep.has(buf)) continue;
+        elWavs.delete(buf);
+        p.then(u => URL.revokeObjectURL(u)).catch(() => {});
+      }
+    }
+
+    // Position of an element. currentTime only moves every ~10-40 ms, and
+    // nearly always reads a little OLD, so the most advanced of the recent
+    // readings are the best estimate (same idea as estimateFppPosNow). The
+    // top tenth is skipped: now and then one reads tens of ms ahead.
+    // Readings are kept relative to the page clock (elPlayed).
+    function elPlayed(p, t) { return (t - p.madeAt) / 1000; }
+    function elSample(p) {
+      const t = performance.now();
+      const el = p.el;
+      if (el.paused || el.seeking || el.ended) { p.readings.length = 0; p.movingSince = 0; return; }
+      const c = el.currentTime;
+      if (!p.movingSince) {
+        if (c < p.startedAt + 0.03) return;   // play() called, sound not moving yet
+        p.movingSince = t;
+      }
+      if (t - p.movingSince < 80) return;     // first moments are not settled
+      p.readings.push({ t, d: c - elPlayed(p, t) });
+      while (p.readings.length && t - p.readings[0].t > EL_POS_WINDOW_MS) p.readings.shift();
+    }
+    function elPosOf(p) {
+      if (!p || !p.readings.length) return null;
+      const d = p.readings.map(r => r.d).sort((a, b) => b - a);
+      return d[Math.floor(d.length / 10)] + elPlayed(p, performance.now());
+    }
+
+    // Volume: this player's own fade x the song volume (mute, and the tools
+    // that silence the song for a moment) x the dip under an announcement.
+    function elDuckNow() {
+      if (!elDuck || !audioCtx) return 1;
+      const t = audioCtx.currentTime, k = elDuck;
+      if (t < k.t0) return 1;
+      if (t < k.t1) return 1 + (k.low - 1) * (t - k.t0) / (k.t1 - k.t0);
+      if (t < k.t2) return k.low;
+      if (t < k.t3) return k.low + (1 - k.low) * (t - k.t2) / (k.t3 - k.t2);
+      elDuck = null;
+      return 1;
+    }
+    function elApplyVolume(p) {
+      const v = p.fade * (gainNode ? gainNode.gain.value : (isMuted ? 0 : 1)) * elDuckNow();
+      try { p.el.volume = Math.max(0, Math.min(1, v)); } catch (_) {}
+    }
+    function elFade(p, to, ms) {
+      const from = p.fade, t0 = performance.now(), id = (p.fadeId = (p.fadeId || 0) + 1);
+      return new Promise((resolve) => {
+        const step = () => {
+          if (p.fadeId !== id) return resolve();
+          const x = Math.min(1, (performance.now() - t0) / ms);
+          p.fade = to > from
+            ? from + (to - from) * Math.sin(x * Math.PI / 2)
+            : to + (from - to) * Math.cos(x * Math.PI / 2);
+          elApplyVolume(p);
+          if (x >= 1) return resolve();
+          setTimeout(step, 8);
+        };
+        step();
+      });
+    }
+    function elDrop(p) {
+      if (!p) return;
+      p.fadeId = (p.fadeId || 0) + 1;
+      try { p.el.onended = null; p.el.pause(); } catch (_) {}
+      try { p.el.removeAttribute('src'); p.el.load(); } catch (_) {}
+    }
+    function elStop() {
+      elGen++;
+      if (elTimer && !(spTail && spTail.p)) { clearInterval(elTimer); elTimer = null; }
+      elDrop(elNow); elDrop(elNext);
+      elNow = elNext = null;
+      elDriftSince = 0; elSmallJumps = 0;
+    }
+    function elFallBack(why) {
+      console.warn('[ShowPilot] element output failed (' + why + ') — using Web Audio');
+      elStop();
+      elFailed = true;
+      if (elShadowOut) { try { elShadowOut.gain.value = 1; } catch (_) {} }
+      try { spReportProblem('audio-element-failed', currentSequence, String(why).slice(0, 120)); } catch (_) {}
+    }
+    function elTick() {
+      if (elNow) {
+        elSample(elNow);
+        elApplyVolume(elNow);
+        // The phone paused it (a call, another app): carry on when allowed.
+        // The sync loop then sees how far behind it is and jumps.
+        if (elNow.el.paused && !elNow.el.ended && !userPaused && performance.now() - (elNow.retryAt || 0) > 2000) {
+          elNow.retryAt = performance.now();
+          try { const q = elNow.el.play(); if (q && q.catch) q.catch(() => {}); } catch (_) {}
+        }
+      }
+      if (elNext) elSample(elNext);
+      if (spTail && spTail.p) elApplyVolume(spTail.p);
+    }
+    // A silent player for this song. The next song's is made ahead, so it can
+    // start at once.
+    let elReady = null;
+    async function elMake(buffer) {
+      const url = await elWav(buffer);
+      const el = new Audio();
+      el.preload = 'auto';
+      el.volume = 0;
+      const p = { el, buffer, fade: 0, madeAt: performance.now(), readings: [], movingSince: 0, startedAt: 0, landedMs: 0, biasDone: false };
+      const loaded = elWait(el, 'loadedmetadata', 8000);
+      el.src = url;
+      await loaded;
+      return p;
+    }
+    function elMakeReady(buffer) {
+      elMake(buffer).then((p) => {
+        if (elReady) elDrop(elReady);
+        elReady = null;
+        if ([...decodedBufferCache.values()].includes(buffer) && buffer !== currentBuffer) elReady = p; else elDrop(p);
+      }).catch(() => {});
+    }
+    async function elTake(buffer) {
+      if (elReady && elReady.buffer === buffer) { const p = elReady; elReady = null; return p; }
+      return elMake(buffer);
+    }
+    function elWait(el, event, ms) {
+      return new Promise((resolve, reject) => {
+        const off = () => { clearTimeout(t); el.removeEventListener(event, ok); el.removeEventListener('error', bad); };
+        const ok = () => { off(); resolve(); };
+        const bad = () => { off(); reject(new Error('media error ' + (el.error ? el.error.code : '?'))); };
+        const t = setTimeout(() => { off(); reject(new Error(event + ' timed out')); }, ms);
+        el.addEventListener(event, ok); el.addEventListener('error', bad);
+      });
+    }
+
+    // Line up a new, silent player with target() (the song position that
+    // should be heard right now, in seconds). quick: hand it over as soon as
+    // it moves (a song start, nothing is playing yet) instead of checking
+    // where it landed first. Resolves to the player, or null if cancelled.
+    async function elLineUp(buffer, target, quick) {
+      const gen = elGen;
+      const p = await elTake(buffer);
+      if (gen !== elGen) { elDrop(p); return null; }
+      const el = p.el;
+      elNext = p;
+      if (!elTimer) elTimer = setInterval(elTick, 40);
+      for (let attempt = 1; ; attempt++) {
+        if (gen !== elGen) return null;
+        // Aim a little ahead, then press play when the show gets there.
+        const at = Math.max(0, target() + elStartLag + 0.12);
+        if (at >= buffer.duration - 0.2) return null;
+        p.readings.length = 0; p.movingSince = 0; p.startedAt = at;
+        const seeked = elWait(el, 'seeked', 5000);
+        el.currentTime = at;
+        await seeked;
+        const waitMs = (at - target() - elStartLag) * 1000;
+        if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
+        if (gen !== elGen) return null;
+        // A busy page can get here late; don't mistake that for start lag.
+        const lateMs = (target() + elStartLag - at) * 1000;
+        await el.play();
+        const need = quick && elStartLagKnown ? 1 : 6;
+        const until = performance.now() + 4000;
+        while (p.readings.length < need) {
+          if (gen !== elGen) return null;
+          if (performance.now() > until) throw new Error('no sound after play()');
+          await new Promise(r => setTimeout(r, 15));
+        }
+        const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;   // + ahead, - behind
+        if (Math.abs(errMs) < 600) {
+          const off = (errMs + lateMs) / 1000;
+          elStartLag = Math.max(0, Math.min(0.8, elStartLag - (elStartLagKnown ? off / 2 : off)));
+          elStartLagKnown = true;
+        }
+        vlog('element lined up', { attempt, errMs: Math.round(errMs), lateMs: Math.round(lateMs), startLagMs: Math.round(elStartLag * 1000) });
+        p.landedMs = errMs;
+        if (Math.abs(errMs) <= EL_OK_MS || attempt >= EL_TRIES || (quick && Math.abs(errMs) < EL_JUMP_MS)) return p;
+        el.pause();
+      }
+    }
+
+    // Right behind another song, with everything known (this phone's timing
+    // and FPP's usual start delay): play it from its very first moment, heard
+    // at once. Checked against the first real reading; only an error that would
+    // really be heard is worth a jump. False: not possible, start it as usual.
+    async function elStartOnTime(buffer, target, gen) {
+      const est = estimateFppPosNow();
+      if (!elBiasKnown || !est || est.guess === 'unknown') return false;
+      if (!(elReady && elReady.buffer === buffer) || target() + elFreshLag > 0.2) return false;
+      const p = await elTake(buffer);
+      if (gen !== elGen) { elDrop(p); return true; }
+      elNext = p;
+      if (!elTimer) elTimer = setInterval(elTick, 40);
+      // Too little notice for its first moment: start just after it.
+      let at = target() + elFreshLag + 0.08;
+      if (at < 0) at = 0;
+      p.startedAt = at;
+      // Seek even to 0: it wakes the player up. Without it, play() took
+      // 120-280 ms instead of a steady 30-60.
+      const seeked = elWait(p.el, 'seeked', 5000);
+      p.el.currentTime = at;
+      await seeked;
+      if (gen !== elGen) return true;
+      const waitMs = (at - target() - elFreshLag) * 1000;
+      if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
+      if (gen !== elGen) return true;
+      const lateMs = (target() + elFreshLag - at) * 1000;
+      tailCut((at - target()) * 1000, 40);
+      p.fade = 1;
+      elNext = null; elNow = p;
+      elApplyVolume(p);
+      await p.el.play();
+      const until = performance.now() + START_GUESS_WAIT_MS;
+      for (let e; p.readings.length < 6 || ((e = estimateFppPosNow()) && e.guess);) {
+        await new Promise(r => setTimeout(r, 20));
+        if (gen !== elGen || elNow !== p) return true;
+        if (performance.now() > until) {
+          if (!p.readings.length) throw new Error('no sound after play()');
+          break;
+        }
+      }
+      const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;
+      p.landedMs = errMs;
+      if (Math.abs(errMs) < 600) {
+        const off = (errMs + lateMs) / 1000;
+        elFreshLag = Math.max(0, Math.min(0.8, elFreshLag - off / (elFreshLagKnown ? 4 : 2)));
+        elFreshLagKnown = true;
+        elStore();
+      }
+      vlog('element started on time', { fromMs: Math.round(at * 1000), errMs: Math.round(errMs), lateMs: Math.round(lateMs), firstPlayLagMs: Math.round(elFreshLag * 1000) });
+      if (Math.abs(errMs) > EL_ON_TIME_MS) elJump(target());
+      return true;
+    }
+
+    // Start a song at pos (what should be heard at page time atMs). It plays
+    // silently first. FPP's first readings of a song are only guesses, so it's
+    // checked against the first real one (they come at about half a second)
+    // and moved if needed while nobody can hear it, and then it eases in.
+    function elStart(buffer, pos, atMs) {
+      elStop();
+      const gen = elGen;
+      const target = () => {
+        const e = estimateFppPosNow();
+        return e ? e.pos - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000) + listenerOffsetSec
+          : pos + (performance.now() - atMs) / 1000;
+      };
+      (async () => {
+        const until = atMs + START_GUESS_WAIT_MS;
+        if (await elStartOnTime(buffer, target, gen)) return;
+        if (gen !== elGen) return;
+        for (let round = 1; ; round++) {
+          const p = await elLineUp(buffer, target, true);
+          if (gen !== elGen) return;
+          if (!p) { elDrop(elNext); elNext = null; return; }   // too close to the end
+          for (let e; (e = estimateFppPosNow()) && e.guess && performance.now() < until;) {
+            await new Promise(r => setTimeout(r, 20));
+            if (gen !== elGen) return;
+          }
+          const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;
+          vlog('element start check', { round, errMs: Math.round(errMs) });
+          if (Math.abs(errMs) >= EL_JUMP_MS && round < 3) { elDrop(p); continue; }
+          p.landedMs = errMs;
+          elNext = null; elNow = p;
+          smoothedDriftMs = 0;
+          elFade(p, 1, EL_START_FADE_MS);
+          tailCut(0, EL_START_FADE_MS);
+          return;
+        }
+      })().catch((e) => { if (gen === elGen) elFallBack(e && (e.name + ': ' + e.message)); });
+    }
+    // Jump to pos (what should be heard now): line up a second player in
+    // silence while the first keeps playing, then a short crossfade.
+    // Returns false if there is nothing to jump from or one is under way.
+    function elJump(pos) {
+      if (!elNow || elNext || !currentBuffer) return false;
+      const gen = elGen, atMs = performance.now(), old = elNow;
+      const target = () => pos + (performance.now() - atMs) / 1000;
+      elNext = old;   // taken until elLineUp puts the new player here
+      elLineUp(currentBuffer, target, false).then((p) => {
+        if (gen !== elGen) return;
+        if (!p) { if (elNext !== old) elDrop(elNext); elNext = null; return; }
+        elNext = null; elNow = p;
+        smoothedDriftMs = 0;
+        if (audioCtx) lastCrossfadeAtCtx = audioCtx.currentTime;
+        elFade(p, 1, EL_JUMP_FADE_MS);
+        elFade(old, 0, EL_JUMP_FADE_MS).then(() => elDrop(old));
+      }).catch((e) => {
+        if (gen !== elGen) return;
+        // The first player is still going: keep it, try again later.
+        console.warn('[ShowPilot] element jump failed:', e && e.message);
+        if (elNext && elNext !== old) elDrop(elNext);
+        elNext = null;
+      });
+      return true;
     }
 
     function renderedPosAt(ctxTime) {
+      if (elNow && elActive() && audioCtx) {
+        const pos = elPosOf(elNow);
+        if (pos !== null) return pos + (ctxTime - audioCtx.currentTime);
+      }
       return trackScheduledAtPositionSec
         + Math.max(0, ctxTime - trackScheduledAtAudioCtx) * currentRate;
     }
@@ -6731,6 +7761,7 @@
         d.linearRampToValueAtTime(low, Math.max(now + 0.01, when));
         d.setValueAtTime(low, end);
         d.linearRampToValueAtTime(1, end + fu);
+        elDuck = { t0: Math.max(now, when - fd), t1: Math.max(now + 0.01, when), t2: end, t3: end + fu, low };
       } catch (_) {}
       src.start(when, offset);
       spAnnPlaying.set(ev.id, { src, g });
@@ -6751,6 +7782,7 @@
           spDuck.gain.cancelScheduledValues(now);
           spDuck.gain.setValueAtTime(spDuck.gain.value, now);
           spDuck.gain.linearRampToValueAtTime(1, now + 0.3);
+          if (elDuck) elDuck = { t0: now - 1, t1: now - 0.5, t2: now, t3: now + 0.3, low: elDuckNow() };
         } catch (_) {}
       }
     }
@@ -6775,13 +7807,23 @@
             song: String(r.song || '').slice(0, 120), positionSec: n(r.heardSec, 2),
             driftMs: n(r.driftMs), speedPercent: n(r.speedPct, 3),
             osLatencyMs: n(r.latencyMs), hardwareTimestamps: r.timing === 'measured',
-            outputPath: 'web-audio' + (r.timing ? ' (' + r.timing + ')' : ''),
+            outputPath: (elActive() ? 'audio-element' : 'web-audio') + (r.timing ? ' (' + r.timing + ')' : ''),
             listenerOffsetMs: n(r.listenerOffsetMs), showOffsetMs: n(r.showOffsetMs),
             routeType: null, clockRttMs: n(r.clockRttMs), muted: !!r.muted,
           }),
         }).then((res) => { if (res.status === 404) spListen.dead = true; }).catch(() => {});
       } catch (_) {}
     }
+    // Lyrics (v0.33.290-beta.1+): while this phone is playing the song, the lyrics
+    // follow what its speaker is saying right now (what's been played minus
+    // the output delay), so words line up with the phone's own audio.
+    window.__spListenPos = () => {
+      try {
+        if (!htmlAudio || !currentSource || userPaused || !currentSequence) return null;
+        if (!audioCtx || audioCtx.state !== 'running') return null;
+        return { sequence: currentSequence, sec: renderedPosAt(audioCtx.currentTime) - getOutputLatencySec() };
+      } catch (_) { return null; }
+    };
     window.__spLiveAnnounce = {
       ready: (ev) => { try { spAnnReady(ev || {}); } catch (_) {} },
       play: (ev) => { spAnnPlay(ev || {}).catch(() => {}); },
@@ -6790,6 +7832,10 @@
 
     function setSourceRate(rate) {
       if (!audioCtx || !currentSource) return;
+      if (elActive()) {
+        currentRate = 1.0;   // never nudged, see spElOut
+        return;
+      }
       const now = audioCtx.currentTime;
       if (now > trackScheduledAtAudioCtx) {
         trackScheduledAtPositionSec = renderedPosAt(now);
@@ -6822,6 +7868,7 @@
     function crossfadeTo(targetPos) {
       if (!audioCtx || !currentBuffer || !currentSource || !currentSourceGain) return false;
       if (targetPos < 0 || targetPos >= currentBuffer.duration - 0.1) return false;
+      if (elActive() && !elJump(targetPos)) return false;   // the silent copy follows below
       const FADE = 0.08;
       const now = audioCtx.currentTime;
       const LEAD = 0.04;                // lead so the whole fade is scheduled ahead (cloud-link: was 10 ms, too short for 20-40 ms render blocks)
@@ -6945,6 +7992,8 @@
         const result = await window._ofVerifyLocationForAudio();
         if (!result.allowed) {
           window._ofShowGateModal(result.reason);
+          spTellPhone();
+          spListenEvent({ event: 'blocked' });
           return;
         }
         setMode('open');
@@ -6988,8 +8037,9 @@
       // show at its LIVE position, not where the listener paused.
       // (Before this, Pause stopped audio and immediately re-synced, and
       // the 15s watchdog restarted it a few seconds later.)
-      if (!userPaused && (currentSource || (htmlAudio && !htmlAudio.paused))) {
+      if (!userPaused && (currentSource || changingSong() || (htmlAudio && !htmlAudio.paused))) {
         userPaused = true;
+        trackChangeToken++;   // a song about to start doesn't
         stopAudio();
         setKeepAwake(false); // paused on purpose: let the phone sleep
         trackChangeAt = 0;
@@ -7111,6 +8161,7 @@
     }
 
     function setMode(mode) {
+      if (mode === 'open' && panelMode === 'closed') { spOpened.at = performance.now(); spOpened.told = false; spTellPhone(); }
       panelMode = mode;
       // Sticky panel takes ~75px height — push body content up so sticky doesn't
       // cover footer content the user scrolls to. Restored when panel closes/minimizes.
@@ -7196,7 +8247,12 @@
         spDuck = audioCtx.createGain();
         spDuck.gain.value = 1;
         gainNode.connect(spDuck);
-        spDuck.connect(audioCtx.destination);
+        // Firefox on Android: the song is heard from an <audio> element
+        // (see spElOut), so this copy is silent unless that fails.
+        elShadowOut = audioCtx.createGain();
+        elShadowOut.gain.value = elActive() ? 0 : 1;
+        spDuck.connect(elShadowOut);
+        elShadowOut.connect(audioCtx.destination);
         // The phone stopped the sound while a song was playing (screen off,
         // a call, another app took the audio): report it (viewer problems).
         try {
@@ -7602,7 +8658,8 @@
       keepAliveSrc = null;
       try { spAnchorStop(); } catch (_) {}
       try { spAnnounceStopAll(); } catch (_) {}
-      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; }
+      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; gainNode = null; spDuck = null; elShadowOut = null; }
+      try { tailDrop(); nextSong = null; knownStart = null; elStop(); elPruneWavs(true); elDuck = null; } catch (_) {}
       rateTrim = 0; rateTrimLastCtx = 0;
       currentBuffer = null;
       // Buffers were decoded for the context just closed; free the memory.
@@ -7801,6 +8858,8 @@
           return;
         }
 
+        if (staleAnswer(data)) return;
+
         // Update language picker regardless of play state — variants are
         // sequence-specific and should show as soon as the panel is open,
         // even before audio starts or between songs. Must run before the
@@ -7814,6 +8873,7 @@
         applyDecoration(data.playerDecoration, data.playerDecorationAnimated, data.playerCustomColor);
 
         if (!data.playing || !data.hasAudio) {
+          spOpened.at = null; // nothing to hear yet, so no wait to measure
           if (currentSource) stopAudio();
           titleEl.textContent = data.playing ? _pt('No audio for this sequence') : _pt('Show is not playing');
           artistEl.textContent = '';
@@ -7841,6 +8901,7 @@
               nk += (nk.includes('?') ? '&' : '?') + 'lang=' + encodeURIComponent(selectedLang);
             }
             if (nk !== nextStreamKey) { nextStreamKey = nk; pruneBufferCache(); }
+            nextSong = data.nextSong ? Object.assign({ streamUrl: nk }, data.nextSong) : null;
             prefetchAudio(nk);
           }
           setupMarquee(titleEl, titleWrap);
@@ -7904,6 +8965,7 @@
             nextStreamKey = newNextKey;
             pruneBufferCache();
           }
+          nextSong = newNextKey && data.nextSong ? Object.assign({ streamUrl: newNextKey }, data.nextSong) : null;
           if (nextStreamKey && currentBuffer) prefetchAudio(nextStreamKey);
           // Same track — just update timing anchor in case server has new info
           if (data.trackStartedAtMs) trackStartedAtMs = data.trackStartedAtMs;
@@ -7985,10 +9047,12 @@
         statusEl.textContent = _pt('Paused');
         return;
       }
-      statusEl.textContent = 'Loading audio…';
-      setPlayIcon(false);
+      if (!data.known) {
+        statusEl.textContent = 'Loading audio…';
+        setPlayIcon(false);
+      }
 
-      stopAudio();
+      stopAudio(true);   // the last song's end keeps playing until this one is heard
       const myTrackToken = ++trackChangeToken;
       trackChangeAt = Date.now();
       // Still loading 15 s later (same song, nothing ready): report it once.
@@ -8033,7 +9097,7 @@
         }
 
         console.info('[ShowPilot] audio source: CACHE (WebAudio)', chosenUrl);
-        statusEl.textContent = 'Loading audio…';
+        if (!data.known) statusEl.textContent = 'Loading audio…';
 
         // Use the prefetched buffer if there is one (or wait for a prefetch
         // of this song that's still running), otherwise fetch+decode now.
@@ -8153,6 +9217,18 @@
         await waitForTimingReady(1500);
         if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
 
+        // Only guesses so far, and the server hasn't measured yet how early
+        // they are here (first song since it started): wait for a real
+        // reading, about half a second, instead of starting wrong and jumping.
+        // (An <audio> element does its own waiting, see elStart.)
+        if (!elActive()) {
+          const guessUntil = performance.now() + START_GUESS_WAIT_MS;
+          for (let e; (e = estimateFppPosNow()) && e.guess === 'unknown' && performance.now() < guessUntil;) {
+            await new Promise(r => setTimeout(r, 25));
+            if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
+          }
+        }
+
         const outputLatencySec = getOutputLatencySec();
         const serverNow = spNow() + clockOffset;
 
@@ -8170,7 +9246,6 @@
           fastStartPos = Math.max(0, (serverNow - trackStartedAtMs) / 1000)
             - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000);
         }
-        if (fastStartPos < 0) fastStartPos = 0;
         if (fastStartPos >= audioBuffer.duration) {
           statusEl.textContent = 'Waiting for next track…';
           return;
@@ -8184,10 +9259,13 @@
         // already passed starts late by however much, and nothing measures
         // that afterwards; phones with 20-40 ms render blocks could miss 50.
         const FAST_START_LEAD = 0.12;
-        const fastStartCtxTime = audioCtx.currentTime + FAST_START_LEAD;
         fastStartPos += FAST_START_LEAD + outputLatencySec;
-        // A negative listener offset ("music is early") can push this below
-        // the start of the song at song start; clamp (v0.33.213+).
+        const elStartPos = fastStartPos - FAST_START_LEAD, elStartAt = performance.now();
+        // Below 0 the song isn't due yet (the show's audio offset, a listener
+        // offset, FPP's own start delay): start it from the top when it is.
+        // It used to start at once, that much ahead, and then jump back.
+        const notDueSec = Math.min(3, Math.max(0, -fastStartPos));
+        const fastStartCtxTime = audioCtx.currentTime + FAST_START_LEAD + notDueSec;
         if (fastStartPos < 0) fastStartPos = 0;
         if (fastStartPos >= audioBuffer.duration) {
           statusEl.textContent = 'Waiting for next track…';
@@ -8223,13 +9301,15 @@
         // power), so a start mid-song never clicks.
         try {
           srcGain.gain.setValueAtTime(0, audioCtx.currentTime);
-          srcGain.gain.setValueCurveAtTime(equalPowerCurves().up, fastStartCtxTime, 0.06);
+          srcGain.gain.setValueCurveAtTime(equalPowerCurves().up, fastStartCtxTime, fastStartPos === 0 ? 0.005 : 0.06);
         } catch (_) {
           srcGain.gain.value = 1;
         }
         srcNode.connect(srcGain);
         srcGain.connect(gainNode);
         srcNode.start(fastStartCtxTime, fastStartPos);
+        if (elActive()) elStart(audioBuffer, elStartPos, elStartAt);
+        else tailCut((fastStartCtxTime - audioCtx.currentTime) * 1000, 40);
 
         currentSource = srcNode;
         currentSourceGain = srcGain;
@@ -8558,8 +9638,10 @@
       statusEl.textContent = '';
     }
 
-    function stopAudio() {
+    function stopAudio(keepTail) {
+      if (keepTail !== true) tailDrop();
       playGeneration++; // cancel any in-flight scheduled play
+      elStop();
       fppStatus = null;
       smoothedDriftMs = 0;
       calibrationSamples = []; // recalibrate every song
@@ -8760,7 +9842,7 @@
           const propagationMs = Math.round(spNow() - clientTimeOfUpdate);
           debugEl.textContent = [
             `drift:       ${driftMs >= 0 ? '+' : ''}${driftMs}ms`,
-            `engine:      ${htmlAudio._isWebAudio ? 'WebAudio' : 'HTML5'}`,
+            `engine:      ${elActive() ? 'audio element' : htmlAudio._isWebAudio ? 'WebAudio' : 'HTML5'}`,
             `fppPos:      ${fppPositionNow.toFixed(3)}s`,
             `audioPos:    ${htmlAudio.currentTime.toFixed(3)}s`,
             `staleness:   ${msSinceFppUpdate}ms`,
@@ -8821,6 +9903,7 @@
           currentBuffer && currentSource && currentSourceGain;
 
         const pNowQ = performance.now();
+        if (elActive() && loopEst && loopEst.n >= 3) elLearnBias(correctionDriftMs);
         if (quickResyncUntil && pNowQ > quickResyncUntil) quickResyncUntil = 0;
         if (canCorrect && quickResyncUntil && pNowQ >= quickResyncFrom) {
           quickResyncUntil = 0;
@@ -8837,7 +9920,7 @@
           rateTrimLastCtx = 0;
           const holdRate = 1.0 + rateTrim;
           if (currentSource && Math.abs(currentRate - holdRate) >= RATE_MIN_STEP) setSourceRate(holdRate);
-        } else if (audioCtx.currentTime < lateSettleUntilCtx && lateSettleCount < LATE_SETTLE_MAX &&
+        } else if (!elActive() && audioCtx.currentTime < lateSettleUntilCtx && lateSettleCount < LATE_SETTLE_MAX &&
                    Math.abs(correctionDriftMs) >= SETTLE_THRESHOLD_MS && Math.abs(correctionDriftMs) <= JUMP_THRESHOLD_MS &&
                    msSinceLastCrossfade > LATE_SETTLE_GAP_MS) {
           const targetPos = loopEst.pos
@@ -8851,8 +9934,13 @@
             smoothedDriftMs = 0;
             lastAppliedRate = 1.0;
           }
-        } else if (Math.abs(correctionDriftMs) > JUMP_THRESHOLD_MS) {
-          if (msSinceLastCrossfade > CROSSFADE_COOLDOWN_MS) {
+        } else if (Math.abs(correctionDriftMs) > (elActive() && elSettled() ? EL_JUMP_MS : JUMP_THRESHOLD_MS)) {
+          if (!elDriftSince) elDriftSince = pNowQ;
+          const small = elActive() && Math.abs(correctionDriftMs) <= JUMP_THRESHOLD_MS;
+          if (small ? (pNowQ - elDriftSince >= EL_JUMP_AFTER_MS &&
+                       msSinceLastCrossfade > CROSSFADE_COOLDOWN_MS * Math.pow(2, Math.min(3, elSmallJumps)))
+                    : msSinceLastCrossfade > CROSSFADE_COOLDOWN_MS) {
+            if (small) elSmallJumps++;
             const targetPos = loopEst.pos
               - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000)
               + loopLatencySec;
@@ -8864,7 +9952,10 @@
               lastAppliedRate = 1.0;
             }
           }
+        } else if (elActive()) {
+          elDriftSince = 0;   // close enough (or not settled yet), and no speed nudges here
         } else {
+          elDriftSince = 0;
           // Learn the clock-speed difference (integral term).
           const nowCtx = audioCtx.currentTime;
           if (rateTrimLastCtx > 0 && Math.abs(correctionDriftMs) < RATE_TRIM_LEARN_MS) {
@@ -9031,7 +10122,8 @@
     let currentDecoClearance = 0;
     // Room the page keeps free at the bottom while the player is open.
     function playerBodyPad() {
-      return ((isTallPlayer() ? 150 : 88) + currentDecoClearance) + 'px';
+      // The phone player's small bar (beta.49); the big one sits over the page for a few seconds.
+      return ((isTallPlayer() ? 96 : 88) + currentDecoClearance) + 'px';
     }
     let currentDecoration = null;
     let currentDecorationAnimated = null;

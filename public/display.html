@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Show display</title>
+<!--
+  ShowPilot show display (v0.33.290-beta.6+, lib/show-display.js).
+  Panels are built from the owner's sections (beta.19+): parts on/off, in
+  order, with their own words; text takes {PLACEHOLDERS} (fill(), values()).
+  A full-screen page for a TV or monitor in a window. Polls
+  /api/display/state every 2 s; pop-ups come from the change between two
+  answers (plus show button / trigger events from the server).
+  ?key=…   the display key, when the owner requires one
+  ?demo=1  pretend data, for the admin's preview (settings arrive by
+           postMessage from the admin page on the same origin)
+  Everything visible is set with textContent.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #fff; cursor: none; }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+  #bg, #bgpic { position: absolute; inset: 0; }
+  #bgpic { background-size: cover; background-position: center; opacity: .55; }
+  #bgshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.65)); display: none; }
+  #frame { position: absolute; inset: 0; transition: filter .8s; }
+  .top { position: absolute; left: var(--m); right: var(--m); top: calc(var(--m) * .7); display: flex; align-items: center; justify-content: space-between; font-size: var(--f-label); font-weight: 700; }
+  .top .name { display: flex; align-items: center; gap: .45em; }
+  .top .dot { width: .45em; height: .45em; border-radius: 50%; background: var(--accent); }
+  .top .clock { font-weight: 600; opacity: .8; font-variant-numeric: tabular-nums; }
+  .body { position: absolute; left: var(--m); right: var(--m); top: calc(var(--m) + 90px); bottom: calc(var(--m) + 70px); }
+  .panel { position: absolute; inset: 0; display: flex; align-items: center; gap: 100px; opacity: 0; transition: opacity .7s, transform .7s; pointer-events: none; }
+  .panel.on { opacity: 1; transform: none; }
+  .t-slide .panel { transform: translateX(6%); }
+  .t-slide .panel.on { transform: none; }
+  .t-none .panel { transition: none; }
+  .kicker { font-size: var(--f-label); font-weight: 700; letter-spacing: .14em; color: var(--accent); text-transform: uppercase; }
+  .huge { font-size: var(--f-huge); font-weight: 800; line-height: 1.03; letter-spacing: -.02em; }
+  .big { font-size: var(--f-big); }
+  .soft { opacity: .8; }
+  .lyrics { margin: 18px 0 6px; }
+  .lyrics .lyr-cur { font-size: var(--f-big); font-weight: 800; line-height: 1.15; min-height: 1.15em; }
+  .lyrics .lyr-w { transition: color .12s, text-shadow .12s; }
+  .lyrics .lyr-w.sung { color: var(--accent); }
+  .lyrics .lyr-w.now { color: var(--accent); text-shadow: 0 0 .35em color-mix(in srgb, var(--accent) 60%, transparent); }
+  .lyrics .lyr-next { font-size: var(--f-label); opacity: .6; line-height: 1.3; margin-top: 8px; min-height: 1.3em; }
+  .qrbox { background: #fff; border-radius: 36px; padding: 30px; flex: none; line-height: 0; }
+  .qrbox img { display: block; }
+  .bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.16); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 7px; transition: width .6s; }
+  .cover { width: 520px; height: 520px; flex: none; border-radius: 32px; background: linear-gradient(135deg, var(--accent), #12040a); background-size: cover; background-position: center; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .rows { display: flex; flex-direction: column; gap: 30px; width: 100%; }
+  .row .l { display: flex; justify-content: space-between; gap: 30px; font-size: calc(var(--f-big) * .78); font-weight: 700; }
+  .row .l span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .l span:last-child { font-variant-numeric: tabular-nums; flex: none; }
+  .row .bar { height: 22px; border-radius: 11px; margin-top: 12px; }
+  .row .bar > i { border-radius: 11px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px; width: 100%; }
+  .card { background: rgba(255,255,255,.1); border-radius: 28px; padding: 44px; font-size: calc(var(--f-big) * .72); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
+  .center { flex-direction: column; justify-content: center; text-align: center; gap: 30px; }
+  .count { font-size: calc(var(--f-huge) * 1.6); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .dots { position: absolute; left: 0; right: 0; bottom: calc(var(--m) * .55); display: flex; justify-content: center; gap: 16px; }
+  .dots i { width: 14px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.35); transition: width .3s, background .3s; }
+  .dots i.on { width: 48px; background: var(--accent); }
+  .corner { position: absolute; right: var(--m); bottom: calc(var(--m) * .6); background: #fff; padding: 10px; border-radius: 14px; line-height: 0; transition: opacity .5s; }
+  .pop { position: absolute; display: flex; align-items: center; gap: 22px; padding: 26px 40px; border-radius: 24px; background: rgba(0,0,0,.75); font-size: var(--f-label); font-weight: 600; box-shadow: 0 20px 60px rgba(0,0,0,.45); max-width: 70%; opacity: 0; transition: opacity .35s, transform .35s; }
+  .pop.show { opacity: 1; }
+  .pop .d { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); flex: none; }
+  .pop.bottom { left: 50%; bottom: calc(var(--m) + 60px); transform: translate(-50%, 20px); }
+  .pop.bottom.show { transform: translate(-50%, 0); }
+  .pop.top { left: 50%; top: calc(var(--m) * .6); transform: translate(-50%, -20px); }
+  .pop.top.show { transform: translate(-50%, 0); }
+  .pop.corner { right: var(--m); top: calc(var(--m) + 90px); transform: translateX(20px); }
+  .pop.corner.show { transform: none; }
+  .ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: rgba(0,0,0,.35); display: flex; align-items: center; gap: 70px; padding: 0 var(--m); font-size: calc(var(--f-label) * .9); white-space: nowrap; overflow: hidden; }
+  .ticker b { color: var(--accent); flex: none; }
+  .combined { position: absolute; inset: 0; display: grid; grid-template-columns: 1.25fr 1fr .8fr; gap: 56px; align-items: center; }
+  .combined .huge { font-size: calc(var(--f-huge) * .62); }
+  .combined .row .l { font-size: calc(var(--f-big) * .55); }
+  .combined .rows { gap: 22px; }
+  .combined .row .bar { height: 12px; margin-top: 8px; }
+  .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 48px; padding: 80px; color: #ddd; background: #05070c; }
+  .portrait .panel { flex-direction: column; justify-content: center; text-align: center; gap: 60px; }
+  .portrait .cover { width: 640px; height: 640px; }
+  .portrait .cards { grid-template-columns: 1fr; }
+  .portrait .combined { grid-template-columns: 1fr; grid-template-rows: auto auto auto; text-align: center; }
+  .portrait .rows { text-align: left; }
+  /* The owner's own layout (beta.20+). Their CSS comes after and wins. */
+  .sp-custom { position: absolute; inset: 0; font-size: var(--f-label); }
+  .sp-qr { display: inline-block; background: #fff; padding: 18px; border-radius: 22px; line-height: 0; }
+  .sp-qr img { display: block; width: 300px; height: 300px; }
+  .sp-cover { width: 360px; height: 360px; border-radius: 24px; background: linear-gradient(135deg, var(--accent), #12040a); background-size: cover; background-position: center; }
+  .sp-screen:not(.on) { display: none !important; }
+  .sp-popup-area { position: relative; min-height: 1px; }
+  .sp-popup-area .pop { position: static; transform: none !important; max-width: none; }
+</style>
+<style id="sp-custom-css"></style>
+</head>
+<body>
+<div id="stage"><div id="bg"></div><div id="bgpic"></div><div id="bgshade"></div><div id="frame"></div></div>
+<script>
+(function () {
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  const KEY = params.get('key') || '';
+  const DEMO = params.get('demo') === '1';
+  const LOOKS = {
+    night: 'linear-gradient(160deg,#0b1a33 0%,#000814 100%)',
+    dark: '#05070c',
+    evergreen: 'linear-gradient(160deg,#0d2f20 0%,#03100a 100%)',
+    candy: 'linear-gradient(160deg,#3d0b14 0%,#11040a 100%)',
+  };
+  const SIZES = { m: [34, 56, 120], l: [40, 64, 140], xl: [46, 74, 160] };
+  const stage = document.getElementById('stage');
+  const frame = document.getElementById('frame');
+  let st = null;            // last state
+  let prev = null;          // the one before
+  let offset = 0;           // server clock − ours
+  let panelIdx = 0;
+  let panelTimer = null;
+  let pops = [];
+  let popShowing = false;
+  let lastEvent = 0;
+  let built = '';           // signature of what's built
+  let errorMsg = '';
+  let custom = null;        // the owner's own layout { rev, html, css }
+  let customRev = '';       // the one asked for
+
+  function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e; }
+  const now = () => Date.now() + offset;
+  const S = () => (st && st.settings) || {};
+
+  // ---- Fit the 1920×1080 stage to the screen ----
+  function portraitMode() {
+    const s = S();
+    const winPortrait = innerHeight > innerWidth * 1.05;
+    return { portrait: winPortrait || s.orientation !== 'landscape', rotate: !winPortrait && s.orientation !== 'landscape' ? (s.orientation === 'portrait-left' ? -90 : 90) : 0 };
+  }
+  function fit() {
+    const pm = portraitMode();
+    const W = pm.portrait ? 1080 : 1920, H = pm.portrait ? 1920 : 1080;
+    stage.style.width = W + 'px'; stage.style.height = H + 'px';
+    const vw = innerWidth, vh = innerHeight;
+    const rw = pm.rotate ? H : W, rh = pm.rotate ? W : H;
+    const k = Math.min(vw / rw, vh / rh);
+    const ox = (vw - rw * k) / 2, oy = (vh - rh * k) / 2;
+    let t = 'translate(' + ox + 'px,' + oy + 'px) scale(' + k + ')';
+    if (pm.rotate === 90) t += ' translate(' + H + 'px,0) rotate(90deg)';
+    if (pm.rotate === -90) t += ' translate(0,' + W + 'px) rotate(-90deg)';
+    stage.style.transform = t + burnShift();
+    stage.classList.toggle('portrait', pm.portrait);
+  }
+  let burn = [0, 0];
+  function burnShift() { return S().burnProtect ? ' translate(' + burn[0] + 'px,' + burn[1] + 'px)' : ''; }
+  setInterval(() => { burn = [Math.round(Math.random() * 12 - 6), Math.round(Math.random() * 12 - 6)]; fit(); }, 180000);
+  addEventListener('resize', fit);
+
+  // ---- Data ----
+  async function poll() {
+    if (DEMO) return;
+    try {
+      const r = await fetch('/api/display/state?since=' + lastEvent + (KEY ? '&key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) { showError(d && d.error ? d.error + (d.off ? ' Turn it on in ShowPilot → Show Display.' : '') : 'Can’t reach the show right now.'); return setTimeout(poll, 10000); }
+      take(d);
+    } catch (_) { showError('Can’t reach the show right now. Trying again…'); return setTimeout(poll, 10000); }
+    setTimeout(poll, 2000);
+  }
+  let version = null;
+  function take(d) {
+    errorMsg = '';
+    offset = (d.serverNowMs || Date.now()) - Date.now();
+    if (version && d.version && d.version !== version && !DEMO) return location.reload();
+    version = d.version || version;
+    prev = st; st = d;
+    loadLayout();
+    loadLyrics();
+    if (d.events) for (const e of d.events) { if (e.id > lastEvent && S().popKinds && S().popKinds.buttons && prev) pop(e.text); }
+    lastEvent = Math.max(lastEvent, d.lastEventId || 0);
+    if (prev) diff(prev, d);
+    render();
+  }
+  function showError(m) { errorMsg = m; render(); }
+
+  // ---- Pop-ups from what changed ----
+  function diff(a, b) {
+    const s = S();
+    if (!s.popups || !b.showOn) return;
+    const k = s.popKinds || {};
+    const verb = { votes: 'voted for', queue: 'requested', race: 'tapped for' };
+    if (k.song && b.nowPlaying && (!a.nowPlaying || a.nowPlaying.name !== b.nowPlaying.name)) pop('Now playing: ' + b.nowPlaying.title);
+    const ab = a.board || { rows: [] }, bb = b.board || { rows: [] };
+    if (ab.kind === bb.kind && bb.kind === 'votes' && k.votes) {
+      const before = Object.fromEntries(ab.rows.map(r => [r.key, r.n]));
+      const ups = bb.rows.map(r => ({ t: r.title, d: r.n - (before[r.key] || 0) })).filter(x => x.d > 0);
+      const n = ups.reduce((x, y) => x + y.d, 0);
+      if (n > 1 && s.popBatch) pop(n + ' people just voted');
+      else ups.forEach(u => { for (let i = 0; i < Math.min(u.d, 3); i++) pop('Someone just ' + verb.votes + ' ' + u.t); });
+    }
+    if (ab.kind === bb.kind && bb.kind === 'queue' && k.requests) {
+      const had = new Set(ab.rows.map(r => r.key));
+      const fresh = bb.rows.filter(r => !had.has(r.key) && (!ab.rows.length || r.id > Math.max(...ab.rows.map(x => x.id))));
+      if (fresh.length > 1 && s.popBatch) pop(fresh.length + ' people just requested songs');
+      else fresh.forEach(r => pop('Someone just requested ' + r.title));
+    }
+    if (ab.kind === bb.kind && bb.kind === 'race' && k.race) {
+      const before = Object.fromEntries(ab.rows.map(r => [r.key, r.n]));
+      bb.rows.forEach(r => { const o = before[r.key] || 0; if (Math.floor(r.n / 25) > Math.floor(o / 25)) pop(r.title + ' just hit ' + Math.floor(r.n / 25) * 25 + ' taps'); });
+    }
+    if (k.messages && a.messages && b.messages) {
+      const top = Math.max(0, ...a.messages.map(m => m.id));
+      if (b.messages.some(m => m.id > top)) pop('A new message on the wall');
+    }
+  }
+  function pop(text) {
+    if (pops.length > 4) pops.shift();
+    pops.push(text);
+    if (!popShowing) nextPop();
+  }
+  function nextPop() {
+    const el = document.getElementById('sp-pop');
+    if (!pops.length || !el) { popShowing = false; return; }
+    popShowing = true;
+    el.querySelector('span:last-child').textContent = pops.shift();
+    el.classList.add('show');
+    setTimeout(() => { el.classList.remove('show'); setTimeout(nextPop, 450); }, (S().popSeconds || 4) * 1000);
+  }
+
+  // ---- Panels ----
+  function boardInfo() {
+    const b = (st && st.board) || { kind: 'none', rows: [] };
+    if (b.kind === 'votes') return { title: 'Live vote', sub: b.total ? b.total + (b.total === 1 ? ' vote' : ' votes') + ' this round · the winner plays next' : 'Vote for the next song', b };
+    if (b.kind === 'queue') return { title: 'Coming up', sub: b.total ? b.total + (b.total === 1 ? ' song' : ' songs') + ' requested' : 'Request a song', b };
+    if (b.kind === 'race') return { title: 'Tap race', sub: b.winner ? b.winner + ' wins!' : 'Most taps wins', b };
+    return null;
+  }
+  function qrHeadline() {
+    const s = S();
+    if (s.qrHeadline) return s.qrHeadline;
+    const m = st && st.mode;
+    if (m === 'JUKEBOX') return 'Scan to request a song';
+    if (m === 'RACE') return 'Scan to join the race';
+    if (m === 'VOTING') return 'Scan to vote for the next song';
+    return 'Scan to tune in';
+  }
+  function qrUrl() { return DEMO ? '/api/admin/display/demo-qr.svg' : '/api/display/qr.svg' + (KEY ? '?key=' + encodeURIComponent(KEY) : ''); }
+  function qrImg(size) { const i = h('img'); i.src = qrUrl(); i.width = size; i.height = size; i.alt = 'QR code for the show page'; return i; }
+  function host() { try { return new URL(st.url).host; } catch (_) { return ''; } }
+
+  // ---- Sections and {placeholders} (beta.19+) ----
+  // A panel's parts, in the owner's order: [{ id, on, text?, size? }].
+  function secs(panel) {
+    const all = S().sections && S().sections[panel];
+    return Array.isArray(all) ? all : [];
+  }
+  function sec(panel, id) { return secs(panel).find(x => x.id === id) || null; }
+  function secOn(panel, id) { const x = sec(panel, id); return !!(x ? x.on : true); }
+  const MODE_NAMES = { VOTING: 'Voting', JUKEBOX: 'Jukebox', RACE: 'Tap race', OFF: 'Off', LISTEN: 'Listen only', LISTEN_ONLY: 'Listen only' };
+  function clockText(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  function mmss(sec) { sec = Math.max(0, Math.round(sec)); const hh = Math.floor(sec / 3600); sec -= hh * 3600; const mm = Math.floor(sec / 60); const ss = sec % 60; return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0'); }
+  // The next show's start, worked out by the server from the week and special dates (beta.26+).
+  function startText() { return (st && st.startText) || ''; }
+  // ---- Live lyrics (beta.38) ----
+  // The playing song's lines, fetched when the song or its lyrics change;
+  // where the show is comes with every state (posMs at serverNowMs) and is
+  // moved on between polls by the clock.
+  let lyr = { key: '', lines: null };
+  async function loadLyrics() {
+    const L = st && st.nowPlaying && st.nowPlaying.lyrics;
+    const k = L ? st.nowPlaying.name + '|' + L.version : '';
+    if (k === lyr.key) return;
+    lyr = { key: k, lines: null };
+    if (!L) return;
+    if (DEMO) { lyr.lines = DEMO_LYRICS; return; }
+    try {
+      const r = await fetch('/api/display/lyrics?name=' + encodeURIComponent(st.nowPlaying.name) + (KEY ? '&key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      if (lyr.key === k) lyr.lines = d && Array.isArray(d.lines) ? d.lines : [];
+    } catch (_) { if (lyr.key === k) lyr.key = ''; }
+  }
+  const DEMO_LYRICS = [[2000, 'Your song’s lyrics show here'], [5500, 'one line at a time, in time with the show'], [9000, 'and the next line waits underneath'], [12500, 'Turn them on under Sections']].map(([t, text], i, a) => {
+    const e = (a[i + 1] ? a[i + 1][0] : t + 3500) - 300, ws = text.split(' '), step = (e - t - 400) / ws.length;
+    return { s: t, e, text, w: ws.map((x, j) => [Math.round(t + j * step), Math.round(t + (j + 1) * step), x]) };
+  });
+  // { line, next }: the line being sung ('' between lines) and the one after.
+  function lyricNow() {
+    const L = st && st.nowPlaying && st.nowPlaying.lyrics;
+    if (!L || !lyr.lines || !lyr.lines.length) return { line: '', next: '' };
+    let pos = L.posMs + (now() - (st.serverNowMs || now()));
+    if (DEMO) pos = pos % 16000;
+    let i = -1;
+    for (let j = 0; j < lyr.lines.length; j++) { if (lyr.lines[j].s <= pos) i = j; else break; }
+    const cur = i >= 0 ? lyr.lines[i] : null;
+    // A line stays up a little after it ends, unless the next one is close.
+    const on = cur && pos <= cur.e + 1200;
+    const nx = lyr.lines[i + 1];
+    return { line: on ? cur.text : '', next: nx && nx.s - pos < 15000 ? nx.text : '', cur: on ? cur : null, pos };
+  }
+  // Every 150 ms: the lyric parts and any text with a {LYRICS_…} placeholder.
+  function lyricTick() {
+    if (!st) return;
+    const v = lyricNow();
+    frame.querySelectorAll('[data-lyr]').forEach(e => {
+      const cur = e.querySelector('.lyr-cur'), nx = e.querySelector('.lyr-next');
+      if (cur) {
+        // Highlight (beta.57): the line as words, each lit once it's sung.
+        const words = e.dataset.hl === '1' && v.cur && Array.isArray(v.cur.w) && v.cur.w.length ? v.cur.w : null;
+        if (words) {
+          if (cur._hlLine !== v.cur) {
+            cur._hlLine = v.cur; cur.textContent = '';
+            words.forEach((w, j) => { if (j) cur.appendChild(document.createTextNode(' ')); const sp = document.createElement('span'); sp.className = 'lyr-w'; sp.textContent = w[2]; cur.appendChild(sp); });
+          }
+          const ws = cur.children;
+          for (let j = 0; j < words.length && ws[j]; j++) {
+            ws[j].classList.toggle('sung', v.pos >= words[j][1]);
+            ws[j].classList.toggle('now', v.pos >= words[j][0] && v.pos < words[j][1]);
+          }
+        } else {
+          cur._hlLine = null;
+          if (cur.textContent !== v.line) cur.textContent = v.line || '\u00a0';
+        }
+      }
+      if (nx && nx.textContent !== v.next) nx.textContent = v.next || '\u00a0';
+      e.style.visibility = v.line || v.next ? 'visible' : 'hidden';
+    });
+    frame.querySelectorAll('[data-tpl*="{LYRICS_"]').forEach(e => {
+      const f = fill(e.dataset.tpl);
+      if (f === null || f === '') { if (e.style.visibility !== 'hidden') e.style.visibility = 'hidden'; }
+      else { e.style.visibility = ''; e.style.display = ''; if (e.textContent !== f) e.textContent = f; }
+    });
+  }
+  setInterval(lyricTick, 150);
+
+  // Each placeholder's value right now ('' = nothing to show).
+  function values() {
+    const t = now();
+    const np = st && st.nowPlaying, nx = st && st.upNext, b = (st && st.board) || {};
+    return {
+      SHOW_NAME: (st && st.showName) || '',
+      NOW_PLAYING: np ? np.title : '',
+      NOW_PLAYING_ARTIST: np ? np.artist || '' : '',
+      NOW_PLAYING_TIMER: np && np.startedAt && np.durationSeconds ? mmss(np.durationSeconds - (t - np.startedAt) / 1000) : '',
+      NEXT_PLAYLIST: nx ? nx.title || '' : '',
+      NEXT_PLAYLIST_ARTIST: nx ? nx.artist || '' : '',
+      MODE: MODE_NAMES[st && st.mode] || '',
+      VIEWER_LINK: st ? host() : '',
+      WATCHING: st ? String(st.watching || 0) : '',
+      LISTENING: st ? String(st.listening || 0) : '',
+      VOTES_TOTAL: b.kind === 'votes' ? String(b.total || 0) : b.kind === 'race' ? String(b.total || 0) : '',
+      QUEUE_SIZE: b.kind === 'queue' ? String(b.total || 0) : '',
+      SHOW_HOURS: (st && st.hours) || '',
+      SHOW_START: startText(),
+      COUNTDOWN: st && st.nextStartMs ? mmss((st.nextStartMs - t) / 1000) : '',
+      SHOW_END: (st && st.endText) || '',
+      COUNTDOWN_END: st && st.endMs && st.endMs > t ? mmss((st.endMs - t) / 1000) : '',
+      CLOCK: clockText(t),
+      LYRICS_LINE: lyricNow().line,
+      LYRICS_NEXT: lyricNow().next,
+    };
+  }
+  // Fill a text's {PLACEHOLDERS}. A line that needs something there isn't
+  // (no song playing, nothing up next) is left out: returns null.
+  function fill(textValue) {
+    const v = values();
+    let missing = false;
+    const out = String(textValue || '').replace(/\{([A-Z_]+)\}/g, (m, k) => {
+      if (!(k in v)) return m;
+      if (v[k] === '') missing = true;
+      return v[k];
+    });
+    return missing ? null : out;
+  }
+  // An element showing an owner's text; tick() refills it every second so
+  // {COUNTDOWN}, {CLOCK} and {NOW_PLAYING_TIMER} keep moving.
+  function textEl(tag, cls, textValue) {
+    const e = h(tag, cls);
+    e.dataset.tpl = textValue;
+    const f = fill(textValue);
+    if (f === null || f === '') e.style.display = 'none'; else e.textContent = f;
+    return e;
+  }
+  // Own line sizes: Small, Medium, Large, Extra large (beta.44: the step
+  // from Medium to Huge was too big), Huge.
+  function lineEl(x) {
+    const cls = x.size === 'l' ? 'huge' : x.size === 's' ? 'soft' : 'big';
+    const e = textEl('div', cls, x.text || '');
+    if (x.size === 's') e.style.fontSize = 'var(--f-label)';
+    if (x.size === 'ml') { e.style.fontSize = 'calc(var(--f-big) * 1.35)'; e.style.fontWeight = '800'; e.style.lineHeight = '1.1'; }
+    if (x.size === 'mxl') { e.style.fontSize = 'calc(var(--f-big) * 1.7)'; e.style.fontWeight = '800'; e.style.lineHeight = '1.05'; }
+    return e;
+  }
+  // Put a panel's text parts in a column, in order, with a little space.
+  function column(parts, gap) {
+    const c = h('div'); c.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column;gap:' + (gap || 18) + 'px';
+    parts.forEach(p => { if (p) c.appendChild(p); });
+    return c;
+  }
+
+  function available() {
+    const s = S();
+    const out = [];
+    const on = st && st.showOn;
+    if (!on) {
+      if (s.offAction === 'countdown') return [st && st.nextStartMs ? 'countdown' : 'qr'];
+      if (s.offAction === 'qr') return ['qr'];
+      if (s.offAction === 'custom') return [secs('custom').some(x => x.on && x.text) ? 'custom' : 'qr'];
+      if (s.offAction === 'black') return [];
+    }
+    for (const p of (s.panels || [])) {
+      if (!p.on) continue;
+      if (p.id === 'now' && !(st && st.nowPlaying)) continue;
+      if (p.id === 'board' && !boardInfo()) continue;
+      if (p.id === 'messages' && !(st && st.messages && st.messages.length)) continue;
+      if (p.id === 'custom' && !secs('custom').some(x => x.on && x.text)) continue;
+      if (p.id === 'countdown') continue;   // only between shows
+      out.push(p.id);
+    }
+    return out.length ? out : ['qr'];
+  }
+
+  // Build a panel from its sections: `make(id, sec)` gives the part's
+  // element (or null); `side` names a part that sits beside the others
+  // (the QR code, the cover) instead of in the column; before or after
+  // the column by its place in the list.
+  // A panel's parts in the owner's order. The picture part (the QR code or
+  // the cover) sits beside the text when it's first or last on a landscape
+  // screen; anywhere else, or on a portrait screen, everything is one
+  // column in exactly the owner's order (beta.42: it used to be moved to
+  // the end, which on a portrait screen put it at the bottom).
+  function fromSections(panel, make, side, p, gap) {
+    const items = [];
+    for (const x of secs(panel)) {
+      if (!x.on) continue;
+      const el = /^line-/.test(x.id) ? lineEl(x) : make(x.id, x);
+      if (el) items.push({ el, side: !!side && x.id === side });
+    }
+    const si = items.findIndex(i => i.side);
+    const besides = si >= 0 && items.length > 1 && !portraitMode().portrait && (si === 0 || si === items.length - 1);
+    if (!besides) {
+      if (si >= 0) {
+        // One column, centred, the picture in its place.
+        const c = column(items.map(i => i.el), gap);
+        c.style.alignItems = 'center'; c.style.textAlign = 'center'; c.style.flex = '0 1 auto';
+        p.style.justifyContent = 'center';
+        p.appendChild(c);
+      } else if (items.length) p.appendChild(column(items.map(i => i.el), gap));
+      return p;
+    }
+    const text = items.filter(i => !i.side).map(i => i.el);
+    if (si === 0) p.appendChild(items[0].el);
+    if (text.length) p.appendChild(column(text, gap));
+    if (si !== 0) p.appendChild(items[si].el);
+    return p;
+  }
+  function panelQr() {
+    const p = h('div', 'panel');
+    p.style.justifyContent = 'center';
+    return fromSections('qr', (id, x) => {
+      if (id === 'code') { const box = h('div', 'qrbox'); box.appendChild(qrImg(520)); return box; }
+      if (id === 'headline') return x.text ? textEl('div', 'huge', x.text) : h('div', 'huge', qrHeadline());
+      if (id === 'address') { const u = host(); return u ? h('div', 'big soft', u) : null; }
+      if (id === 'line') return x.text ? textEl('div', 'big soft', x.text) : null;
+      return null;
+    }, 'code', p, 24);
+  }
+  function progressEl() {
+    const bar = h('div', 'bar'); bar.appendChild(h('i')); bar.dataset.progress = '1'; return bar;
+  }
+  function panelNow() {
+    const np = st.nowPlaying;
+    const p = h('div', 'panel');
+    return fromSections('now', (id, x) => {
+      if (id === 'cover') { const c = h('div', 'cover'); if (np.cover) c.style.backgroundImage = 'url("' + String(np.cover).replace(/["\\]/g, '') + '")'; return c; }
+      if (id === 'kicker') return x.text ? textEl('div', 'kicker', x.text) : null;
+      if (id === 'title') return h('div', 'huge', np.title);
+      if (id === 'artist') return np.artist ? h('div', 'big soft', np.artist) : null;
+      if (id === 'progress') { if (!np.durationSeconds) return null; const b = progressEl(); b.style.margin = '24px 0'; return b; }
+      if (id === 'lyrics') {
+        if (!np.lyrics) return null;
+        const w = h('div', 'lyrics'); w.dataset.lyr = '1'; if (x.highlight) w.dataset.hl = '1';
+        w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0'));
+        return w;
+      }
+      if (id === 'upnext') { if (!x.text) return null; const n = textEl('div', 'soft', x.text); n.style.fontSize = 'var(--f-label)'; n.style.marginTop = '14px'; return n; }
+      return null;
+    }, 'cover', p, 16);
+  }
+  function rowsEl(bi, limit) {
+    const rows = h('div', 'rows');
+    const max = Math.max(1, ...bi.b.rows.map(r => r.n || 0));
+    bi.b.rows.slice(0, limit).forEach((r, i) => {
+      const row = h('div', 'row');
+      const l = h('div', 'l'); l.appendChild(h('span', '', (bi.b.kind === 'queue' ? (i + 1) + '. ' : '') + r.title)); l.appendChild(h('span', '', r.n === undefined ? '' : r.n));
+      row.appendChild(l);
+      if (bi.b.kind !== 'queue') { const bar = h('div', 'bar'); const fill = h('i'); fill.style.width = Math.round((r.n || 0) / max * 100) + '%'; bar.appendChild(fill); row.appendChild(bar); }
+      rows.appendChild(row);
+    });
+    if (!bi.b.rows.length) rows.appendChild(h('div', 'big soft', bi.b.kind === 'queue' ? 'No requests yet. Be the first!' : bi.b.kind === 'race' ? 'No taps yet. Start tapping!' : 'No votes yet. Be the first!'));
+    return rows;
+  }
+  function panelBoard() {
+    const bi = boardInfo();
+    const p = h('div', 'panel'); p.style.cssText = 'flex-direction:column;justify-content:center;align-items:stretch;gap:40px';
+    return fromSections('board', (id, x) => {
+      if (id === 'title') { const t = x.text ? textEl('div', 'big', x.text) : h('div', 'big', bi.title); t.style.fontWeight = '800'; return t; }
+      if (id === 'sub') { const t = x.text ? textEl('div', 'soft', x.text) : h('div', 'soft', bi.sub); t.style.fontSize = 'var(--f-label)'; return t; }
+      if (id === 'rows') { const r = rowsEl(bi, 5); r.style.marginTop = '20px'; return r; }
+      return null;
+    }, null, p, 14);
+  }
+  function panelMessages() {
+    const p = h('div', 'panel'); p.style.cssText = 'flex-direction:column;justify-content:center;align-items:stretch;gap:40px';
+    return fromSections('messages', (id, x) => {
+      if (id === 'title') { if (!x.text) return null; const t = textEl('div', 'big', x.text); t.style.fontWeight = '800'; return t; }
+      if (id === 'cards') { const cards = h('div', 'cards'); st.messages.slice(0, 3).forEach(m => cards.appendChild(h('div', 'card', '“' + m.text + '”'))); cards.style.marginTop = '20px'; return cards; }
+      return null;
+    }, null, p, 14);
+  }
+  function panelCustom() {
+    const p = h('div', 'panel center');
+    return fromSections('custom', (id, x) => {
+      if (id === 'text') { if (!x.text) return null; const t = textEl('div', 'huge', x.text); t.style.whiteSpace = 'pre-line'; t.style.maxWidth = '1500px'; t.style.alignSelf = 'center'; return t; }
+      if (id === 'sub') return x.text ? textEl('div', 'big soft', x.text) : null;
+      return null;
+    }, null, p, 30);
+  }
+  function panelCountdown() {
+    const p = h('div', 'panel center');
+    return fromSections('countdown', (id, x) => {
+      if (id === 'lead') return x.text ? textEl('div', 'big soft', x.text) : null;
+      if (id === 'count') { const c = h('div', 'count', '--'); c.dataset.countdown = '1'; return c; }
+      if (id === 'hours') return x.text ? textEl('div', 'big soft', x.text) : null;
+      return null;
+    }, null, p, 30);
+  }
+  const MAKERS = { qr: panelQr, now: panelNow, board: panelBoard, messages: panelMessages, custom: panelCustom, countdown: panelCountdown };
+
+  function combined() {
+    const g = h('div', 'combined');
+    const a = h('div');
+    if (st.nowPlaying) {
+      // In the owner's order (beta.42).
+      const np = st.nowPlaying;
+      for (const x of secs('now')) {
+        if (!x.on) continue;
+        if (/^line-/.test(x.id)) { a.appendChild(lineEl(x)); continue; }
+        if (x.id === 'kicker' && x.text) a.appendChild(textEl('div', 'kicker', x.text));
+        if (x.id === 'title') { const t = h('div', 'huge', np.title); t.style.marginTop = '16px'; a.appendChild(t); }
+        if (x.id === 'artist' && np.artist) { const e = h('div', 'soft', np.artist); e.style.cssText = 'font-size:calc(var(--f-big)*.65);margin-top:10px'; a.appendChild(e); }
+        if (x.id === 'progress' && np.durationSeconds) { const b = progressEl(); b.style.marginTop = '36px'; a.appendChild(b); }
+        if (x.id === 'lyrics' && np.lyrics) { const w = h('div', 'lyrics'); w.dataset.lyr = '1'; if (x.highlight) w.dataset.hl = '1'; w.appendChild(h('div', 'lyr-cur', '\u00a0')); w.appendChild(h('div', 'lyr-next', '\u00a0')); a.appendChild(w); }
+        if (x.id === 'upnext' && x.text) { const n = textEl('div', 'soft', x.text); n.style.cssText += 'font-size:calc(var(--f-label)*.85);margin-top:30px'; a.appendChild(n); }
+      }
+    } else { const t = h('div', 'huge', st.showName || 'Welcome'); a.appendChild(t); }
+    g.appendChild(a);
+    const b = h('div');
+    const bi = boardInfo();
+    if (bi && secOn('board', 'rows')) {
+      const bt = sec('board', 'title');
+      if (secOn('board', 'title')) { const t = bt && bt.text ? textEl('div', 'kicker', bt.text) : h('div', 'kicker', bi.title); t.style.marginBottom = '26px'; b.appendChild(t); }
+      b.appendChild(rowsEl(bi, 5));
+    }
+    g.appendChild(b);
+    const c = h('div'); c.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:24px;text-align:center';
+    for (const x of secs('qr')) {
+      if (!x.on) continue;
+      if (/^line-/.test(x.id)) { const l = lineEl(x); l.style.fontSize = 'calc(var(--f-label)*.85)'; c.appendChild(l); continue; }
+      if (x.id === 'code') { const box = h('div', 'qrbox'); box.style.padding = '22px'; box.style.borderRadius = '24px'; box.appendChild(qrImg(300)); c.appendChild(box); }
+      if (x.id === 'headline') { const hl = x.text ? textEl('div', '', x.text) : h('div', '', qrHeadline()); hl.style.cssText += 'font-size:calc(var(--f-label)*.95);font-weight:700'; c.appendChild(hl); }
+      if (x.id === 'address') { const u = host(); if (u) { const e = h('div', 'soft', u); e.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(e); } }
+      if (x.id === 'line' && x.text) { const l = textEl('div', 'soft', x.text); l.style.fontSize = 'calc(var(--f-label)*.75)'; c.appendChild(l); }
+    }
+    g.appendChild(c);
+    return g;
+  }
+
+  // ---- The owner's own layout (beta.20+) ----
+  // Fetched when state's layoutRev changes (the demo gets it by postMessage).
+  async function loadLayout() {
+    if (DEMO) return;
+    const rev = S().design === 'code' ? S().layoutRev || '' : '';
+    if (rev === customRev) return;
+    customRev = rev;
+    if (!rev) { custom = null; built = ''; render(); return; }
+    try {
+      const r = await fetch('/api/display/layout' + (KEY ? '?key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      custom = d && d.html ? d : null;
+    } catch (_) { custom = null; customRev = ''; }
+    built = ''; render();
+  }
+  function usingCustom() { return S().design === 'code' && custom && custom.html; }
+  // No scripts or on…= handlers: the display runs for weeks on a TV and its
+  // words come from visitors (song requests, messages).
+  function clean(root) {
+    root.querySelectorAll('script, iframe, object, embed, link, meta, base').forEach(e => e.remove());
+    root.querySelectorAll('*').forEach(e => {
+      for (const a of [...e.attributes]) {
+        const n = a.name.toLowerCase();
+        if (n.startsWith('on') || (/^(href|src|xlink:href|action|formaction)$/.test(n) && /^\s*javascript:/i.test(a.value))) e.removeAttribute(a.name);
+      }
+    });
+  }
+  // data-sp-when="playing,voting": shown only while one of these is true.
+  function when(word) {
+    const on = st && st.showOn, mode = st && st.mode;
+    switch (word) {
+      case 'on': return !!on;
+      case 'off': return !on;
+      case 'playing': return !!(st && st.nowPlaying);
+      case 'lyrics': return !!(st && st.nowPlaying && st.nowPlaying.lyrics);
+      case 'next': return !!(st && st.upNext && st.upNext.title);
+      case 'messages': return !!(st && st.messages && st.messages.length);
+      case 'countdown': return !on && !!(st && st.nextStartMs);
+      case 'voting': return !!on && mode === 'VOTING';
+      case 'jukebox': return !!on && mode === 'JUKEBOX';
+      case 'race': return !!on && mode === 'RACE';
+      case 'listen': return !!on && (mode === 'LISTEN' || mode === 'LISTEN_ONLY');
+      default: return true;
+    }
+  }
+  // Picture placeholders: a whole element in place of the {WORD}.
+  function boardOf(kind) {
+    const bi = boardInfo();
+    if (!bi || (kind && bi.b.kind !== kind)) return null;
+    const w = h('div', 'sp-board'); w.appendChild(rowsEl(bi, 5)); return w;
+  }
+  const PICTURES = {
+    QR_CODE: () => { const b = h('div', 'sp-qr'); b.appendChild(qrImg(300)); return b; },
+    NOW_PLAYING_IMAGE: () => { if (!(st && st.nowPlaying)) return null; const c = h('div', 'sp-cover'); if (st.nowPlaying.cover) c.style.backgroundImage = 'url("' + String(st.nowPlaying.cover).replace(/["\\]/g, '') + '")'; return c; },
+    NOW_PLAYING_PROGRESS: () => { if (!(st && st.nowPlaying && st.nowPlaying.durationSeconds)) return null; const b = progressEl(); b.classList.add('sp-progress'); return b; },
+    LIVE_BOARD: () => boardOf(null),
+    VOTE_BOARD: () => boardOf('votes'),
+    JUKEBOX_QUEUE: () => boardOf('queue'),
+    RACE_BOARD: () => boardOf('race'),
+    MESSAGES: () => { if (!(st && st.messages && st.messages.length)) return null; const c = h('div', 'cards sp-messages'); st.messages.slice(0, 3).forEach(m => c.appendChild(h('div', 'card', '“' + m.text + '”'))); return c; },
+    POPUP_AREA: () => { const a = h('div', 'sp-popup-area'); a.id = 'sp-popup-area'; return a; },
+  };
+  function fillNodes(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) if (/\{[A-Z_]+\}/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
+    const known = values();
+    for (const n of nodes) {
+      const parent = n.parentNode;
+      if (!parent || /^(STYLE|TEXTAREA|TITLE)$/.test(parent.nodeName)) continue;
+      const frag = document.createDocumentFragment();
+      // Split into plain text, {PICTURES} and runs of text with placeholders.
+      n.nodeValue.split(/(\{[A-Z_]+\})/).forEach(part => {
+        const m = /^\{([A-Z_]+)\}$/.exec(part);
+        if (m && PICTURES[m[1]]) { const el = PICTURES[m[1]](); if (el) frag.appendChild(el); return; }
+        if (m && m[1] in known) { const sp = h('span'); sp.dataset.tpl = part; const f = fill(part); if (f) sp.textContent = f; else sp.style.display = 'none'; frag.appendChild(sp); return; }
+        if (part) frag.appendChild(document.createTextNode(part));
+      });
+      parent.replaceChild(frag, n);
+    }
+  }
+  function renderCustom() {
+    document.getElementById('sp-custom-css').textContent = custom.css || '';
+    const t = document.createElement('template');
+    t.innerHTML = custom.html;
+    const root = h('div', 'sp-custom');
+    root.appendChild(t.content);
+    clean(root);
+    root.querySelectorAll('[data-sp-when]').forEach(e => {
+      const words = String(e.getAttribute('data-sp-when')).toLowerCase().split(/[\s,]+/).filter(Boolean);
+      if (words.length && !words.some(w => w.startsWith('!') ? !when(w.slice(1)) : when(w))) e.remove();
+    });
+    fillNodes(root);
+    root.querySelectorAll('[data-sp-screen]').forEach(e => e.classList.add('sp-screen'));
+    frame.appendChild(root);
+  }
+
+  // ---- Build ----
+  function applyLook() {
+    const s = S();
+    const z = SIZES[s.textSize] || SIZES.l;
+    const m = [80, 130, 190][s.margin || 0];
+    stage.style.setProperty('--accent', s.accent || '#ef4444');
+    stage.style.setProperty('--f-label', z[0] + 'px'); stage.style.setProperty('--f-big', z[1] + 'px'); stage.style.setProperty('--f-huge', z[2] + 'px');
+    stage.style.setProperty('--m', m + 'px');
+    document.getElementById('bg').style.background = s.look === 'custom' ? 'linear-gradient(160deg,' + (s.accent || '#ef4444') + '44 0%,#05070c 75%)' : (LOOKS[s.look] || LOOKS.night);
+    const pic = document.getElementById('bgpic');
+    const bgUrl = s.hasBackground ? (DEMO ? '/api/admin/display/background-file?v=' : '/api/display/background?' + (KEY ? 'key=' + encodeURIComponent(KEY) + '&' : '') + 'v=') + encodeURIComponent(s.bgVersion || '') : '';
+    pic.style.backgroundImage = bgUrl ? 'url("' + bgUrl + '")' : 'none';
+    document.getElementById('bgshade').style.display = bgUrl ? 'block' : 'none';
+    const off = st && !st.showOn;
+    frame.style.filter = off && s.offAction === 'dim' ? 'brightness(.25)' : off && s.offAction === 'black' ? 'brightness(0)' : 'none';
+    fit();
+  }
+  // The pop-up lives outside the frame so a rebuild doesn't cut one short,
+  // unless the owner's layout has a {POPUP_AREA} for it.
+  function placePop(s) {
+    let p = document.getElementById('sp-pop');
+    if (!p) { p = h('div', 'pop'); p.id = 'sp-pop'; p.setAttribute('role', 'status'); p.appendChild(h('span', 'd')); p.appendChild(h('span')); }
+    const area = document.getElementById('sp-popup-area');
+    const home = area || stage;
+    if (p.parentNode !== home) home.appendChild(p);
+    p.className = 'pop ' + (area ? '' : (s.popPos || 'bottom')) + (p.classList.contains('show') ? ' show' : '');
+  }
+  function render() {
+    // fit() first: before the first good answer the stage has no size, and a
+    // message in a 0×0 stage is a black screen.
+    if (errorMsg) { fit(); frame.style.filter = 'none'; frame.textContent = ''; frame.appendChild(h('div', 'msg', errorMsg)); built = ''; return; }
+    if (!st) return;
+    applyLook();
+    const s = S();
+    if (!usingCustom()) document.getElementById('sp-custom-css').textContent = '';
+    const list = available();
+    const combinedOn = s.layout === 'combined' && st.showOn;
+    // Rebuild everything only when what's shown changes; numbers in place otherwise.
+    const sig = JSON.stringify([usingCustom() ? custom.rev || custom.html.length : 0, combinedOn, list, s, st.showName, st.mode, st.nowPlaying && st.nowPlaying.name, st.upNext && st.upNext.title, st.board, st.messages, st.hours, !!st.nextStartMs, st.url]);
+    if (sig === built) return;
+    const keepIdx = built && list.length ? panelIdx % list.length : 0;
+    built = sig;
+    frame.textContent = '';
+    frame.className = '';
+    if (usingCustom()) {
+      renderCustom();
+      placePop(s);
+      panelIdx = keepIdx;
+      showPanel();
+      tick();
+      return;
+    }
+    const top = h('div', 'top');
+    const nm = h('div', 'name');
+    if (s.showName && st.showName) { nm.appendChild(h('span', 'dot')); nm.appendChild(h('span', '', st.showName)); }
+    top.appendChild(nm);
+    const ck = h('div', 'clock'); ck.dataset.clock = '1'; if (!s.clock) ck.style.display = 'none'; top.appendChild(ck);
+    frame.appendChild(top);
+    const body = h('div', 'body');
+    frame.appendChild(body);
+    if (combinedOn) {
+      body.appendChild(combined());
+      if (st.messages && st.messages.length) {
+        const t = h('div', 'ticker'); t.appendChild(h('b', '', 'Messages'));
+        st.messages.slice(0, 4).forEach(m => t.appendChild(h('span', '', '“' + m.text + '”')));
+        frame.appendChild(t);
+      }
+    } else {
+      list.forEach((id, i) => { const el = MAKERS[id](); el.dataset.panel = id; body.appendChild(el); });
+      const dots = h('div', 'dots');
+      if (list.length > 1) list.forEach(() => dots.appendChild(h('i')));
+      frame.appendChild(dots);
+      if (s.cornerQr) { const c = h('div', 'corner'); c.appendChild(qrImg(130)); frame.appendChild(c); }
+    }
+    // The pop-up lives outside the frame so a rebuild doesn't cut one short.
+    placePop(s);
+    panelIdx = keepIdx;
+    // No fade when only the numbers changed.
+    frame.classList.add('t-none');
+    showPanel();
+    tick();
+    requestAnimationFrame(() => requestAnimationFrame(() => { frame.classList.remove('t-none'); frame.classList.add('t-' + (s.transition || 'fade')); }));
+  }
+  function showPanel() {
+    const panels = [...frame.querySelectorAll('.panel, .sp-screen')];
+    if (!panels.length) return;
+    const i = panelIdx % panels.length;
+    panels.forEach((p, j) => p.classList.toggle('on', j === i));
+    frame.querySelectorAll('.dots i').forEach((d, j) => d.classList.toggle('on', j === i));
+    const c = frame.querySelector('.corner');
+    if (c) c.style.opacity = panels[i].dataset.panel === 'qr' ? '0' : '1';
+    // The countdown to the next panel keeps running through rebuilds: new
+    // votes rebuild the page every few seconds, and restarting it each time
+    // meant the panels never moved on (beta.32, reported by a user).
+    if (panels.length < 2) { clearTimeout(panelTimer); panelTimer = null; return; }
+    if (!panelTimer) panelTimer = setTimeout(() => { panelTimer = null; panelIdx++; showPanel(); }, (S().seconds || 10) * 1000);
+  }
+  // Clock, progress and countdown, every second.
+  function tick() {
+    const t = now();
+    const ck = frame.querySelector('[data-clock]');
+    if (ck) ck.textContent = new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const np = st && st.nowPlaying;
+    frame.querySelectorAll('[data-progress] > i').forEach(i => {
+      const f = np && np.startedAt && np.durationSeconds ? Math.min(1, Math.max(0, (t - np.startedAt) / (np.durationSeconds * 1000))) : 0;
+      i.style.width = (f * 100).toFixed(1) + '%';
+    });
+    frame.querySelectorAll('[data-tpl]').forEach(e => {
+      if (e.dataset.tpl.includes('{LYRICS_')) return;
+      const f = fill(e.dataset.tpl);
+      if (f === null || f === '') e.style.display = 'none';
+      else { e.style.display = ''; if (e.textContent !== f) e.textContent = f; }
+    });
+    const cd = frame.querySelector('[data-countdown]');
+    if (cd && st && st.nextStartMs) {
+      let s = Math.max(0, Math.round((st.nextStartMs - t) / 1000));
+      const hh = Math.floor(s / 3600); s -= hh * 3600; const mm = Math.floor(s / 60); const ss = s % 60;
+      cd.textContent = (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0');
+    }
+  }
+  setInterval(tick, 1000);
+
+  // Fresh page every night (4 a.m. here), for screens that run for weeks.
+  setInterval(() => { const d = new Date(); if (!DEMO && S().nightlyReload && d.getHours() === 4 && d.getMinutes() === 0) location.reload(); }, 50000);
+
+  // ---- Demo (admin preview) ----
+  if (DEMO) {
+    document.body.style.cursor = 'default';
+    const songs = ['Wizards in Winter', 'Carol of the Bells', 'Jingle Bell Rock', 'Feliz Navidad'];
+    const votes = { 'Wizards in Winter': 12, 'Carol of the Bells': 9, 'Jingle Bell Rock': 5, 'Feliz Navidad': 3 };
+    let qid = 10, queue = [{ id: 7, t: 'Carol of the Bells' }, { id: 8, t: 'Jingle Bell Rock' }];
+    let demo = { mode: 'VOTING', off: false, settings: {}, showName: 'Your Show', url: location.origin };
+    const start = Date.now() - 50000;
+    const make = () => {
+      const m = demo.mode;
+      const board = m === 'VOTING' ? { kind: 'votes', rows: Object.keys(votes).sort((a, b) => votes[b] - votes[a]).map(k => ({ key: k, title: k, n: votes[k] })), total: Object.values(votes).reduce((a, b) => a + b, 0) }
+        : m === 'JUKEBOX' ? { kind: 'queue', rows: queue.slice(-5).map(q => ({ key: 'q' + q.id, id: q.id, title: q.t })), total: queue.length }
+        : { kind: 'race', rows: Object.keys(votes).sort((a, b) => votes[b] - votes[a]).map(k => ({ key: k, title: k, n: votes[k] * 6 })), total: 0 };
+      return { version: 'demo', serverNowMs: Date.now(), settings: demo.settings, showName: demo.showName, url: demo.url, mode: m, showOn: !demo.off,
+        nowPlaying: demo.off ? null : { name: 'A Holly Jolly Christmas', title: 'A Holly Jolly Christmas', artist: 'Burl Ives', cover: null, startedAt: start, durationSeconds: 133, lyrics: { version: 'demo', posMs: Date.now() - start } },
+        upNext: demo.off ? null : { title: 'Wizards in Winter' }, board: demo.off ? { kind: 'none', rows: [] } : board,
+        messages: [{ id: 1, text: 'Best display in town. The snow machine is a hit!' }, { id: 2, text: 'Merry Christmas from all of us!' }, { id: 3, text: 'My kids made us drive by three times.' }],
+        watching: 23, listening: 9,
+        nextStartMs: Date.now() + 42 * 60000 + 15000, hours: 'Tonight 5:30 PM – 10 PM', startText: '5:30 PM', endText: '10:00 PM', endMs: Date.now() + 2 * 3600000 + 14 * 60000, events: [], lastEventId: 0 };
+    };
+    addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'sp-display-demo') return;
+      demo = Object.assign(demo, e.data.demo || {});
+      custom = demo.custom && demo.custom.html ? demo.custom : null;
+      built = '';
+      take(make());
+    });
+    setInterval(() => {
+      const s = demo.settings || {};
+      if (demo.mode === 'JUKEBOX') { queue.push({ id: ++qid, t: songs[Math.floor(Math.random() * songs.length)] }); if (queue.length > 6) queue.shift(); }
+      else { const k = songs[Math.floor(Math.random() * songs.length)]; votes[k] += demo.mode === 'RACE' ? 5 : 1; }
+      take(make());
+    }, 3500);
+    take(make());
+    if (parent !== window) parent.postMessage({ type: 'sp-display-ready' }, location.origin);
+  } else poll();
+})();
+</script>
+</body>
+</html>

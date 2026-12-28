@@ -152,6 +152,16 @@ Scenario: The ShowPilot update banner opens the Updates page
   And the admin clicks "What's new & update"
   Then the admin sees "Pull the latest release of ShowPilot from GitHub"
 
+Scenario: News from ShowPilot shows on the Dashboard, and stays gone once dismissed
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And ShowPilot has news titled "Come say hello"
+  When the admin opens the Dashboard page
+  Then the admin sees "Come say hello"
+  When the admin clicks "Dismiss"
+  Then the admin does not see "Come say hello"
+  When the admin opens the Dashboard page
+  Then the admin does not see "Come say hello"
+
 Scenario: Logging out shows only the login page (new layout)
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   When the admin opens the Users page

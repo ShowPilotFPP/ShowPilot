@@ -18,7 +18,7 @@
   'use strict';
   const KNOWN = ['sp_seq_compact', 'sp_seq_flag_icons', 'sp_seq_hidden_cols', 'sp_seq_col_order',
     'sp-seq-col-widths-v3', 'sp_rail_pinned', 'sp_top_hide_psa', 'sp_showpilot_update_dismissed',
-    'sp_player_update_dismissed', 'sp_norm_match'];
+    'sp_player_update_dismissed', 'sp_news_dismissed', 'sp_norm_match'];
   let prefs = null;          // null until /me has been loaded
   let pending = {};
   let timer = null;

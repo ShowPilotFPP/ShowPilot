@@ -138,9 +138,9 @@ router.get('/me', requireAdmin, (req, res) => {
     rememberMe: !!req.user.remember_me,
     mustChangePassword: !!req.user.must_change_password,
     theme: req.user.theme || null,
-    // v0.33.208: 'new' (default) or 'classic', and whether the one-time
-    // layout notice has been dismissed.
-    adminLayout: req.user.admin_layout === 'classic' ? 'classic' : 'new',
+    // 'studio' (the new look, for everyone since beta.93) or 'classic'. The
+    // layout in between ('new' or empty in the database) is gone.
+    adminLayout: req.user.admin_layout === 'classic' ? 'classic' : 'studio',
     layoutNoticeSeen: req.user.layout_notice_seen === 1,
     // Cockpit tile layout; null = use the built-in default.
     cockpitLayout: (() => { try { const l = JSON.parse(req.user.cockpit_layout || 'null'); return Array.isArray(l) ? l : null; } catch (_) { return null; } })(),
@@ -190,7 +190,7 @@ const ALLOWED_THEMES = new Set([
 // Admin layout preference (v0.33.208+), per user like the theme.
 router.put('/me/layout', requireAdmin, (req, res) => {
   const { layout } = req.body || {};
-  if (layout !== 'new' && layout !== 'classic') {
+  if (layout !== 'new' && layout !== 'classic' && layout !== 'studio') {   // 'new': pages still open from before beta.93
     return res.status(400).json({ error: 'Invalid layout' });
   }
   require('../lib/db').setUserAdminLayout(req.user.id, layout);
@@ -289,6 +289,13 @@ router.post('/app-listing/check-in', requireAdmin, async (req, res) => {
 router.get('/install-count', requireAdmin, (req, res) => {
   try { res.json(require('../lib/install-count').status()); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// News from ShowPilot (lib/news.js): messages that apply to this install.
+router.get('/news', requireAdmin, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try { res.json({ messages: await require('../lib/news').current() }); }
+  catch (e) { res.json({ messages: [] }); }
 });
 
 router.put('/config', requireAdmin, (req, res) => {
@@ -398,6 +405,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'listener_timing_tip',
     'listener_beep_calibration',
     'player_tall_layout',
+    'player_auto_shrink',
     'debug_sync_probe',
     'debug_mic_measure',
     'debug_output_delay_comp',
@@ -447,6 +455,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'custom_triggers_when',
     'custom_triggers_viewer_gap_seconds',
     'custom_triggers_redirect_seconds',
+    'lyrics_enabled',
   ];
   const updates = {};
   for (const k of allowed) {
@@ -455,6 +464,7 @@ router.put('/config', requireAdmin, (req, res) => {
   require('../lib/visitor-messages').sanitizeSettings(updates);
   require('../lib/show-buttons').sanitizeSettings(updates);
   require('../lib/custom-triggers').sanitizeSettings(updates);
+  if ('lyrics_enabled' in updates) updates.lyrics_enabled = updates.lyrics_enabled ? 1 : 0;
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)
   if ('cooldown_unit' in updates) updates.cooldown_unit = updates.cooldown_unit === 'songs' ? 'songs' : 'minutes';
@@ -667,7 +677,11 @@ router.get('/sequences', requireAdmin, (req, res) => {
   const cd = require('../lib/cooldown');
   const cfg = getConfig();
   const catMap = cd.categoryMap(cfg);
+  // Which songs have lyrics (beta.36), for the Aa mark on the Sequences page.
+  let withLyrics = new Set();
+  try { require('../lib/lyrics'); withLyrics = new Set(db.prepare("SELECT LOWER(sequence_name) AS n FROM sequence_lyrics WHERE lines_json != '[]'").all().map(x => x.n)); } catch (_) {}
   for (const r of rows) {
+    r.has_lyrics = withLyrics.has(String(r.name).toLowerCase()) ? 1 : 0;
     const eff = cd.resolve(r, cfg, catMap);
     const st = cd.status(r, cfg, catMap);
     r.cooldown_own = cd.ownCooldown(r);
@@ -1175,6 +1189,165 @@ router.post('/show-buttons/test', requireAdmin, (req, res) => {
   res.json(r);
 });
 // Open viewer pages pick up added/edited/removed buttons straight away.
+// ---- Lyrics (v0.33.290-beta.1+, lib/lyrics.js, GitHub #139) ----
+// GET → { enabled, songs: [{ name, displayName, artist, lyrics|null }] }.
+router.get('/lyrics', requireAdmin, (req, res) => {
+  const cfg = getConfig();
+  // The automatic timing's last song (beta.37), so the list can say it's
+  // being timed, or timed and waiting to be checked and saved.
+  let autoJob = null;
+  try { const j = require('../lib/auto-lyrics').status().job; if (j) autoJob = { sequence: j.sequence, state: !j.finishedAt ? 'running' : j.result && !j.saved ? 'waiting' : j.error && j.error !== 'Stopped.' ? 'failed' : 'done' }; } catch (_) {}
+  res.json({ enabled: cfg.lyrics_enabled === 1, songs: require('../lib/lyrics').list(), autoJob });
+});
+// Upload one .xsq / .xtiming (raw body). ?name=<file name>[&sequence=<song>].
+// Without sequence the file is matched to a song by its name (or the audio
+// file named inside it). Only the words and times are kept.
+router.post('/lyrics/upload', requireAdmin, express.raw({ type: () => true, limit: '80mb' }), (req, res) => {
+  const name = String(req.query.name || 'upload.xsq').slice(0, 200);
+  if (!/\.(xsq|xtiming|xml)$/i.test(name)) return res.status(400).json({ error: 'Pick an xLights sequence (.xsq) or timing file (.xtiming).' });
+  const text = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+  if (!text) return res.status(400).json({ error: 'That file was empty.' });
+  const r = require('../lib/lyrics').importFile(name, text, req.query.sequence || null);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+// { sequence, selected: [track names] } — first is the main voice.
+router.post('/lyrics/tracks', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/lyrics').setSelection(b.sequence, b.selected);
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+router.post('/lyrics/delete', requireAdmin, (req, res) => {
+  res.json({ ok: true, deleted: require('../lib/lyrics').remove((req.body || {}).sequence) });
+});
+// The merged lines, for the admin preview.
+// ---- Show display (v0.33.290-beta.6+, lib/show-display.js) ----
+function displayOut(req) {
+  const sd = require('../lib/show-display');
+  const s = sd.settings();
+  const base = sd.publicUrl(req, getConfig());
+  return { showName: getConfig().show_name || '', settings: s, url: base + '/display' + (s.keyRequired && s.key ? '?key=' + encodeURIComponent(s.key) : ''), screenUrls: Object.fromEntries((s.screens || []).map(x => [x.id, base + '/display?key=' + encodeURIComponent(x.key)])), maxScreens: sd.MAX_SCREENS, base, hasBaseUrl: !!String(getConfig().public_base_url || '').trim(), defaults: sd.DEFAULTS, defaultSections: sd.defaultSections({}) };
+}
+router.get('/display', requireAdmin, (req, res) => res.json(displayOut(req)));
+router.put('/display', requireAdmin, (req, res) => {
+  require('../lib/show-display').save(req.body || {});
+  res.json(displayOut(req));
+});
+router.post('/display/key', requireAdmin, (req, res) => { require('../lib/show-display').makeKey(); res.json(displayOut(req)); });
+router.post('/display/screens/:id/key', requireAdmin, (req, res) => {
+  if (!require('../lib/show-display').screenKey(String(req.params.id))) return res.status(404).json({ error: 'No such screen.' });
+  res.json(displayOut(req));
+});
+router.post('/display/reset', requireAdmin, (req, res) => { require('../lib/show-display').reset(); res.json(displayOut(req)); });
+router.post('/display/background', requireAdmin, express.raw({ type: () => true, limit: '9mb' }), (req, res) => {
+  const r = require('../lib/show-display').setBackground(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+  if (r.error) return res.status(400).json(r);
+  res.json(displayOut(req));
+});
+router.delete('/display/background', requireAdmin, (req, res) => { require('../lib/show-display').clearBackground(); res.json(displayOut(req)); });
+// For the admin's preview (/display?demo=1 in a frame).
+router.get('/display/demo-qr.svg', requireAdmin, async (req, res) => {
+  try {
+    const svg = await QRCode.toString(require('../lib/show-display').publicUrl(req, getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
+  } catch (e) { res.status(500).end(); }
+});
+router.get('/display/background-file', requireAdmin, (req, res) => {
+  const f = require('../lib/show-display').backgroundFile();
+  if (!f) return res.status(404).end();
+  res.sendFile(f);
+});
+router.get('/display/setup-qr.svg', requireAdmin, async (req, res) => {
+  try {
+    const svg = await QRCode.toString(displayOut(req).url, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' });
+    res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
+  } catch (e) { res.status(500).json({ error: 'Could not make the QR code.' }); }
+});
+
+// Fix words (v0.33.290-beta.5+): { sequence, track, text, s?, e?, save? }.
+router.post('/lyrics/fix', requireAdmin, express.json({ limit: '1mb' }), (req, res) => {
+  const b = req.body || {};
+  const opts = { save: !!b.save };
+  if (Number.isFinite(Number(b.s)) && Number.isFinite(Number(b.e)) && b.s !== null && b.e !== null && b.s !== undefined) { opts.s = Number(b.s); opts.e = Number(b.e); }
+  const r = require('../lib/lyrics').fixWords(String(b.sequence || ''), String(b.track || ''), String(b.text || ''), opts);
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.post('/lyrics/restore', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/lyrics').restoreWords(String(b.sequence || ''), String(b.track || ''));
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.get('/lyrics/track', requireAdmin, (req, res) => {
+  const r = require('../lib/lyrics').trackLines(String(req.query.sequence || ''), String(req.query.track || ''));
+  if (!r) return res.status(404).json({ error: 'Not found.' });
+  res.json(r);
+});
+// A lyric track as an xLights timing file (beta.30+).
+router.get('/lyrics/xtiming', requireAdmin, (req, res) => {
+  const r = require('../lib/lyrics').xtiming(String(req.query.sequence || ''), String(req.query.track || ''));
+  if (!r) return res.status(404).json({ error: 'Not found.' });
+  res.set('Content-Disposition', 'attachment; filename="' + r.fileName.replace(/"/g, '') + '"; filename*=UTF-8\'\'' + encodeURIComponent(r.fileName));
+  res.type('application/xml').send(r.xml);
+});
+// The song's audio for the Lyrics page's preview (beta.22+): ShowPilot's
+// own copy (the Listen on Phone cache, with seeking), else straight from the
+// show player's audio daemon.
+router.get('/lyrics/audio', requireAdmin, (req, res) => {
+  const name = String(req.query.sequence || '');
+  const seq = db.prepare('SELECT name, media_name FROM sequences WHERE name = ? COLLATE NOCASE LIMIT 1').get(name);
+  if (!seq) return res.status(404).json({ error: 'No such song.' });
+  res.set('Cache-Control', 'private, no-store');
+  let f = null;
+  try { f = require('../lib/audio-cache').getCachedFileForSequence(seq.name); } catch (_) { f = null; }
+  if (f && f.path) { res.type(f.mimeType || 'audio/mpeg'); return res.sendFile(f.path); }
+  const cfg = getConfig();
+  if (!seq.media_name || !cfg.plugin_fpp_host) return res.status(404).json({ error: 'ShowPilot doesn’t have this song’s audio yet. It gets it when the show player shares audio for Listen on Phone.' });
+  const r = require('http').get({ hostname: cfg.plugin_fpp_host, port: cfg.audio_daemon_port || 8090, path: '/audio/' + encodeURIComponent(seq.media_name) }, (up) => {
+    if (up.statusCode !== 200) { up.resume(); if (!res.headersSent) res.status(404).json({ error: 'The show player didn’t send this song’s audio.' }); return; }
+    res.type(up.headers['content-type'] || 'audio/mpeg');
+    up.pipe(res);
+    res.on('close', () => up.destroy());
+  });
+  r.on('error', () => { if (!res.headersSent) res.status(503).json({ error: 'Couldn’t reach the show player for the audio.' }); });
+  r.setTimeout(8000, () => { r.destroy(); if (!res.headersSent) res.status(503).json({ error: 'The show player took too long to send the audio.' }); });
+});
+// Automatic lyric timing (beta.25+, lib/auto-lyrics.js): an add-on that
+// downloads its engine when asked, then times pasted lyrics to the song.
+router.get('/lyrics/auto', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').status()));
+router.post('/lyrics/auto/install', requireAdmin, async (req, res) => res.json(await require('../lib/auto-lyrics').installEngine()));
+router.post('/lyrics/auto/remove', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').removeEngine(); res.status(r.error ? 409 : 200).json(r); });
+router.post('/lyrics/auto/start', requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  const al = require('../lib/auto-lyrics');
+  if (al.batchStatus().batch && al.batchStatus().batch.running) return res.status(400).json({ error: 'A batch is running. Wait for it, or stop it.' });
+  const r = await al.start(String(b.sequence || ''), String(b.text || '').slice(0, 40000), { anchors: Array.isArray(b.anchors) ? b.anchors.slice(0, 2000) : null, source: b.source && typeof b.source === 'object' ? { track: String(b.source.track || '').slice(0, 200), artist: String(b.source.artist || '').slice(0, 200), timed: !!b.source.timed } : null });
+  res.status(r.error ? 400 : 200).json(r);
+});
+// Words from the lyrics database (beta.41), for the paste box and batches.
+router.post('/lyrics/auto/find', requireAdmin, async (req, res) => {
+  const r = await require('../lib/auto-lyrics').findWords(String((req.body || {}).sequence || ''));
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.post('/lyrics/auto/speed', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').setSpeed(String((req.body || {}).speed || '')); res.status(r.error ? 400 : 200).json(r); });
+router.get('/lyrics/auto/batch', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').batchStatus()));
+router.post('/lyrics/auto/batch', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/auto-lyrics').startBatch(Array.isArray(b.sequences) ? b.sequences.slice(0, 300) : null);
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.post('/lyrics/auto/batch/cancel', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').cancelBatch()));
+router.post('/lyrics/auto/batch/clear', requireAdmin, (req, res) => { const r = require('../lib/auto-lyrics').clearBatch(); res.status(r.error ? 400 : 200).json(r); });
+router.post('/lyrics/auto/cancel', requireAdmin, (req, res) => res.json(require('../lib/auto-lyrics').cancel()));
+router.post('/lyrics/auto/save', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const r = require('../lib/auto-lyrics').save(String(b.id || ''), Array.isArray(b.edits) ? b.edits.slice(0, 500) : null);
+  res.status(r.error ? 400 : 200).json(r);
+});
+router.get('/lyrics/lines', requireAdmin, (req, res) => {
+  res.json(require('../lib/lyrics').linesFor(String(req.query.sequence || '')) || { lines: [] });
+});
+
 // ---- Custom Triggers (v0.33.288-beta.9+, lib/custom-triggers.js) ----
 // GET → { triggers, actions, baseUrl, reserved }.
 router.get('/triggers', requireAdmin, (req, res) => {
@@ -1300,13 +1473,6 @@ router.get('/messages/preview', requireAdmin, (req, res) => {
 // The built-in word list, for the admin's "Reset to the built-in list" button.
 router.get('/messages/default-words', requireAdmin, (req, res) => {
   res.json({ words: require('../lib/visitor-messages').DEFAULT_FILTER_WORDS });
-});
-
-// Phone listeners per day for the Stats page (v0.33.249+): most at once and
-// how many different phones. ?from=&to= are YYYY-MM-DD (show time zone).
-router.get('/stats/listeners', requireAdmin, (req, res) => {
-  const L = require('../lib/listeners');
-  res.json({ today: L.todayStats(), days: L.byDay(req.query.from ? String(req.query.from) : '', req.query.to ? String(req.query.to) : '') });
 });
 
 router.get('/history', requireAdmin, (req, res) => {
@@ -1623,7 +1789,7 @@ function statsAudience(req, res) {
     }
     const countBySlot = (table, col) => db.prepare(`
       SELECT ${slot(col)} AS slot, COUNT(*) AS n FROM ${table}
-      WHERE ${col} >= ? AND ${col} < ? GROUP BY slot
+      WHERE ${table === 'jukebox_queue' ? 'by_admin = 0 AND ' : ''}${col} >= ? AND ${col} < ? GROUP BY slot
     `).all(startSql, endSql);
     for (const [kind, table, col] of [['requests', 'jukebox_queue', 'requested_at'], ['votes', 'vote_log', 'voted_at']]) {
       for (const r of countBySlot(table, col)) {
@@ -1648,7 +1814,7 @@ function statsAudience(req, res) {
         SELECT COUNT(*) AS visits, COUNT(DISTINCT visitor_id) AS uniques
         FROM viewer_visits WHERE confirmed IS NOT 0 AND visited_at >= ? AND visited_at < ?
       `).get(a, z);
-      const requests = db.prepare(`SELECT COUNT(*) AS n FROM jukebox_queue WHERE requested_at >= ? AND requested_at < ?`).get(a, z).n;
+      const requests = db.prepare(`SELECT COUNT(*) AS n FROM jukebox_queue WHERE by_admin = 0 AND requested_at >= ? AND requested_at < ?`).get(a, z).n;
       const votes = db.prepare(`SELECT COUNT(*) AS n FROM vote_log WHERE voted_at >= ? AND voted_at < ?`).get(a, z).n;
       return { uniques: v.uniques, visits: v.visits, requests, votes };
     };
@@ -2788,7 +2954,7 @@ function statsSequences(req, res) {
   const requestsReceived = db.prepare(`
     SELECT sequence_name, COUNT(*) AS requests_received
     FROM jukebox_queue
-    WHERE 1=1${reqDateClause}
+    WHERE by_admin = 0${reqDateClause}
     GROUP BY sequence_name
   `).all(...reqParams);
   const requestsMap = {};
@@ -2831,6 +2997,24 @@ function statsRange(from, to) {
     end: to && STATS_DATE_RE.test(to) ? statsSqlUtc(statsDayStart(to, tz, 1)) : null,
   };
 }
+// Stats → Listeners (lib/listen-visits.js): one night, with who's listening
+// now when it's tonight. ?night=YYYY-MM-DD (none = tonight)&against=year|week|none
+router.get('/stats/listening', requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(require('../lib/listen-visits').night(String(req.query.night || ''), String(req.query.against || 'none')));
+});
+// ?span=night|month|all&night=
+router.get('/stats/listening/songs', requireAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ songs: require('../lib/listen-visits').songs(String(req.query.span || 'month'), String(req.query.night || '')) });
+});
+// How many requests and votes went through, and why the others didn't
+// (lib/pick-outcomes.js), for the From/To range.
+router.get('/stats/outcomes', requireAdmin, (req, res) => {
+  const day = (v) => (v && STATS_DATE_RE.test(String(v)) ? String(v) : '');
+  res.set('Cache-Control', 'no-store');
+  res.json(require('../lib/pick-outcomes').summary(statsRange(day(req.query.from), day(req.query.to))));
+});
 // "Export all stats": a zip of CSVs for the From/To range. The song table,
 // visitor charts and listener table come from the same handlers as the page
 // (with the page's chart settings passed along), so the numbers match.
@@ -2855,6 +3039,8 @@ router.get('/stats/export.zip', requireAdmin, (req, res) => {
     const files = extra.exportFiles({
       range: statsRange(from, to), from: audience.from, to: audience.to,
       songs, audience, listeners: L.byDay(from || audience.from, to || audience.to),
+      outcomes: require('../lib/pick-outcomes').summary(statsRange(from, to)),
+      visits: require('../lib/listen-visits').exportRows(statsRange(from, to)),
     });
     const buf = extra.zip(files);
     res.set('Content-Type', 'application/zip');
@@ -2927,6 +3113,7 @@ router.post('/stats/reset/play-history', requireAdmin, (req, res) => {
 router.post('/stats/reset/votes', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM votes`).run();
   db.prepare(`DELETE FROM vote_log`).run();
+  require('../lib/pick-outcomes').reset('vote');
   // Reset round counter so a fresh round starts cleanly
   const cfg = getConfig();
   updateConfig({ current_voting_round: (cfg.current_voting_round || 0) + 1 });
@@ -2937,6 +3124,7 @@ router.post('/stats/reset/votes', requireAdmin, (req, res) => {
 
 router.post('/stats/reset/queue', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM jukebox_queue`).run();
+  require('../lib/pick-outcomes').reset('request');
   const io = req.app.get('io');
   if (io) io.emit('queueUpdated');
   res.json({ ok: true });
@@ -2947,6 +3135,7 @@ router.post('/stats/reset/all', requireAdmin, (req, res) => {
   db.prepare(`DELETE FROM votes`).run();
   db.prepare(`DELETE FROM vote_log`).run();
   db.prepare(`DELETE FROM jukebox_queue`).run();
+  require('../lib/pick-outcomes').reset();
   db.prepare(`UPDATE sequences SET last_played_at = NULL, plays_since_hidden = 0`).run();
   const cfg = getConfig();
   updateConfig({ current_voting_round: (cfg.current_voting_round || 0) + 1 });

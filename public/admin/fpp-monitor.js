@@ -22,10 +22,68 @@
   // What the show player calls itself ('FPP' unless it says otherwise in its
   // status reports); used everywhere the page would say "FPP".
   let sysName = 'FPP';
+  // The whole admin page uses the show player's own name (v0.33.290-beta.55+):
+  // a player that calls itself e.g. 'SPP' makes every "FPP" the page shows
+  // (labels, help, the FPP plugin, FPP commands) say "SPP" too. Remembered
+  // in this browser so the page is right before the first report arrives.
+  let pageName = 'FPP', observer = null;
+  const SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
+  function skipNode(el) {
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (SKIP[e.tagName] || e.isContentEditable || (e.classList && (e.classList.contains('monaco-editor') || e.hasAttribute('data-keep-fpp')))) return true;
+    }
+    return false;
+  }
+  function relabelIn(root) {
+    if (pageName === 'FPP' || !root) return;
+    const re = /\bFPP(D?)\b/g;
+    const fix = (t) => t.replace(re, (m, d) => pageName + (d ? 'D' : ''));
+    if (root.nodeType === 3) {
+      if (re.test(root.nodeValue) && !skipNode(root.parentElement)) root.nodeValue = fix(root.nodeValue);
+      re.lastIndex = 0;
+      return;
+    }
+    if (root.nodeType !== 1 || skipNode(root)) return;
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.nodeValue.indexOf('FPP') >= 0) hits.push(n); }
+    hits.forEach((n) => { if (!skipNode(n.parentElement)) n.nodeValue = fix(n.nodeValue); });
+    const withAttr = [root].concat(Array.from(root.querySelectorAll('[title],[placeholder],[aria-label]')));
+    withAttr.forEach((e) => {
+      if (skipNode(e)) return;
+      ['title', 'placeholder', 'aria-label'].forEach((a) => {
+        const v = e.getAttribute && e.getAttribute(a);
+        if (v && v.indexOf('FPP') >= 0) e.setAttribute(a, fix(v));
+      });
+    });
+  }
+  function usePageName(name) {
+    if (name === pageName) return;
+    pageName = name;
+    try { localStorage.setItem('sp_player_name', name); } catch (_) {}
+    window.SPPlayerName = name;
+    if (name === 'FPP') { if (observer) { observer.disconnect(); observer = null; } return; }
+    const start = () => {
+      relabelIn(document.body);
+      if (observer || !window.MutationObserver) return;
+      observer = new MutationObserver((list) => {
+        list.forEach((m) => {
+          if (m.type === 'characterData') relabelIn(m.target);
+          else if (m.type === 'attributes') relabelIn(m.target);
+          else m.addedNodes.forEach((n) => relabelIn(n));
+        });
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
+    };
+    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+  }
+  window.SPPlayerName = 'FPP';
+  try { const saved = localStorage.getItem('sp_player_name'); if (saved && /^[A-Za-z0-9][\w .-]{0,15}$/.test(saved)) usePageName(saved); } catch (_) {}
   function setName(n) {
     const name = (typeof n === 'string' && n.trim()) || 'FPP';
     const changed = name !== sysName;
     sysName = name;
+    usePageName(name);
     const title = name + ' Monitor';
     const tab = document.querySelector('.tab-btn[data-tab="fpp"]');
     if (tab && tab.textContent !== title) tab.textContent = title;
@@ -472,7 +530,7 @@
   function dashboard(s) {
     const el = $('fppDashCard');
     if (!el) return;
-    if (s) setName(s.systemName);
+    if (s && s.reporting) setName(s.systemName);
     if (!s || !s.reporting) { el.style.display = 'none'; return; }
     ensureStyle();
     const hv = visibleHealth(s.health);

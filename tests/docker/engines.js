@@ -1,0 +1,50 @@
+'use strict';
+// Runs in /app of the NEW image: everything that depends on the base image.
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { execFileSync, spawnSync } = require('child_process');
+const { createRequire } = require('module');
+const need = createRequire(path.join(process.cwd(), 'server.js'));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const must = (ok, what) => { if (!ok) throw new Error(what); console.log('ok:', what); };
+(async () => {
+  must(process.getuid() === 1000, 'runs as user 1000');
+  must(process.report.getReport().header.glibcVersionRuntime, 'regular (glibc) Linux');
+  const tools = await need('./lib/audio-normalizer').checkTools();
+  must(tools.ok && Object.values(tools.encoders).every(Boolean), 'ffmpeg with every audio format');
+  must(spawnSync('pgrep', ['-f', 'server.js']).status === 0, 'pgrep finds the server');
+  must(spawnSync('wget', ['-q', '-O', '/dev/null', 'https://github.com']).status === 0, 'system certificates');
+  must(execFileSync('date', ['+%Z'], { env: { ...process.env, TZ: 'America/Chicago' } }).toString().trim().startsWith('C'), 'time zones');
+  const cf = need('./lib/cloudflared'), r = await cf.install();
+  must(r.ok, 'cloudflared downloads');
+  must(/cloudflared version/.test(execFileSync('data/bin/cloudflared', ['--version']).toString()), 'cloudflared runs');
+
+  const tts = need('./lib/tts-engines');
+  must(tts.kokoroStatus().ready, 'voice installed by the old image is still there');
+  const text = 'Welcome to our show tonight. The snow is falling on the houses. The children sing beside the tree. Merry Christmas everybody.';
+  const wav = path.join(process.cwd(), 'data', 'check-voice.wav');
+  const t0 = Date.now();
+  const { engine } = await tts.synthesize('kokoro', text, {}, wav);
+  must(/native/.test(engine) && !/wasm/.test(engine), `fast voice engine (${engine}, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+
+  if (!process.env.CHECK_LYRICS) return;
+  const mp3 = wav + '.mp3';
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-ar', '44100', '-ac', '2', mp3]);
+  const buf = fs.readFileSync(mp3); fs.rmSync(mp3); fs.rmSync(wav);
+  need('./lib/audio-cache').storeUploadedFile(buf, crypto.createHash('sha256').update(buf).digest('hex'), 'check-lyrics.mp3', 'audio/mpeg');
+  const { db } = need('./lib/db');
+  db.prepare("INSERT INTO sequences (name, display_name, media_name) VALUES ('Lyrics check', 'Lyrics check', 'check-lyrics.mp3')").run();
+  const al = need('./lib/auto-lyrics');
+  must(!al.status().blocker, 'lyrics allowed here' + (al.status().blocker ? ': ' + al.status().blocker : ''));
+  al.setSpeed('fast');
+  const started = await al.installEngine();
+  if (started.error) throw new Error(started.error);
+  while (al.status().install.running) await wait(1000);
+  must(al.status().installed, 'lyrics engine installs ' + (al.status().install.error || ''));
+  const j = await al.start('Lyrics check', text.replace(/\. /g, '.\n'));
+  if (j.error) throw new Error(j.error);
+  while (!al.status().job.finishedAt) await wait(1000);
+  const job = al.status().job;
+  if (job.error) throw new Error('lyrics: ' + job.error);
+  console.log('lyrics result:', JSON.stringify(job.result).slice(0, 700));
+  must(job.result, 'lyrics timed a song');
+})().then(() => { console.log('ENGINE CHECK PASSED'); process.exit(0); }, e => { console.error('ENGINE CHECK FAILED:', e.message); process.exit(1); });

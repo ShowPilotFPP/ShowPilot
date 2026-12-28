@@ -34,6 +34,7 @@ Some of the most used:
 | `{NOW_PLAYING}` | The song playing now. |
 | `{NOW_PLAYING_ARTIST}`, `{NOW_PLAYING_IMAGE}` | Its artist and cover art. |
 | `{NOW_PLAYING_TIMER}` | Time left in the song. |
+| `{COUNTDOWN 18:00-22:00}` | Counts down to the show every day at the first time, and says "The show is on!" until the second (leave it off for no end). `{COUNTDOWN 2026-12-24T18:00}` counts to one date. Show time zone. Style it with `.sp-countdown`, `.sp-countdown-title`, `.sp-countdown-time` and `.sp-countdown-live`. |
 | `{NOW_PLAYING_PROGRESS}` | A progress bar with the time left. |
 | `{NEXT_PLAYLIST}` | The song up next. |
 | `{PLAYLISTS}` | The song list, with vote or request buttons depending on the mode. |
@@ -53,6 +54,7 @@ Some placeholders go *inside an opening tag* and make that part of the page appe
   {PLAYLISTS}
 </div>
 <div {after-hours-message}>The show starts at 6 PM!</div>
+<div {after-hours-message}>{COUNTDOWN 18:00-22:00}</div>
 ```
 
 There are ones for Voting, Jukebox, Race, the access code, visitor messages, show buttons and "show is off".

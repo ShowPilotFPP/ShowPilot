@@ -170,6 +170,7 @@ app.use('/api/plugin', require('./routes/plugin'));
 // Home Assistant (v0.33.288-beta.22+, lib/integrations.js): status and the
 // live viewer page, with keys of its own (Settings → Home Assistant).
 app.use('/api/integration', require('./lib/integrations').router());
+app.use('/api/admin/virtual', adminRouter.requireAdmin, require('./lib/virtual-show').adminRouter());
 app.use('/api/admin/integrations', adminRouter.requireAdmin, require('./lib/integrations').adminRouter());
 
 // Admin API (mount BEFORE /api/viewer to avoid prefix collisions).
@@ -223,6 +224,46 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
   res.type('audio/mpeg');
   res.sendFile(f);
 });
+// Show display (v0.33.290-beta.6+, lib/show-display.js): state for the
+// full-screen /display page, its QR code and background picture. A key in
+// the address when the owner requires one. Not a viewer: nothing here is
+// counted or can vote.
+{
+  const sd = require('./lib/show-display');
+  const QRCode = require('qrcode');
+  const r = express.Router();
+  r.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Robots-Tag', 'noindex');
+    const s = sd.settings();
+    if (!s.enabled) return res.status(404).json({ error: 'The show display is off.', off: true });
+    const screen = sd.screenOf(req, s);
+    if (screen === false) return res.status(403).json({ error: 'This screen needs the display link with its key.', needsKey: true });
+    req.sdSettings = s;
+    req.sdScreen = screen;
+    next();
+  });
+  r.get('/state', (req, res) => res.json(sd.state(req, req.query.since, req.sdScreen)));
+  // The owner's own layout (beta.20+), fetched when state's layoutRev changes.
+  r.get('/layout', (req, res) => res.json(sd.layout(req.sdScreen)));
+  // The playing song's lyric lines (beta.38), fetched when its version changes.
+  r.get('/lyrics', (req, res) => { const d = sd.lyricLines(req.query.name); if (!d) return res.status(404).json({ error: 'No lyrics.' }); res.json(d); });
+  r.get('/qr.svg', async (req, res) => {
+    try {
+      const svg = await QRCode.toString(sd.publicUrl(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+      res.type('image/svg+xml').send(svg);
+    } catch (e) { res.status(500).end(); }
+  });
+  r.get('/background', (req, res) => {
+    const f = sd.backgroundFile();
+    if (!f) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.sendFile(f);
+  });
+  app.use('/api/display', r);
+}
+// Virtual show (lib/virtual-show.js): the lights drawn on a page of their own.
+app.use('/api/virtual', require('./lib/virtual-show').publicRouter());
 app.use('/api', require('./routes/viewer'));
 
 // ============================================================
@@ -720,6 +761,26 @@ async function serveViewerPage(req, res) {
   }
 }
 app.get('/', serveViewerPage);
+// Show display (v0.33.290-beta.6+): the page itself; it asks /api/display/state
+// whether it's on and whether its key is right.
+app.get('/display', (req, res) => {
+  // Shown in a frame on another site (beta.91, GitHub #157): only when the
+  // owner turned it on and listed the sites. This page only; every other
+  // page keeps X-Frame-Options: SAMEORIGIN.
+  try {
+    const fh = require('./lib/show-display').frameHeaders();
+    if (fh) { res.removeHeader('X-Frame-Options'); res.set('Content-Security-Policy', fh.csp); }
+  } catch (_) { /* keep the default */ }
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.sendFile(path.join(__dirname, 'public', 'display.html'));
+});
+// Virtual show: the page itself; /api/virtual/state decides who may watch.
+app.get('/virtual', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  res.sendFile(path.join(__dirname, 'public', 'virtual.html'));
+});
 // Admin preview (v0.33.288-beta.21+, GitHub #127): its own address, only for
 // signed-in admins; anyone else goes to the normal page. The show's normal
 // address always shows the live template, admins included.
@@ -909,6 +970,9 @@ app.get('/health', (req, res) => {
   res.status(connected ? 200 : 503).json({ ok: connected, version: pkg.version, showPlayerConnected: connected });
 });
 
+// Anything nothing above answered. Keep this last.
+app.use(require('./lib/not-found').handler);
+
 // ============================================================
 // Socket.IO
 // ============================================================
@@ -951,12 +1015,22 @@ server.listen(config.port, config.host, () => {
   console.log(`Viewer page:     http://${config.host}:${config.port}/`);
   console.log(`Admin:           http://${config.host}:${config.port}/admin/`);
 
+  // Windows install: tell the launcher this version started, so it keeps it.
+  if (process.env.SHOWPILOT_LAUNCHER === '1') {
+    const record = () => require('./lib/windows-update').recordResult(require('./lib/db'));
+    record();
+    process.on('message', (m) => { if (m && m.type === 'update-result') record(); });
+    if (process.send) process.send({ type: 'ready' });
+  }
+
   // Start audio position relay — connects to daemon WebSocket on FPP Pi
   // and fans FPP's live playback position to all viewer phones via Socket.io.
   // Phones use this to keep their audio in sync with the show speakers.
   try {
     const { getConfig } = require('./lib/db');
     require('./lib/audio-position-relay').start(io, getConfig);
+    // Hosted only: the plugin dials in for live position (no-op otherwise).
+    require('./lib/plugin-link').attach(server, getConfig);
   } catch (err) {
     console.error('[audio-position-relay] failed to start:', err.message);
   }
@@ -997,6 +1071,12 @@ function gracefulExit(signal, code) {
 }
 process.on('SIGTERM', () => gracefulExit('SIGTERM', 0));
 process.on('SIGINT',  () => gracefulExit('SIGINT',  0));
+// Windows has no SIGTERM: the launcher asks instead, and if the launcher
+// itself is gone, don't stay behind holding the port.
+if (process.env.SHOWPILOT_LAUNCHER === '1') {
+  process.on('message', (m) => { if (m && m.type === 'shutdown') gracefulExit('shutdown', 0); });
+  process.on('disconnect', () => gracefulExit('disconnect', 0));
+}
 // Synchronous-only on 'exit' — can't delay or do anything async here.
 // shutdownHook is async-shaped but its only effect (kill -TERM) is sync.
 process.on('exit', () => {

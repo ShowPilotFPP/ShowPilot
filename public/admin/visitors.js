@@ -23,6 +23,7 @@
   let hours = 6;
   let onlyActive = true;
   let query = '';
+  let country = null;       // country code picked in the summary ('' = unknown), null = all
   let openForm = null;      // visitor key (or 'ip:<ip>') with its block form open
   let openActivity = null;  // same, with its activity list open
   let activity = {};        // that key → rows
@@ -70,11 +71,37 @@
     const parts = Object.keys(WORD).filter(k => c[k]).map(k => c[k] + ' ' + WORD[k][c[k] === 1 ? 0 : 1]);
     return parts.length ? parts.join(' · ') : 'viewing only';
   }
+
+  // Country flags. Windows has no flag emoji (it shows the two letters), so
+  // the flags come from a small font shipped with ShowPilot.
+  let regionNames = null;
+  try { regionNames = new Intl.DisplayNames(undefined, { type: 'region' }); } catch (_) { regionNames = null; }
+  function countryName(code) {
+    if (!code) return 'Unknown';
+    try { return (regionNames && regionNames.of(code)) || code; } catch (_) { return code; }
+  }
+  function flag(code) {
+    if (!/^[A-Z]{2}$/.test(code || '')) return null;
+    const name = countryName(code);
+    return h('span', { class: 'vis-flag', role: 'img', title: name, 'aria-label': name },
+      String.fromCodePoint(...[...code].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)));
+  }
+  function countryOf(ip) { return (data && data.countries && data.countries[ip]) || ''; }
+  // "🇺🇸 1.2.3.4, 🇨🇦 5.6.7.8"
+  function ipList(ips) {
+    return ips.flatMap((ip, i) => { const f = flag(countryOf(ip)); return [i ? ', ' : null, f, (f ? ' ' : '') + ip]; });
+  }
   function rowKey(v) { return v.key || ('ip:' + (v.ips[0] || '')); }
 
   function css() {
     if ($('visStyle')) return;
     document.head.appendChild(h('style', { id: 'visStyle' }, `
+@font-face { font-family: 'SP Flags'; src: url('/vendor/TwemojiCountryFlags.woff2') format('woff2'); unicode-range: U+1F1E6-1F1FF; font-display: swap; }
+#visRoot .vis-flag { font-family: 'SP Flags', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-size: 1.1em; cursor: help; }
+#visRoot .vis-countries { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 0.8rem; }
+#visRoot .vis-countries button { font-size: 0.82rem; padding: 0.25rem 0.65rem; border-radius: 99px; font-weight: normal; }
+#visRoot .vis-countries button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#visRoot .vis-countries .vis-flag { cursor: inherit; }
 #visRoot .vis-bar { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin: 0 0 0.8rem; }
 #visRoot .vis-bar input[type=text] { flex: 1; min-width: 180px; width: auto; }
 #visRoot .vis-bar select { width: auto; }
@@ -118,12 +145,13 @@
         h('b', {}, 'Whole page'), ' also stops the page and its audio. A blocked visitor just sees “That isn’t available right now.”'),
       h('div', { class: 'vis-note', id: 'visNote', role: 'status', 'aria-live': 'polite', hidden: true }),
       h('div', { class: 'vis-bar' },
-        h('input', { type: 'text', id: 'visSearch', placeholder: 'Find a visitor ID, IP, song or message', 'aria-label': 'Find a visitor', oninput: (e) => { query = e.target.value.trim().toLowerCase(); renderList(); } }),
+        h('input', { type: 'text', id: 'visSearch', placeholder: 'Find a visitor ID, IP, country, song or message', 'aria-label': 'Find a visitor', oninput: (e) => { query = e.target.value.trim().toLowerCase(); renderList(); } }),
         h('select', { id: 'visHours', 'aria-label': 'Time range', onchange: (e) => { hours = Number(e.target.value); load(); } },
           [1, 3, 6, 24, 72].map(n => h('option', { value: n, selected: n === hours }, n === 1 ? 'Last hour' : 'Last ' + n + ' hours'))),
         h('label', { style: 'margin:0;display:inline-flex;gap:0.35rem;align-items:center;font-weight:normal;' },
           h('input', { type: 'checkbox', id: 'visOnlyActive', checked: onlyActive, onchange: (e) => { onlyActive = e.target.checked; renderList(); } }),
           'Only visitors who did something')),
+      h('div', { class: 'vis-countries', id: 'visCountries', role: 'group', 'aria-label': 'Countries', hidden: true }),
       h('div', { class: 'vis-list', id: 'visList' })));
     root.appendChild(h('div', { class: 'card' },
       h('h2', { style: 'margin-top:0;' }, 'Blocked'),
@@ -197,13 +225,37 @@
 
   function matches(v) {
     if (onlyActive && !v.actions && !v.blocked) return false;
+    if (country !== null && !(v.ips.length ? v.ips : ['']).some(ip => countryOf(ip) === country)) return false;
     if (!query) return true;
-    return [v.id, ...v.ips, v.lastDetail || '', v.ua || ''].some(s => String(s).toLowerCase().includes(query));
+    return [v.id, ...v.ips, ...v.ips.map(ip => countryOf(ip) && countryName(countryOf(ip))), v.lastDetail || '', v.ua || ''].some(s => String(s).toLowerCase().includes(query));
+  }
+
+  // Where the visitors are: one button per country, busiest first. Pressing
+  // one lists only its visitors; pressing it again lists everyone.
+  function renderCountries() {
+    const box = $('visCountries');
+    if (!box) return;
+    const all = data.byCountry || [];
+    const some = all.filter(c => c.actions || !onlyActive);
+    if (country !== null && !some.some(c => c.code === country)) country = null;
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.code : null;
+    box.textContent = '';
+    box.hidden = !some.some(c => c.code);
+    if (box.hidden) return;
+    for (const c of some) {
+      const b = h('button', { type: 'button', class: 'secondary', 'data-code': c.code || 'none', 'aria-pressed': String(country === c.code),
+        title: c.code ? '' : 'Home network addresses, and addresses no country is known for',
+        onclick: () => { country = country === c.code ? null : c.code; forceList(); } },
+        flag(c.code), (c.code ? ' ' : '') + countryName(c.code) + ' · ' + c.visitors + (c.visitors === 1 ? ' visitor' : ' visitors') + ', ' + c.actions + (c.actions === 1 ? ' action' : ' actions'));
+      box.appendChild(b);
+      if (focused === b.dataset.code) b.focus();
+    }
   }
 
   function renderList() {
     const list = $('visList');
     if (!list || !data) return;
+    renderCountries();
     // Don't rebuild under an open block form (it would lose what was picked).
     if (openForm && list.querySelector('.vis-form')) return;
     const rows = data.visitors.filter(matches);
@@ -222,7 +274,7 @@
       h('div', { class: 'vis-top' },
         h('div', { class: 'vis-who' },
           h('div', {}, v.id ? h('span', { class: 'vis-id' }, v.id) : h('span', { class: 'muted' }, 'No visitor ID'),
-            h('span', { class: 'vis-meta' }, '  ·  ' + (v.ips.join(', ') || 'no IP') + '  ·  ' + ago(v.last))),
+            h('span', { class: 'vis-meta' }, '  ·  ', v.ips.length ? ipList(v.ips) : 'no IP', '  ·  ' + ago(v.last))),
           h('div', { class: 'vis-meta' }, counts(v.counts) + (v.lastDetail ? '  ·  last: “' + v.lastDetail + '”' : '')),
           b ? h('span', { class: 'vis-tag bad' }, (b.source === 'auto' ? 'Auto-blocked' : 'Blocked') + (b.kind === 'ip' ? ' (IP)' : '') + (b.scope === 'page' ? ', whole page' : '') + ', ' + until(b)) : null,
           v.turnedAway ? h('span', { class: 'vis-tag bad' }, v.turnedAway + ' turned away') : null,
@@ -289,7 +341,7 @@
     for (const a of rows) {
       box.appendChild(h('div', { class: a.outcome === 'ok' ? '' : 'bad' },
         clock(a.at_ms) + '  ' + (a.action === 'page' ? 'opened the page' : (WORD[a.action] || [a.action])[0]) +
-        (a.detail ? ': “' + a.detail + '”' : '') + (a.ip ? '  (' + a.ip + ')' : '') +
+        (a.detail ? ': “' + a.detail + '”' : '') + (a.ip ? '  (' : ''), a.ip ? flag(a.country) : null, (a.ip ? (a.country ? ' ' : '') + a.ip + ')' : '') +
         (a.outcome === 'blocked' ? '  turned away' : a.outcome === 'auto-blocked' ? '  spam guard blocked' : '')));
     }
     return box;
@@ -305,7 +357,7 @@
       box.appendChild(h('div', { class: 'vis-row' + (b.expired ? '' : ' vis-blocked'), style: b.expired ? 'opacity:0.6;' : '' },
         h('div', { class: 'vis-top' },
           h('div', { class: 'vis-who' },
-            h('div', {}, h('span', { class: 'vis-id' }, b.value), h('span', { class: 'vis-meta' }, '  ·  ' + (b.kind === 'ip' ? 'IP' : 'visitor ID') + '  ·  ' + (b.scope === 'page' ? 'whole page' : 'actions only'))),
+            h('div', {}, b.kind === 'ip' ? flag(countryOf(b.value.split('/')[0])) : null, b.kind === 'ip' && countryOf(b.value.split('/')[0]) ? ' ' : null, h('span', { class: 'vis-id' }, b.value), h('span', { class: 'vis-meta' }, '  ·  ' + (b.kind === 'ip' ? 'IP' : 'visitor ID') + '  ·  ' + (b.scope === 'page' ? 'whole page' : 'actions only'))),
             h('div', { class: 'vis-meta' },
               (b.expired ? 'Ended ' + ago(b.until) : (b.source === 'auto' ? 'Spam guard, ' : '') + until(b)) +
               (b.reason ? '  ·  ' + b.reason : '') + (b.hits ? '  ·  turned away ' + b.hits + ' time' + (b.hits === 1 ? '' : 's') : ''))),

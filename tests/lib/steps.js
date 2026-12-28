@@ -148,6 +148,10 @@ async function openPhone(ctx, phone, how = '') {
   if (adminPhones(ctx).has(String(phone))) await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
   const page = await c.newPage();
   page.on('pageerror', e => ctx.pageErrors.push(`phone ${phone}: ${e.message}`));
+  // What the page logs, for steps that check the player did something.
+  ctx.phoneLogs = ctx.phoneLogs || {};
+  ctx.phoneLogs[phone] = [];
+  page.on('console', m => { const a = ctx.phoneLogs[phone]; a.push(m.text()); if (a.length > 500) a.shift(); });
   ctx.pages.set('phone ' + phone, page);
   // A page whose script hangs never finishes loading; later steps say
   // whether that was expected ("... is frozen") or not ("... responds").
@@ -191,7 +195,7 @@ async function openAdmin(ctx, section) {
     page.on('pageerror', e => ctx.pageErrors.push(`admin: ${e.message}`));
     ctx.pages.set('admin', page);
   }
-  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users' };
+  const map = { dashboard: 'dashboard', 'fpp monitor': 'fpp', sequences: 'sequences', psas: 'psas', triggers: 'triggers', lyrics: 'lyrics', visitors: 'visitors', 'viewer page': 'viewer', queue: 'queue', stats: 'stats', settings: 'settings', tools: 'tools', users: 'users', messages: 'messages', plugin: 'plugin', 'show display': 'display', 'virtual show': 'virtual' };
   const key = map[section.toLowerCase()];
   assert(key, `unknown admin page "${section}"`);
   await page.goto(ctx.sp.base + '/admin/?section=' + key);
@@ -285,13 +289,26 @@ const STEPS = [
       const has = (st.sequences || []).some((x) => x.name === name);
       assert(not ? !has : has, not ? `"${name}" is on the viewer page` : `"${name}" is not on the viewer page`);
     }) },
+  { doc: 'the Sequences page marks "A" as having lyrics | as having no lyrics   (the Aa mark)',
+    re: new RegExp(`^the sequences page marks ${q} as having (no )?lyrics$`, 'i'),
+    fn: async (ctx, name, no) => {
+      const page = await openAdmin(ctx, 'sequences');
+      await eventually(async () => {
+        const v = await page.evaluate((n) => {
+          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code, code.sps-file') || {}).textContent === n);
+          const b = row && row.querySelector('.seq-lyr');
+          return b && b.offsetParent ? b.dataset.lyrics : null;
+        }, name);
+        assert(v === (no ? 'no' : 'yes'), `"${name}" lyrics mark: ${v}`);
+      });
+    } },
   { doc: 'the Sequences page marks "A" as lead-in or lead-out   (blue status dot)',
     re: new RegExp(`^the sequences page marks ${q} as lead-in or lead-out$`, 'i'),
     fn: async (ctx, name) => {
       const page = await openAdmin(ctx, 'sequences');
       await eventually(async () => {
         const cls = await page.evaluate((n) => {
-          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code') || {}).textContent === n);
+          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code, code.sps-file') || {}).textContent === n);
           const dot = row && row.querySelector('.seq-dot');
           return dot ? dot.className + ' | ' + dot.getAttribute('aria-label') : null;
         }, name);
@@ -400,6 +417,26 @@ const STEPS = [
       await adminOk(ctx, 'POST', `/templates/${id}/draft`, body);
       await adminOk(ctx, 'POST', `/templates/${id}/commit`);
     } },
+  { doc: 'the viewer page is built from a Countdown block shown only after hours   (Visual Designer, counting to a far-off date)',
+    re: /^the viewer page is built from a Countdown block shown only after hours$/i,
+    fn: async (ctx) => {
+      const id = ctx.sp.db.prepare('SELECT id FROM viewer_page_templates WHERE is_active = 1').get().id;
+      await adminOk(ctx, 'POST', `/templates/${id}/draft`, { mode: 'blocks', settings: {}, blocks: [{ type: 'nowPlaying', props: {} }, { type: 'countdown', props: { countTo: 'date', date: '2099-01-01T18:00', showWhen: 'viewerControlOff' } }] });
+      await adminOk(ctx, 'POST', `/templates/${id}/commit`);
+    } },
+  { doc: 'phone 1 sees the countdown counting down | does not see the countdown',
+    re: /^phone (\w+) (sees the countdown counting down|does not see the countdown)$/i,
+    fn: async (ctx, phone, what) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).evaluate(() => {
+        const el = document.querySelector('[data-showpilot-countdown]');
+        if (!el) return null;
+        const t = el.querySelector('[data-showpilot-countdown-time]');
+        return { shown: el.getClientRects().length > 0 && !el.closest('[hidden]'), time: t ? t.textContent.trim() : '' };
+      });
+      assert(r, 'the page has no countdown');
+      if (/sees/i.test(what)) assert(r.shown && /^\d+d \d+h \d\dm$/.test(r.time), `countdown shown: ${r.shown}, it says "${r.time}"`);
+      else assert(!r.shown, 'the countdown is showing');
+    }) },
   { doc: 'phones must be within N miles to vote or request',
     re: /^phones must be within ([\d.]+) miles? to vote or request$/i,
     fn: async (ctx, mi) => { await adminOk(ctx, 'PUT', '/config', { check_viewer_present: 1, viewer_present_mode: 'GPS', show_latitude: SHOW.lat, show_longitude: SHOW.lng, check_radius_miles: Number(mi) }); } },
@@ -438,6 +475,139 @@ const STEPS = [
       assert(r.status === 200, `viewer problems → HTTP ${r.status}`);
       assert(body.includes(text), `the viewer problems don't include "${text}":\n${body.slice(0, 600)}`);
     } },
+
+  { doc: 'the viewer problems count N of "text"   (a line of Settings → Debug → Viewer problems)',
+    re: new RegExp(`^the viewer problems count (\\d+) of ${q}$`, 'i'),
+    fn: async (ctx, n, text) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/viewer-problems', { headers: { cookie: ctx.sp.adminCookie } });
+      const line = (await r.text()).split('\n').find(l => l.includes(text)) || '';
+      assert(parseInt(line, 10) === Number(n), `the line reads "${line.trim()}"`);
+    } },
+
+  // ===== Stats → Listeners (beta.81) =====
+  { doc: 'phone 1 [on the iOS app] listens and hears sound after 1.5 seconds   (no browser: what the player sends)',
+    re: /^phone (\w+)( on the ios app)? listens and hears sound after ([\d.]+) seconds$/i,
+    fn: async (ctx, phone, app, sec) => {
+      const headers = { 'content-type': 'application/json', cookie: phoneCookie(ctx, phone), 'user-agent': app ? 'ShowPilotApp/1.4.0 (iOS 18.1)' : IPHONE_UA };
+      await fetch(ctx.sp.base + '/api/now-playing-audio', { headers });
+      const r = await fetch(ctx.sp.base + '/api/listen-event', { method: 'POST', headers, body: JSON.stringify({ event: 'sound', waitMs: Number(sec) * 1000 }) });
+      assert(r.status === 204, `listen event → HTTP ${r.status}`);
+    } },
+  { doc: 'phone 1 is a "SM-S928U" on Android "16.0.0" in Chrome   (what the page finds out; then it listens and hears sound)',
+    re: new RegExp(`^phone (\\w+) is a ${q} on android ${q} in chrome$`, 'i'),
+    fn: async (ctx, phone, model, version) => {
+      const headers = { 'content-type': 'application/json', cookie: phoneCookie(ctx, phone), 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' };
+      const post = (body) => fetch(ctx.sp.base + '/api/listen-event', { method: 'POST', headers, body: JSON.stringify(body) });
+      await post({ event: 'phone', phone: { model, version } });
+      await fetch(ctx.sp.base + '/api/now-playing-audio', { headers });
+      await post({ event: 'sound', waitMs: 900 });
+    } },
+  { doc: 'a phone whose browser says "Mozilla/5.0 (...)" is listed as "iPhone 16 Pro, iOS 26.1, Facebook app"',
+    re: new RegExp(`^a phone whose browser says ${q} is listed as ${q}$`, 'i'),
+    fn: async (ctx, ua, want) => {
+      ctx.uaPhones = (ctx.uaPhones || 0) + 1;
+      await fetch(ctx.sp.base + '/api/now-playing-audio', { headers: { cookie: phoneCookie(ctx, 'ua' + ctx.uaPhones), 'user-agent': ua } });
+      const l = (await adminOk(ctx, 'GET', '/stats/listening')).live;
+      const d = l.sort((x, y) => y.id - x.id)[0];
+      const got = [d.model, d.system, d.browser + (d.version ? ' ' + d.version : '')].filter(Boolean).join(', ');
+      assert(got === want, `listed as "${got}"`);
+    } },
+  { doc: 'phone 1 opens the player and gets no sound   (no browser)',
+    re: /^phone (\w+) opens the player and gets no sound$/i,
+    fn: async (ctx, phone) => { await http(ctx, 'GET', '/api/now-playing-audio', { cookie: phoneCookie(ctx, phone) }); } },
+  { doc: 'the show player plays "A" with a real tone   (30 seconds a browser can really play)',
+    re: new RegExp(`^the show player plays ${q} with a real tone$`, 'i'),
+    fn: async (ctx, name) => {
+      const rate = 22050; const n = rate * 30; const wav = Buffer.alloc(44 + n * 2);
+      wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+      for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(i / rate * 440 * 2 * Math.PI) * 4000), 44 + i * 2);
+      const media = name + '.wav';
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: ctx.player.playlist.map((x, i) => ({ name: x, mediaName: x === name ? media : undefined, playlistIndex: i + 1, durationSeconds: 30 })) });
+      const hash = require('crypto').createHash('sha256').update(wav).digest('hex');
+      const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(media)}`, {
+        method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: wav });
+      assert(up.status < 400, `audio upload → HTTP ${up.status}`);
+      await ctx.player.play(name);
+    } },
+  { doc: 'on the night 364 night(s) ago, N phones listened from "19:00" to "19:30"   (already over)',
+    re: new RegExp(`^on the night (\\d+) nights? ago, (\\d+) phones listened from ${q} to ${q}$`, 'i'),
+    fn: async (ctx, n, count, a, b) => {
+      await adminOk(ctx, 'GET', '/stats/listening'); // makes sure the table is there
+      const date = nightDate(ctx, n);
+      const ms = (hm) => Date.parse(nightTimeSql(ctx, date, hm).replace(' ', 'T') + 'Z');
+      const ins = ctx.sp.db.prepare("INSERT INTO listen_visits (night, key, started_ms, ended_ms, device, heard, could) VALUES (?, ?, ?, ?, 'iPhone, Safari', 1, 1)");
+      for (let i = 0; i < Number(count); i++) ins.run(date, 'test-' + i, ms(a), ms(b));
+    } },
+  { doc: 'N of those phones left at "19:10"   (from the step above)',
+    re: new RegExp(`^(\\d+) of those phones left at ${q}$`, 'i'),
+    fn: async (ctx, n, hm) => {
+      const { night } = ctx.sp.db.prepare("SELECT night FROM listen_visits WHERE key LIKE 'test-%' ORDER BY id DESC LIMIT 1").get();
+      for (let i = 0; i < Number(n); i++) ctx.sp.db.prepare('UPDATE listen_visits SET ended_ms = ? WHERE night = ? AND key = ?').run(Date.parse(nightTimeSql(ctx, night, hm).replace(' ', 'T') + 'Z'), night, 'test-' + i);
+    } },
+  { doc: '"A" played on the night 1 night(s) ago at "19:05" for 10 minutes',
+    re: new RegExp(`^${q} played on the night (\\d+) nights? ago at ${q} for (\\d+) minutes$`, 'i'),
+    fn: async (ctx, name, n, hm, min) => {
+      ctx.sp.db.prepare('UPDATE sequences SET duration_seconds = ? WHERE name = ?').run(Number(min) * 60, name);
+      ctx.sp.db.prepare("INSERT INTO play_history (sequence_name, played_at, source) VALUES (?, ?, 'schedule')").run(name, nightTimeSql(ctx, nightDate(ctx, n), hm));
+    } },
+  { doc: 'for "A" on the night 1 night(s) ago, 4 phones were there, 0 joined and 1 left',
+    re: new RegExp(`^for ${q} on the night (\\d+) nights? ago, (\\d+) phones were there, (\\d+) joined and (\\d+) left$`, 'i'),
+    fn: async (ctx, name, n, there, joined, left) => {
+      const d = await adminOk(ctx, 'GET', '/stats/listening?night=' + nightDate(ctx, n));
+      const s = d.songs.find(x => x.title === name);
+      assert(s, `songs: ${d.songs.map(x => x.title).join(', ') || 'none'}`);
+      assert(s.there === Number(there) && s.joined === Number(joined) && s.left === Number(left), `${s.there} there, ${s.joined} joined, ${s.left} left`);
+    } },
+  { doc: 'tonight\'s listeners compared with last year show N phones then',
+    re: /^tonight's listeners compared with last year show (\d+) phones then$/i,
+    fn: async (ctx, n) => {
+      const d = await adminOk(ctx, 'GET', '/stats/listening?against=year');
+      assert(d.other && d.other.night === nightDate(ctx, 364), `compared with ${d.other && d.other.night}`);
+      assert(d.other.phones === Number(n) && d.other.peak === Number(n), `${d.other.phones} phones, ${d.other.peak} at once`);
+      assert(new Date(d.other.night).getUTCDay() === new Date(d.night).getUTCDay(), 'not the same weekday');
+    } },
+  { doc: 'the Listeners tab counts N phone(s) tapping Listen and M hearing the show',
+    re: /^the listeners tab counts (\d+) phones? tapping listen and (\d+) hearing the show$/i,
+    fn: async (ctx, tapped, heard) => eventually(async () => {
+      const f = (await adminOk(ctx, 'GET', '/stats/listening')).funnel;
+      assert(f.tapped === Number(tapped) && f.heard === Number(heard), JSON.stringify(f));
+    }) },
+  { doc: 'the Listeners tab shows N phone(s) there now, the first a "iPhone, Safari" with 1 song',
+    re: new RegExp(`^the listeners tab shows (\\d+) phones? there now(?:, the first (?:an? )?${q} with (\\d+) songs?)?$`, 'i'),
+    fn: async (ctx, n, dev, songs) => eventually(async () => {
+      const l = (await adminOk(ctx, 'GET', '/stats/listening')).live;
+      assert(l.length === Number(n), `${l.length} phones: ${l.map(x => x.model).join('; ')}`);
+      const name = l[0] && [l[0].model, l[0].system, l[0].browser + (l[0].version ? ' ' + l[0].version : '')].filter(Boolean).join(', ');
+      if (dev) assert(name === dev && l[0].songs.length === Number(songs), `${name}, ${l[0].songs.length} songs`);
+    }) },
+  { doc: 'the admin points at "A" in the listeners chart',
+    re: new RegExp(`^the admin points at ${q} in the listeners chart$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => { await pageOf(ctx, 'admin').locator(`.ls-bar[aria-label^="${name},"]`).first().hover({ timeout: 8000 }); } },
+  { doc: 'the admin clicks the number of phones listening on the Dashboard',
+    re: /^the admin clicks the number of phones listening$/i,
+    browser: true,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').locator('#headerListenerCount').click({ timeout: 8000 }); } },
+  { doc: 'the admin picks the night N night(s) ago on the Listeners tab',
+    re: /^the admin picks the night (\d+) nights? ago on the listeners tab$/i,
+    browser: true,
+    fn: async (ctx, n) => { await pageOf(ctx, 'admin').selectOption('#listenNight', nightDate(ctx, n)); } },
+
+  // ===== Requests and votes that went through (beta.80) =====
+  { doc: 'the Stats page counts N of M request(s) | vote(s) as gone through',
+    re: /^the stats page counts (\d+) of (\d+) (request|vote)s? as gone through$/i,
+    fn: async (ctx, ok, tried, kind) => eventually(async () => {
+      const p = (await adminOk(ctx, 'GET', '/stats/outcomes'))[kind.toLowerCase() + 's'];
+      assert(p.ok === Number(ok) && p.tried === Number(tried), `${p.ok} of ${p.tried} ${kind}s: ${JSON.stringify(p.reasons.map(r => [r.reason, r.n]))}`);
+    }) },
+  { doc: 'the Stats page gives "Queue was full" as the reason for N request(s) | vote(s)',
+    re: new RegExp(`^the stats page gives ${q} as the reason for (\\d+) (request|vote)s?$`, 'i'),
+    fn: async (ctx, label, n, kind) => eventually(async () => {
+      const p = (await adminOk(ctx, 'GET', '/stats/outcomes'))[kind.toLowerCase() + 's'];
+      const r = p.reasons.find(x => x.label.replace(/’/g, "'") === label); // scenario files get straight apostrophes
+      assert((r ? r.n : 0) === Number(n), `reasons: ${JSON.stringify(p.reasons.map(x => [x.label, x.n]))}`);
+    }) },
 
   // ===== Send to support (master.15) =====
   { doc: 'the show is called "Name" at 36.1, -94.1 with its show player at "10.1.2.3"   (private details the support report must leave out)',
@@ -683,6 +853,11 @@ const STEPS = [
     fn: async (ctx, v) => {
       require('fs').writeFileSync(require('path').join(ctx.sp.app, 'data', 'test-release.json'), JSON.stringify({ stable: v }));
     } },
+  { doc: 'ShowPilot has news titled "Come say hello"',
+    re: new RegExp(`^ShowPilot has news titled ${q}$`, 'i'),
+    fn: async (ctx, v) => {
+      require('fs').writeFileSync(require('path').join(ctx.sp.app, 'data', 'test-news.json'), JSON.stringify({ messages: [{ id: 'test-1', title: v, text: 'A message.' }] }));
+    } },
   { doc: 'the show player switches the category "Kids" off | on',
     re: new RegExp(`^the show player switches the category ${q} (off|on)$`, 'i'),
     fn: async (ctx, name, onoff) => { await ctx.player.setCategory(name, onoff.toLowerCase() === 'on'); } },
@@ -854,6 +1029,22 @@ const STEPS = [
   { doc: 'the admin removes phone 1 from the Visitors list',
     re: /^the admin removes phone (\w+) from the visitors list$/i,
     fn: async (ctx, phone) => { await adminOk(ctx, 'DELETE', '/visitors/activity?key=' + visitorKey(ctx, phone)); } },
+  { doc: 'the Visitors page shows phone 1 in the country "US"   ("" = no country known)',
+    re: /^the visitors page shows phone (\w+) in the country "([A-Z]*)"$/i,
+    fn: async (ctx, phone, code) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      const v = d.visitors.find(x => x.key === visitorKey(ctx, phone));
+      assert(v, `phone ${phone} isn't on the Visitors page`);
+      const got = d.countries[v.ips[0]];
+      assert(got === code, `it shows the country "${got}"`);
+    } },
+  { doc: 'the Visitors page counts N visitors and N actions from "US"',
+    re: /^the visitors page counts (\d+) visitors? and (\d+) actions? from "([A-Z]*)"$/i,
+    fn: async (ctx, visitors, actions, code) => {
+      const d = await adminOk(ctx, 'GET', '/visitors?hours=1');
+      const c = d.byCountry.find(x => x.code === code) || { visitors: 0, actions: 0 };
+      assert(c.visitors === Number(visitors) && c.actions === Number(actions), `it counts ${c.visitors} visitors and ${c.actions} actions`);
+    } },
   { doc: 'the Visitors page doesn\'t show phone 1',
     re: /^the visitors page doesn't show phone (\w+)$/i,
     fn: async (ctx, phone) => {
@@ -942,6 +1133,1112 @@ const STEPS = [
   { doc: 'triggers are on [any time]   (Triggers page)',
     re: /^triggers are on( any time)?$/i,
     fn: async (ctx, any) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 1, custom_triggers_when: any ? 'always' : 'show' }); } },
+  // ---- Lyrics (v0.33.290-beta.1+) ----
+  { doc: 'lyrics are on | off   (Lyrics page)',
+    re: /^lyrics are (on|off)$/i,
+    fn: async (ctx, on) => { await adminOk(ctx, 'PUT', '/config', { lyrics_enabled: on.toLowerCase() === 'on' ? 1 : 0 }); } },
+  // Automatic timing (v0.33.290-beta.25+). The real engine is 650 MB, so a
+  // test server gets a stand-in: a marker that says it's installed, and the
+  // song's cache already holding its vocals (silence) and the words Whisper
+  // "heard", so the worker does the matching and saving for real.
+  { doc: 'the automatic timing engine has heard "Song" as "Jingle@1000 bells@1500 …"   (word@ms; needs the song\'s audio shared first)',
+    re: new RegExp(`^the automatic timing engine has heard ${q} as ${q}$`, 'i'),
+    fn: async (ctx, song, heardText) => {
+      const fs = require('fs'), path = require('path');
+      const row = ctx.sp.db.prepare('SELECT audio_hash FROM sequences WHERE name = ?').get(song);
+      assert(row && row.audio_hash, `"${song}" has no audio yet (share it first)`);
+      const dir = path.join(ctx.sp.app, 'data', 'auto-lyrics');
+      fs.mkdirSync(path.join(dir, 'cache'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'test-engine.json'), '{}');
+      fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.vocals16k.f32'), Buffer.alloc(16000 * 4 * 10));
+      const heard = heardText.trim().split(/\s+/).map((t) => { const [w, ms] = t.split('@'); return [Number(ms), Number(ms) + 350, w]; });
+      const WHISPER = require(path.join(ctx.sp.app, 'lib', 'auto-lyrics.js')).whisper();
+      fs.writeFileSync(path.join(dir, 'cache', row.audio_hash + '.' + WHISPER.model.replace(/\W/g, '_') + '.' + WHISPER.dtype + '.heard.json'), JSON.stringify(heard));
+    } },
+  { doc: 'the server\'s disk has only N MB free   (automatic timing; after the engine stand-in)',
+    re: /^the server's disk has only (\d+) MB free$/i,
+    fn: async (ctx, n) => {
+      const fs = require('fs'), path = require('path');
+      fs.writeFileSync(path.join(ctx.sp.app, 'data', 'auto-lyrics', 'test-engine.json'), JSON.stringify({ freeBytes: Number(n) * 1048576 }));
+    } },
+  { doc: 'the admin opens Auto-time for "Song"   (Lyrics page)',
+    re: new RegExp(`^the admin opens Auto-time for ${q}$`, 'i'),
+    fn: async (ctx, song) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator(`#lyrBody tr[data-song="${song}"] button`, { hasText: 'Auto-time' }).click();
+      await p.waitForSelector('#lyrAutoText', { timeout: 10000 });
+    } },
+  { doc: 'the "Time these lyrics" button is greyed out',
+    re: /^the "Time these lyrics" button is greyed out$/i,
+    fn: async (ctx) => {
+      assert(await pageOf(ctx, 'admin').locator('#lyrAuto button', { hasText: 'Time these lyrics' }).isDisabled(), 'the button can still be pressed');
+    } },
+  { doc: 'the lyrics database has "Song" as "line one / line two" [with line times 1000 and 5000]   (a stand-in for lrclib.net; after the engine stand-in)',
+    re: new RegExp(`^the lyrics database has ${q} as ${q}(?: with line times ([\\d ,and]+))?$`, 'i'),
+    fn: async (ctx, song, text, times) => {
+      const fs = require('fs'), path = require('path');
+      const f = path.join(ctx.sp.app, 'data', 'auto-lyrics', 'test-engine.json');
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      let t = {}; try { t = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) {}
+      t.lyricsDb = t.lyricsDb || {};
+      t.lyricsDb[song] = { text: text.split(/\s*\/\s*/).join('\n'), anchors: times ? times.split(/\s*(?:,|and)\s*/).filter(Boolean).map(Number) : null };
+      fs.writeFileSync(f, JSON.stringify(t));
+    } },
+  { doc: 'the admin picks Faster listening for automatic timing   (Lyrics page, the Auto-time box)',
+    re: /^the admin picks (faster|more accurate) listening for automatic timing$/i,
+    fn: async (ctx, which) => {
+      const p = pageOf(ctx, 'admin');
+      await p.selectOption('#lyrSpeed', /faster/i.test(which) ? 'fast' : 'accurate');
+      await p.waitForTimeout(1200);
+    } },
+  { doc: 'automatic timing uses faster | more accurate listening   (saved on the server)',
+    re: /^automatic timing uses (faster|more accurate) listening$/i,
+    fn: async (ctx, which) => eventually(async () => {
+      const st = await adminOk(ctx, 'GET', '/lyrics/auto');
+      assert(st.speed === (/faster/i.test(which) ? 'fast' : 'accurate'), `it's set to ${st.speed}`);
+    }) },
+  { doc: 'the admin waits for the lyrics batch to finish',
+    re: /^the admin waits for the lyrics batch to finish$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#lyrBatch .lyr-batch-box b', { hasText: /^(Done|Stopped)/ }).first().waitFor({ timeout: 60000 });
+    } },
+  { doc: 'the lyrics batch lists "Song" as "Saved" | "Not found" | …',
+    re: new RegExp(`^the lyrics batch lists ${q} as ${q}$`, 'i'),
+    fn: async (ctx, song, state) => eventually(async () => {
+      const t = await pageOf(ctx, 'admin').evaluate((n) => { const e = document.querySelector('#lyrBatch .lyr-batch-item[data-song="' + CSS.escape(n) + '"] .lyr-batch-state'); return e ? e.textContent : null; }, song);
+      assert(t === state, `"${song}" is listed as ${t}`);
+    }) },
+  { doc: 'the auto-time box holds "text"   (the words in the paste box)',
+    re: new RegExp(`^the auto-time box holds ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const v = await pageOf(ctx, 'admin').inputValue('#lyrAutoText');
+      assert(v === text.split(/\s*\/\s*/).join('\n'), `the box holds ${JSON.stringify(v)}`);
+    }) },
+  { doc: 'the admin auto-times "Song" with the lyrics "line one / line two"   (Lyrics page: Auto-time, paste, Time these lyrics, wait for the result)',
+    re: new RegExp(`^the admin auto-times ${q} with the lyrics ${q}$`, 'i'),
+    fn: async (ctx, song, lyrics) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator(`#lyrBody tr[data-song="${song}"] button`, { hasText: 'Auto-time' }).click();
+      await p.waitForSelector('#lyrAutoText', { timeout: 10000 });
+      await p.fill('#lyrAutoText', lyrics.split(/\s*\/\s*/).join('\n'));
+      await p.locator('#lyrAuto button', { hasText: 'Time these lyrics' }).click();
+      await p.waitForSelector('#lyrAuto .lyr-auto-lines', { timeout: 30000 });
+    } },
+  { doc: 'the timing cache for "Song" still has its vocals | is cleared   (data/auto-lyrics/cache)',
+    re: new RegExp(`^the timing cache for ${q} (still has its vocals|is cleared)$`, 'i'),
+    fn: async (ctx, song, what) => eventually(async () => {
+      const fs = require('fs'), path = require('path');
+      const row = ctx.sp.db.prepare('SELECT audio_hash FROM sequences WHERE name = ?').get(song);
+      const dir = path.join(ctx.sp.app, 'data', 'auto-lyrics', 'cache');
+      const files = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => f.startsWith(row.audio_hash + '.'));
+      if (/still/i.test(what)) assert(files.some(f => f.endsWith('.vocals16k.f32')), `cache: ${JSON.stringify(files)}`);
+      else assert(files.length === 0, `still in the cache: ${JSON.stringify(files)}`);
+    }) },
+  { doc: 'the automatic timing result for "Song" is kept on disk   (survives a restart)',
+    re: new RegExp(`^the automatic timing result for ${q} is kept on disk$`, 'i'),
+    fn: async (ctx, song) => {
+      const f = require('path').join(ctx.sp.app, 'data', 'auto-lyrics', 'last-job.json');
+      assert(require('fs').existsSync(f), 'no data/auto-lyrics/last-job.json');
+      const j = JSON.parse(require('fs').readFileSync(f, 'utf8'));
+      assert(j.sequence === song && j.result && j.result.lines.length && j.text, `kept: ${JSON.stringify(j).slice(0, 200)}`);
+    } },
+  { doc: 'the admin downloads the lyrics track "Track" of "Song" and it has N lines and M words   (an xLights .xtiming file)',
+    re: new RegExp(`^the admin downloads the lyrics track ${q} of ${q} and it has (\\d+) lines and (\\d+) words$`, 'i'),
+    fn: async (ctx, track, song, nl, nw) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/lyrics/xtiming?sequence=' + encodeURIComponent(song) + '&track=' + encodeURIComponent(track), { headers: { cookie: ctx.sp.adminCookie } });
+      const xml = await r.text();
+      assert(r.status === 200, `HTTP ${r.status}: ${xml.slice(0, 200)}`);
+      assert(/attachment; filename=.*\.xtiming/.test(r.headers.get('content-disposition') || ''), `download name: ${r.headers.get('content-disposition')}`);
+      const layers = xml.split('<EffectLayer>').slice(1).map(l => (l.match(/<Effect /g) || []).length);
+      assert(layers[0] === Number(nl) && layers[1] === Number(nw), `layers have ${JSON.stringify(layers)} marks`);
+      ctx.downloadedTiming = Buffer.from(xml);
+    } },
+  { doc: 'the admin uploads the downloaded timing file for "Song"',
+    re: new RegExp(`^the admin uploads the downloaded timing file for ${q}$`, 'i'),
+    fn: async (ctx, song) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/lyrics/upload?name=' + encodeURIComponent('downloaded.xtiming') + '&sequence=' + encodeURIComponent(song), { method: 'POST', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body: ctx.downloadedTiming });
+      assert(r.status < 400, `upload → HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    } },
+  { doc: 'the admin presses Starts here on the line "words"   (automatic timing panel)',
+    re: new RegExp(`^the admin presses Starts here on the line ${q}$`, 'i'),
+    fn: async (ctx, words) => {
+      const p = pageOf(ctx, 'admin');
+      ctx.startsHereAt = await p.evaluate(() => { const a = [...document.querySelectorAll('.lyr-time')][0]; return a ? a.textContent : ''; });
+      await p.locator('#lyrPreview > div[data-i]', { hasText: words }).first().locator('button', { hasText: 'Starts here' }).click();
+      await p.waitForTimeout(400);
+    } },
+  { doc: 'the lyrics of "Song" have the line "words" starting between A and B ms',
+    re: new RegExp(`^the lyrics of ${q} have the line ${q} starting between (\\d+) and (\\d+) ms$`, 'i'),
+    fn: async (ctx, song, words, a, b) => {
+      const r = await adminOk(ctx, 'GET', '/lyrics/lines?sequence=' + encodeURIComponent(song));
+      const l = (r.lines || []).find(x => x.w.map(w => w[2]).join(' ').includes(words));
+      assert(l, `no line "${words}" (lines: ${(r.lines || []).map(x => x.s + ' ' + x.w.map(w => w[2]).join(' ')).join(' | ')})`);
+      assert(l.s >= Number(a) && l.s <= Number(b), `"${words}" starts at ${l.s} ms`);
+    } },
+  { doc: 'the lyrics of "Song" are in time order',
+    re: new RegExp(`^the lyrics of ${q} are in time order$`, 'i'),
+    fn: async (ctx, song) => {
+      const r = await adminOk(ctx, 'GET', '/lyrics/lines?sequence=' + encodeURIComponent(song));
+      const starts = (r.lines || []).map(x => x.s);
+      assert(starts.every((v, i) => !i || v >= starts[i - 1]), `line starts: ${starts.join(', ')}`);
+    } },
+  // Audio preview on the Lyrics page (v0.33.290-beta.22+)
+  { doc: 'the show player shares N seconds of audio for "Song"   (a real, silent WAV, so a browser can play it)',
+    re: new RegExp(`^the show player shares (\\d+) seconds of audio for ${q}$`, 'i'),
+    fn: async (ctx, secs, name) => {
+      const songs = ctx.player.playlist;
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: songs.map((n, i) => ({ name: n, mediaName: n + '.wav', playlistIndex: i + 1, durationSeconds: Number(secs) })) });
+      const rate = 8000, n = rate * Number(secs);
+      const b = Buffer.alloc(44 + n * 2);
+      b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16);
+      b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+      b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+      const hash = require('crypto').createHash('sha256').update(b).digest('hex');
+      const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(name + '.wav')}&mimeType=audio%2Fwav`, {
+        method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: b,
+      });
+      assert(up.status < 400, `audio upload → HTTP ${up.status}: ${(await up.text()).slice(0, 200)}`);
+    } },
+  { doc: 'the admin plays the lyrics preview from the line "words"   (clicks that line)',
+    re: new RegExp(`^the admin plays the lyrics preview from the line ${q}$`, 'i'),
+    fn: async (ctx, words) => {
+      const p = pageOf(ctx, 'admin');
+      const row = p.locator('#lyrPreview > div[data-i]', { hasText: words }).first();
+      await row.click();
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the lyrics preview is playing, on the line "words"',
+    re: new RegExp(`^the lyrics preview is playing, on the line ${q}$`, 'i'),
+    fn: async (ctx, words) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => ({ btn: (document.querySelector('.lyr-play') || {}).textContent, cur: (document.querySelector('#lyrPreview > div.cur') || { innerText: '' }).innerText, sung: document.querySelectorAll('#lyrPreview .w.sung').length, time: (document.querySelector('.lyr-time') || {}).textContent, err: (document.querySelector('.lyr-player .lyr-help[style*="danger"]') || {}).textContent }));
+      assert(r.btn === '❚❚', `not playing (${JSON.stringify(r)})`);
+      assert(r.cur.includes(words), `the line lit up is "${r.cur}" (${JSON.stringify(r)})`);
+      assert(r.sung > 0, 'no words lit up');
+    }, { timeout: 8000 }) },
+  { doc: 'the admin replaces the lyrics of "Song" with "comma-test.xsq" on the Lyrics page   (its Replace button, as a person would)',
+    re: new RegExp(`^the admin replaces the lyrics of ${q} with ${q} on the Lyrics page$`, 'i'),
+    fn: async (ctx, song, file) => {
+      const p = pageOf(ctx, 'admin');
+      await p.evaluate((song) => document.getElementById('lyrRowFile').setAttribute('data-seq', song), song);
+      await (await p.$('#lyrRowFile')).setInputFiles(require('path').join(__dirname, '..', 'fixtures', file));
+      await p.waitForTimeout(2500);
+    } },
+  { doc: 'the admin uploads the lyrics file "lyrics-test.xsq" [for "A"]   (from tests/fixtures; "it is accepted" / "it is refused" check it)',
+    re: new RegExp(`^the admin uploads the lyrics file ${q}(?: for ${q})?$`, 'i'),
+    fn: async (ctx, file, song) => {
+      const body = require('fs').readFileSync(require('path').join(__dirname, '..', 'fixtures', file));
+      const r = await fetch(ctx.sp.base + '/api/admin/lyrics/upload?name=' + encodeURIComponent(file) + (song ? '&sequence=' + encodeURIComponent(song) : ''), {
+        method: 'POST', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body,
+      });
+      const text = await r.text();
+      let json; try { json = JSON.parse(text); } catch { json = text; }
+      ctx.last.answer = { status: r.status, body: json };
+    } },
+  { doc: 'the admin picks the lyrics files "a.xsq" and "nope.xsq" on the Lyrics page   (the file picker; a name not in tests/fixtures is a made-up broken file)',
+    re: new RegExp(`^the admin picks the lyrics files ${LIST} on the Lyrics page$`, 'i'),
+    fn: async (ctx, list) => {
+      const fs = require('fs'), path = require('path');
+      const files = names(list).map(n => { const f = path.join(__dirname, '..', 'fixtures', n); return { name: n, mimeType: 'application/xml', buffer: fs.existsSync(f) ? fs.readFileSync(f) : Buffer.from('<xsequence>not really</xsequence>') }; });
+      await pageOf(ctx, 'admin').setInputFiles('#lyrFiles', files);
+    } },
+  { doc: 'the admin shows the songs without lyrics | with lyrics | all songs on the Lyrics page',
+    re: /^the admin shows (the songs without lyrics|the songs with lyrics|all songs) on the Lyrics page$/i,
+    fn: async (ctx, which) => {
+      const k = /without/i.test(which) ? 'without' : /with/i.test(which) ? 'with' : 'all';
+      await pageOf(ctx, 'admin').locator(`#lyrShow [data-show="${k}"]`).click();
+    } },
+  { doc: 'the Lyrics page lists "A" and "B"   (exactly, in order)',
+    re: new RegExp(`^the Lyrics page lists ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate(() => [...document.querySelectorAll('#lyrBody tr[data-song]')].map(t => t.dataset.song));
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the list is ${JSON.stringify(got)}`);
+    }) },
+  { doc: '"A" has N lines of lyrics [from the track "Lyrics"]',
+    re: new RegExp(`^${q} has (\\d+) lines? of lyrics(?: from the tracks? ${LIST})?$`, 'i'),
+    fn: async (ctx, song, n, tracks) => {
+      const row = ctx.sp.db.prepare('SELECT lines_json, selected_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      assert(row, `"${song}" has no lyrics`);
+      const lines = JSON.parse(row.lines_json);
+      assert(lines.length === Number(n), `"${song}" has ${lines.length} lines of lyrics`);
+      if (tracks) assert(JSON.stringify(JSON.parse(row.selected_json)) === JSON.stringify(names(tracks)), `tracks picked: ${row.selected_json}`);
+    } },
+  { doc: 'the lyrics of "A" show "text" once | nowhere',
+    re: new RegExp(`^the lyrics of ${q} show ${q} (once|nowhere)$`, 'i'),
+    fn: async (ctx, song, text, how) => {
+      const row = ctx.sp.db.prepare('SELECT lines_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      assert(row, `"${song}" has no lyrics`);
+      const n = JSON.parse(row.lines_json).filter(l => l.w.map(w => w[2]).join(' ') === text).length;
+      assert(n === (/once/i.test(how) ? 1 : 0), `"${text}" is shown ${n} times`);
+    } },
+  { doc: 'the admin shows the tracks "Lyrics" and "Backup Vocals" for "A"   (Lyrics page)',
+    re: new RegExp(`^the admin shows the tracks? ${LIST} for ${q}$`, 'i'),
+    fn: async (ctx, tracks, song) => {
+      const b = await adminOk(ctx, 'POST', '/lyrics/tracks', { sequence: song, selected: names(tracks) });
+      assert(b.ok, 'not saved');
+    } },
+  { doc: 'the admin opens Tracks & preview for "A"   (Lyrics page)',
+    re: new RegExp(`^the admin opens tracks & preview for ${q}$`, 'i'),
+    browser: true,
+    fn: async (ctx, song) => {
+      const p = pageOf(ctx, 'admin');
+      await p.click(`#lyrBody tr[data-song="${song.replace(/"/g, '\\"')}"] button:has-text("Tracks & preview")`);
+      await p.waitForSelector('#lyrPreview div:not(.muted)', { timeout: 8000 });
+    } },
+  // ---- Page not found (lib/not-found.js) ----
+  { doc: 'a browser that opens "/x" gets | doesn\'t get the page-not-found page', re: new RegExp(`^a browser that opens ${q} (gets|doesn't get) the page-not-found page$`, 'i'),
+    fn: async (ctx, url, how) => {
+      const r = await fetch(ctx.sp.base + encodeURI(url), { headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } }), t = await r.text();
+      if (/^doesn/i.test(how)) return assert(r.status === 200 && !t.includes('<h1>Page not found</h1>'), `HTTP ${r.status}`);
+      assert(r.status === 404 && /text\/html/.test(r.headers.get('content-type')), `HTTP ${r.status} ${r.headers.get('content-type')}`);
+      assert(t.includes('<h1>Page not found</h1>') && t.includes('<a href="/">') && !t.includes('Cannot GET') && !t.includes('no-such-page') && !t.includes('<b>x'), t.slice(-300));
+    } },
+  { doc: 'the API answers "/api/x" with a JSON 404', re: new RegExp(`^the API answers ${q} with a JSON 404$`, 'i'),
+    fn: async (ctx, url) => { const r = await fetch(ctx.sp.base + url, { headers: { accept: 'text/html' } }), t = await r.text(); assert(r.status === 404 && t === '{"error":"Not found."}', `HTTP ${r.status}: ${t.slice(0, 200)}`); } },
+  { doc: 'a missing picture "/x.png" gets a short 404', re: new RegExp(`^a missing picture ${q} gets a short 404$`, 'i'),
+    fn: async (ctx, url) => { const r = await fetch(ctx.sp.base + url, { headers: { accept: 'image/avif,image/webp,*/*;q=0.8' } }), t = await r.text(); assert(r.status === 404 && t === 'Not found', `HTTP ${r.status}: ${t.slice(0, 200)}`); } },
+  // ---- Virtual show (tests/lib/virtualfixture.js makes the fake player's files) ----
+  { doc: 'the show player has a layout and sequences for "A" and "B"   (30 s songs: lights flash and sound beeps at every second)',
+    re: new RegExp(`^the show player has a layout and sequences for ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const F = require('./virtualfixture');
+      const map = F.buildMap(), files = ctx.sp.playerFiles, all = names(list);
+      files['/api/configfile/virtualdisplaymap'] = map.text;
+      all.forEach((n, i) => {
+        files[`/api/file/Sequences/${n}.fseq`] = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: [0, 2][i % 2], paint: F.flash });
+        files[`/api/file/Music/${n}.wav`] = F.buildWav(30);
+        ctx.sp.db.prepare('UPDATE sequences SET media_name = ?, duration_seconds = 30 WHERE name = ?').run(n + '.wav', n);
+      });
+      files['/api/files/Sequences'] = JSON.stringify({ files: all.map((n) => ({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 })) });
+    } },
+  { doc: 'the show player has "A" in full, and only pieces of "B" and "C" are on the show\'s other FPPs', re: new RegExp(`^the show player has ${q} in full, and only pieces of ${q} and ${q} are on the show's other FPPs$`, 'i'),
+    fn: async (ctx, whole, split, part) => {
+      const F = require('./virtualfixture'), files = ctx.sp.playerFiles, map = F.buildMap(), N = map.channels, t = { frames: 240, stepMs: 25 };
+      const at = (n) => `/api/file/Sequences/${n}.fseq`, share = (ranges, x) => F.buildShare({ ...t, ranges, ...x });
+      const odd = Array.from({ length: 300 }, (_, i) => [i * 6, 3]), even = Array.from({ length: 300 }, (_, i) => [i * 6 + 3, 3]);
+      files['/api/configfile/virtualdisplaymap'] = map.text;
+      files[at(whole)] = share([[0, N]]);
+      files[at(split)] = share([[N + 1000, 12]]);             // the player runs none of the lights
+      files[at(part)] = share([[0, 900]]);
+      const fpps = await Promise.all([
+        { [at(split)]: share([[0, N]], { frames: 200 }) },     // an older version of the song: has everything, doesn't fit
+        { [at(split)]: share(odd, { sr: true }), [at(part)]: share([[900, N - 903]]) },
+        { [at(split)]: share([...even, [1800, N - 1800]]) },
+        { [at(split)]: share([[0, N]]) },                      // not an FPP
+      ].map((x) => F.startPlayer(x)));
+      const host = (u) => u.replace('http://', '');
+      files['/api/fppd/multiSyncSystems'] = JSON.stringify({ systems: [{ address: host(ctx.sp.playerUrl), hostname: 'Main', local: 1, typeId: 1 },
+        ...fpps.map((p, i) => ({ address: host(p.url), hostname: 'Unit' + i, local: 0, typeId: i === 3 ? 0x88 : 1 }))] });
+      files['/api/files/Sequences'] = JSON.stringify({ files: [whole, split, part].map((n) => ({ name: n + '.fseq', sizeBytes: files[at(n)].length, playtimeSeconds: 6 })) });
+      ctx.otherFpps = fpps;
+    } },
+  { doc: 'the virtual show has the same lights for "A" as for "B"', re: new RegExp(`^the virtual show has the same lights for ${q} as for ${q}$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const { songs } = await adminOk(ctx, 'GET', '/virtual');
+      const [x, y] = [a, b].map((n) => { const s = songs.find((z) => z.title === n); assert(!s.missing.length, `${n} lacks ${s.missing.join(', ')}`); return require('fs').readFileSync(require('path').join(ctx.sp.app, 'data', 'virtual-show', 'songs', s.id + '.bin')); });
+      assert(x.length > 1000 && x.equals(y), `the lights differ (${x.length} and ${y.length} bytes)`);
+      const asked = ctx.otherFpps[3].asked; assert(!asked.length, 'a controller that is no FPP was asked for ' + asked.join(', '));
+    } },
+  { doc: 'the virtual show says which prop of "A" no FPP has   (Flood 4)', re: new RegExp(`^the virtual show says which prop of ${q} no FPP has$`, 'i'),
+    fn: async (ctx, n) => {
+      const s = (await adminOk(ctx, 'GET', '/virtual')).songs.find((x) => x.title === n);
+      for (const p of ctx.otherFpps) p.close();
+      assert(s.missing.join() === 'Flood 4', 'missing: ' + s.missing.join(', '));
+    } },
+  { doc: 'the virtual show has the layout and the songs "A" and "B"   (fetched from the show player)',
+    re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      let d = await adminOk(ctx, 'POST', '/virtual/layout');
+      assert(d.layout && d.layout.nodes === 2732, `pixels in the layout: ${d.layout && d.layout.nodes}`);
+      for (const n of names(list)) await adminOk(ctx, 'POST', '/virtual/songs/' + d.songs.find((x) => x.title === n).id);
+      await eventually(async () => {
+        d = await adminOk(ctx, 'GET', '/virtual');
+        const left = d.songs.filter((x) => names(list).includes(x.title) && x.state !== 'ready');
+        assert(!left.length, 'not ready: ' + left.map((x) => `${x.title} (${x.state} ${x.error})`).join(', '));
+      }, { timeout: 20000 });
+    } },
+  { doc: 'the virtual show is off / private / public [and lets people pick songs]',
+    re: /^the virtual show is (off|private|public)( and lets people pick songs)?$/i,
+    fn: async (ctx, access, replay) => { const d = await adminOk(ctx, 'PUT', '/virtual', { access: access.toLowerCase(), replay: !!replay }); ctx.virtualUrl = d.url.replace(/^https?:\/\/[^/]+/, ctx.sp.base); } },
+  { doc: 'the owner adds a 3D house to the virtual show, and a broken one is refused', re: /^the owner adds a 3D house to the virtual show, and a broken one is refused$/i,
+    fn: async (ctx) => {
+      // One triangle in the page's own format (public/admin/virtual-model.js).
+      let head = JSON.stringify({ verts: 3, idx: 3, min: [0, 0, 0], size: [10, 5, 1], groups: [[0, 3, -1]], pics: [] }); while (head.length % 4) head += ' ';
+      const b = Buffer.alloc(8 + head.length + 72 + 12); b.write('VSH1', 0, 'latin1'); b.writeUInt32LE(head.length, 4); b.write(head, 8, 'latin1');
+      const v = 8 + head.length; b.writeUInt16LE(65535, v + 24); b.writeUInt16LE(65535, v + 50); [0, 1, 2].forEach((n, i) => b.writeUInt32LE(n, v + 72 + i * 4));
+      const post = (body) => fetch(ctx.sp.base + '/api/admin/virtual/model?space=free&name=house.glb', { method: 'POST', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body });
+      assert((await post(b.subarray(0, b.length - 4))).status === 400, 'a cut-off model was accepted');
+      const r = await post(b); assert(r.status === 200, `the model was refused (${r.status})`);
+      const d = await r.json(); assert(d.settings.scene === 'model' && d.settings.model.name === 'house.glb', JSON.stringify(d.settings.model));
+      const pins = (await adminOk(ctx, 'PUT', '/virtual', { model: { pins: { 'Roof Line': [[0, 0.5, 1], [1, 0.5, 1]], Bad: [['x', 0, 0]], Worse: 'no' } } })).settings.model.pins;
+      assert(Object.keys(pins).join() === 'Roof Line' && pins['Roof Line'].length === 2, `placed props: ${JSON.stringify(pins)}`);
+      const got = await fetch(ctx.sp.base + '/api/virtual/model' + new URL(ctx.virtualUrl).search);
+      assert(got.status === 200 && Buffer.from(await got.arrayBuffer()).equals(b), 'the page does not get the same model back');
+    } },
+  { doc: 'the admin unticks "A" and "B" from the virtual show\'s props   (each counts right away, and the list and the page stay where they are)', re: new RegExp(`^the admin unticks ${LIST} from the virtual show's props$`, 'i'),
+    fn: async (ctx, list) => {
+      const p = await openAdmin(ctx, 'virtual show'), all = names(list);
+      await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.click('#vsProps summary');
+      const at = () => p.evaluate(() => { const e = document.querySelector('.vs-props'); return { list: e.scrollTop, page: document.scrollingElement.scrollTop, same: !!e.sameOne }; });
+      await p.evaluate(() => { document.scrollingElement.scrollTop = 120; const e = document.querySelector('.vs-props'); e.scrollTop = 60; e.sameOne = true; });
+      const from = await at(); assert(from.list > 0 && from.page > 0, 'nothing to scroll: ' + JSON.stringify(from));
+      const stays = async (when) => { const now = await at(); assert(JSON.stringify(now) === JSON.stringify(from), `${when}: ${JSON.stringify(from)} became ${JSON.stringify(now)}`); };
+      // Clicked in the page, so that the browser itself doesn't scroll the list.
+      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.textContent.startsWith(name + ' (')).querySelector('input').click(), n);
+      const saved = (want) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.settings.hidden.sort().join() === want.slice().sort().join(), 'left out: ' + d.settings.hidden); }, { timeout: 5000 });
+      await click(all[0]); await stays('after a tick'); await saved(all.slice(0, 1)); await p.waitForTimeout(400); await stays('after saving');
+      for (const n of all.slice(1)) await click(n);
+      await saved(all); await p.waitForTimeout(6500); await stays('after a refresh');
+      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.textContent.replace(/ \(\d+\)$/, '')));
+      assert(off.sort().join() === all.slice().sort().join(), 'unticked: ' + off);
+    } },
+  { doc: 'the virtual show\'s preview stays in sight all the way down the page', re: /^the virtual show's preview stays in sight all the way down the page$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show');
+      for (const [width, height] of [[1400, 900], [390, 844]]) {
+        await p.setViewportSize({ width, height }); await p.waitForTimeout(600);
+        // The whole way, short of the end of the page itself.
+        for (const part of [0.3, 0.6, 0.9]) {
+          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { y: e.scrollTop, top: b.top, bottom: b.bottom, h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
+          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front, `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
+        }
+      }
+      await p.setViewportSize({ width: 1400, height: 900 });
+    } },
+  { doc: 'the virtual show\'s preview stays in sight on a phone, also with something too wide on the page   (Chromium\'s phone mode, swiped with a finger)', re: /^the virtual show's preview stays in sight on a phone, also with something too wide on the page$/i,
+    fn: async (ctx) => {
+      // A phone sizes the page after the widest thing on it, and then "the top"
+      // is above the screen. Only the visual viewport shows that.
+      const c = await (await ctx.browser()).newContext({ viewport: { width: 384, height: 686 }, hasTouch: true, isMobile: true });
+      try {
+        await c.addCookies([{ name: ctx.sp.cookieName, value: ctx.sp.adminToken, url: ctx.sp.base }]);
+        for (const where of ['', '#vsRoot', 'body']) {
+          const p = await c.newPage(); await p.goto(ctx.sp.base + '/admin/?section=virtual'); await p.waitForSelector('#vsRoot iframe'); await p.waitForTimeout(800);
+          if (where) await p.evaluate((w) => { const d = document.createElement('div'); d.style.cssText = 'width:560px;height:9px'; document.querySelector(w).append(d); }, where);
+          const touch = await c.newCDPSession(p), send = (type, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 379, y }] });
+          for (let i = 0; i < 3; i++) {
+            await send('touchStart', 620); for (let y = 600; y >= 140; y -= 20) { await send('touchMove', y); await p.waitForTimeout(12); } await p.waitForTimeout(120); await send('touchEnd'); await p.waitForTimeout(150);
+            const r = await p.evaluate(() => { const v = visualViewport, b = document.querySelector('#vsRoot iframe').getBoundingClientRect(); return { y: v.pageTop, top: b.top - v.offsetTop, bottom: b.bottom - v.offsetTop, h: v.height }; });
+            assert(r.y > 300 * (i + 1) && r.top >= 0 && r.bottom <= r.h, `too wide in "${where}", swipe ${i + 1}: ${JSON.stringify(r)}`);
+          }
+          await p.close();
+        }
+      } finally { await c.close(); }
+    } },
+  { doc: 'the admin gives the virtual show the xLights file with the moving head in it', re: /^the admin gives the virtual show the xLights file with the moving head in it$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'virtual show'), F = require('./virtualfixture'); await p.waitForSelector('#vsHeadsFile', { state: 'attached', timeout: 10000 });
+      await p.setInputFiles('#vsHeadsFile', { name: 'xlights_rgbeffects.xml', mimeType: 'text/xml', buffer: Buffer.from(F.RGBEFFECTS) });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.heads && d.heads.names.join() === 'Head 1', JSON.stringify(d.heads)); assert(d.songs.filter((s) => s.state === 'ready').every((s) => s.beams === 'old'), 'the songs aren\'t marked as needing to be added again'); }, { timeout: 5000 });
+    } },
+  { doc: 'the admin adds all the virtual show\'s songs again   (and they have the moving heads)', re: /^the admin adds all the virtual show's songs again$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show'), press = (t) => p.click(`#vsRoot button:text-is("${t}")`);
+      const before = (await adminOk(ctx, 'GET', '/virtual')).songs.filter((s) => s.state === 'ready').map((s) => s.id); assert(before.length, 'no songs to add again');
+      await press('Add all songs again'); await press('Yes, copy them all again');
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.filter((s) => before.includes(s.id)); assert(!d.job && !d.queued && q.every((s) => s.state === 'ready' && s.beams === 'ok'), JSON.stringify(q)); }, { timeout: 30000 });
+    } },
+  { doc: 'the virtual show has N moving head beam(s) when the lights flash', re: /^the virtual show has (\d+) moving head beams? when the lights flash$/i,
+    fn: async (ctx, n) => { await ctx.pages.get('virtual show').waitForFunction((k) => window.__virtual().beams === k, Number(n), { timeout: 15000, polling: 'raf' }); } },
+  { doc: 'the admin removes the virtual show\'s moving heads', re: /^the admin removes the virtual show's moving heads$/i,
+    fn: async (ctx) => { const d = await adminOk(ctx, 'DELETE', '/virtual/heads'); assert(d.heads === null, JSON.stringify(d.heads)); } },
+  { doc: 'the virtual show\'s songs with moving heads need adding again', re: /^the virtual show's songs with moving heads need adding again$/i,
+    fn: async (ctx) => { const q = (await adminOk(ctx, 'GET', '/virtual')).songs.filter((s) => s.state === 'ready'); assert(q.length && q.every((s) => s.beams === 'old'), JSON.stringify(q)); } },
+  { doc: 'nothing is lit where the moving head hangs   (while the lights flash)', re: /^nothing is lit where the moving head hangs$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('virtual show');
+      await p.waitForFunction(() => { const v = window.__virtual(); return v.frame >= 0 && v.lit; }, null, { timeout: 15000 });
+      // Over two seconds, so also while everything else flashes.
+      const most = await p.evaluate(() => new Promise((ok) => { let m = 0; const t = performance.now(), look = () => { const l = window.__virtual().lit; if (l) m = Math.max(m, ...l.flat()); if (performance.now() - t < 2500) requestAnimationFrame(look); else ok(m); }; look(); }));
+      assert(most === 0, 'as bright as ' + most);
+    } },
+  { doc: 'the virtual show plays the player\'s file "X" after the show | when nothing is playing   (30 s, no music, not a ShowPilot song)', re: new RegExp(`^the virtual show plays the player's file ${q} (after the show|when nothing is playing)$`, 'i'),
+    fn: async (ctx, n, when) => {
+      const key = /after/i.test(when) ? 'after' : 'rest';
+      const F = require('./virtualfixture'), files = ctx.sp.playerFiles;
+      files[`/api/file/Sequences/${n}.fseq`] = F.buildFseq({ channels: F.buildMap().channels, frames: 1200, stepMs: 25, comp: 2, paint: F.flash });
+      const list = JSON.parse(files['/api/files/Sequences']); list.files.push({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 });
+      files['/api/files/Sequences'] = JSON.stringify(list);
+      await adminOk(ctx, 'POST', '/virtual/layout');           // reads the list of files again
+      await adminOk(ctx, 'POST', '/virtual/' + key, { name: n });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d[key] && d[key].state === 'ready' && !d.songs.some((x) => x.id === d[key].id), JSON.stringify(d[key])); }, { timeout: 20000 });
+    } },
+  { doc: 'the show player runs "X" without music, N seconds in', re: new RegExp(`^the show player runs ${q} without music, (\\d+) seconds in$`, 'i'),
+    fn: async (ctx, n, sec) => { await ctx.player.call('POST', '/playing', { sequence: n, seconds_played: Number(sec) }); } },
+  { doc: 'the virtual show shows | doesn\'t show its resting sequence', re: /^the virtual show (shows|doesn't show) its resting sequence$/i,
+    fn: async (ctx, how) => eventually(async () => { const v = await ctx.pages.get('virtual show').evaluate(() => window.__virtual()); assert(v.resting === /^shows/i.test(how) && v.frame >= 0, JSON.stringify(v)); }, { timeout: 15000 }) },
+  { doc: 'the virtual show starts from a view of the owner\'s choice', re: /^the virtual show starts from a view of the owner's choice$/i,
+    fn: async (ctx) => {
+      const bad = (await adminOk(ctx, 'PUT', '/virtual', { view: { yaw: 'x', pitch: 0, zoom: 1 } })).settings.view; assert(bad === null, 'a broken view was kept');
+      const v = (await adminOk(ctx, 'PUT', '/virtual', { view: { yaw: 0.8, pitch: 0.3, zoom: 0.6 } })).settings.view; assert(v && v.yaw === 0.8, JSON.stringify(v));
+    } },
+  { doc: 'the virtual show has the owner\'s view   (it sways a little)', re: /^the virtual show has the owner's view$/i,
+    fn: async (ctx) => eventually(async () => { const { view: v } = await ctx.pages.get('virtual show').evaluate(() => window.__virtual()); assert(Math.abs(v.yaw - 0.8) < 0.2 && Math.abs(v.pitch - 0.3) < 0.02 && Math.abs(v.zoom - 0.6) < 0.02, JSON.stringify(v)); }, { timeout: 15000 }) },
+  { doc: 'they look somewhere else in the virtual show', re: /^they look somewhere else in the virtual show$/i,
+    fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.mouse.move(300, 200); await p.mouse.down(); await p.mouse.move(700, 120, { steps: 6 }); await p.mouse.up(); await eventually(async () => { const { view: v } = await p.evaluate(() => window.__virtual()); assert(v.yaw < 0, JSON.stringify(v)); }); } },
+  { doc: 'they press the virtual show\'s reset button', re: /^they press the virtual show's reset button$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#center'); } },
+  { doc: 'the virtual show starts with plain ground and a starry sky', re: /^the virtual show starts with plain ground and a starry sky$/i,
+    fn: async (ctx) => { const { settings: s } = await adminOk(ctx, 'GET', '/virtual'); assert(s.ground === 'plain' && s.back === 'plain', JSON.stringify([s.ground, s.back])); } },
+  { doc: 'the admin adds a background picture to the virtual show', re: /^the admin adds a background picture to the virtual show$/i,
+    fn: async (ctx) => {
+      const headers = { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, post = (body) => fetch(ctx.sp.base + '/api/admin/virtual/backdrop', { method: 'POST', headers, body });
+      assert((await post(Buffer.from('not a picture'))).status === 400, 'something that isn’t a picture was taken');
+      ctx.backdrop = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const r = await post(ctx.backdrop); assert(r.status === 200, 'HTTP ' + r.status);
+    } },
+  { doc: 'the virtual show has the owner\'s background picture', re: /^the virtual show has the owner's background picture$/i,
+    fn: async (ctx) => {
+      const { settings: s } = await adminOk(ctx, 'GET', '/virtual'); assert(s.back === 'picture' && s.backdrop.rev, JSON.stringify(s.backdrop));
+      const get = () => fetch(ctx.sp.base + '/api/virtual/backdrop', { headers: { cookie: ctx.sp.adminCookie } });
+      const r = await get(); assert(r.status === 200 && r.headers.get('content-type') === 'image/png' && Buffer.from(await r.arrayBuffer()).equals(ctx.backdrop), 'HTTP ' + r.status);
+      const after = (await adminOk(ctx, 'DELETE', '/virtual/backdrop')).settings; assert(after.back === 'plain' && !after.backdrop.rev && (await get()).status === 404, JSON.stringify(after.backdrop));
+    } },
+  { doc: 'the virtual show\'s lyrics go above the controls', re: /^the virtual show's lyrics go above the controls$/i,
+    fn: async (ctx) => { const s = (await adminOk(ctx, 'PUT', '/virtual', { lyrics: 'bar' })).settings; assert(s.lyrics === 'bar', JSON.stringify(s.lyrics)); } },
+  { doc: 'the virtual show offers lyrics but doesn\'t show them', re: /^the virtual show offers lyrics but doesn't show them$/i,
+    fn: async (ctx) => { const p = ctx.pages.get('virtual show'); await p.waitForSelector('#words:not([hidden])', { timeout: 15000 }); assert(await p.locator('#lyrics').isHidden(), 'the lyrics are on by themselves'); } },
+  { doc: 'they press Aa in the virtual show', re: /^they press Aa in the virtual show$/i, fn: async (ctx) => { await ctx.pages.get('virtual show').click('#words'); } },
+  { doc: 'the virtual show has the words of "Song" above the controls', re: new RegExp(`^the virtual show has the words of ${q} above the controls$`, 'i'),
+    fn: async (ctx, song) => {
+      const p = ctx.pages.get('virtual show'), row = ctx.sp.db.prepare('SELECT lines_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      const want = JSON.parse(row.lines_json).map((l) => l.w.map((w) => w[2]).join(' '));
+      const id = ctx.sp.db.prepare('SELECT id FROM sequences WHERE name = ?').get(song).id;
+      const got = await p.evaluate((n) => fetch('/api/virtual/lyrics/' + n).then((r) => r.json()), id);
+      assert(JSON.stringify(got.lines.map((l) => l.w.map((w) => w[2]).join(' '))) === JSON.stringify(want), JSON.stringify(got));
+      assert(await p.locator('#lyrics.bar').count() === 1 && !(await p.evaluate(() => document.getElementById('lyrics').hidden)), 'the lyrics are not above the controls');
+    } },
+  { doc: 'the show player goes quiet', re: /^the show player goes quiet$/i, fn: async (ctx) => { await new Promise((ok) => setTimeout(ok, 5500)); await ctx.player.call('POST', '/playing', { sequence: '' }); } },
+  { doc: 'the virtual show runs "X" live, without sound, past its end', re: new RegExp(`^the virtual show runs ${q} live, without sound, past its end$`, 'i'),
+    fn: async (ctx, n) => {
+      const now = () => ctx.pages.get('virtual show').evaluate(() => window.__virtual());
+      await eventually(async () => { const v = await now(); assert(v.title === n && v.live && !v.sounding && v.pos > 1 && v.pos < 20 && v.frame >= 0, JSON.stringify(v)); }, { timeout: 15000 });
+    } },
+  { doc: 'someone far away opens the virtual show [without its key]',
+    re: /^someone far away opens the virtual show( without its key)?$/i,
+    fn: async (ctx, nokey) => {
+      const c = await (await ctx.browser()).newContext({ viewport: { width: 640, height: 400 } });
+      const p = await c.newPage();
+      p.on('pageerror', (e) => ctx.pageErrors.push(e.message));
+      ctx.pages.set('virtual show', p);
+      await p.goto(nokey || !ctx.virtualUrl ? ctx.sp.base + '/virtual' : ctx.virtualUrl);
+    } },
+  { doc: 'the virtual show says "X"', re: new RegExp(`^the virtual show says ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => { const t = (await ctx.pages.get('virtual show').innerText('body')).replace(/’/g, "'"); assert(t.includes(text), `it says: ${t.slice(0, 200)}`); }, { timeout: 12000 }) },
+  { doc: 'they press Watch   (on the virtual show)', re: /^they press Watch$/i,
+    fn: async (ctx) => { await ctx.pages.get('virtual show').click('#go'); } },
+  { doc: 'they pick "A" from the virtual show\'s list', re: new RegExp(`^they pick ${q} from the virtual show's list$`, 'i'),
+    fn: async (ctx, n) => { const p = ctx.pages.get('virtual show'); if (await p.locator('#list').isHidden()) await p.click('#songs'); await p.locator('#list button', { hasText: n }).last().click(); } },
+  { doc: 'the virtual show plays "A" with its sound, live   (or: as a replay)',
+    re: new RegExp(`^the virtual show plays ${q} with its sound, (live|as a replay)$`, 'i'),
+    fn: async (ctx, n, how) => eventually(async () => {
+      const v = await ctx.pages.get('virtual show').evaluate(() => window.__virtual());
+      assert(v.title === n && v.sounding && v.frame >= 0 && v.live === (how.toLowerCase() === 'live'), JSON.stringify(v));
+    }, { timeout: 15000 }) },
+  { doc: 'the show\'s audio offset is N ms', re: /^the show's audio offset is (\d+) ms$/i,
+    fn: async (ctx, ms) => { await adminOk(ctx, 'PUT', '/config', { audio_sync_offset_ms: Number(ms) }); } },
+  { doc: 'the virtual show\'s sound is N ms behind the show player   (give or take 150 ms)', re: /^the virtual show's sound is (\d+) ms behind the show player$/i,
+    fn: async (ctx, ms) => eventually(async () => {
+      const behind = await ctx.pages.get('virtual show').evaluate(async () => {
+        // The answer can wait a second for the page when drawing is slow (GitHub's
+        // machines have no graphics chip), and the show plays on meanwhile. The
+        // browser notes when it really came in: count from there.
+        const u = new URL('/api/virtual/state' + location.search, location.href); u.searchParams.set('t', Math.random());
+        performance.clearResourceTimings();
+        const j = await (await fetch(u, { cache: 'no-store' })).json(), now = performance.now(), pos = window.__virtual().pos;
+        let came; for (let i = 0; i < 40 && !came; i++) { came = performance.getEntriesByName(u.href)[0]; if (!came) await new Promise((ok) => setTimeout(ok, 25)); }
+        if (!came) throw new Error('the browser did not note when the answer came in');
+        return Math.round((j.live.pos + (j.serverNowMs - j.live.atMs + now - came.responseStart) / 1000 - pos) * 1000);
+      });
+      assert(Math.abs(behind - Number(ms)) <= 150, `it is ${behind} ms behind`);
+    }, { timeout: 12000 }) },
+  { doc: 'the virtual show\'s lights stay within N ms of its sound', re: /^the virtual show's lights stay within (\d+) ms of its sound$/i,
+    fn: async (ctx, ms) => {
+      // Each time a new picture goes up: how far is it from what's being heard?
+      const gaps = await ctx.pages.get('virtual show').evaluate(() => new Promise((ok) => {
+        const out = []; let f = null; const t = performance.now();
+        (function g() { const v = window.__virtual(); if (v.frame !== f && v.frame >= 0) { if (f !== null) out.push(Math.abs(v.pos * 1000 - v.frame * v.stepMs)); f = v.frame; } if (performance.now() - t < 4000) requestAnimationFrame(g); else ok(out); })();
+      }));
+      gaps.sort((a, b) => a - b);
+      assert(gaps.length > 5, 'hardly any pictures were drawn');
+      const mid = gaps[gaps.length >> 1];
+      assert(mid <= Number(ms), `the typical gap is ${mid.toFixed(0)} ms`);
+    } },
+  { doc: 'the virtual show has no media player, and its sound isn\'t sent as a playable file',
+    re: /^the virtual show has no media player, and its sound isn't sent as a playable file$/i,
+    fn: async (ctx) => {
+      const r = await ctx.pages.get('virtual show').evaluate(async () => {
+        const s = await (await fetch('/api/virtual/state' + location.search)).json();
+        const t = await (await fetch('/api/virtual/sound-ticket/' + s.live.id + location.search)).json();
+        const b = new Uint8Array(await (await fetch(t.url + location.search)).arrayBuffer());
+        return { players: document.querySelectorAll('audio, video').length, start: String.fromCharCode(...b.slice(0, 4)), size: b.length };
+      });
+      assert(r.players === 0, 'there is a media player on the page');
+      assert(r.size > 1000 && r.start !== 'RIFF', `the file starts with ${r.start} (${r.size} bytes)`);
+    } },
+  { doc: 'the virtual show won\'t give out the lights or sound of "A"', re: new RegExp(`^the virtual show won't give out the lights or sound of ${q}$`, 'i'),
+    fn: async (ctx, n) => {
+      const id = (await adminOk(ctx, 'GET', '/virtual')).songs.find((x) => x.title === n).id;
+      const meta = JSON.parse(require('fs').readFileSync(require('path').join(ctx.sp.app, 'data', 'virtual-show', 'songs', id + '.json'), 'utf8'));
+      for (const u of [`/sound-ticket/${id}`, `/lights/${id}/${meta.rev}/0`]) { const r = await fetch(ctx.sp.base + '/api/virtual' + u + new URL(ctx.virtualUrl).search); assert(r.status === 403, `${u} answered ${r.status}`); }
+    } },
+  // ---- Show display (v0.33.290-beta.7+) ----
+  { doc: 'the show display is on [without a key] [with panels "qr" and "board"] [showing each panel for N seconds]',
+    re: new RegExp(`^the show display is on( without a key)?(?: with panels ${LIST})?(?: showing each panel for (\\d+) seconds)?$`, 'i'),
+    fn: async (ctx, nokey, panels, secs) => {
+      const body = { enabled: true, keyRequired: !nokey };
+      if (panels) { const want = names(panels); body.panels = ['qr', 'now', 'board', 'messages', 'custom', 'countdown'].map(id => ({ id, on: want.includes(id) })); }
+      if (secs) body.seconds = Number(secs);
+      const d = await adminOk(ctx, 'PUT', '/display', body);
+      ctx.displayKey = d.settings.key;
+    } },
+  { doc: 'the show display shows "X" when the show is off, and the show starts at "17:30"',
+    re: new RegExp(`^the show display shows (countdown|qr|custom|dim|black) when the show is off, and the show starts at ${q}$`, 'i'),
+    fn: async (ctx, action, at) => { await adminOk(ctx, 'PUT', '/display', { offAction: action.toLowerCase(), showStart: at }); } },
+  { doc: 'the show display has a show every night that\'s on now and ends in N hours',
+    re: /^the show display has a show every night that's on now and ends in (\d+) hours?$/i,
+    fn: async (ctx, n) => {
+      const hm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+      const start = hm(Date.now() - 3600000), end = hm(Date.now() + Number(n) * 3600000 + 60000);
+      await adminOk(ctx, 'PUT', '/display', { week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ on: true, start, end })), dates: [] });
+    } },
+  { doc: 'the show display has a show only tomorrow, from "17:30" to "22:00"   (Show times: every other day off; the test server\'s time zone)',
+    re: new RegExp(`^the show display has a show only tomorrow, from ${q} to ${q}$`, 'i'),
+    fn: async (ctx, start, end) => {
+      const tomorrow = new Date(Date.now() + 86400000).getDay();
+      const week = [0, 1, 2, 3, 4, 5, 6].map((i) => (i === tomorrow ? { on: true, start, end } : { on: false, start: '', end: '' }));
+      await adminOk(ctx, 'PUT', '/display', { offAction: 'countdown', week, dates: [] });
+    } },
+  { doc: 'the screen opens the show display [with its key | without the key]',
+    re: /^the screen opens the show display(?: (with its key|without the key))?$/i,
+    browser: true,
+    fn: async (ctx, how) => {
+      const browser = await ctx.browser();
+      const c = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const page = await c.newPage();
+      page.on('pageerror', e => ctx.pageErrors.push(`screen: ${e.message}`));
+      ctx.pages.set('screen', page);
+      const key = how && /with its key/i.test(how) ? '?key=' + encodeURIComponent(ctx.displayKey || '') : '';
+      await page.goto(ctx.sp.base + '/display' + key, { timeout: 15000 });
+      await page.waitForTimeout(1500);
+    } },
+  { doc: 'the screen shows "text"   (the panel showing now, or a message)',
+    re: new RegExp(`^the screen shows ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => {
+        const on = document.querySelector('.sp-screen.on, .panel.on, .combined, .msg, .sp-custom');
+        // Seen, not just there: a note inside a stage with no size is a black screen.
+        if (on && on.getBoundingClientRect().width < 50) return '(nothing visible)';
+        return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText;
+      });
+      assert(t.includes(text), `the screen doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
+    }, { timeout: 20000 }) },
+  { doc: 'the screen does not show "text"   (the panel showing now)',
+    re: new RegExp(`^the screen does not show ${q}$`, 'i'),
+    fn: async (ctx, text) => {
+      await pageOf(ctx, 'screen').waitForTimeout(1500);
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const on = document.querySelector('.sp-screen.on, .panel.on, .combined, .msg, .sp-custom'); return on ? on.innerText : ''; });
+      assert(!t.includes(text), `the screen shows "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
+    } },
+  // Sections (v0.33.290-beta.19+)
+  { doc: 'the show display\'s "now" panel gets the line "text" [in Large]   (a line of the owner\'s own, at the end; Small | Medium | Large | Extra large | Huge)',
+    re: new RegExp(`^the show display's ${q} panel gets the line ${q}(?: in (Small|Medium|Large|Extra large|Huge))?$`, 'i'),
+    fn: async (ctx, panel, text, size) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      const key = { small: 's', medium: 'm', large: 'ml', 'extra large': 'mxl', huge: 'l' }[String(size || 'medium').toLowerCase()];
+      secs[panel] = secs[panel].concat([{ id: 'line-t' + Date.now().toString(36).slice(-6) + Math.random().toString(36).slice(2, 5), on: true, text, size: key }]);
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the screen shows "A" bigger than "B"   (text size on the screen)',
+    re: new RegExp(`^the screen shows ${q} bigger than ${q}$`, 'i'),
+    fn: async (ctx, a, b) => eventually(async () => {
+      const sz = await pageOf(ctx, 'screen').evaluate(([a, b]) => {
+        const f = (t) => { const e = [...document.querySelectorAll('.panel.on div, .panel div')].find(x => x.children.length === 0 && x.textContent.trim() === t); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
+        return [f(a), f(b)];
+      }, [a, b]);
+      assert(sz[0] && sz[1] && sz[0] > sz[1], `"${a}" is ${sz[0]}px and "${b}" is ${sz[1]}px`);
+    }) },
+  { doc: 'the admin drags the "Cover art" part above "Title" in Sections | the "Now playing" panel … in Panels   (by its handle, with the mouse)',
+    re: new RegExp(`^the admin drags the ${q} (?:part|panel) (above|below) ${q} in (Sections|Panels)$`, 'i'),
+    fn: async (ctx, a, where, b, card) => {
+      const p = pageOf(ctx, 'admin');
+      const row = (t) => p.locator((/panels/i.test(card) ? '#sdPanels' : '#sdSections') + ' .sd-panel', { has: p.locator('b', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
+      await row(b).scrollIntoViewIfNeeded(); await row(a).scrollIntoViewIfNeeded();
+      const g = await row(a).locator('.sd-grip').boundingBox();
+      const t = await row(b).boundingBox();
+      assert(g && t, 'no such parts');
+      await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+      await p.mouse.down();
+      const y = where.toLowerCase() === 'above' ? t.y + 4 : t.y + t.height - 4;
+      for (let k = 1; k <= 12; k++) await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + (y - g.y - g.height / 2) * k / 12);
+      await p.mouse.up();
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the show display\'s panels are in the order "now", "qr", …   (saved)',
+    re: new RegExp(`^the show display's panels are in the order ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const got = d.settings.panels.map(x => x.id).slice(0, names(list).length);
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the panels start ${JSON.stringify(d.settings.panels.map(x => x.id))}`);
+    }) },
+  { doc: 'the admin moves the "Artist" part up with the keyboard   (Sections: focus its handle, press the up arrow)',
+    re: new RegExp(`^the admin moves the ${q} part (up|down) with the keyboard$`, 'i'),
+    fn: async (ctx, a, dir) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sdSections .sd-panel', { has: p.locator('b', { hasText: a }) }).first().locator('.sd-grip').focus();
+      await p.keyboard.press(dir.toLowerCase() === 'up' ? 'ArrowUp' : 'ArrowDown');
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the show display\'s "now" panel parts are in the order "cover", "kicker", …   (saved)',
+    re: new RegExp(`^the show display's ${q} panel parts are in the order ${LIST}$`, 'i'),
+    fn: async (ctx, panel, list) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const got = (d.settings.sections[panel] || []).map(x => x.id).filter(id => !/^line-/.test(id));
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the order is ${JSON.stringify(got)}`);
+    }) },
+  { doc: 'the show display\'s "qr" panel shows only "headline", "code" and "line"   (Sections: these parts on, in this order; the rest off)',
+    re: new RegExp(`^the show display's ${q} panel shows only ${LIST}$`, 'i'),
+    fn: async (ctx, panel, list) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      const want = names(list);
+      const byId = new Map(secs[panel].map(x => [x.id, x]));
+      want.forEach(id => assert(byId.has(id), `no "${id}" part on the "${panel}" panel`));
+      secs[panel] = want.map(id => ({ ...byId.get(id), on: true })).concat(secs[panel].filter(x => !want.includes(x.id)).map(x => ({ ...x, on: false })));
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the show display is turned for a portrait screen',
+    re: /^the show display is turned for a portrait screen$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'PUT', '/display', { orientation: 'portrait' }); } },
+  { doc: 'the screen shows, top to bottom, "text", the QR code, "text"   (the panel on screen; "the QR code" and "the cover" stand for pictures)',
+    re: /^the screen shows, top to bottom, (.+)$/i,
+    fn: async (ctx, spec) => eventually(async () => {
+      const want = [...spec.matchAll(/"([^"]*)"|the (QR code|cover)/gi)].map(m => m[1] !== undefined ? m[1] : '[' + m[2].toLowerCase() + ']');
+      const got = await pageOf(ctx, 'screen').evaluate(() => {
+        const p = document.querySelector('.panel.on') || document.querySelector('.panel');
+        if (!p) return null;
+        const out = [];
+        const walk = (e) => {
+          if (e.classList && e.classList.contains('qrbox')) { out.push({ y: e.getBoundingClientRect(), t: '[qr code]' }); return; }
+          if (e.classList && e.classList.contains('cover')) { out.push({ y: e.getBoundingClientRect(), t: '[cover]' }); return; }
+          if (e.children.length === 0 || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) { const t = e.innerText.trim(); if (t) out.push({ y: e.getBoundingClientRect(), t }); return; }
+          [...e.children].forEach(walk);
+        };
+        walk(p);
+        // In the screen's own up-down direction: a turned screen's "down" is sideways on the page.
+        const st = document.querySelector('#stage') || document.body;
+        const m = (getComputedStyle(st).transform || '').match(/matrix\(([^)]+)\)/);
+        const rot = m ? Math.round(Math.atan2(Number(m[1].split(',')[1]), Number(m[1].split(',')[0])) * 180 / Math.PI) : 0;
+        const key = (r) => rot === 90 ? -r.left : rot === -90 ? r.left : r.top;
+        return out.map(o => ({ k: key(o.y), t: o.t.replace(/^(127\.0\.0\.1|localhost):\d+$/, '$1') })).sort((a, b) => a.k - b.k).map(o => o.t);
+      });
+      assert(got && JSON.stringify(got) === JSON.stringify(want), `the screen shows ${JSON.stringify(got)}`);
+    }) },
+  { doc: 'the show display\'s "now" panel shows its "lyrics" part   (Sections: tick a built-in part)',
+    re: new RegExp(`^the show display's ${q} panel shows its ${q} part$`, 'i'),
+    fn: async (ctx, panel, id) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      secs[panel] = secs[panel].map(x => x.id === id ? { ...x, on: true } : x);
+      assert(secs[panel].some(x => x.id === id && x.on), `no "${id}" part on the "${panel}" panel`);
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the admin ticks the word highlight on the Live lyrics part   (Show Display → Sections → Now playing; saves by itself)',
+    re: /^the admin ticks the word highlight on the Live lyrics part$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const box = p.locator('#sdSections [data-lyrics-highlight]').first();
+      await box.waitFor({ timeout: 8000 });
+      await box.scrollIntoViewIfNeeded();
+      await box.check();
+      await eventually(async () => {
+        const d = await adminOk(ctx, 'GET', '/display');
+        const x = d.settings.sections.now.find(y => y.id === 'lyrics');
+        assert(x && x.highlight === true, `the lyrics part saved ${JSON.stringify(x)}`);
+      });
+    } },
+  { doc: 'the screen lights up "A" as sung and "B" as being sung   (the word highlight on the live lyrics)',
+    re: new RegExp(`^the screen lights up ${q} as sung and ${q} as being sung$`, 'i'),
+    fn: async (ctx, a, b) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => {
+        const e = document.querySelector('.panel.on [data-lyr] .lyr-cur, [data-lyr] .lyr-cur');
+        if (!e) return null;
+        const ws = [...e.querySelectorAll('.lyr-w')];
+        const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || getComputedStyle(e.closest('[data-lyr]')).getPropertyValue('--accent').trim();
+        return { sung: ws.filter(w => w.classList.contains('sung')).map(w => w.textContent), now: ws.filter(w => w.classList.contains('now')).map(w => w.textContent),
+          rest: ws.filter(w => !w.classList.contains('sung') && !w.classList.contains('now')).map(w => w.textContent),
+          colorNow: ws.find(w => w.classList.contains('now')) ? getComputedStyle(ws.find(w => w.classList.contains('now'))).color : '',
+          colorRest: ws.find(w => !w.classList.contains('sung') && !w.classList.contains('now')) ? getComputedStyle(ws.find(w => !w.classList.contains('sung') && !w.classList.contains('now'))).color : '' };
+      });
+      assert(r, 'no lyrics on the screen');
+      assert(r.sung.includes(a) && r.now.includes(b), `sung ${JSON.stringify(r.sung)}, being sung ${JSON.stringify(r.now)}`);
+      assert(r.rest.length > 0 && r.colorNow !== r.colorRest, `the lit word isn't a different color (${r.colorNow} vs ${r.colorRest})`);
+    }, { timeout: 15000 }) },
+  { doc: 'the screen shows the lyric line "text" as plain text   (no word highlight)',
+    re: new RegExp(`^the screen shows the lyric line ${q} as plain text$`, 'i'),
+    fn: async (ctx, line) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('[data-lyr] .lyr-cur'); return e ? [e.textContent, e.querySelectorAll('.lyr-w').length] : null; });
+      assert(r && r[0] === line, `the lyric line is ${JSON.stringify(r && r[0])}`);
+      assert(r[1] === 0, `the line is split into ${r[1]} highlighted words`);
+    }, { timeout: 15000 }) },
+  { doc: 'the screen shows the lyric line "text" with "next line" under it',
+    re: new RegExp(`^the screen shows the lyric line ${q} with ${q} under it$`, 'i'),
+    fn: async (ctx, line, next) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('.panel.on [data-lyr], [data-lyr]'); return e ? [e.querySelector('.lyr-cur').textContent, e.querySelector('.lyr-next').textContent, getComputedStyle(e).visibility] : null; });
+      assert(t && t[0] === line && t[1] === next && t[2] === 'visible', `the lyrics part shows ${JSON.stringify(t)}`);
+    }, { timeout: 15000 }) },
+  // My own layout (v0.33.290-beta.20+)
+  { doc: 'the show display uses its own layout "HTML"   (saved as the only layout and picked)',
+    re: new RegExp(`^the show display uses its own layout ${q}$`, 'i'),
+    fn: async (ctx, html) => {
+      await adminOk(ctx, 'PUT', '/display', { design: 'code', layouts: [{ id: 'testlay1', name: 'Test', html, css: '.sp-custom h2 { font-size: 90px; margin: 120px; }' }], activeLayout: 'testlay1' });
+    } },
+  { doc: 'the screen\'s layout has no scripts or on…= handlers',
+    re: /^the screen's layout has no scripts or on…= handlers$/i,
+    fn: async (ctx) => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const c = document.querySelector('.sp-custom'); return c ? { scripts: c.querySelectorAll('script').length, on: [...c.querySelectorAll('*')].filter(e => [...e.attributes].some(a => /^on/i.test(a.name))).length, hacked: document.title === 'hacked' || !!window.__h } : null; });
+      assert(r, 'no layout on the screen');
+      assert(!r.scripts && !r.on && !r.hacked, `left in: ${JSON.stringify(r)}`);
+    } },
+  { doc: 'the show player switches the show display to "Layout name"   (the FPP command; "Built-in panels" for the panels)',
+    re: new RegExp(`^the show player switches the show display to ${q}$`, 'i'),
+    fn: async (ctx, name) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', { name }); } },
+  // More screens (v0.33.290-beta.35+)
+  { doc: 'the show display has a screen "Garage" showing "Built-in panels" | "Layout name" | the main screen\'s layout',
+    re: new RegExp(`^the show display has a screen ${q} showing (?:${q}|the main screen's layout)$`, 'i'),
+    fn: async (ctx, name, layoutName) => {
+      const cur = await adminOk(ctx, 'GET', '/display');
+      let layout = 'main';
+      if (layoutName) layout = /built-in/i.test(layoutName) ? 'sections' : ((cur.settings.layouts || []).find(l => l.name === layoutName) || {}).id;
+      assert(layout, `no layout named "${layoutName}"`);
+      const list = (cur.settings.screens || []).concat([{ id: 'scr' + Date.now().toString(36).slice(-8), name, layout }]);
+      const d = await adminOk(ctx, 'PUT', '/display', { screens: list });
+      ctx.screenKeys = ctx.screenKeys || {};
+      for (const sc of d.settings.screens) ctx.screenKeys[sc.name] = sc.key;
+      assert(ctx.screenKeys[name], 'the screen wasn\'t saved');
+    } },
+  { doc: 'the "Garage" screen gets its own look on the Show Display page, turned for a portrait screen   (admin page: Its own look, then Portrait, turned right)',
+    re: new RegExp(`^the ${q} screen gets its own look on the Show Display page, turned for a portrait screen$`, 'i'),
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin');
+      const box = p.locator(`#sdScreens .sd-screen[data-screen="${name}"]`);
+      await box.locator(`select[aria-label="Look for ${name}"]`).selectOption('own');
+      await p.locator(`#sdScreens select[aria-label="Screen shape for ${name}"]`).selectOption('portrait');
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the "Garage" screen is portrait | landscape   (the page as that screen sees it)',
+    re: new RegExp(`^(?:the ${q} screen|the screen) is (portrait|landscape)$`, 'i'),
+    fn: async (ctx, name, shape) => eventually(async () => {
+      const page = pageOf(ctx, name ? 'screen ' + name : 'screen');
+      await page.reload(); await page.waitForTimeout(1200);
+      const pt = await page.evaluate(() => document.getElementById('stage').classList.contains('portrait'));
+      assert(pt === (shape.toLowerCase() === 'portrait'), `it is ${pt ? 'portrait' : 'landscape'}`);
+    }, { timeout: 15000 }) },
+  { doc: 'the "Garage" screen opens the show display   (with that screen\'s key)',
+    re: new RegExp(`^the ${q} screen opens the show display$`, 'i'),
+    browser: true,
+    fn: async (ctx, name) => {
+      const browser = await ctx.browser();
+      const c = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const page = await c.newPage();
+      page.on('pageerror', e => ctx.pageErrors.push(`${name}: ${e.message}`));
+      ctx.pages.set('screen ' + name, page);
+      await page.goto(ctx.sp.base + '/display?key=' + encodeURIComponent((ctx.screenKeys || {})[name] || ''), { timeout: 15000 });
+      await page.waitForTimeout(1500);
+    } },
+  { doc: 'the "Garage" screen shows "text"',
+    re: new RegExp(`^the ${q} screen shows ${q}$`, 'i'),
+    fn: async (ctx, name, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen ' + name).evaluate(() => {
+        const on = document.querySelector('.sp-screen.on, .panel.on, .combined, .msg, .sp-custom');
+        if (on && on.getBoundingClientRect().width < 50) return '(nothing visible)';
+        return (on ? on.innerText : '') + '\n' + (document.querySelector('.top') || { innerText: '' }).innerText;
+      });
+      assert(t.includes(text), `"${name}" doesn't show "${text}" (shows: ${t.replace(/\s+/g, ' ').slice(0, 160)})`);
+    }, { timeout: 20000 }) },
+  { doc: 'the admin lets "http://localhost:PORT, *" show the display in a frame   (Show Display → Show it inside another page; PORT = the test server\'s port)',
+    re: new RegExp(`^the admin lets ${q} show the display in a frame$`, 'i'),
+    fn: async (ctx, list) => {
+      const port = new URL(ctx.sp.base).port;
+      const p = pageOf(ctx, 'admin');
+      const on = p.locator('#sdEmbedOn');
+      await on.scrollIntoViewIfNeeded();
+      if (!(await on.isChecked())) await on.check();
+      const box = p.locator('#sdEmbedOrigins');
+      await box.waitFor({ state: 'visible' });
+      await eventually(async () => assert(!(await box.isDisabled()), 'the list is still greyed out'));
+      await box.fill(list.replace(/PORT/g, port).split(/\s*,\s*/).join('\n'));
+      await box.blur();
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the display page may be framed by "http://localhost:PORT" only | may not be framed by other sites   (its response headers)',
+    re: new RegExp(`^the display page (?:may be framed by ${q} only|may not be framed by other sites)$`, 'i'),
+    fn: async (ctx, who) => {
+      const r = await fetch(ctx.sp.base + '/display');
+      const xfo = r.headers.get('x-frame-options'), csp = r.headers.get('content-security-policy') || '';
+      if (who) {
+        const o = who.replace(/PORT/g, new URL(ctx.sp.base).port);
+        assert(!xfo && csp === "frame-ancestors 'self' " + o, `X-Frame-Options: ${xfo}, CSP: ${csp}`);
+      } else assert(/sameorigin/i.test(xfo || '') && !/frame-ancestors/.test(csp), `X-Frame-Options: ${xfo}, CSP: ${csp}`);
+    } },
+  { doc: 'the viewer page still may not be framed by other sites',
+    re: /^the viewer page still may not be framed by other sites$/i,
+    fn: async (ctx) => {
+      for (const u of ['/', '/admin/', '/virtual']) {
+        const r = await fetch(ctx.sp.base + u, { redirect: 'manual' });
+        assert(/sameorigin/i.test(r.headers.get('x-frame-options') || ''), `${u}: X-Frame-Options is ${r.headers.get('x-frame-options')}`);
+      }
+    } },
+  { doc: 'a page on localhost shows the display in a frame | can\'t show the display in a frame   (a real browser, http://localhost framing http://127.0.0.1)',
+    re: /^a page on localhost (shows|can't show) the display in a frame$/i,
+    fn: async (ctx, what) => {
+      const port = new URL(ctx.sp.base).port;
+      const c = await (await ctx.browser()).newContext();
+      try {
+        const page = await c.newPage();
+        await page.goto('http://localhost:' + port + '/robots.txt').catch(() => {});
+        await page.evaluate((src) => { document.body.innerHTML = ''; const f = document.createElement('iframe'); f.src = src; f.style.width = '960px'; f.style.height = '540px'; document.body.appendChild(f); }, 'http://127.0.0.1:' + port + '/display?demo=1');
+        await page.waitForTimeout(3000);
+        const fr = await (await page.$('iframe')).contentFrame();
+        // A blocked frame is Chrome's error page; a shown one runs the display's own script.
+        const loaded = !!fr && await fr.evaluate(() => location.host.startsWith('127.0.0.1') && !!document.querySelector('script') && document.title !== '').catch(() => false);
+        if (what === 'shows') assert(loaded, 'the frame is empty (' + (fr && fr.url()) + ')');
+        else assert(!loaded, 'the frame shows the display');
+      } finally { await c.close(); }
+    } },
+  { doc: 'the admin adds a screen on the Show Display page and it gets its own link',
+    re: /^the admin adds a screen on the Show Display page and it gets its own link$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sdAddScreen').click();
+      await p.locator('#sdScreens .sd-mono', { hasText: '/display?key=' }).first().waitFor({ timeout: 10000 });
+      const d = await adminOk(ctx, 'GET', '/display');
+      assert((d.settings.screens || []).length === 1 && d.settings.screens[0].key && d.settings.screens[0].key !== d.settings.key, 'no screen with its own key was saved');
+    } },
+  { doc: 'the show player\'s list of show display layouts is "A", "B"   (what the FPP command offers)',
+    re: new RegExp(`^the show player's list of show display layouts is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => {
+      const r = await ctx.player.call('GET', '/display-layouts');
+      const got = (r.layouts || []).map(l => l.name);
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `the list is ${JSON.stringify(got)}`);
+    } },
+  { doc: 'the admin picks the show display design "sections" | "code"   (Settings → Show Display → Layout)',
+    re: new RegExp(`^the admin picks the show display design ${q}$`, 'i'),
+    fn: async (ctx, d) => {
+      const p = pageOf(ctx, 'admin');
+      const ok = await p.evaluate((d) => { const b = document.querySelector('#sdLayout [data-design="' + d + '"]'); if (!b) return false; b.click(); return true; }, d);
+      assert(ok, 'no "' + d + '" choice under Layout');
+      await p.waitForTimeout(1200);
+    } },
+  { doc: 'the screen has a QR code in the layout',
+    re: /^the screen has a QR code in the layout$/i,
+    fn: async (ctx) => eventually(async () => {
+      const ok = await pageOf(ctx, 'screen').evaluate(() => !!document.querySelector('.sp-custom .sp-qr img'));
+      assert(ok, 'no {QR_CODE} on the screen');
+    }) },
+  { doc: 'the show display\'s "now" panel has a line "text"   (saved)',
+    re: new RegExp(`^the show display's ${q} panel has a line ${q}$`, 'i'),
+    fn: async (ctx, panel, text) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const lines = d.settings.sections[panel].filter(x => /^line-/.test(x.id)).map(x => x.text);
+      assert(lines.includes(text), `the ${panel} panel's lines are ${JSON.stringify(lines)}`);
+    }, { timeout: 8000 }) },
+  { doc: 'the show display\'s "now" panel hides "kicker"   (a built-in part, by its id)',
+    re: new RegExp(`^the show display's ${q} panel hides ${q}$`, 'i'),
+    fn: async (ctx, panel, id) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const secs = d.settings.sections;
+      assert(secs[panel].some(x => x.id === id), `no part "${id}" on the ${panel} panel`);
+      secs[panel] = secs[panel].map(x => x.id === id ? Object.assign({}, x, { on: false }) : x);
+      await adminOk(ctx, 'PUT', '/display', { sections: secs });
+    } },
+  { doc: 'the screen notes which panels it shows   (from now on, every 200 ms)',
+    re: /^the screen notes which panels it shows$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'screen').evaluate(() => { window.__seen = []; setInterval(() => { const p = document.querySelector('.panel.on'); if (p && window.__seen[window.__seen.length - 1] !== p.dataset.panel) window.__seen.push(p.dataset.panel); }, 200); }); } },
+  { doc: 'the screen has shown the "board" panel',
+    re: new RegExp(`^the screen has shown the ${q} panel$`, 'i'),
+    fn: async (ctx, id) => {
+      const seen = await pageOf(ctx, 'screen').evaluate(() => window.__seen || []);
+      if (process.env.SP_DEBUG_PANELS) console.log('PANELS SEEN: ' + seen.join(' > '));
+      assert(seen.includes(id), `panels shown: ${seen.join(' → ') || 'none'}`);
+    } },
+  { doc: 'the screen has changed panel at least N times',
+    re: /^the screen has changed panel at least (\d+) times$/i,
+    fn: async (ctx, n) => {
+      const seen = await pageOf(ctx, 'screen').evaluate(() => window.__seen || []);
+      if (process.env.SP_DEBUG_PANELS) console.log('PANELS SEEN: ' + seen.join(' > '));
+      assert(seen.length - 1 >= Number(n), `panels shown: ${seen.join(' → ') || 'none'}`);
+    } },
+  { doc: 'the screen is on the "board" panel now   (no waiting)',
+    re: new RegExp(`^the screen is on the ${q} panel now$`, 'i'),
+    fn: async (ctx, id) => {
+      const on = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('.panel.on'); return p ? p.dataset.panel : ''; });
+      assert(on === id, `the screen is on the "${on}" panel`);
+    } },
+  { doc: 'the screen pops up "text"',
+    re: new RegExp(`^the screen pops up ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const p = document.querySelector('#sp-pop.show'); return p ? p.innerText : ''; });
+      assert(t.includes(text), `no "${text}" pop-up (showing: "${t}")`);
+    }, { timeout: 12000 }) },
+  { doc: 'the show display preview is upright and portrait | landscape   (Show Display page: the box\'s shape, and the screen not turned inside it)',
+    re: /^the show display preview is upright and (portrait|landscape)$/i,
+    fn: async (ctx, shape) => eventually(async () => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(() => { const b = document.getElementById('sdPv'); const f = document.getElementById('sdFrame'); if (!b || !f || !f.contentDocument) return null; const st = f.contentDocument.getElementById('stage'); return { w: b.clientWidth, h: b.clientHeight, t: st ? st.style.transform || '' : '?' }; });
+      assert(r && r.w > 50, 'no preview');
+      const tall = r.h > r.w;
+      assert(tall === (shape.toLowerCase() === 'portrait'), `the preview is ${r.w}×${r.h}`);
+      assert(!/rotate/.test(r.t), `the screen inside is turned: ${r.t}`);
+    }, { timeout: 15000 }) },
+  { doc: 'the show display preview doesn\'t cover the cards under it when the page scrolls',
+    re: /^the show display preview doesn't cover the cards under it when the page scrolls$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      for (const sel of ['#sdScreens', '#sdOff', '#sdTimes']) {
+        await p.locator(sel).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+        const r = await p.evaluate(() => { const pv = document.getElementById('sdPvCard'); const next = pv && pv.nextElementSibling; if (!pv || !next) return null; return { pv: pv.getBoundingClientRect().bottom, next: next.getBoundingClientRect().top }; });
+        assert(r, 'no preview card');
+        assert(r.pv <= r.next + 1, `the preview reaches ${Math.round(r.pv - r.next)}px over the card under it`);
+      }
+    } },
+  { doc: 'the Settings side list stays in view when the page scrolls down   (the new look)',
+    re: /^the settings side list stays in view when the page scrolls down$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(async () => {
+        const list = document.querySelector('.tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs');
+        if (!list) return null;
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        document.querySelectorAll('*').forEach(e => { if (e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e !== list) e.scrollTop = e.scrollHeight; });
+        await new Promise(r => setTimeout(r, 400));
+        const b = list.getBoundingClientRect(), top = (document.querySelector('.spn-top') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect();
+        const anc = []; for (let e = list.parentElement; e && e !== document.documentElement; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.contain !== 'none') anc.push((e.className || e.tagName) + ':' + cs.overflowX + '/' + cs.overflowY + '/' + cs.contain); }
+        return { top: Math.round(b.top), bottom: Math.round(b.bottom), bar: Math.round(top.bottom), vh: innerHeight, scrolled: Math.round(scrollY), pos: getComputedStyle(list).position, anc: anc.join(' | ') };
+      });
+      assert(r, 'no side list');
+      assert(r.top >= r.bar - 1 && r.top < r.vh / 2, `the side list's top is at ${r.top}px (top bar ends at ${r.bar}px, page scrolled ${r.scrolled}px; ${r.pos}; ${r.anc})`);
+    } },
+  { doc: 'the admin scrolls to "#sdScreens"   (a CSS selector; for photos)',
+    re: new RegExp(`^the admin scrolls to ${q}$`, 'i'),
+    fn: async (ctx, sel) => { await pageOf(ctx, 'admin').locator(sel).first().scrollIntoViewIfNeeded(); await pageOf(ctx, 'admin').waitForTimeout(300); } },
+  { doc: 'a photo of phone 1 is saved as "name"   (tests/out/phone-name.png, to look at)',
+    re: new RegExp(`^a photo of phone (\\w+) is saved as ${q}$`, 'i'),
+    fn: async (ctx, phone, name) => { await pageOf(ctx, 'phone ' + phone).screenshot({ path: require('path').join(__dirname, '..', 'out', 'phone-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'the admin points at the menu   (opens the sidebar that opens on hover; for photos)',
+    re: /^the admin points at the menu$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.mouse.move(30, 450); await p.waitForTimeout(700); } },
+  { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
+    re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'a full-length photo of the admin page is saved as "name"   (the whole page, scrolled)',
+    re: new RegExp(`^a full-length photo of the admin page is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ fullPage: true, path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'a photo of the screen is saved as "name"   (tests/out/screen-name.png, to look at)',
+    re: new RegExp(`^a photo of the screen is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => { await pageOf(ctx, 'screen').screenshot({ path: require('path').join(__dirname, '..', 'out', 'screen-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
+  { doc: 'the admin saves the show display layout "combined" | "cycle"',
+    re: new RegExp(`^the admin saves the show display layout ${q}$`, 'i'),
+    fn: async (ctx, layout) => { await adminOk(ctx, 'PUT', '/display', { layout }); } },
+  { doc: 'the admin ticks "Show display on"   (Settings → Show Display; saves straight away)',
+    re: /^the admin ticks "show display on"$/i,
+    browser: true,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.waitForSelector('#sdEnabled', { timeout: 8000 });
+      await p.click('#sdEnabled');
+      await p.waitForTimeout(1200);
+    } },
+  { doc: 'the show display is on now   (its state answers)',
+    re: /^the show display is on now$/i,
+    fn: async (ctx) => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      assert(d.settings.enabled === true, 'still off');
+      ctx.displayKey = d.settings.key;
+    } },
+  { doc: 'phones vote for "C" and "D" at once   (one phone per song, no browser)',
+    re: new RegExp(`^phones vote for ${LIST} at once$`, 'i'),
+    fn: async (ctx, list) => {
+      const songs = names(list);
+      const rs = await Promise.all(songs.map((name, i) => http(ctx, 'POST', '/api/vote', { cookie: ctx.sp.viewerCookie(`at-once-${i}-${ctx.bulk++}`), body: { sequenceName: name } })));
+      rs.forEach((r, i) => assert(r.status < 400, `vote for ${songs[i]} refused: ${JSON.stringify(r.body)}`));
+    } },
+  { doc: 'the show display\'s state is refused without the key',
+    re: /^the show display's state is refused without the key$/i,
+    fn: async (ctx) => {
+      const r = await http(ctx, 'GET', '/api/display/state');
+      assert(r.status === 403, `status ${r.status}`);
+      const ok = await http(ctx, 'GET', '/api/display/state?key=' + encodeURIComponent(ctx.displayKey));
+      assert(ok.status === 200, `with the key: status ${ok.status}`);
+    } },
+  // ---- Fix words (v0.33.290-beta.5+) ----
+  { doc: 'the admin fixes the words of the track "T" in "A" with "text" [on the line at N seconds]',
+    re: new RegExp(`^the admin fixes the words of the track ${q} in ${q} with ${q}(?: on the line at (\\d+) seconds)?$`, 'i'),
+    fn: async (ctx, track, song, text, at) => {
+      const body = { sequence: song, track, text: text.replace(/\\n/g, '\n'), save: true };
+      if (at) {
+        const t = await adminOk(ctx, 'GET', '/lyrics/track?sequence=' + encodeURIComponent(song) + '&track=' + encodeURIComponent(track));
+        const line = t.lines.find(l => l.s === Number(at) * 1000);
+        assert(line, `no line at ${at} s`);
+        body.s = line.s; body.e = line.e;
+      }
+      const b = await adminOk(ctx, 'POST', '/lyrics/fix', body);
+      assert(b.saved, 'not saved');
+    } },
+  { doc: 'the admin puts back the original words of the track "T" in "A"',
+    re: new RegExp(`^the admin puts back the original words of the track ${q} in ${q}$`, 'i'),
+    fn: async (ctx, track, song) => { await adminOk(ctx, 'POST', '/lyrics/restore', { sequence: song, track }); } },
+  { doc: 'the lyrics of "A" have the word "w" from N ms',
+    re: new RegExp(`^the lyrics of ${q} have the word ${q} from (\\d+) ms$`, 'i'),
+    fn: async (ctx, song, word, ms) => {
+      const row = ctx.sp.db.prepare('SELECT lines_json FROM sequence_lyrics WHERE sequence_name = ?').get(song);
+      assert(row, `"${song}" has no lyrics`);
+      const ws = JSON.parse(row.lines_json).flatMap(l => l.w).filter(w => w[2] === word);
+      assert(ws.some(w => w[0] === Number(ms)), `"${word}" starts at ${ws.map(w => w[0]).join(', ') || 'nowhere'}`);
+    } },
+  { doc: 'the admin pastes "text" into the Fix words box   (Lyrics page)',
+    re: new RegExp(`^the admin pastes ${q} into the fix words box$`, 'i'),
+    browser: true,
+    fn: async (ctx, text) => {
+      const p = pageOf(ctx, 'admin');
+      await p.waitForSelector('#lyrFixText', { timeout: 8000 });
+      await p.fill('#lyrFixText', text);
+    } },
+  { doc: 'phone 1 opens the lyrics from the player   (the microphone button in Listen on Phone)',
+    re: /^phone (\w+) opens the lyrics from the player$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await eventually(async () => {
+        const vis = await p.$eval('#sp-lyrics-player-btn', e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0);
+        assert(vis, 'no lyrics button in the player');
+      });
+      await p.click('#sp-lyrics-player-btn');
+      await p.waitForSelector('.sp-lyrics-sheet .sp-lyrics__line', { timeout: 10000 });
+    } },
+  { doc: 'phone 1 has no lyrics button   (none in the player, none on the page)',
+    re: /^phone (\w+) has no lyrics button$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await p.waitForTimeout(3500);
+      const r = await p.evaluate(() => {
+        const b = document.getElementById('sp-lyrics-player-btn');
+        return { player: !!(b && getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().height > 0), page: !!document.querySelector('.sp-lyrics-btn') };
+      });
+      assert(!r.player, `phone has a lyrics button in the player`);
+      assert(!r.page, `phone has a lyrics button on the page`);
+    } },
+  { doc: 'phone 1 has the lyrics line "text" lit up   (the line being sung, with a word lit)',
+    re: new RegExp(`^phone (\\w+) has the lyrics line ${q} lit up$`, 'i'),
+    browser: true,
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const cur = await p.$$eval('.sp-lyrics-sheet .sp-lyrics__line.is-current', els => els.map(e => ({ t: e.textContent, lit: !!e.querySelector('.sp-lyrics__word.is-current, .sp-lyrics__word.is-sung') })));
+      const hit = cur.find(c => c.t.includes(text));
+      assert(hit, `lit lines: ${JSON.stringify(cur.map(c => c.t))}`);
+      assert(hit.lit, 'no word is lit on that line');
+    }) },
   { doc: 'triggers are off',
     re: /^triggers are off$/i,
     fn: async (ctx) => { await adminOk(ctx, 'PUT', '/config', { custom_triggers_enabled: 0 }); } },
@@ -1068,11 +2365,15 @@ const STEPS = [
         playlists: ['Christmas', 'Halloween'], presets: ['Flood On', 'Fog'],
         results: (ctx.last.fppCommands || []).map(c => ({ id: c.id, ok: true, message: '' })),
       };
+      if (ctx.playerSysName) body.systemName = ctx.playerSysName;
       const r = await ctx.player.call('POST', '/fpp-status', body);
       assert(r && Array.isArray(r.commands), `bad answer: ${JSON.stringify(r)}`);
       ctx.last.fppCommands = r.commands;
       ctx.last.fppAnswer = r;
     } },
+  { doc: 'the show player calls itself "SPP"   (systemName in its status reports)',
+    re: new RegExp(`^the show player calls itself ${q}$`, 'i'),
+    fn: async (ctx, name) => { ctx.playerSysName = name; } },
   { doc: 'the heartbeat asks the show player for FPP status',
     re: /^the heartbeat asks the show player for FPP status$/i,
     fn: async (ctx) => {
@@ -1159,7 +2460,69 @@ const STEPS = [
     }) },
   { doc: 'phone 1 opens Audio timing   (the timing button on the player)',
     re: /^phone (\w+) opens audio timing$/i,
-    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.click('#sp-lt-btn'); await p.waitForTimeout(600); } },
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      // On a phone the big player's labelled button (beta.49), else the icon.
+      const big = await p.$('#sp-player-adjust');
+      if (big && await big.isVisible()) await big.click();
+      else { if (await p.$('#of-listen-panel.sp-player-small')) await p.click('#sp-player-grab'); await p.click(await p.isVisible('#sp-player-adjust') ? '#sp-player-adjust' : '#sp-lt-btn'); }
+      await p.waitForTimeout(600);
+    } },
+  // Phone player, big then small (v0.33.290-beta.49, #139)
+  { doc: 'phone 1\'s player is big | small',
+    re: /^phone (\w+)'s player is (big|small)$/i,
+    fn: async (ctx, phone, size) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const p = document.getElementById('of-listen-panel'); return p ? { big: p.classList.contains('sp-player-big'), h: Math.round(p.getBoundingClientRect().height), shown: getComputedStyle(p).display !== 'none' } : null; });
+      assert(r && r.shown, 'the player isn\'t open');
+      assert(r.big === (size.toLowerCase() === 'big'), `the player is ${r.big ? 'big' : 'small'} (${r.h}px tall)`);
+    }, { timeout: 15000 }) },
+  { doc: 'phone 1 swipes the player down | up   (a finger drag on the player; the page mustn\'t scroll or refresh)',
+    re: /^phone (\w+) swipes the player (down|up)$/i,
+    fn: async (ctx, phone, dir) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const r = await p.evaluate(async (down) => {
+        const el = document.getElementById('of-listen-panel');
+        const b = el.getBoundingClientRect();
+        const x = b.left + b.width / 2, y0 = b.top + 30;
+        const mk = (y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y, pageX: x, pageY: y });
+        el.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(y0)], changedTouches: [mk(y0)], bubbles: true, cancelable: true }));
+        let prevented = false;
+        for (let k = 1; k <= 6; k++) { const y = y0 + (down ? 20 : -15) * k; const ev = new TouchEvent('touchmove', { touches: [mk(y)], changedTouches: [mk(y)], bubbles: true, cancelable: true }); el.dispatchEvent(ev); prevented = prevented || ev.defaultPrevented; await new Promise(r => setTimeout(r, 16)); }
+        const yEnd = y0 + (down ? 120 : -90);
+        el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(yEnd)], bubbles: true, cancelable: true }));
+        return { prevented, touchAction: getComputedStyle(el).touchAction };
+      }, dir.toLowerCase() === 'down');
+      assert(r.prevented && r.touchAction === 'none', `the swipe would move the page too (${JSON.stringify(r)})`);
+      await p.waitForTimeout(500);
+    } },
+  { doc: 'the lyrics fit on phone 1\'s screen above its player',
+    re: /^the lyrics fit on phone (\w+)'s screen above its player$/i,
+    fn: async (ctx, phone) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).evaluate(() => { const s = document.querySelector('.sp-lyrics-sheet'), pl = document.getElementById('of-listen-panel'); if (!s) return null; const a = s.getBoundingClientRect(), b = pl.getBoundingClientRect(); return { top: Math.round(a.top), bottom: Math.round(a.bottom), player: Math.round(b.top) }; });
+      assert(r, 'no lyrics open');
+      assert(r.top >= 0 && r.bottom <= r.player + 1, `the lyrics run from ${r.top}px to ${r.bottom}px; the player starts at ${r.player}px`);
+    }) },
+  { doc: 'phone 1\'s player logs "text"   (its console, within a few seconds)',
+    re: new RegExp(`^phone (\\w+)'s player logs ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const a = (ctx.phoneLogs || {})[phone] || [];
+      assert(a.some(l => l.includes(text)), `nothing like "${text}" in the last lines: ${JSON.stringify(a.filter(l => /ShowPilot/.test(l)).slice(-6))}`);
+    }, { timeout: 8000 }) },
+  { doc: 'phone 1 scrolls the page',
+    re: /^phone (\w+) scrolls the page$/i,
+    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollBy(0, 300); }); await p.waitForTimeout(500); } },
+  { doc: 'phone 1 taps the small player   (its song title: opens it big)',
+    re: /^phone (\w+) taps the small player$/i,
+    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.click('#of-listen-panel .of-listen-text'); await p.waitForTimeout(400); } },
+  { doc: 'phone 1 shrinks the player   (the handle at its top)',
+    re: /^phone (\w+) shrinks the player$/i,
+    fn: async (ctx, phone) => { const p = pageOf(ctx, 'phone ' + phone); await p.click('#sp-player-grab'); await p.waitForTimeout(400); } },
+  { doc: 'phone 1\'s player shows "text"   (anywhere in it, visible)',
+    re: new RegExp(`^phone (\\w+)'s player shows ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => {
+      const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => (document.getElementById('of-listen-panel') || { innerText: '' }).innerText);
+      assert(t.includes(text), `the player shows ${JSON.stringify(t.replace(/\s+/g, ' ').slice(0, 200))}`);
+    }) },
   { doc: 'phone 1 nudges the timing "later" | "earlier"   (one tap in the Audio timing sheet)',
     re: new RegExp(`^phone (\\w+) nudges the timing ${q}$`, 'i'),
     fn: async (ctx, phone, dir) => {
@@ -1250,10 +2613,248 @@ const STEPS = [
         assert(st === want, `the button is ${st}`);
       });
     } },
-  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Viewer Page | Queue | Stats | Users page',
-    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|visitors|viewer page|queue|stats|settings|tools|users) page$/i,
+  { doc: 'the admin opens the Dashboard | Sequences | PSAs | Triggers | Lyrics | Viewer Page | Queue | Stats | Users page',
+    re: /^the admin opens the (dashboard|fpp monitor|sequences|psas|triggers|lyrics|visitors|viewer page|queue|stats|settings|tools|users|messages|plugin|show display) page$/i,
     browser: true,
     fn: async (ctx, section) => { await openAdmin(ctx, section); } },
+  { doc: 'the admin is on a phone   (the admin page at 390×844)',
+    re: /^the admin is on a phone$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').setViewportSize({ width: 390, height: 844 }); } },
+  { doc: 'the admin taps "Settings" in the phone menu, and the Settings page shows   (the slide-out menu)',
+    re: new RegExp(`^the admin taps ${q} in the phone menu, and the ${q} page shows$`, 'i'),
+    fn: async (ctx, label, title) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#spnMenuBtn').click();
+      const item = p.locator('.spn-rail .spn-item[data-tab]', { hasText: label }).first();
+      await item.waitFor({ state: 'visible', timeout: 5000 });
+      await item.tap().catch(() => item.click());
+      await eventually(async () => {
+        const r = await p.evaluate(() => ({ title: (document.getElementById('spnTitle') || {}).textContent, open: document.body.classList.contains('spn-drawer-open'), pane: (document.querySelector('.tab-pane.active') || {}).dataset }));
+        assert(!r.open, 'the menu is still open');
+        assert(r.pane && r.pane.pane === label.toLowerCase().replace(/ /g, '-') || r.title === title, `the page is ${JSON.stringify(r)}`);
+      });
+    } },
+  { doc: 'the admin page fits a phone: a short top bar, help in it, no floating help button   (new look, at phone width)',
+    re: /^the admin page fits a phone: a short top bar, help in it, no floating help button$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => {
+        const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+        const top = document.querySelector('.spn-top');
+        return { h: top ? top.getBoundingClientRect().height : 0, help: vis(document.querySelector('.spn-top .sps-help')), fab: vis(document.querySelector('.sph-fab')),
+          pick: vis(document.querySelector('.sps-modepick')), seg: vis(document.querySelector('.sps-seg')), wide: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      assert(r.h > 0 && r.h <= 124, `the top bar is ${r.h}px tall`);
+      assert(r.help && !r.fab, `help in the top bar: ${r.help}, floating help button: ${r.fab}`);
+      assert(r.pick && !r.seg, `mode menu showing: ${r.pick}, mode buttons showing: ${r.seg}`);
+      assert(r.wide <= 0, `the page scrolls sideways by ${r.wide}px`);
+    }) },
+  { doc: 'the admin picks "Jukebox" in the phone\'s mode menu',
+    re: new RegExp(`^the admin picks ${q} in the phone's mode menu$`, 'i'),
+    fn: async (ctx, label) => { await pageOf(ctx, 'admin').locator('.sps-modepick').selectOption({ label }); } },
+  { doc: 'the songs show as cards with tappable switches   (new look, at phone width)',
+    re: /^the songs show as cards with tappable switches$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => {
+        const tr = document.querySelector('#sequencesBody tr');
+        if (!tr) return null;
+        const ico = [...tr.querySelectorAll('.seq-flag-ico')].map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
+        const name = tr.querySelector('.sps-song-top .editable').getBoundingClientRect();
+        return { display: getComputedStyle(tr).display, ico, nameW: Math.round(name.width), thead: getComputedStyle(document.querySelector('#sequencesTable thead')).display, cat: tr.querySelector('td.col-category').getClientRects().length };
+      });
+      assert(r, 'no songs');
+      assert(r.display === 'grid' && r.thead === 'none', `the list is a ${r.display} with its heading ${r.thead}`);
+      assert(r.ico.length === 4 && r.ico.every(([w, h]) => w >= 60 && h >= 40), `switch sizes ${JSON.stringify(r.ico)}`);
+      assert(r.nameW >= 30, `the song name is ${r.nameW}px wide`);
+      assert(r.cat === 0, 'the category shows before the card is opened');
+    }) },
+  { doc: 'the admin opens the first song card, and its category shows',
+    re: /^the admin opens the first song card, and its category shows$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sequencesBody tr .sps-open').first().click();
+      await eventually(async () => {
+        const n = await p.evaluate(() => document.querySelector('#sequencesBody tr td.col-category select').getBoundingClientRect().width);
+        assert(n >= 100, `the category menu is ${n}px wide`);
+      });
+    } },
+  { doc: 'the admin taps the first song\'s "Vote" switch, and it is saved off',
+    re: /^the admin taps the first song's "Vote" switch, and it is saved off$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const name = await p.evaluate(() => document.querySelector('#sequencesBody tr').dataset.seqName);
+      await p.locator('#sequencesBody tr').first().locator('.seq-flag-vote .seq-flag-ico').click();
+      await eventually(async () => {
+        const d = await adminOk(ctx, 'GET', '/sequences');
+        const row = (d.sequences || d).find(x => x.name === name);
+        assert(row && !row.votable, `"${name}" votable is ${row && row.votable}`);
+      });
+    } },
+  { doc: 'the admin uses the new look | the classic layout   (their layout choice)',
+    re: /^the admin uses the (new look|classic layout)$/i,
+    fn: async (ctx, which) => {
+      const layout = /classic/i.test(which) ? 'classic' : 'studio';
+      await adminOk(ctx, 'PUT', '/me/layout', { layout });
+    } },
+  { doc: 'the admin page is in the new look   (grouped menu, mode buttons)',
+    re: /^the admin page is in the new look$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => ({
+        studio: document.body.classList.contains('ui-studio'),
+        groups: [...document.querySelectorAll('.sps-group')].map(g => g.textContent.trim()),
+        modes: [...document.querySelectorAll('.sps-seg button')].map(b => b.textContent.trim()),
+      }));
+      assert(r.studio, 'not in the new look');
+      assert(JSON.stringify(r.groups) === JSON.stringify(['Show', 'Audience', 'Look', 'System']), 'menu groups: ' + r.groups.join(', '));
+      assert(r.modes.join(',') === 'Off,Voting,Jukebox,Race,Listen only', 'mode buttons: ' + r.modes.join(','));
+    }) },
+  { doc: 'the admin picks "Christmas" | "Switch to classic view" in the account menu',
+    re: new RegExp(`^the admin picks ${q} in the account menu$`, 'i'),
+    fn: async (ctx, label) => {
+      const p = pageOf(ctx, 'admin');
+      if (!await p.locator('.sps-menu').count()) await p.click('.sps-acct');
+      await p.locator('.sps-menu button', { hasText: label }).click();
+    } },
+  { doc: 'the admin page has the "christmas" theme',
+    re: new RegExp(`^the admin page has the ${q} theme$`, 'i'),
+    fn: async (ctx, theme) => eventually(async () => {
+      assert(await pageOf(ctx, 'admin').evaluate((t) => document.body.classList.contains('theme-' + t), theme), 'the page has another theme');
+      const me = await adminOk(ctx, 'GET', '/me');
+      assert(me.theme === theme, 'saved theme: ' + me.theme);
+    }) },
+  { doc: 'the admin page is in the classic layout',
+    re: /^the admin page is in the classic layout$/i,
+    fn: async (ctx) => eventually(async () => {
+      assert(await pageOf(ctx, 'admin').evaluate(() => !document.body.classList.contains('ui-new') && !!document.querySelector('.app-header') && document.querySelector('.app-header').getClientRects().length > 0), 'not in the classic layout');
+    }) },
+  { doc: 'the admin\'s saved layout is from before the two layouts   (the one that was dropped)',
+    re: /^the admin's saved layout is from before the two layouts$/i,
+    fn: async (ctx) => { ctx.sp.db.prepare("UPDATE users SET admin_layout = 'new'").run(); } },
+  { doc: '"A" is by "Artist"   (sets the song\'s artist)',
+    re: new RegExp(`^${q} is by ${q}$`, 'i'),
+    fn: async (ctx, song, artist) => { ctx.sp.db.prepare('UPDATE sequences SET artist = ? WHERE name = ?').run(artist, song); } },
+  { doc: 'the Sequences list shows "Alpha" with "Artist" and "file" under it   (new look\'s Song column)',
+    re: new RegExp(`^the sequences list shows ${q} with ${q} and ${q} under it$`, 'i'),
+    fn: async (ctx, name, artist, file) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate((name) => {
+        const tr = [...document.querySelectorAll('#sequencesBody tr')].find(t => (t.querySelector('.sps-song-top .editable') || { innerText: '' }).innerText.trim() === name);
+        if (!tr) return null;
+        const vis = (e) => !!e && e.getClientRects().length > 0;
+        return { sub: tr.querySelector('.sps-song-sub').innerText.replace(/\s+/g, ' ').trim(), artistCol: vis(tr.querySelector('td.col-artist')), head: document.querySelector('#sequencesTable thead th.col-display').innerText.trim() };
+      }, name);
+      assert(r, `no Song row for "${name}"`);
+      assert(r.sub.includes(artist) && r.sub.includes(file), `under the name: "${r.sub}"`);
+      assert(!r.artistCol, 'the Artist column still shows');
+      assert(/^Song/i.test(r.head), `heading "${r.head}"`);
+    }) },
+  { doc: 'the admin page\'s outline is saved as "name"   (tests/out/outline-name.json: each card\'s heading, for building layouts)',
+    re: new RegExp(`^the admin page's outline is saved as ${q}$`, 'i'),
+    fn: async (ctx, name) => {
+      await pageOf(ctx, 'admin').waitForTimeout(1500);
+      const o = await pageOf(ctx, 'admin').evaluate(() => {
+        const pane = document.querySelector('.tab-pane.active');
+        const walk = (root) => [...root.querySelectorAll(':scope > *')].map(e => {
+          const h = e.querySelector('h2, h3');
+          return { tag: e.tagName.toLowerCase(), id: e.id || '', cls: (e.className && e.className.baseVal === undefined ? e.className : '').slice(0, 60), sub: e.dataset && e.dataset.subtab || '', heading: h ? h.textContent.trim().slice(0, 60) : '', heads: [...e.querySelectorAll('h2,h3')].map(x => x.textContent.trim().slice(0, 50)).slice(0, 14) };
+        });
+        return { pane: pane && pane.dataset.pane, children: pane ? walk(pane) : [] };
+      });
+      require('fs').writeFileSync(require('path').join(__dirname, '..', 'out', 'outline-' + name + '.json'), JSON.stringify(o, null, 1));
+    } },
+  { doc: 'the admin page has the tabs "A", "B" and "C"   (the page\'s own tabs, left to right)',
+    re: new RegExp(`^the admin page has the tabs ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate(() => {
+        const pane = document.querySelector('.tab-pane.active');
+        const bar = [...pane.querySelectorAll('.sub-tabs')].find(b => b.getClientRects().length);
+        return bar ? [...bar.querySelectorAll('.sub-tab')].filter(t => t.getClientRects().length).map(t => t.textContent.replace(/\s+/g, ' ').trim()) : [];
+      });
+      const want = names(list);
+      assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
+    }) },
+  // Show display layout files (v0.33.290-beta.45+)
+  { doc: 'the admin opens the old Show Display link   (Settings → Show Display, from before it had its own page)',
+    re: /^the admin opens the old show display link$/i,
+    fn: async (ctx) => { const page = await openAdmin(ctx, 'dashboard'); await page.goto(ctx.sp.base + '/admin/?section=settings&sub=show-display'); await page.waitForTimeout(1500); } },
+  { doc: 'the Show Display page is showing   (its own page in the menu)',
+    re: /^the show display page is showing$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => { const p = document.querySelector('.tab-pane[data-pane="display"]'); const item = [...document.querySelectorAll('.spn-rail .spn-item[data-tab="display"], .tab-btn[data-tab="display"]')].find(e => e.getClientRects().length); return { on: !!(p && p.classList.contains('active')), filled: !!(p && p.querySelector('#sdRoot .card')), menu: !!item }; });
+      assert(r.on && r.filled, `the page ${r.on ? 'is open but empty' : 'isn\'t open'}`);
+      assert(r.menu, 'no Show Display item in the menu');
+    }) },
+  { doc: 'the admin opens the show display\'s Layout editor',
+    re: /^the admin opens the show display's Layout editor$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="editor"]').click(); await p.waitForSelector('#sdCode button', { timeout: 10000 }); } },
+  { doc: 'the show display uses the layout "Name"   (its own layout, picked)',
+    re: new RegExp(`^the show display uses the layout ${q}$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const l = (d.settings.layouts || []).find(x => x.id === d.settings.activeLayout);
+      assert(d.settings.design === 'code' && l && l.name === name, `design ${d.settings.design}, layout ${l && l.name}`);
+    }) },
+  { doc: 'the admin saves the layout to a file   (Save to file…; the file is kept for the next steps)',
+    re: /^the admin saves the layout to a file$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), p.locator('#sdCode button', { hasText: 'Save to file' }).click()]);
+      const fp = await dl.path();
+      ctx.layoutFile = { name: dl.suggestedFilename(), text: require('fs').readFileSync(fp, 'utf8') };
+    } },
+  { doc: 'the layout file is named like "Test …html" and holds "text"',
+    re: new RegExp(`^the layout file is named like ${q} and holds ${q}$`, 'i'),
+    fn: async (ctx, start, text) => {
+      assert(ctx.layoutFile, 'no file was saved');
+      assert(ctx.layoutFile.name.startsWith(start) && /\.html$/.test(ctx.layoutFile.name), `the file is named "${ctx.layoutFile.name}"`);
+      assert(ctx.layoutFile.text.includes(text), `the file holds ${JSON.stringify(ctx.layoutFile.text.slice(0, 300))}`);
+    } },
+  { doc: 'the admin loads the layout file "name.html" holding "text"   (Load from file…; without "holding", the file saved before)',
+    re: new RegExp(`^the admin loads the layout file ${q}(?: holding ${q})?$`, 'i'),
+    fn: async (ctx, name, text) => {
+      const p = pageOf(ctx, 'admin');
+      const body = text !== undefined ? text.replace(/\\n/g, '\n') : ctx.layoutFile.text;
+      await p.setInputFiles('#sdLayoutFile', { name, mimeType: /\.css$/.test(name) ? 'text/css' : 'text/html', buffer: Buffer.from(body) });
+      await p.waitForTimeout(1500);
+    } },
+  { doc: 'the show display has a layout "Name" with the HTML "a" and the CSS "b"   (saved; each part as written, trimmed)',
+    re: new RegExp(`^the show display has a layout ${q} with the HTML ${q} and the CSS ${q}$`, 'i'),
+    fn: async (ctx, name, html, css) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/display');
+      const l = (d.settings.layouts || []).filter(x => x.name === name);
+      assert(l.some(x => x.html.trim() === html && x.css.trim() === css), `layouts named "${name}": ${JSON.stringify(l.map(x => ({ html: x.html, css: x.css })))}`);
+    }) },
+  { doc: 'the admin opens the "Snapshots" page tab   (a tab on the page, by its label)',
+    re: new RegExp(`^the admin opens the ${q} page tab$`, 'i'),
+    browser: true,
+    fn: async (ctx, label) => {
+      const p = pageOf(ctx, 'admin');
+      const ok = await p.evaluate((label) => { const t = [...document.querySelectorAll('.tab-pane.active .sub-tab')].find(x => x.getClientRects().length && x.textContent.trim() === label); if (!t) return false; t.click(); return true; }, label);
+      assert(ok, `no "${label}" tab`);
+      await p.waitForTimeout(800);
+    } },
+  { doc: 'the admin sees the card "Heading" and not "Other"   (visible cards on the page)',
+    re: new RegExp(`^the admin sees the card ${q} and not ${q}$`, 'i'),
+    fn: async (ctx, yes, no) => eventually(async () => {
+      const hs = await pageOf(ctx, 'admin').evaluate(() => [...document.querySelectorAll('.tab-pane.active h2')].filter(h => h.getClientRects().length).map(h => h.textContent.trim()));
+      assert(hs.some(h => h.startsWith(yes)), `cards: ${hs.join(' | ')}`);
+      assert(!hs.some(h => h.startsWith(no)), `"${no}" still shows`);
+    }) },
+  { doc: 'the admin page doesn\'t scroll sideways',
+    re: /^the admin page doesn't scroll sideways$/i,
+    fn: async (ctx) => {
+      const r = await pageOf(ctx, 'admin').evaluate(() => {
+        const wide = [...document.querySelectorAll('.tab-pane.active *')].filter(e => e.scrollWidth > e.clientWidth + 2 && /^(auto|scroll)$/.test(getComputedStyle(e).overflowX) && e.clientWidth > 300 && !e.closest('.monaco-editor, textarea, pre, .sp-menu-list'));
+        return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, boxes: wide.slice(0, 3).map(e => (e.id || e.className || e.tagName) + ' ' + e.scrollWidth + '/' + e.clientWidth) };
+      });
+      assert(r.page <= 1 && !r.boxes.length, `scrolls sideways: page +${r.page}px; ${r.boxes.join('; ')}`);
+    } },
+  { doc: 'the admin clicks the "Jukebox" mode button   (new look top bar)',
+    re: new RegExp(`^the admin clicks the ${q} mode button$`, 'i'),
+    browser: true,
+    fn: async (ctx, label) => {
+      const p = pageOf(ctx, 'admin');
+      await p.click(`.sps-seg button:has-text("${label}")`);
+      await p.waitForTimeout(1200);
+    } },
   { doc: 'the admin logs out [in the classic layout]',
     re: /^the admin logs out( in the classic layout)?$/i,
     browser: true,
@@ -1560,7 +3161,8 @@ const STEPS = [
     re: new RegExp(`^the admin sees ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => {
       const t = await visibleText(pageOf(ctx, 'admin'));
-      assert(t.includes(text), `the admin page doesn't show "${text}"`);
+      // Any case: the new look shows small headings in capitals.
+      assert(t.toLowerCase().includes(text.toLowerCase()), `the admin page doesn't show "${text}"`);
     }) },
   { doc: 'the admin does not see "text"',
     re: new RegExp(`^the admin does not see ${q}$`, 'i'),

@@ -1668,6 +1668,41 @@ router.post('/viewer-page', (req, res) => {
 });
 
 // ============================================================
+// Show display layout switch by command (v0.33.290-beta.25+)
+// GET  /api/plugin/display-layouts       -> { layouts: [{ name, active }] }
+//                                           ("Built-in panels" first)
+// POST /api/plugin/display-layout {name} -> shows that layout on the show
+//                                           display ("Built-in panels" for the panels)
+// Used by the FPP plugin's "ShowPilot - Set Show Display Layout" command and
+// other show players. Screens pick it up on their next poll (2 s). Names
+// match without regard to capitals.
+// ============================================================
+const BUILT_IN_PANELS = 'Built-in panels';
+router.get('/display-layouts', (req, res) => {
+  const s = require('../lib/show-display').settings();
+  const code = s.design === 'code';
+  res.json({ layouts: [{ name: BUILT_IN_PANELS, active: code ? 0 : 1 }].concat((s.layouts || []).map((l) => ({ name: l.name, active: code && l.id === s.activeLayout ? 1 : 0 }))) });
+});
+router.post('/display-layout', (req, res) => {
+  const sd = require('../lib/show-display');
+  const clean = String((req.body && req.body.name) || '').trim();
+  if (!clean) return res.status(400).json({ error: 'name is required' });
+  const s = sd.settings();
+  const names = [BUILT_IN_PANELS].concat((s.layouts || []).map((l) => l.name));
+  if (clean.toLowerCase() === BUILT_IN_PANELS.toLowerCase() || /^(panels|built-?in)$/i.test(clean)) {
+    const changed = s.design !== 'sections';
+    if (changed) sd.save({ design: 'sections' });
+    return res.json({ ok: true, name: BUILT_IN_PANELS, changed });
+  }
+  const list = s.layouts || [];
+  const hit = list.find((l) => l.name === clean) || list.find((l) => l.name.toLowerCase() === clean.toLowerCase());
+  if (!hit) return res.status(404).json({ error: `No show display layout named "${clean}"`, layouts: names });
+  const changed = !(s.design === 'code' && s.activeLayout === hit.id);
+  if (changed) { sd.save({ design: 'code', activeLayout: hit.id }); console.log(`[show-display] switched to "${hit.name}" by the show player`); }
+  res.json({ ok: true, name: hit.name, changed });
+});
+
+// ============================================================
 // GET /api/plugin/health
 // ============================================================
 router.get('/health', (req, res) => {

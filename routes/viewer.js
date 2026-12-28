@@ -8,33 +8,6 @@ const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
 
-// ---- Viewer problems (v0.33.287-master.19, lib/viewer-problems.js) ----
-// Requests and votes turned down are counted by reason (the message the
-// viewer was shown), for Settings → Debug and Send to support.
-router.use(['/vote', '/jukebox/add'], (req, res, next) => {
-  if (req.method !== 'POST') return next();
-  const json = res.json.bind(res);
-  res.json = (body) => {
-    try {
-      if (res.statusCode >= 400 && body && body.error) {
-        require('../lib/viewer-problems').recordRefusal(req.path === '/vote' ? 'vote' : 'request', body.error, req.get('user-agent'));
-      }
-    } catch (_) { /* never block the answer */ }
-    return json(body);
-  };
-  next();
-});
-// Problems the viewer page ran into (rf-compat.js spReportProblem).
-router.post('/viewer-problem', (req, res) => {
-  res.status(204).end();
-  try {
-    const b = req.body || {};
-    require('../lib/viewer-problems').recordProblem(
-      { kind: b.kind, song: b.song, detail: b.detail, hidden: b.hidden },
-      { userAgent: req.get('user-agent'), viewerKey: req.cookies[config.sessionCookieName + '_viewer'] || null },
-    );
-  } catch (e) { /* ignore */ }
-});
 const config = require('../lib/config-loader');
 const { getNextStartAt } = require('../lib/next-start');
 const { db, getConfig, getNowPlaying, getActiveViewerCount, getSequenceByName, getSequenceLabel, listDisplayMode, castTiebreakVote, logVote, logVoteChange, getNextUp,
@@ -53,6 +26,12 @@ function ensureViewerToken(req, res) {
   return viewerToken.ensure(req, res);
 }
 
+// A signed-in admin's phone works like any other, but nothing it does counts
+// in the stats (lib/admin-viewers.js).
+function countsAsViewer(req) {
+  return !require('../lib/admin-viewers').isAdminBrowser(req);
+}
+
 // ---- Viewer problems (lib/viewer-problems.js; from master.19, beta.17) ----
 // Requests and votes turned down are counted by reason (the message the
 // viewer was shown), for Settings → Debug and Send to support.
@@ -60,19 +39,53 @@ router.use(['/vote', '/jukebox/add'], (req, res, next) => {
   if (req.method !== 'POST') return next();
   const json = res.json.bind(res);
   res.json = (body) => {
+    const action = req.path === '/vote' ? 'vote' : 'request';
+    // Counts for Stats → "Requests and votes that went through" (lib/pick-outcomes.js).
+    if (countsAsViewer(req)) try { require('../lib/pick-outcomes').recordAnswer(action, res.statusCode, body, req.get('user-agent')); } catch (_) { /* never block the answer */ }
     try {
       if (res.statusCode >= 400 && body && body.error) {
-        require('../lib/viewer-problems').recordRefusal(req.path === '/vote' ? 'vote' : 'request', body.error, req.get('user-agent'));
+        require('../lib/viewer-problems').recordRefusal(action, body.error, req.get('user-agent'));
       }
     } catch (_) { /* never block the answer */ }
     return json(body);
   };
   next();
 });
+// The page couldn't get the phone's location, so it didn't send the vote or
+// request at all; count it (lib/pick-outcomes.js). Body: { action }.
+router.post('/pick-blocked', (req, res) => {
+  res.status(204).end();
+  try {
+    const cfg = getConfig();
+    const action = cfg.viewer_control_mode === 'VOTING' ? 'vote' : cfg.viewer_control_mode === 'JUKEBOX' ? 'request' : null;
+    if (!action || (req.body || {}).action !== action || !gpsCheckApplies(req, cfg) || !countsAsViewer(req)) return;
+    require('../lib/pick-outcomes').recordNoLocation(action, viewerToken.peek(req), req.get('user-agent'));
+  } catch (e) { /* ignore */ }
+});
+// Listen on Phone: sound started, or the location check turned the phone away
+// before the player opened (lib/listen-visits.js). Body: { event, waitMs,
+// phone }. 'phone' comes when Listen is tapped: the make and model, where
+// the phone tells.
+router.post('/listen-event', (req, res) => {
+  res.status(204).end();
+  try {
+    const id = viewerToken.peek(req);
+    const b = req.body || {};
+    if (!id || getConfig().audio_enabled === 0 || !countsAsViewer(req)) return;
+    const visits = require('../lib/listen-visits');
+    if (b.event === 'phone') visits.phone(id, req.get('user-agent'), b.phone);
+    else if (b.event === 'sound') visits.sound(id, b.waitMs);
+    else if (b.event === 'blocked') visits.blocked(id, req.get('user-agent'));
+  } catch (e) { /* ignore */ }
+});
 // Listeners' sync reports (lib/listen-reports.js, beta.18): the web player
 // and the ShowPilot apps (1.0.6+) send their timing every ~10 s while playing.
 router.post('/listen-report', (req, res) => {
   res.status(204).end();
+  try {
+    const d = (req.body || {}).driftMs;
+    require('../lib/listen-visits').report(viewerToken.peek(req), typeof d === 'number' ? d : null);
+  } catch (e) { /* ignore */ }
   try {
     require('../lib/listen-reports').record(req.body, {
       userAgent: req.get('user-agent'),
@@ -525,6 +538,46 @@ router.post('/trigger', (req, res) => {
   res.json({ ok: true, message: r.message, name: r.name, icon: r.icon });
 });
 
+// ---- Lyrics (v0.33.290-beta.1+, lib/lyrics.js) ----
+// What's playing and where the show is in it, for the lyrics sheet. posMs is
+// the show's position (FPP's live report when fresh, else the song's start
+// time) at serverNowMs. version changes when the song's lyrics are edited.
+router.get('/lyrics/now', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (visitorGuard.pageBlocked(req)) return res.status(403).json({ blocked: true });
+  const lyrics = require('../lib/lyrics');
+  const cfg = getConfig();
+  if (!lyrics.enabled(cfg)) return res.json({ enabled: false });
+  const now = Date.now();
+  const np = getNowPlaying();
+  const name = np && np.sequence_name;
+  if (!name || cfg.viewer_control_mode === 'OFF') return res.json({ enabled: true, sequence: null, serverNowMs: now });
+  const data = lyrics.linesFor(name);
+  if (!data) return res.json({ enabled: true, sequence: name, has: false, serverNowMs: now });
+  let posMs = null;
+  try {
+    const lp = require('./plugin').getLivePosition();
+    if (lp && lp.sequence === name && now - lp.updatedAt < 5000) posMs = lp.position * 1000 + (now - lp.updatedAt);
+  } catch (_) {}
+  if (posMs == null && np.started_at) posMs = now - new Date(np.started_at.replace(' ', 'T') + 'Z').getTime();
+  const seq = getSequenceByName(name);
+  res.json({
+    enabled: true, sequence: name, has: true,
+    displayName: (seq && seq.display_name) || name, artist: (seq && seq.artist) || '',
+    posMs: posMs == null ? null : Math.max(0, Math.round(posMs)),
+    serverNowMs: now, version: data.version,
+  });
+});
+router.get('/lyrics/song', (req, res) => {
+  if (visitorGuard.pageBlocked(req)) return res.status(403).json({ blocked: true });
+  const lyrics = require('../lib/lyrics');
+  if (!lyrics.enabled()) return res.status(404).json({ error: 'Lyrics are off.' });
+  const data = lyrics.linesFor(String(req.query.name || ''));
+  if (!data) return res.status(404).json({ error: 'No lyrics for that song.' });
+  res.set('Cache-Control', 'private, max-age=300');
+  res.json({ sequence: String(req.query.name), version: data.version, lines: data.lines });
+});
+
 router.post('/heartbeat', (req, res) => {
   const token = ensureViewerToken(req, res);
   const ip = getClientIp(req);
@@ -532,7 +585,7 @@ router.post('/heartbeat', (req, res) => {
   const ua = (req.headers['user-agent'] || '').substring(0, 255);
 
   // An admin's browser (e.g. a viewer tab left open) isn't a viewer.
-  if (require('../lib/admin-viewers').isAdminViewerToken(token)) return res.json({ ok: true, token, vt: viewerToken.signed(token) });
+  if (!countsAsViewer(req)) return res.json({ ok: true, token, vt: viewerToken.signed(token) });
 
   // The page's script is running, so its page load was a real visit.
   require('../lib/visit-tracking').confirmVisit(req, db);
@@ -624,7 +677,7 @@ router.post('/vote', (req, res) => {
             INSERT INTO votes (sequence_id, sequence_name, viewer_token, round_id)
             VALUES (?, ?, ?, ?)
           `).run(seq.id, seq.name, token, cfg.current_voting_round);
-          logVoteChange(token, cfg.current_voting_round, seq.name);
+          if (countsAsViewer(req)) logVoteChange(token, cfg.current_voting_round, seq.name);
         });
         try {
           swap();
@@ -647,7 +700,7 @@ router.post('/vote', (req, res) => {
         INSERT INTO votes (sequence_id, sequence_name, viewer_token, round_id)
         VALUES (?, ?, ?, ?)
       `).run(seq.id, seq.name, token, cfg.current_voting_round);
-      logVote(token, cfg.current_voting_round, seq.name);
+      if (countsAsViewer(req)) logVote(token, cfg.current_voting_round, seq.name);
     } catch (e) {
       if (String(e.message).includes('UNIQUE')) {
         return res.status(409).json({ error: 'You have already voted this round' });
@@ -716,7 +769,7 @@ router.post('/tiebreak-vote', (req, res) => {
   if (!seq) return res.status(404).json({ error: 'Unknown sequence' });
 
   const token = ensureViewerToken(req, res);
-  const result = castTiebreakVote(token, sequenceName, cfg.current_voting_round, candidates);
+  const result = castTiebreakVote(token, sequenceName, cfg.current_voting_round, candidates, countsAsViewer(req));
   if (result === 'duplicate') {
     return res.status(409).json({ error: 'You have already voted in this tiebreak' });
   }
@@ -948,9 +1001,9 @@ router.post('/jukebox/add', (req, res) => {
   ).get().n === 0;
 
   db.prepare(`
-    INSERT INTO jukebox_queue (sequence_id, sequence_name, viewer_token)
-    VALUES (?, ?, ?)
-  `).run(seq.id, seq.name, token);
+    INSERT INTO jukebox_queue (sequence_id, sequence_name, viewer_token, by_admin)
+    VALUES (?, ?, ?, ?)
+  `).run(seq.id, seq.name, token, countsAsViewer(req) ? 0 : 1);
 
   db.prepare(`UPDATE config SET interactions_since_last_psa = interactions_since_last_psa + 1 WHERE id = 1`).run();
 
@@ -1247,6 +1300,19 @@ router.post('/sync-report', (req, res) => {
   console.log(`[sync] ${label.padEnd(20)} drift ${n(b.drift)}ms  clock ${n(b.clock)}ms  rtt ${b.rtt == null ? 'n/a' : n(b.rtt) + 'ms'}  timing ${String(b.timing || '?').replace(/[^\w ()-]/g, '').slice(0, 20)}  stale ${n(b.stale)}ms  late-by ${n(b.propagation)}ms  speed ${n(b.speed, 2)}%  outDelay ${b.outDelay == null ? 'n/a' : n(b.outDelay) + 'ms'}  pos ${n(b.fppPos, 2)}/${n(b.audioPos, 2)}s  ${track}`);
 });
 
+// The next song's details, so the web player can start it the moment FPP does
+// (gapless) instead of asking first. Same fields as for the current song.
+function nextSongInfo(seq) {
+  return {
+    sequenceName: seq.name,
+    displayName: seq.display_name || seq.name,
+    artist: seq.artist || '',
+    imageUrl: bustCoverUrl(seq.image_url) || null,
+    durationSec: seq.duration_seconds || null,
+    mediaName: seq.media_name,
+  };
+}
+
 // Lightweight metadata endpoint — viewer page polls this to know what to play
 router.get('/now-playing-audio', (req, res) => {
   // A whole-page block (lib/visitor-guard.js) also stops the audio.
@@ -1267,7 +1333,17 @@ router.get('/now-playing-audio', (req, res) => {
   // about once a second, so each poll counts it as listening (lib/listeners).
   {
     const tok = viewerToken.peek(req);
-    if (tok && !require('../lib/admin-viewers').isAdminViewerToken(tok)) require('../lib/listeners').touch(tok);
+    if (tok && countsAsViewer(req)) {
+      require('../lib/listeners').touch(tok);
+      const json = res.json.bind(res);
+      res.json = (body) => {
+        try {
+          const blocked = !!(body && body.audioGateBlocked);
+          require('../lib/listen-visits').touch(tok, req.get('user-agent'), { playing: !!(body && body.playing && body.hasAudio) && !blocked, blocked: blocked && cfg.viewer_control_mode !== 'OFF' });
+        } catch (_) { /* never block the answer */ }
+        return json(body);
+      };
+    }
   }
 
   // Audio distance gating — used for copyright compliance to prevent listeners
@@ -1364,12 +1440,14 @@ router.get('/now-playing-audio', (req, res) => {
     const silentName = liveOverride ? seq.name : np.sequence_name;
     let nextScheduled = null;
     let nextStreamUrl = null;
+    let nextSong = null;
     try {
       const nextName = getNextUp(cfg, silentName);
       const nextSeq = nextName ? getSequenceByName(nextName) : null;
       if (nextSeq && nextSeq.media_name && nextSeq.name !== silentName) {
         nextScheduled = nextSeq.name;
         nextStreamUrl = `/api/audio-stream/${encodeURIComponent(nextSeq.name)}${audioVersionParam(nextSeq.name)}`;
+        nextSong = nextSongInfo(nextSeq);
       }
     } catch (_) {
       // Non-fatal — the player just loads the next song when it starts.
@@ -1382,6 +1460,7 @@ router.get('/now-playing-audio', (req, res) => {
       imageUrl: (seq && bustCoverUrl(seq.image_url)) || null,
       nextScheduled,
       nextStreamUrl,
+      nextSong,
       nextStartsAtMs: nextScheduled ? getNextStartAt(nextScheduled) : null,
       ...visualConfig,
     });
@@ -1404,12 +1483,14 @@ router.get('/now-playing-audio', (req, res) => {
   // wrong guess (e.g. a vote leader that changes) only costs a download.
   let nextScheduled = null;
   let nextStreamUrl = null;
+  let nextSong = null;
   try {
     const nextName = getNextUp(cfg, npSequenceName);
     const nextSeq = nextName ? getSequenceByName(nextName) : null;
     if (nextSeq && nextSeq.media_name && nextSeq.name !== seq.name) {
       nextScheduled = nextSeq.name;
       nextStreamUrl = `/api/audio-stream/${encodeURIComponent(nextSeq.name)}${audioVersionParam(nextSeq.name)}`;
+      nextSong = nextSongInfo(nextSeq);
     }
   } catch (_) {
     // Non-fatal — the player just loads the next song when it starts.
@@ -1463,6 +1544,7 @@ router.get('/now-playing-audio', (req, res) => {
     streamUrl: `/api/audio-stream/${encodeURIComponent(seq.name)}${versionParam}`,
     nextScheduled,
     nextStreamUrl,
+    nextSong,
     // Server time when the next song starts, from FPP's playlist (plugin
     // v0.14.30+); null when unknown. Players start it on time with this.
     nextStartsAtMs: nextScheduled ? getNextStartAt(nextScheduled) : null,

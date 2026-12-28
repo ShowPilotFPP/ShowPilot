@@ -8,10 +8,17 @@ Each phone gets a **visitor ID** (like `74FDD43E`) the first time it opens your 
 
 For each visitor you see its IP address, when it was last seen, and what it did: votes, requests, messages, button presses and so on, with the last song or message. Pick a time range at the top, or type an ID, IP, song or message in the search box. **Only visitors who did something** hides phones that only looked at the page.
 
+- **The flag** next to an IP address is the country it's in. Point at it for the name. Home network addresses have no flag.
 - **N visitors share this IP** means several phones used the same address lately. That's normal on a phone carrier, a school or a business network.
 - **N turned away** counts actions that were refused because the visitor is blocked.
 - **Activity** lists that visitor's last 100 actions, with times.
 - **Remove** takes a visitor off the list. A block on it stays, and if it comes back it shows up again.
+
+## Where visitors come from
+
+Above the list there's a button for each country, busiest first, with how many visitors and actions (votes, requests, messages and so on) came from it. Press one to list only that country's visitors, and press it again to list everyone. **Unknown** is home network addresses and any address without a known country. You can also type a country in the search box.
+
+The country is looked up in a list that comes with ShowPilot, so your visitors' addresses aren't sent anywhere. It's a good guess, not proof: someone using a VPN shows the VPN's country, and now and then a network is listed under the wrong one.
 
 ## Blocking someone
 

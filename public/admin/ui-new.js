@@ -25,10 +25,13 @@
     queue: 'M4 6h16M4 12h10M4 18h7M17 15v6M14 18h6',
     psas: 'M3 10v4h3l6 4V6L6 10zM16 9a3 3 0 0 1 0 6M19 6a7 7 0 0 1 0 12',
     triggers: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2',
+    lyrics: 'M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3zM19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8',
     messages: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
     visitors: 'M12 3l8 3v6c0 5-3.4 8.3-8 9-4.6-.7-8-4-8-9V6zM9 12l2 2 4-4',
     stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
     viewer: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
+    display: 'M3 5h18v11H3zM8 20h8M12 16v4',
+    virtual: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6',
     settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
     plugin: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
     fpp: 'M3 12h4l3-8 4 16 3-8h4',
@@ -155,9 +158,6 @@
     if (txt) lbl.appendChild(txt);
     status.appendChild(lbl);
     foot.appendChild(status);
-    const classic = el('<button type="button" class="spn-item" title="Switch to classic layout">' + svg(ICON.classic) + '<span class="spn-label">Classic layout</span></button>');
-    classic.addEventListener('click', useClassic);
-    foot.appendChild(classic);
     const pin = el('<button type="button" class="spn-item" id="spnPin" aria-pressed="false">' + svg(ICON.pin) + '<span class="spn-label">Keep menu open</span></button>');
     pin.addEventListener('click', () => setPinned(!document.body.classList.contains('rail-pinned')));
     foot.appendChild(pin);
@@ -269,22 +269,6 @@
     const user = document.getElementById('headerUserSlot');
     if (user) top.appendChild(user);
     main.parentNode.insertBefore(top, main);
-  }
-
-  function showNotice(me) {
-    if (me.layoutNoticeSeen) return;
-    const main = document.querySelector('main');
-    const n = el('<div class="spn-notice" role="status"><p><strong>This is the new ShowPilot admin.</strong> Everything from the original is still here, now in the menu on the left. Prefer the original layout? Choose <em>Classic layout</em> at the bottom of the menu. You can switch back and forth anytime.</p>' +
-      '<button type="button" class="secondary" id="spnNoticeClassic">Switch to classic now</button><button type="button" id="spnNoticeOk">Got it</button></div>');
-    main.parentNode.insertBefore(n, main);
-    const seen = () => api('/me/layout-notice-seen', { method: 'PUT' });
-    document.getElementById('spnNoticeOk').addEventListener('click', async () => { n.remove(); await seen(); });
-    document.getElementById('spnNoticeClassic').addEventListener('click', async () => { await seen(); useClassic(); });
-  }
-
-  async function useClassic() {
-    await api('/me/layout', { method: 'PUT', body: JSON.stringify({ layout: 'classic' }) });
-    location.reload();
   }
 
   // ---------- Navigation sync ----------
@@ -424,7 +408,12 @@
     paintProgress();
 
     $('spnS1').textContent = dashStats.activeViewers ?? 0;
-    $('spnS1H').textContent = 'on the viewer page' + (dashStats.listenersNow ? ' · ' + dashStats.listenersNow + ' listening on phones' : '');
+    $('spnS1H').textContent = 'on the viewer page' + (dashStats.listenersNow ? ' · ' : '');
+    if (dashStats.listenersNow) {
+      const b = el('<a href="#" data-open-listeners title="See who’s listening"></a>');
+      b.textContent = dashStats.listenersNow + ' listening on phones';
+      $('spnS1H').appendChild(b);
+    }
     if (mode === 'JUKEBOX' || mode === 'LISTEN') { $('spnS2L').textContent = 'Requests waiting'; $('spnS2').textContent = dashStats.queueLength ?? 0; $('spnS2H').textContent = 'in the jukebox queue'; }
     else if (mode === 'RACE') { const t = ((dashState && dashState.race && dashState.race.tapCounts) || []).reduce((n, r) => n + (r.count || 0), 0); $('spnS2L').textContent = 'Taps this race'; $('spnS2').textContent = t; $('spnS2H').textContent = 'for the next song'; }
     else { $('spnS2L').textContent = 'Votes this round'; $('spnS2').textContent = dashStats.totalVotes ?? 0; $('spnS2H').textContent = 'for the next song'; }
@@ -536,7 +525,6 @@
       buildRail();
       buildTopbar();
       buildDash();
-      showNotice(me);
       wrapNavigation();
       setPinned((() => { try { return SPPrefs.get('sp_rail_pinned') === '1'; } catch (_) { return false; } })());
       // Refresh the dashboard whenever the classic page refreshes its stats

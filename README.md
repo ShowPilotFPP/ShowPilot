@@ -23,7 +23,7 @@ You get an admin with a live dashboard, a tablet show-remote mode (Cockpit), sta
 - **Listen Only mode** — close votes and requests near the end of the night while viewers still see what's playing and can listen on their phones (songs already queued still play). Switch to it from the admin or an FPP command
 - **Listen-on-Phone audio player** — your show audio, served by ShowPilot and kept in sync with FPP. Phones continuously correct toward FPP's playback position with inaudible speed nudges, and song changes reach them in real time. No native app, no extra service, no Icecast setup. Works on iOS Safari, Android Chrome, and desktop browsers
 - **Alternate-language audio** — optional extra audio tracks per sequence (for example a translated version) that listeners can choose in the player
-- **Larger player on phones (optional)** — a two-row player on phones with the full song title and bigger, spread-out controls, turned on in the admin
+- **Big phone player that shrinks itself** — on phones the player opens big (readable song, what's next, large buttons, a labelled audio-timing button), then shrinks to a small bar after a few seconds or a scroll; tap or swipe it up to open it again
 - **Sync debug tools** — under Settings → Debug (off by default): a microphone "Measure sync" button that reports how far the show speakers are from a phone, and a sync probe that checks the relay against FPP directly
 - **Listener audio timing** — phones can't see Bluetooth or car-stereo delay, so listeners can shift the sound earlier or later from a small timing button in the player until it lines up with the lights (big "music is late / early" buttons, a fine slider and presets). Saved on that phone only; you can turn the button off, and set the slider's range, in the admin. A collapsible **Audio Sync Help** block for the viewer page, and a tip inside the timing sheet, explain how to use it
 - **Mobile-first viewer page** — designed for cold winter hands tapping with gloves. Large hit targets, high-contrast cards, marquee-scrolling long titles, optional page-wide effects (snow, leaves, fireworks, hearts, stars, bats, confetti, petals, embers, bubbles, rain), optional themed player decorations (Christmas, Halloween, Easter, St. Patrick's, Independence Day, Valentine's, Hanukkah, Thanksgiving, generic snow)
@@ -71,7 +71,7 @@ You get an admin with a live dashboard, a tablet show-remote mode (Cockpit), sta
 
 ### Admin & operations
 
-- **Redesigned admin** — every section and settings page in a collapsible sidebar, a live dashboard with an On Air panel, and a slide-out menu on phones and tablets. Each admin can switch back to the classic layout anytime
+- **Redesigned admin** — a grouped menu for every page, viewer mode buttons always at the top, a live dashboard, and a layout that works on phones and tablets. Each admin can switch to the classic view anytime
 - **Cockpit (tablet mode)** — a big-button show remote for a tablet at the booth that you lay out yourself: drag in the tiles you want (viewer control, modes, reset/purge, safeguard switches, song categories, page effect and template, status readouts, the now-playing countdown, live vote/queue and song lists), resize and reorder them. Each admin's layout is saved to their account
 - **Multi-user authentication** — username + password, bcrypt hashed, JWT session cookies. Per-user "remember me" (30-day cookie or session-only). Force-password-change flag for new accounts
 - **User management** — add/edit/disable/delete users. Self-protection: can't disable yourself, can't delete the last user
@@ -313,7 +313,7 @@ To run as a background service, use `launchd` — see [Running as a service](#ru
 
 ## Install — Windows
 
-### Windows installer (beta, recommended)
+### Windows installer (recommended)
 
 **[Download ShowPilot-Setup.exe](https://github.com/ShowPilotFPP/ShowPilot/releases/download/windows-beta/ShowPilot-Setup.exe)** for 64-bit Windows 10 (version 1809 or later) and Windows 11. It brings everything ShowPilot needs, so there's no Node.js or command line to deal with.
 
@@ -325,15 +325,15 @@ ShowPilot runs in the background as a Windows service and starts with the PC, be
 
 **Good to know**
 
-- **It installs a beta version of ShowPilot** and gets its updates from the beta channel for now. If you use it for a live show, keep your current setup ready to switch back to.
+- **Windows support is new.** If you're moving a live show to it, keep your current setup ready to switch back to.
 - Turn off sleep on the PC, so ShowPilot stays up during your show.
-- Cloudflare Tunnel can't be set up from the admin page on Windows yet.
-- The Audio Normalizer and Announcements need [ffmpeg](https://ffmpeg.org/download.html), installed separately for all users and on the system PATH.
+- **Everything the features need is included:** ffmpeg (Audio Normalizer, Announcements, automatic lyric timing), Microsoft's Visual C++ runtime (automatic lyric timing) and Cloudflare's `cloudflared` (Cloudflare Tunnel, and the `cloudflared` command in Command Prompt). The last two are separate programs in Windows' list of apps, and stay if you uninstall ShowPilot.
+- **Installed before v0.33.290?** Download the installer again and run it over your copy to get them. Your show and settings stay. Updating from the admin page doesn't add them.
 - Your show's data is in `C:\ProgramData\ShowPilot`. Uninstalling keeps it. To change the port or other options, put a `config.js` in that folder (see [Configuration reference](#configuration-reference)) and restart the ShowPilot service.
 
 ### By hand
 
-If you don't want a beta, or would rather set it up yourself. A copy set up this way can't update itself from the admin page: to update, repeat the download and `npm install` in step 2, then restart it.
+If you would rather set it up yourself. A copy set up this way can't update itself from the admin page: to update, repeat the download and `npm install` in step 2, then restart it.
 
 #### 1. Install Node.js
 
@@ -621,7 +621,7 @@ nssm start ShowPilot
 - **Stable** (default): only full releases. Fewer, bigger updates, each with release notes.
 - **Master**: every fix and feature as soon as it's ready, like FPP's master. Versions look like `0.33.277-master.3`.
 
-You can switch any time; going back to Stable offers the latest release. Docker: run `:latest` for Stable or `:master` for Master. The Windows installer version updates from the beta channel until Windows support is in a full release.
+You can switch any time; going back to Stable offers the latest release. Docker: run `:latest` for Stable or `:master` for Master.
 
 ### From a release tarball
 
@@ -656,7 +656,7 @@ sudo systemctl restart showpilot
 
 ## Anonymous install count
 
-Once a day ShowPilot sends an anonymous check-in so we know how many installs are running and which versions they use. It sends only a random ID made on your install, the product name (ShowPilot or ShowPilot-Lite) and the version. No show name, URL, IP address or settings, and nothing is sent back. You can see the exact message in **Settings → General → Install count**.
+Once a day ShowPilot sends an anonymous check-in so we know how many installs are running, which versions they use and what they run on. It sends only a random ID made on your install, the product name, the version, and one word for what it runs on (Windows, macOS, Linux or Docker). No show name, URL, IP address or settings, and nothing is sent back. You can see the exact message in **Settings → General → Install count**.
 
 - **Turn it off:** untick *Count this install* there, or set `installCount: false` in `config.js`, or set the environment variable `SHOWPILOT_NO_INSTALL_COUNT=1` (Docker: add it under `environment:`). `DO_NOT_TRACK=1` also works.
 - **Show map (optional, off by default):** pick *Country*, *State / region* or *Town* to put your show on the public map. ShowPilot still sends no location; the counter uses an approximate lookup of the connection and keeps only the level you chose.
@@ -771,6 +771,8 @@ showpilot/
 ## License
 
 MIT. Use it however you like — just don't blame me if your show breaks on Halloween night.
+
+Country flags: the Twemoji Country Flags font by [TalkJS](https://github.com/talkjs/country-flag-emoji-polyfill), with art from [Twemoji](https://github.com/twitter/twemoji) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). IP address countries: "user-country" from [ip-location-db](https://github.com/sapics/ip-location-db) (public domain).
 
 ## Contributing
 

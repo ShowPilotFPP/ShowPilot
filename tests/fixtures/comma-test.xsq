@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsequence BaseChannel="0" ChanCtrlBasic="0" ChanCtrlColor="0" FixedPointTiming="1" ModelBlending="true">
+  <head><version>2024.01</version><mediaFile>Comma Test.mp3</mediaFile><sequenceDuration>30.000</sequenceDuration></head>
+  <DisplayElements>
+    <Element collapsed="0" type="timing" name="Lyrics" visible="1" active="1"/>
+  </DisplayElements>
+  <ElementEffects>
+    <Element type="timing" name="Lyrics">
+      <EffectLayer>
+        <Effect label="Snow is falling all around, lights are glowing on the ground" startTime="1000" endTime="9000"/>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="Snow" startTime="1000" endTime="1500"/>
+        <Effect label="is" startTime="1500" endTime="2000"/>
+        <Effect label="falling" startTime="2000" endTime="3000"/>
+        <Effect label="all" startTime="3000" endTime="3500"/>
+        <Effect label="around," startTime="3500" endTime="4500"/>
+        <Effect label="lights" startTime="5000" endTime="5500"/>
+        <Effect label="are" startTime="5500" endTime="6000"/>
+        <Effect label="glowing" startTime="6000" endTime="7000"/>
+        <Effect label="on" startTime="7000" endTime="7500"/>
+        <Effect label="the" startTime="7500" endTime="8000"/>
+        <Effect label="ground" startTime="8000" endTime="9000"/>
+      </EffectLayer>
+    </Element>
+  </ElementEffects>
+</xsequence>

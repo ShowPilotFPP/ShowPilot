@@ -1,0 +1,400 @@
+/* ShowPilot admin — the new look (v0.33.290-beta.10+; the standard layout since beta.93).
+   Scoped to body.ui-studio, which ui-studio.js adds (on top of body.ui-new)
+   for everyone who isn't on the classic layout. Colors come only from the theme
+   tokens (themes.css), so all eight themes apply. */
+
+body.ui-studio {
+  --sps-rail: 232px;
+  --font-display: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-body);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+body.ui-studio:not(.spn-drawer) { padding-left: var(--sps-rail) !important; }
+body.ui-studio .sps-hidden { display: none !important; }
+
+/* ---------- Menu: always open, grouped ---------- */
+body.ui-studio:not(.spn-drawer) .spn-rail { width: var(--sps-rail) !important; box-shadow: none !important; overflow-y: hidden; padding: 16px 12px; gap: 14px; }
+body.ui-studio .spn-rail .spn-label { opacity: 1 !important; }
+body.ui-studio .spn-brand { padding: 0 8px; min-height: 34px; gap: 10px; }
+body.ui-studio .spn-mark { width: 26px; height: 26px; flex-basis: 26px; gap: 2px; }
+body.ui-studio .spn-brand-name { font: 700 15px/1.15 var(--font-display); letter-spacing: 0; }
+body.ui-studio .spn-brand-version { font-size: 11.5px; }
+body.ui-studio .sps-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); padding: 10px 10px 3px; }
+body.ui-studio .spn-nav > .sps-group:first-child { padding-top: 2px; }
+body.ui-studio .spn-item { min-height: 32px; padding: 0 10px; gap: 10px; border-radius: 8px; font: 500 14px/1.2 var(--font-body); }
+body.ui-studio .spn-item svg { width: 16px; height: 16px; flex: 0 0 16px; }
+body.ui-studio .spn-item[aria-current="page"] { background: var(--bg-tertiary); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+body.ui-studio .spn-foot { gap: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+body.ui-studio .spn-foot .spn-item { min-height: 30px; font-size: 13px; color: var(--text-muted); }
+body.ui-studio .spn-status { min-height: 34px; padding: 6px 10px; border-radius: 8px; }
+body.ui-studio .sps-back { justify-content: center; }
+/* Shorter windows: the rows close up so the whole menu fits without scrolling
+   (18 items; 284px is everything but the rows). Below about 730px it scrolls.
+   Not in the slide-out menu, which needs finger-sized rows. */
+@media (max-height: 900px) {
+  body.ui-studio:not(.spn-drawer) .spn-nav { gap: 1px; }
+  body.ui-studio:not(.spn-drawer) .spn-nav .spn-item { min-height: clamp(24px, calc((100vh - 292px) / 18), 32px); }
+  body.ui-studio:not(.spn-drawer) .sps-group { padding: 8px 10px 2px; }
+}
+/* The bottom of the menu: plugin status, then the account menu. */
+body.ui-studio .spn-foot .spn-status { min-height: 28px; padding: 0 10px; background: transparent; border: 0; font-size: 12.5px; color: var(--text-muted); }
+body.ui-studio .sps-acct { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0; padding: 6px 10px 6px 8px; border: 0; background: transparent; color: var(--text); font: 500 14px/1.2 var(--font-body); text-align: left; box-shadow: none; cursor: pointer; }
+body.ui-studio .sps-acct:hover, body.ui-studio .sps-acct[aria-expanded="true"] { background: var(--bg-tertiary); }
+body.ui-studio .sps-acct svg { flex: 0 0 16px; color: var(--text-dim); }
+body.ui-studio .sps-acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.ui-studio .sps-ava { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); font-weight: 600; font-size: 12.5px; }
+body.ui-studio .sps-menu { position: fixed; z-index: 1100; width: 268px; max-width: calc(100vw - 16px); overflow-y: auto; padding: 8px; border: 1px solid var(--border-hover); border-radius: 12px; background: var(--bg-elevated); box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+body.ui-studio .sps-menu-head { padding: 6px 10px; font-size: 12px; color: var(--text-muted); }
+body.ui-studio .sps-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; min-height: 36px; margin: 0; padding: 0 10px; border: 0; background: transparent; color: var(--text); font: 500 13.5px/1.2 var(--font-body); text-align: left; box-shadow: none; cursor: pointer; }
+body.ui-studio .sps-menu button:hover { background: var(--bg-tertiary); }
+body.ui-studio .sps-menu button[aria-pressed="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); }
+body.ui-studio .sps-menu hr { border: 0; border-top: 1px solid var(--border); margin: 8px 2px; }
+body.ui-studio .sps-swatch { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 50%; border: 1px solid var(--border-hover); background: linear-gradient(135deg, var(--bg-elevated) 50%, var(--accent) 50%); }
+/* The Dashboard's own viewer switch and mode buttons are in the top bar here. */
+body.ui-studio #spnDash .spn-strip > .spn-group, body.ui-studio #spnDash .spn-strip > .spn-vsep { display: none; }
+body.ui-studio #spnDash .spn-strip { justify-content: flex-end; padding: 0; background: transparent; border: 0; box-shadow: none; min-height: 0; }
+body.ui-studio .spn-sub { display: none !important; }
+
+/* ---------- Top bar ---------- */
+body.ui-studio .spn-top { position: sticky; top: 0; z-index: 50; gap: 10px 14px; padding: 12px 26px; margin-bottom: 8px; background: var(--bg-elevated); border-bottom: 1px solid var(--border); }
+body.ui-studio .spn-top h1 { font: 600 19px/1.2 var(--font-display); letter-spacing: 0; }
+body.ui-studio .spn-top .spn-crumb { font-size: 12.5px; }
+body.ui-studio .spn-top .spn-vc { min-height: 34px; padding: 3px 10px 3px 4px; border-radius: 9px; background: var(--bg-tertiary); border: 0; }
+body.ui-studio .sps-seg { display: flex; padding: 3px; border-radius: 9px; background: var(--bg-tertiary); }
+body.ui-studio .sps-seg button { height: 28px; min-height: 0; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font: 500 13px/1 var(--font-body); cursor: pointer; box-shadow: none; }
+body.ui-studio .sps-seg button:hover { color: var(--text); }
+body.ui-studio .sps-seg button[aria-checked="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+body.ui-studio .spn-top #themeSelect, body.ui-studio .spn-top .header-show-btn, body.ui-studio .spn-top .spn-chip { min-height: 34px; height: 34px; font-size: 13px; }
+body.ui-studio .sps-notice, body.ui-studio .spn-notice { display: flex; align-items: center; gap: 14px; margin: 8px 26px 14px; padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--border); }
+body.ui-studio .sps-notice p { margin: 0; flex: 1; font-size: 13.5px; line-height: 1.45; }
+
+/* ---------- Page ---------- */
+body.ui-studio main { padding: 10px 26px 56px !important; max-width: 1320px; }
+body.ui-studio .card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 12px; box-shadow: none; padding: 18px 20px; margin-bottom: 16px; }
+body.ui-studio .card h2 { font: 600 15px/1.3 var(--font-display); letter-spacing: 0; margin-top: 0; }
+body.ui-studio .card h3 { font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); }
+body.ui-studio .muted, body.ui-studio p.muted { line-height: 1.45; }
+body.ui-studio button:not(.spn-item):not(.spn-subitem):not(.sps-seg button):not(.spn-vc-switch):not(.ib):not(.seq-pill) { border-radius: 8px; font-weight: 500; }
+body.ui-studio input[type=text], body.ui-studio input[type=number], body.ui-studio input[type=search], body.ui-studio input[type=url], body.ui-studio input[type=password], body.ui-studio input[type=time], body.ui-studio input[type=email], body.ui-studio select, body.ui-studio textarea { border-radius: 8px; border-color: var(--border-hover); }
+body.ui-studio table th { font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+
+/* Sub-pages as tabs on the page (the current layout hides them). */
+body.ui-studio .sub-tabs { display: flex !important; flex-wrap: wrap; gap: 2px; margin: 0 0 16px; padding: 0; border-bottom: 1px solid var(--border); background: transparent; }
+body.ui-studio .card:has(> .sub-tabs:only-child) { display: block !important; background: transparent; border: 0; padding: 0; margin-bottom: 4px; }
+body.ui-studio .sub-tab { height: 38px; display: inline-flex; align-items: center; padding: 0 13px; margin: 0 0 -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-muted); font-weight: 500; font-size: 14px; cursor: pointer; }
+body.ui-studio .sub-tab:hover { color: var(--text); background: transparent; }
+body.ui-studio .sub-tab.active { color: var(--text); border-bottom-color: var(--accent); background: transparent; }
+
+/* Settings: a side list of sections. */
+@media (min-width: 900px) {
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 26px; align-items: start; overflow: visible; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > h2 { grid-column: 1 / -1; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs { grid-column: 1; grid-row: 1 / span 999; flex-direction: column; flex-wrap: nowrap; gap: 1px; border: 0; margin: 0;
+    /* beta.53: the side list stays put under the top bar while the page scrolls (scrolls itself if taller than the window). */
+    position: sticky; top: calc(var(--sps-topbar, 60px) + 12px); align-self: start; max-height: calc(100vh - var(--sps-topbar, 60px) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs .sub-tab { height: 34px; padding: 0 10px; border: 0; border-radius: 8px; margin: 0; }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > .sub-tabs .sub-tab.active { background: var(--bg-tertiary); box-shadow: inset 2px 0 0 var(--accent); }
+  body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > :not(h2):not(.sub-tabs) { grid-column: 2; min-width: 0; }
+}
+
+/* ---------- Viewer Page: template bar on top, editor full width ---------- */
+body.ui-studio .sps-tpl-grid { display: grid !important; }
+
+body.ui-studio .sps-tplbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 0 0 12px; border-radius: 10px; background: var(--bg-tertiary); }
+body.ui-studio .sps-tplbar label { margin: 0; font-weight: 600; font-size: 13px; }
+body.ui-studio .sps-tplbar select { width: auto; min-width: 240px; max-width: 100%; margin: 0; }
+body.ui-studio .sps-tag { display: inline-block; margin-right: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+body.ui-studio .designer-tabs { border-bottom-width: 1px !important; flex-wrap: wrap; }
+body.ui-studio .designer-tab { border-radius: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; margin-bottom: -1px; }
+body.ui-studio .designer-tab.active { border-bottom-color: var(--accent); background: transparent; color: var(--text); }
+
+/* ---------- Sequences: fits the page ---------- */
+body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > div[style*="overflow-x"] { overflow-x: visible !important; }
+/* The classic table keeps a 1400 px minimum and scrolls sideways below it;
+   here it takes the page's width and the text columns share what's left
+   (their text is cut with … and shows in full on hover, as before). */
+body.ui-studio #sequencesTable { width: 100% !important; min-width: 0 !important; }
+body.ui-studio #sequencesTable td input[type=text], body.ui-studio #sequencesTable td select { min-width: 0; max-width: 100%; }
+body.ui-studio #sequencesTable th, body.ui-studio #sequencesTable td { padding-left: 6px; padding-right: 6px; }
+body.ui-studio #sequencesTable th { overflow: hidden; text-overflow: ellipsis; }
+/* The Song column (ui-studio.js songColumn). */
+body.ui-studio #sequencesTable.sps-song :is(th, td).col-status,
+body.ui-studio #sequencesTable.sps-song :is(th, td).col-seqname,
+body.ui-studio #sequencesTable.sps-song :is(th, td).col-artist { display: none !important; }
+body.ui-studio #sequencesTable.sps-song { --w-display: 40%; }
+body.ui-studio #sequencesTable.sps-song td.col-display { white-space: normal; }
+body.ui-studio .sps-song-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body.ui-studio .sps-song-top .seq-dot { flex: none; }
+body.ui-studio .sps-song-top .editable { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+body.ui-studio .sps-song-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; padding-left: 16px; min-width: 0; font-size: 12px; color: var(--text-muted); }
+body.ui-studio .sps-song-sub .sps-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; display: inline-block; }
+body.ui-studio .sps-song-sub .sps-artist:empty::before { content: attr(data-placeholder); opacity: .55; font-style: italic; }
+body.ui-studio .sps-song-sub .sps-file { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--bg-input); border: 1px solid var(--border); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+body.ui-studio #sequencesTable thead th { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+body.ui-studio #sequencesTable thead th.sps-sw-rest { display: none !important; }
+body.ui-studio #sequencesTable thead th.sps-sw-head { text-align: left; }
+body.ui-studio #sequencesTable thead th.sps-sw-head .flag-svg, body.ui-studio #sequencesTable thead th.sps-sw-head .flag-txt { display: none !important; }
+body.ui-studio #sequencesTable thead th.sps-sw-head::after { content: 'Switches'; }
+body.ui-studio #sequencesTable .art-thumb, body.ui-studio #sequencesTable .art-placeholder { width: 32px; height: 32px; border-radius: 6px; }
+/* The Columns menu still hides them. */
+body.ui-studio #sequencesTable.hide-artist .sps-artist, body.ui-studio #sequencesTable.hide-seqname .sps-file, body.ui-studio #sequencesTable.hide-status .sps-song-top .seq-dot { display: none; }
+body.ui-studio .seq-filterbar { flex-wrap: wrap; row-gap: 8px; }
+body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child { flex-wrap: wrap; gap: 10px; }
+body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child > .row:first-child > .row { flex-wrap: wrap; }
+
+/* Phone-only parts (beta.59), hidden on wider screens. */
+body.ui-studio .sps-modepick, body.ui-studio .sps-break, body.ui-studio .sps-help, body.ui-studio .sps-open, body.ui-studio .sps-more, body.ui-studio .sps-add-fab, body.ui-studio .sps-short { display: none; }
+
+/* Phones (beta.59): the menu slides out as before. The top bar is one row
+   (menu, page name, help, viewers on/off) and one slim row (mode, counts,
+   viewer page); tabs are one row you swipe; Sequences are cards. */
+@media (max-width: 760px) {
+  body.ui-studio main { padding: 10px 12px 96px !important; }
+  body.ui-studio .spn-top { padding: 4px 8px 6px; gap: 2px 4px; flex-wrap: wrap; margin-bottom: 0; }
+  body.ui-studio .spn-top > div:has(#spnTitle) { flex: 1; min-width: 0; }
+  body.ui-studio .spn-top h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.ui-studio .spn-top .spn-crumb, body.ui-studio .spn-top .spn-spacer, body.ui-studio .sps-seg { display: none !important; }
+  body.ui-studio .spn-menu-btn { width: 44px; height: 44px; }
+  body.ui-studio .sps-help { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: 700 17px/1 var(--font-body); box-shadow: none; }
+  body.ui-studio .sph-fab { display: none !important; }
+  body.ui-studio .spn-top .spn-vc { padding: 0; background: transparent; min-height: 44px; }
+  body.ui-studio .spn-top .spn-vc-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  body.ui-studio .spn-top .spn-vc-switch { height: 44px; padding: 0 8px; }
+  body.ui-studio .spn-top .spn-vc-knob { width: 40px; height: 23px; border-radius: 12px; }
+  body.ui-studio .sps-break { display: block; order: 19; flex-basis: 100%; height: 0; }
+  body.ui-studio .sps-modepick { display: block; order: 20; width: auto; height: 36px; min-height: 36px; padding: 0 30px 0 12px; border-radius: 18px; font-size: 14px; font-weight: 600; margin: 0; }
+  body.ui-studio .spn-top .spn-chip { order: 21; flex: 1; min-width: 0; background: transparent; border: 0; padding: 0 6px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+  body.ui-studio .spn-top .header-show-btn { order: 22; width: 40px; min-width: 40px; height: 36px; min-height: 36px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
+  body.ui-studio .spn-top .header-show-btn::before { content: '↗'; font-size: 17px; }
+  body.ui-studio .sps-notice { margin: 10px 12px 0; padding: 8px 10px; gap: 10px; }
+  body.ui-studio .sps-notice p { font-size: 13px; }
+  body.ui-studio .sps-long { display: none; }
+  body.ui-studio .sps-short { display: inline; }
+  body.ui-studio .card { padding: 14px 12px; border-radius: 14px; }
+
+  /* Tabs: one row you swipe sideways, as chips. */
+  body.ui-studio .sub-tabs, body.ui-studio .designer-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: 6px; border-bottom: 0 !important; margin: 0 -12px 12px; padding: 2px 12px; }
+  body.ui-studio .sub-tabs::-webkit-scrollbar, body.ui-studio .designer-tabs::-webkit-scrollbar { display: none; }
+  body.ui-studio .sub-tab { flex: none; height: 36px; padding: 0 14px; margin: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--bg-elevated); white-space: nowrap; }
+  body.ui-studio .sub-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Sequences: buttons behind ⋯, search full width, songs as cards. */
+  body.ui-studio .tab-pane[data-pane="sequences"] > .card:first-child { padding: 12px 10px; }
+  body.ui-studio .sps-seq-actions { display: none !important; }
+  body.ui-studio .card.sps-more-open .sps-seq-actions { display: flex !important; flex-direction: column; align-items: stretch; width: 100%; gap: 6px; margin-top: 10px !important; }
+  body.ui-studio .card.sps-more-open .sps-seq-actions > button, body.ui-studio .card.sps-more-open .sps-seq-actions summary { width: 100%; min-height: 44px; text-align: left; box-sizing: border-box; }
+  body.ui-studio .sps-more { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0; flex: none; }
+  body.ui-studio .seq-filterbar { gap: 8px; }
+  body.ui-studio .seq-filterbar #seqSearch { flex: 1 1 calc(100% - 60px); min-width: 0; height: 44px; font-size: 16px; margin: 0; }
+  body.ui-studio .seq-filterbar > span[style*="flex:1"], body.ui-studio .seq-filterbar > label, body.ui-studio #seqColumnsMenu { display: none !important; }
+  body.ui-studio .seq-filterbar .seq-pill { min-height: 34px; }
+  body.ui-studio #sequencesTable, body.ui-studio #sequencesTable tbody { display: block; }
+  body.ui-studio #sequencesTable thead { display: none; }
+  body.ui-studio #sequencesTable tbody tr { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px 6px; align-items: center; padding: 10px; margin: 0 0 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-elevated); }
+  body.ui-studio #sequencesTable tbody td { display: none; padding: 0 !important; border: 0 !important; min-width: 0; width: auto !important; max-width: none !important; }
+  body.ui-studio #sequencesTable tbody td.col-art { display: block; grid-row: 1; grid-column: 1 / span 2; }
+  body.ui-studio #sequencesTable tbody td.col-display { display: block; grid-row: 1; grid-column: 3 / -1; }
+  body.ui-studio #sequencesTable.hide-art tbody td.col-display { grid-column: 1 / -1; }
+  body.ui-studio #sequencesTable tbody td.col-flag { display: block; grid-row: 2; grid-column: span 3; }
+  body.ui-studio #sequencesTable .art-thumb, body.ui-studio #sequencesTable .art-placeholder { width: 48px; height: 48px; border-radius: 9px; }
+  body.ui-studio .sps-song-top .editable { font-size: 15px; font-weight: 700; }
+  body.ui-studio .sps-song-sub { font-size: 13px; padding-left: 16px; }
+  body.ui-studio .sps-song-sub .sps-file { display: none; }
+  body.ui-studio .sps-song-sub .sps-artist { max-width: 100%; }
+  body.ui-studio .sps-open { display: inline-flex; align-items: center; justify-content: center; flex: none; margin-left: auto; width: 40px; height: 40px; min-height: 0; padding: 0; border: 0; background: transparent; color: var(--text-muted); box-shadow: none; }
+  body.ui-studio tr.sps-expanded .sps-open svg { transform: rotate(180deg); }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-category { display: block; grid-row: 3; grid-column: 1 / span 6; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-badge { display: block; grid-row: 3; grid-column: 7 / span 6; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown { display: block; grid-row: 4; grid-column: 1 / span 4; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions { display: flex; gap: 6px; justify-content: flex-end; grid-row: 4; grid-column: 5 / -1; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded :is(td.col-category, td.col-badge) select, body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown input { width: 100% !important; height: 40px; font-size: 15px !important; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions .seq-icon-btn { width: 44px; height: 40px; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-category::before { content: 'Category'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-badge::before { content: 'Label'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown::before { content: 'Cooldown (min)'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  /* The four switches as labeled buttons that light up when on. */
+  body.ui-studio #sequencesTable .seq-flag { transform: none !important; display: flex !important; width: 100% !important; height: 40px !important; margin: 0; cursor: pointer; }
+  body.ui-studio #sequencesTable .seq-flag .slider { display: none !important; }
+  body.ui-studio #sequencesTable .seq-flag .seq-flag-ico { display: flex !important; align-items: center; justify-content: center; gap: 5px; width: 100% !important; height: 40px !important; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); opacity: .7; font-size: 12px; font-weight: 650; }
+  body.ui-studio #sequencesTable .seq-flag-visible .seq-flag-ico::after { content: 'Visible'; }
+  body.ui-studio #sequencesTable .seq-flag-vote .seq-flag-ico::after { content: 'Vote'; }
+  body.ui-studio #sequencesTable .seq-flag-jukebox .seq-flag-ico::after { content: 'Jukebox'; }
+  body.ui-studio #sequencesTable .seq-flag-psa .seq-flag-ico::after { content: 'PSA'; }
+  body.ui-studio #sequencesTable .seq-flag input:checked ~ .seq-flag-ico { opacity: 1; color: var(--status-success, #22c55e); border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.12); }
+  body.ui-studio #sequencesTable .seq-flag-psa input:checked ~ .seq-flag-ico { color: #f59e0b; border-color: rgba(245,158,11,.5); background: rgba(245,158,11,.13); }
+  body.ui-studio #sequencesTable .seq-flag input:focus-visible ~ .seq-flag-ico { outline: 2px solid var(--accent); outline-offset: 1px; }
+  body.ui-studio .row:has(> #newSeqName) { flex-direction: column; align-items: stretch; gap: 8px; }
+  body.ui-studio .row:has(> #newSeqName) > * { width: 100%; min-height: 44px; font-size: 16px; }
+  body.ui-studio #sequencesTable .seq-flag .seq-flag-ico { gap: 4px; }
+  body.ui-studio .sps-add-fab { display: inline-flex; align-items: center; justify-content: center; position: fixed; right: 18px; bottom: 22px; z-index: 40; width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 28px !important; background: var(--accent); color: #fff; box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+  body.ui-studio .tab-pane:not(.active) .sps-add-fab { display: none; }
+}
+
+/* ---------- Page tabs (beta.12) ---------- */
+body.ui-studio .sps-off { display: none !important; }
+body.ui-studio .tab-pane > .sps-pagetabs { margin-bottom: 16px; }
+body.ui-studio .sps-count { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; text-align: center; }
+/* Settings sections split into cards at their sub-headings. */
+body.ui-studio .sps-card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin: 0 0 14px; }
+body.ui-studio .sps-card > h2 { margin: 0 0 10px; font: 600 15px/1.3 var(--font-display); }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child { background: transparent; border: 0; padding: 0; }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child > h2 { display: none; }
+/* Stats periods as chips. */
+body.ui-studio [onclick^="setStatsRange"] { border-radius: 15px !important; height: 30px; padding: 0 12px !important; }
+body.ui-studio .card.sps-bare { background: transparent; border: 0; padding: 0; }
+body.ui-studio .card.sps-bare > .sps-card:first-child > h2 { font-size: 15px; }
+
+/* ---------- Dashboard (beta.13) ---------- */
+body.ui-new.ui-studio .tab-pane.active[data-pane="dashboard"] > #spsDash { display: flex !important; flex-direction: column; gap: 16px; }
+body.ui-studio #spsDash .card { margin: 0; }
+body.ui-studio .sps-now { display: flex; flex-wrap: wrap; gap: 18px 36px; align-items: flex-end; }
+body.ui-studio .sps-now-main { flex: 1 1 380px; min-width: 0; }
+body.ui-studio .sps-now-side { flex: 0 1 300px; min-width: 240px; }
+body.ui-studio .sps-now-side h3 { margin: 0 0 6px; }
+body.ui-studio .sps-air { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--text-muted); }
+body.ui-studio .sps-air::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+body.ui-studio .sps-air.on { color: var(--status-success); }
+body.ui-studio .sps-air.on::before { background: var(--status-success); }
+body.ui-studio .sps-now-title { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-top: 8px; overflow-wrap: anywhere; }
+body.ui-studio .sps-bar { height: 6px; border-radius: 3px; background: var(--bg-tertiary); overflow: hidden; }
+body.ui-studio .sps-bar > i { display: block; height: 6px; width: 0; background: var(--accent); }
+body.ui-studio #spsBarW { margin-top: 16px; }
+body.ui-studio .sps-times { display: flex; justify-content: space-between; font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+body.ui-studio .sps-kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+body.ui-studio .sps-kv:last-child { border-bottom: 0; }
+body.ui-studio .sps-now-side .sps-kv span:first-child.muted { flex: none; width: 1.2em; }
+body.ui-studio .sps-now-side .sps-kv span:nth-child(2) { flex: 1; }
+body.ui-studio .sps-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+body.ui-studio .sps-tile { padding: 16px 18px; }
+body.ui-studio .sps-tile .muted { font-size: 13px; }
+body.ui-studio .sps-tv { font-size: 26px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+body.ui-studio .sps-tv.ok { color: var(--status-success); }
+body.ui-studio .sps-tv.bad { color: var(--status-danger); }
+body.ui-studio .sps-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+body.ui-studio .sps-cols > .card { padding: 0; }
+body.ui-studio .sps-ch { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+body.ui-studio .sps-ch h2 { flex: 1; margin: 0; }
+body.ui-studio .sps-cols > .card > div:not(.sps-ch) { padding: 6px 18px 12px; }
+body.ui-studio .sps-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+body.ui-studio .sps-row:last-child { border-bottom: 0; }
+body.ui-studio .sps-row > div { flex: 1 1 150px; }
+body.ui-studio .sps-row > button { height: 30px; padding: 0 11px !important; font-size: 13px !important; }
+body.ui-studio .sps-row b { display: block; font-weight: 500; }
+body.ui-studio .sps-row .muted { font-size: 13px; }
+body.ui-studio .sps-tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+body.ui-studio .sps-tag.warn { background: var(--status-warning-soft); color: var(--status-warning); }
+body.ui-studio .sps-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 40px; gap: 12px; align-items: center; padding: 8px 0; }
+body.ui-studio .sps-bar-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.ui-studio .sps-bar-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+body.ui-studio .sps-empty { padding: 12px 0; }
+body.ui-studio .sps-q-btn { height: 28px !important; padding: 0 10px !important; font-size: 13px !important; background: transparent !important; border-color: transparent !important; color: var(--text-muted) !important; }
+body.ui-studio .sps-hidepsa { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; cursor: pointer; }
+body.ui-studio #spsQr .sps-qr-inner { background: transparent; border: 0; margin: 0; padding: 14px 18px; box-shadow: none; }
+body.ui-studio #spsQr .sps-qr-inner > h2 { display: none; }
+
+/* ---------- Users (beta.13) ---------- */
+body.ui-studio .sps-users-bar { display: flex; justify-content: flex-end; gap: 8px; margin: 0 0 12px; }
+body.ui-studio .sps-users > .row:first-child, body.ui-studio .sps-users > p.muted { display: none !important; }
+body.ui-studio .sps-users { padding: 0; overflow: hidden; }
+body.ui-studio .sps-users-head, body.ui-studio .sps-u-row { display: grid !important; grid-template-columns: 30% 22% 20% 28%; align-items: center; gap: 0 !important; }
+body.ui-studio .sps-users-head { background: var(--bg-tertiary); font-size: 12.5px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+body.ui-studio .sps-users-head > span, body.ui-studio .sps-u-row > * { padding: 10px 14px; min-width: 0; }
+body.ui-studio #usersList { gap: 0 !important; }
+body.ui-studio .sps-u-row { background: transparent !important; border-radius: 0 !important; padding: 0 !important; border-bottom: 1px solid var(--border); margin: 0 !important; }
+body.ui-studio .sps-u-row:last-child { border-bottom: 0; }
+body.ui-studio .sps-u-row > .row { justify-content: flex-start; flex-wrap: wrap; }
+body.ui-studio .sps-u-row > .row button { background: transparent; border-color: transparent; padding: 0 8px !important; height: 28px; }
+body.ui-studio .sps-u-row > .row button.danger { color: var(--status-danger); }
+body.ui-studio .sps-user-forms .of-modal.sps-inline { position: static !important; inset: auto !important; background: transparent !important; display: block; padding: 0; z-index: auto; backdrop-filter: none; }
+body.ui-studio .sps-user-forms .of-modal.sps-inline.hidden { display: none !important; }
+body.ui-studio .sps-user-forms .of-modal.sps-inline .of-modal-card { max-width: none !important; width: auto !important; margin: 16px 0 0; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 12px; box-shadow: none; padding: 18px 20px; }
+body.ui-studio .sps-user-forms .of-modal-card > h3 { text-transform: none; letter-spacing: 0; font: 600 15px/1.3 var(--font-display); color: var(--text); margin: 0 0 12px; }
+
+/* ---------- Viewer page bar (beta.13) ---------- */
+body.ui-studio .sps-barcard { padding: 12px 14px; }
+body.ui-studio .sps-barcard .sps-tplbar { margin: 0; padding: 0; background: transparent; }
+body.ui-studio .sps-grow { flex: 1; }
+body.ui-studio .sps-tplname { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+body.ui-studio .sps-tplname input { width: 200px; margin: 0; height: 32px; }
+body.ui-studio .sps-bar-btn { height: 32px; padding: 0 11px !important; font-size: 13px !important; margin: 0 !important; }
+body.ui-studio details.sps-fav { flex-basis: 100%; margin: 4px 0 0 !important; }
+body.ui-studio details.sps-fav:not([open]) { display: none; }
+body.ui-studio details.sps-fav > summary { display: none; }
+body.ui-studio .sps-dev { display: flex; padding: 2px; border-radius: 8px; background: var(--bg-tertiary); margin-left: auto; margin-right: 6px; }
+body.ui-studio .sps-dev button { height: 26px; min-height: 0; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 12.5px; cursor: pointer; }
+body.ui-studio .sps-dev button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+
+/* ---------- Viewer page, closer to the redesign (beta.14) ---------- */
+body.ui-studio .sps-tag.ok { background: var(--status-success-soft); color: var(--status-success); }
+body.ui-studio .sps-tag.plain { background: var(--bg-tertiary); color: var(--text-muted); }
+body.ui-studio .sps-barcard .sps-tplbar { flex-wrap: wrap; gap: 8px; }
+body.ui-studio .sps-barcard .sps-tplbar select { min-width: 220px; height: 34px; font-weight: 600; }
+body.ui-studio .sps-bar-btn { height: 30px !important; padding: 0 10px !important; font-size: 13px !important; }
+body.ui-studio details.sps-fav { display: block; padding: 10px 0 0 !important; border: 0 !important; border-top: 1px solid var(--border) !important; border-radius: 0 !important; background: transparent !important; }
+body.ui-studio .sps-tplname { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; font-weight: 500; }
+body.ui-studio .sps-tplname input { width: 260px; max-width: 100%; margin: 0; height: 32px; }
+body.ui-studio .designer-tabs { align-items: center; gap: 4px !important; border-bottom: 1px solid var(--border) !important; padding-bottom: 0; }
+body.ui-studio .designer-tab { height: 38px; padding: 0 13px !important; font-weight: 500; color: var(--text-muted); outline: none !important; box-shadow: none !important; }
+body.ui-studio .designer-tab:focus-visible { outline: 2px solid var(--accent) !important; }
+body.ui-studio .designer-tab.active { color: var(--text) !important; }
+body.ui-studio .designer-tabs > button.secondary { background: transparent; border-color: transparent; color: var(--text); font-size: 13px; height: 32px; padding: 0 10px !important; }
+body.ui-studio .designer-tabs #tplDraftBadge { margin: 0 4px; }
+body.ui-studio .sps-insert { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+body.ui-studio .sps-insert > .muted { font-size: 12px; margin-right: 4px; }
+body.ui-studio .sps-chip { height: 26px; padding: 0 10px !important; border-radius: 13px !important; border: 1px solid var(--border-hover) !important; background: transparent !important; color: var(--text-muted) !important; font: 500 12px/1 var(--font-mono, ui-monospace, monospace) !important; cursor: pointer; }
+body.ui-studio .sps-chip:hover { color: var(--text) !important; border-color: var(--text-muted) !important; }
+body.ui-studio .sps-insert .tpl-ref-link { font-size: 13px; color: var(--text-muted); text-decoration: none; }
+body.ui-studio .sps-codefoot { font-size: 12px; margin-top: 6px; }
+body.ui-studio .sps-pvlabel { text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; font-weight: 600; color: var(--text) !important; }
+/* Dashboard: Hide PSAs as a switch. */
+body.ui-studio .sps-hidepsa input { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--border-hover); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+body.ui-studio .sps-hidepsa input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+body.ui-studio .sps-hidepsa input:checked { background: var(--accent); }
+body.ui-studio .sps-hidepsa input:checked::after { transform: translateX(16px); }
+body.ui-studio .sps-barcard .sps-tplbar { flex-wrap: nowrap; }
+body.ui-studio .sps-barcard .sps-tplbar select { min-width: 180px; max-width: 260px; text-overflow: ellipsis; }
+body.ui-studio .sps-barcard .sps-tplbar .sps-bar-btn { white-space: nowrap; flex: none; }
+@media (max-width: 1250px) { body.ui-studio .sps-barcard .sps-tplbar { flex-wrap: wrap; } }
+body.ui-studio .sps-chip { min-height: 0 !important; height: 24px !important; line-height: 22px !important; padding: 0 9px !important; margin: 0 !important; }
+body.ui-studio .sps-insert .sps-grow { flex: 1; }
+body.ui-studio .sps-insert { flex-wrap: nowrap; align-items: flex-start; }
+body.ui-studio .sps-insert > .muted { line-height: 24px; }
+body.ui-studio .sps-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+body.ui-studio .sps-insert .tpl-ref-link { white-space: nowrap; line-height: 24px; }
+body.ui-studio .sps-insert .tpl-ref-link { align-self: flex-start; margin-left: 12px; }
+/* Sequences uses the whole width of the window (beta.15). */
+body.ui-studio main:has(> .tab-pane.active[data-pane="sequences"]),
+body.ui-studio main:has(.tab-pane.active[data-pane="sequences"]) { max-width: none; }
+
+/* Viewer page: full width, the template list on the left, bigger editor and preview (beta.16). */
+body.ui-studio main:has(.tab-pane.active[data-pane="viewer"]) { max-width: none; }
+body.ui-studio .sps-tpl-grid { grid-template-columns: 210px minmax(0, 1fr) !important; align-items: start; }
+body.ui-studio .sps-tpl-grid > div:first-child:not(#designerEditorWrap) { align-self: start; grid-row: 1; max-height: calc(100vh - 160px) !important; border-radius: 12px !important; background: var(--bg-elevated) !important; }
+body.ui-studio #templateList .tpl-item { padding: 10px 12px; font-size: 13.5px; border-left: 3px solid transparent; }
+body.ui-studio #templateList .tpl-item.selected { border-left-color: var(--accent); font-weight: 600; }
+body.ui-studio .sps-tplcur { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 400px) !important; }
+@media (min-width: 1600px) { body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 480px) !important; } }
+@media (min-width: 1800px) { body.ui-studio .sps-tpl-split { grid-template-columns: minmax(0, 1fr) minmax(0, 560px) !important; } }
+body.ui-studio .sps-tall { height: max(680px, calc(100vh - 300px)) !important; }
+body.ui-studio #templateList .tpl-badge { white-space: nowrap; }
+
+/* Hide / Show preview (beta.17). */
+body.ui-studio .sps-pv-show { display: none; }
+body.ui-studio.sps-pv-hidden .sps-pv-show { display: inline-flex; }
+body.ui-studio.sps-pv-hidden .sps-tpl-split { grid-template-columns: minmax(0, 1fr) !important; }
+body.ui-studio.sps-pv-hidden .sps-tpl-split > :nth-child(2) { display: none !important; }
+body.ui-studio .sps-pv-toggle { height: 30px; padding: 0 10px !important; font-size: 13px; background: transparent !important; border: 1px solid var(--border) !important; color: var(--text-muted) !important; border-radius: 8px; margin-right: 6px; }
+body.ui-studio .sps-pv-toggle:hover { color: var(--text) !important; }
+body.ui-studio.sps-pv-hidden .designer-tabs .sps-pv-show { align-items: center; align-self: center; height: 32px; margin: 0; }
+/* Show preview stands out, so it's easy to find again (beta.18). */
+body.ui-studio.sps-pv-hidden .designer-tabs > button.sps-pv-show { border: 1px solid var(--accent) !important; color: var(--accent) !important; background: var(--accent-soft, transparent) !important; border-radius: 8px; font-weight: 600; padding: 0 12px !important; margin-right: 8px; }
+body.ui-studio.sps-pv-hidden .designer-tabs > button.sps-pv-show::before { content: '◧'; margin-right: 6px; font-weight: 400; }
+/* Show Display → Layout editor uses the whole window (beta.24): no width
+   cap, and the Settings list steps aside while you write. */
+body.ui-studio main:has(#sdViewEditor:not(.sd-hide)) { max-width: none; }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) { grid-template-columns: minmax(0, 1fr); }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) > .sub-tabs { display: none !important; }
+body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) > :not(h2):not(.sub-tabs) { grid-column: 1; }

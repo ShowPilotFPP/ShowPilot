@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsequence BaseChannel="0" ChanCtrlBasic="0" ChanCtrlColor="0" FixedPointTiming="1" ModelBlending="true">
+  <head>
+    <version>2024.10</version>
+    <author></author>
+    <song>Test Song</song>
+    <artist>Test Artist</artist>
+    <mediaFile>C:\Users\someone\Music\Lyrics Test Song.mp3</mediaFile>
+    <sequenceTiming>50 ms</sequenceTiming>
+    <sequenceType>Media</sequenceType>
+    <sequenceDuration>60.000</sequenceDuration>
+  </head>
+  <DisplayElements>
+    <Element collapsed="0" type="timing" name="Beats" visible="1" active="0"/>
+    <Element collapsed="0" type="timing" name="Lyrics" visible="1" views="" active="1"/>
+    <Element collapsed="0" type="timing" name="Backup Vocals" visible="1" active="0"/>
+    <Element collapsed="0" type="model" name="Mega Tree" visible="1"/>
+  </DisplayElements>
+  <ElementEffects>
+    <Element type="timing" name="Beats">
+      <EffectLayer>
+        <Effect label="" starttime="0" endTime="500"/>
+        <Effect label="1" startTime="0" endTime="500"/>
+        <Effect label="2" startTime="500" endTime="1000"/>
+      </EffectLayer>
+    </Element>
+    <Element type="timing" name="Lyrics">
+      <EffectLayer>
+        <Effect label="Jingle bells &amp; snow" startTime="1000" endTime="4000"/>
+        <Effect label="Sing it loud tonight" startTime="5000" endTime="8000"/>
+        <Effect label="Here comes the big finish" startTime="20000" endTime="60000"/>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="Jingle" startTime="1000" endTime="1800"/>
+        <Effect label="bells" startTime="1800" endTime="2600"/>
+        <Effect label="&amp;" startTime="2600" endTime="3000"/>
+        <Effect label="snow" startTime="3000" endTime="4000"/>
+        <Effect label="Sing" startTime="5000" endTime="5600"/>
+        <Effect label="it" startTime="5600" endTime="6000"/>
+        <Effect label="loud" startTime="6000" endTime="7000"/>
+        <Effect label="tonight" startTime="7000" endTime="8000"/>
+        <Effect label="Here" startTime="20000" endTime="30000"/>
+        <Effect label="comes" startTime="30000" endTime="40000"/>
+        <Effect label="the" startTime="40000" endTime="45000"/>
+        <Effect label="big" startTime="45000" endTime="50000"/>
+        <Effect label="finish" startTime="50000" endTime="60000"/>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="JH" startTime="1000" endTime="1200"/>
+      </EffectLayer>
+    </Element>
+    <Element type="timing" name="Backup Vocals">
+      <EffectLayer>
+        <Effect label="Jingle bells &amp; snow" startTime="1200" endTime="4000"/>
+        <Effect label="Ooh ooh" startTime="8500" endTime="10000"/>
+      </EffectLayer>
+    </Element>
+    <Element type="model" name="Mega Tree">
+      <EffectLayer>
+        <Effect ref="0" name="" startTime="0" endTime="1000" palette="0"/>
+      </EffectLayer>
+    </Element>
+  </ElementEffects>
+</xsequence>

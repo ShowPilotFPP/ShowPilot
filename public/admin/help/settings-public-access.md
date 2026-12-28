@@ -22,6 +22,8 @@ The badge at the top right sums up the tunnel:
 
 Press **Install Cloudflare Tunnel**. ShowPilot downloads Cloudflare's tunnel program from its official releases into ShowPilot's own data folder. It takes about 30 seconds on most connections. Nothing else on your server is changed.
 
+The Windows installer already includes it, so there you can go straight to step 2.
+
 ## Step 2: connect a Cloudflare tunnel
 
 You need a free Cloudflare account with a domain added to it. Press **Show me how →** on the page for the steps. In short:

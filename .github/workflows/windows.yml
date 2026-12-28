@@ -1,0 +1,76 @@
+name: Windows
+
+# Builds ShowPilot-Setup.exe on a real Windows machine and tests it: updates,
+# failed updates and rollbacks, first in a throwaway folder and then on the
+# installed service. The installer is attached to the run ("Artifacts").
+# It publishes nothing and has no access to secrets.
+on:
+  push:
+    branches: ['claude/windows**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+      - run: npm ci --no-audit --no-fund
+      - name: Updater test (throwaway install)
+        run: node tests/windows-update.js
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build the installer
+        run: ./windows/build.ps1
+      - name: Install, then install again over it
+        run: |
+          foreach ($n in 1, 2) {
+            $p = Start-Process dist\windows\ShowPilot-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\setup$n.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup$n.log" -Tail 60; throw "installer exit code $($p.ExitCode)" }
+            $ok = $false
+            foreach ($i in 1..60) { try { if ((Invoke-WebRequest http://127.0.0.1:3100/admin/ -UseBasicParsing).StatusCode -eq 200) { $ok = $true; break } } catch { Start-Sleep 1 } }
+            if (-not $ok) { Get-Content "$env:RUNNER_TEMP\setup$n.log" -Tail 60; Get-ChildItem "$env:ProgramData\ShowPilot\logs" | ForEach-Object { $_.FullName; Get-Content $_.FullName -Tail 40 }; throw 'ShowPilot did not start' }
+            if ($n -eq 1) { $token = Get-Content "$env:ProgramData\ShowPilot\data\secrets.json" -Raw }
+            elseif ($token -ne (Get-Content "$env:ProgramData\ShowPilot\data\secrets.json" -Raw)) { throw 'installing again changed the data' }
+          }
+          $svc = Get-CimInstance Win32_Service -Filter "Name='ShowPilot'"
+          $svc | Format-List Name, State, StartMode, StartName, PathName
+          if ($svc.StartName -ne 'NT SERVICE\ShowPilot' -or $svc.StartMode -ne 'Auto') { throw 'service is not set up as intended' }
+      - name: What the setup log says about the other installers
+        run: Select-String -Path "$env:RUNNER_TEMP\setup*.log" -Pattern 'vc_redist|msiexec|cloudflared is already|Not installed' | ForEach-Object { $_.Line }
+      - name: cloudflared is a command in cmd
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          cmd /c "cloudflared --version"
+          if ($LASTEXITCODE -ne 0) { throw 'cloudflared is not a command' }
+      - name: Everything the features need (real downloads)
+        run: |
+          & "$env:ProgramFiles\ShowPilot\runtime\node.exe" tests\windows-tools.js "$env:ProgramFiles\ShowPilot\versions\app"
+          if ($LASTEXITCODE -ne 0) { throw 'a feature does not work on Windows' }
+      - name: Updater test (installed service)
+        run: node tests/windows-update.js --installed
+      - name: Uninstall keeps the data
+        run: |
+          Start-Process "$env:ProgramFiles\ShowPilot\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          foreach ($i in 1..30) { if (Test-Path "$env:ProgramFiles\ShowPilot\versions") { Start-Sleep 1 } }
+          if (Get-Service ShowPilot -ErrorAction SilentlyContinue) { throw 'the service is still there' }
+          if (Test-Path "$env:ProgramFiles\ShowPilot\versions") { throw 'program files are still there' }
+          if (-not (Test-Path "$env:ProgramData\ShowPilot\data\showpilot.db")) { throw 'the data was deleted' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShowPilot-Setup
+          path: dist/windows/ShowPilot-Setup.exe
+          retention-days: 30

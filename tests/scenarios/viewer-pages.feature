@@ -63,7 +63,7 @@ Scenario: A template file can be loaded into the editor, and stays a draft until
   And the admin clicks "Replace"
   Then the draft contains "Uploaded from a file"
   And the admin's code editor shows "Uploaded from a file"
-  And the admin sees "Discard Changes"
+  And the admin sees "Discard"
   When phone 1 opens the viewer page
   Then phone 1 does not see "Uploaded from a file"
 
@@ -75,7 +75,7 @@ Scenario: An unsaved draft from an earlier visit shows in the code editor, with 
   And the admin switches the editor to Code
   Then the admin's code editor shows "Uploaded from a file"
   # A draft from an earlier visit shows as unsaved, so Discard is right there.
-  And the admin sees "Discard Changes"
+  And the admin sees "Discard"
 
 Scenario: A broken draft never reaches phones
   Given the show has songs "Alpha" and "Bravo"

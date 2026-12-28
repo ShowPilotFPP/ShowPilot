@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsequence BaseChannel="0" ChanCtrlBasic="0" ChanCtrlColor="0" FixedPointTiming="1" ModelBlending="true">
+  <head><version>2024.01</version><mediaFile>Fix Test.mp3</mediaFile><sequenceDuration>30.000</sequenceDuration></head>
+  <DisplayElements>
+    <Element collapsed="0" type="timing" name="Lyrics" visible="1" active="1"/>
+  </DisplayElements>
+  <ElementEffects>
+    <Element type="timing" name="Lyrics">
+      <EffectLayer>
+        <Effect label="I hav a red sled with out yo" startTime="1000" endTime="5000"/>
+      </EffectLayer>
+      <EffectLayer>
+        <Effect label="I" startTime="1000" endTime="1450"/>
+        <Effect label="hav" startTime="1500" endTime="1950"/>
+        <Effect label="a" startTime="2000" endTime="2450"/>
+        <Effect label="red" startTime="2500" endTime="2950"/>
+        <Effect label="sled" startTime="3000" endTime="3450"/>
+        <Effect label="with" startTime="3500" endTime="3950"/>
+        <Effect label="out" startTime="4000" endTime="4450"/>
+        <Effect label="yo" startTime="4500" endTime="4950"/>
+      </EffectLayer>
+    </Element>
+  </ElementEffects>
+</xsequence>

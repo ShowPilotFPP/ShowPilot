@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- minimum-scale: when anything on a page is wider than a phone's screen, the
+       phone's browser otherwise sizes the page for zooming all the way out, and
+       what sticks to the top or bottom ends up off the screen. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
   <title>ShowPilot Admin</title>
   <!-- v0.33.209: new admin layout = this page restyled (ui-new.css) and
        reorganized (ui-new.js), applied after sign-in unless the user chose
@@ -12,15 +15,22 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=266"></script>
+  <script src="/admin/ui-new.js?v=271"></script>
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=15">
+  <script src="/admin/ui-studio.js?v=15"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
-  <script src="/admin/fpp-monitor.js?v=3"></script>
+  <script src="/admin/fpp-monitor.js?v=4"></script>
   <script src="/admin/psas.js?v=1"></script>
   <script src="/admin/triggers.js?v=5"></script>
+  <script src="/admin/lyrics.js?v=18"></script>
   <script src="/admin/home-assistant.js?v=1"></script>
-  <script src="/admin/visitors.js?v=3"></script>
+  <script src="/admin/show-display.js?v=19"></script>
+  <script src="/admin/virtual-model.js?v=2"></script>
+  <script src="/admin/virtual-show.js?v=15"></script>
+  <script src="/admin/visitors.js?v=4"></script>
+  <script src="/admin/listeners.js?v=2"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
@@ -582,6 +592,14 @@
     }
     .tpl-ref-link { align-self: center; font-size: 0.85rem; color: var(--text-muted); text-decoration: none; padding: 0.3rem 0.5rem; white-space: nowrap; }
     .tpl-ref-link:hover { color: var(--accent); }
+    /* News from ShowPilot (beta.89) */
+    .news-card { margin: 0 0 1rem; padding: 1rem 1.15rem 1.1rem; border-radius: 12px; border: 1px solid var(--accent); background: var(--accent-soft); line-height: 1.5; }
+    .news-card .news-from { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; color: var(--text-muted); }
+    .news-card .news-from img { width: 16px; height: 16px; }
+    .news-card h3 { margin: 0.3rem 0 0.2rem; font-size: 1.1rem; }
+    .news-card p { margin: 0; max-width: 75ch; white-space: pre-line; overflow-wrap: anywhere; }
+    .news-card .news-acts { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem; }
+    .news-card .news-acts a { text-decoration: none; }
     /* Updates page: What's new (v0.33.259) */
     .whats-new { margin-top: 0.9rem; padding: 0.75rem 0.9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); max-height: 420px; overflow-y: auto; }
     .whats-new-head { font-weight: 600; margin-bottom: 0.35rem; }
@@ -1462,11 +1480,11 @@
     /* The three chart wraps */
     .visitor-charts-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 1rem;
     }
     @media (max-width: 1100px) {
-      .visitor-charts-grid { grid-template-columns: 1fr; }
+      .visitor-charts-grid { grid-template-columns: minmax(0, 1fr); }
     }
     .vchart-wrap {
       background: var(--bg-elevated);
@@ -1496,6 +1514,15 @@
       position: relative;
       height: 200px;
     }
+    /* Requests that went through (Stats) */
+    .po-sum { margin: 0 0 0.5rem; font-size: 0.95rem; }
+    .po-sum strong { font-size: 1.15rem; }
+    .po-bar { height: 8px; max-width: 560px; border-radius: 4px; background: var(--border); overflow: hidden; margin: 0 0 0.75rem; }
+    .po-bar span { display: block; height: 100%; background: #f59e0b; }
+    .po-table { width: 100%; max-width: 560px; border-collapse: collapse; margin: 0 0 1rem; }
+    .po-table td { vertical-align: top; }
+    .po-table .po-num { text-align: right; white-space: nowrap; }
+    .po-tip { font-size: 0.78rem; margin-top: 0.15rem; }
     /* Requests by song (Stats): one bar per requested song, most first */
     .song-req-card { border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem; }
     .song-req-sub { font-size: 0.8rem; margin: 0.15rem 0 0.4rem; }
@@ -1622,6 +1649,9 @@
     #sequencesTable .seq-badge-select { width: 100%; min-width: 0; text-overflow: ellipsis; }
     #sequencesTable .col-seqname code { display: block; max-width: 100%; width: fit-content; overflow: hidden; text-overflow: ellipsis;
                                         white-space: nowrap; }
+    #sequencesTable .seq-lyr { margin-left: 0.4rem; padding: 0 0.3rem; min-height: 0; height: auto; font: 700 0.68rem/1.45 system-ui, sans-serif; border-radius: 5px; border: 1px dashed var(--border); background: transparent; color: var(--text-muted); opacity: 0.55; vertical-align: middle; cursor: pointer; }
+    #sequencesTable .seq-lyr.on { border: 1px solid transparent; background: var(--accent-soft, rgba(99,102,241,.18)); color: var(--accent, #818cf8); opacity: 1; }
+    #sequencesTable .seq-lyr:hover { opacity: 1; }
     #sequencesTable .col-display .editable, #sequencesTable .col-artist .editable { max-width: 100%; overflow-wrap: anywhere; vertical-align: middle; }
     #sequencesTable .seq-cat-wrap { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
     #sequencesTable .seq-category-select { flex: 1 1 auto; min-width: 0; width: 100%; text-overflow: ellipsis; }
@@ -2188,13 +2218,13 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.289-master.2</span>
+        <span class="app-version">v0.33.290</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
       <span class="header-meta">
         <span id="headerViewerCount"><strong>0</strong> viewers</span>
-        <span id="headerListenerWrap"><span class="header-sep" aria-hidden="true">·</span><span id="headerListenerCount" title="Phones playing the show audio right now"><strong>0</strong> listening</span></span>
+        <span id="headerListenerWrap"><span class="header-sep" aria-hidden="true">·</span><span id="headerListenerCount" data-open-listeners role="link" tabindex="0" style="cursor: pointer;" title="Phones playing the show audio right now. Click to see them."><strong>0</strong> listening</span></span>
         <span>·</span>
         <span><span id="headerPluginDot" class="plugin-dot offline"></span> <span id="headerPluginText">plugin</span></span>
       </span>
@@ -2216,8 +2246,8 @@
         <option value="independence">🎆 Independence Day</option>
         <option value="valentines">💝 Valentine's</option>
       </select>
-      <button type="button" class="header-show-btn" onclick="useNewAdminLayout()" title="Switch to the new admin layout">
-        <span class="header-show-btn-label">New layout</span>
+      <button type="button" class="header-show-btn" onclick="useNewAdminLayout()" title="Switch to the new look">
+        <span class="header-show-btn-label">New look</span>
       </button>
       <span id="headerUserSlot"></span>
     </header>
@@ -2250,11 +2280,14 @@
       <button class="tab-btn" data-tab="sequences" onclick="switchMainTab('sequences')">Sequences</button>
       <button class="tab-btn" data-tab="psas" onclick="switchMainTab('psas')">PSAs</button>
       <button class="tab-btn" data-tab="triggers" onclick="switchMainTab('triggers')">Triggers</button>
+      <button class="tab-btn" data-tab="lyrics" onclick="switchMainTab('lyrics')">Lyrics</button>
       <button class="tab-btn" data-tab="queue" onclick="switchMainTab('queue')">Queue</button>
       <button class="tab-btn" data-tab="messages" onclick="switchMainTab('messages')">Messages</button>
       <button class="tab-btn" data-tab="visitors" onclick="switchMainTab('visitors')">Visitors</button>
       <button class="tab-btn" data-tab="stats" onclick="switchMainTab('stats')">Stats</button>
       <button class="tab-btn" data-tab="viewer" onclick="switchMainTab('viewer')">Viewer Page</button>
+      <button class="tab-btn" data-tab="display" onclick="switchMainTab('display')">Show Display</button>
+      <button class="tab-btn" data-tab="virtual" onclick="switchMainTab('virtual')">Virtual Show</button>
       <button class="tab-btn" data-tab="settings" onclick="switchMainTab('settings')">Settings</button>
       <button class="tab-btn" data-tab="plugin" onclick="switchMainTab('plugin')">Plugin</button>
       <button class="tab-btn" data-tab="tools" onclick="switchMainTab('tools')">Tools</button>
@@ -2272,6 +2305,8 @@
         <!-- Newer ShowPilot available (beta.19+): filled by renderShowPilotUpdate() -->
         <div id="showPilotUpdateBanner" data-hosted-hide class="dash-banner" role="status" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--status-success); background: var(--status-success-soft); font-size: 0.9rem; line-height: 1.45;"></div>
         <div id="showPlayerUpdateBanner" class="dash-banner" role="status" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--status-warning); background: var(--status-warning-soft); font-size: 0.9rem; line-height: 1.45;"></div>
+        <!-- News from ShowPilot (beta.89+): filled by renderNews() -->
+        <div id="newsBanner" data-hosted-hide class="dash-banner news-card" role="status" style="display:none;"></div>
         <div id="fppDashCard" class="dash-banner" role="status" onclick="switchMainTab('fpp')" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated); font-size: 0.9rem; line-height: 1.45;"></div>
         <div id="messagesBanner" class="dash-banner" role="status" style="display:none; margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border); background: var(--accent-soft); font-size: 0.9rem; line-height: 1.45;"></div>
 
@@ -2292,7 +2327,7 @@
             <div class="stat-label">Active viewers</div>
             <div class="stat-value" id="statActiveViewers">0</div>
           </div>
-          <div class="stat s-green" title="Phones playing the show audio right now (Listen on Phone)">
+          <div class="stat s-green" data-open-listeners role="link" tabindex="0" style="cursor: pointer;" title="Phones playing the show audio right now. Click to see them.">
             <div class="stat-label">Listening on phones</div>
             <div class="stat-value" id="statListeners">0</div>
             <div class="muted" id="statListenersSub" style="font-size: 0.75rem;"></div>
@@ -2601,6 +2636,14 @@
         <div id="trgRoot"></div>
       </div>
 
+      <!-- ============================================================
+           TAB: LYRICS (v0.33.290-beta.1+, public/admin/lyrics.js)
+           Karaoke lyrics from xLights lyric tracks; filled by SPLyrics.
+           ============================================================ -->
+      <div class="tab-pane" data-pane="lyrics">
+        <div id="lyrRoot"></div>
+      </div>
+
       <div class="tab-pane" data-pane="psas">
         <div id="psaRoot"></div>
         <div class="card">
@@ -2833,6 +2876,17 @@
            TAB: STATS
            ============================================================ -->
       <div class="tab-pane" data-pane="stats">
+        <div class="card" style="padding-bottom: 0; margin-bottom: 0;">
+          <div class="sub-tabs">
+            <div class="sub-tab active" data-subtab="stats-overview" onclick="switchTab('stats-overview')">Overview</div>
+            <div class="sub-tab" data-subtab="stats-listeners" onclick="switchTab('stats-listeners')">Listeners</div>
+          </div>
+        </div>
+        <!-- Listeners (public/admin/listeners.js, lib/listen-visits.js) -->
+        <div class="sub-tab-pane" data-subtab="stats-listeners">
+          <div id="listenRoot"></div>
+        </div>
+        <div class="sub-tab-pane active" data-subtab="stats-overview">
         <div class="card">
           <div class="row" style="justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
             <h2 style="margin: 0;">Stats</h2>
@@ -2948,19 +3002,12 @@
             </p>
           </div>
 
-          <!-- Phone listeners (v0.33.249+): same From/To range. -->
+          <!-- How many requests and votes went through, and why the others
+               didn't (lib/pick-outcomes.js): same From/To range. -->
           <div style="border-top: 1px solid var(--border); padding-top: 1rem; margin: 0.5rem 0 1rem;">
-            <h3 style="margin: 0 0 0.5rem; font-size: 1.05rem;">Phone Listeners</h3>
-            <p class="muted" style="font-size: 0.8rem; margin: 0 0 0.5rem;" id="listenerStatsToday"></p>
-            <div style="overflow-x: auto;">
-              <table class="seq-table" style="width: 100%; max-width: 520px; border-collapse: collapse;">
-                <thead><tr><th style="text-align: left;">Day</th><th style="text-align: right;" title="Most phones listening at the same time">Most at once</th><th style="text-align: right;" title="Different phones that listened that day">Phones</th></tr></thead>
-                <tbody id="listenerStatsBody"></tbody>
-              </table>
-            </div>
-            <p class="muted" style="font-size: 0.75rem; margin: 0.5rem 0 0;">
-              Counts phones with Listen on Phone playing. A phone whose screen is locked may drop out of the live count for a while. Kept for 90 days.
-            </p>
+            <h3 style="margin: 0 0 0.5rem; font-size: 1.05rem;">Requests and votes that went through</h3>
+            <div id="outcomesBody"></div>
+            <p class="muted" style="font-size: 0.75rem; margin: 0;" id="outcomesNote"></p>
           </div>
 
           <!-- Requests by song: same From/To range as the song table below. -->
@@ -3003,11 +3050,25 @@
             <button class="danger" onclick="resetStats('all')">Reset Everything</button>
           </div>
         </div>
+        </div>
       </div>
 
       <!-- ============================================================
            TAB: VIEWER PAGE (Monaco editor + template list)
            ============================================================ -->
+      <!-- ============================================================
+           TAB: SHOW DISPLAY (v0.33.290-beta.7+, public/admin/show-display.js;
+           its own page in the menu since beta.50, was under Settings)
+           ============================================================ -->
+      <div class="tab-pane" data-pane="display">
+        <div id="sdRoot"></div>
+      </div>
+
+      <!-- TAB: VIRTUAL SHOW (public/admin/virtual-show.js) -->
+      <div class="tab-pane" data-pane="virtual">
+        <div id="vsRoot"></div>
+      </div>
+
       <div class="tab-pane" data-pane="viewer">
         <div class="card" style="padding-bottom: 0; margin-bottom: 0;">
           <div class="sub-tabs">
@@ -3034,7 +3095,7 @@
             </div>
           </div>
           <p class="muted" style="margin-bottom: 0.75rem;">
-            Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code>, <code>{NOW_PLAYING_PROGRESS}</code>, and <code>{HELP}</code> / <code>{HELP_BUTTON}</code> for your Help &amp; FAQ.
+            Edit your viewer page HTML. Supports Remote Falcon placeholders like <code>{PLAYLISTS}</code>, <code>{NOW_PLAYING}</code>, <code>{JUKEBOX_QUEUE}</code>, and mode containers like <code>{jukebox-dynamic-container}</code>. ShowPilot adds <code>{NOW_PLAYING_ARTIST}</code>, <code>{NOW_PLAYING_IMAGE}</code>, <code>{NEXT_PLAYLIST_ARTIST}</code> and <code>{NEXT_PLAYLIST_IMAGE}</code> (Up Next artist and cover), <code>{NOW_PLAYING_TIMER}</code>, <code>{NOW_PLAYING_PROGRESS}</code>, <code>{COUNTDOWN 18:00-22:00}</code> (a daily countdown to the show), and <code>{HELP}</code> / <code>{HELP_BUTTON}</code> for your Help &amp; FAQ.
             <a href="/" target="_blank" style="color: var(--accent);">Open viewer page →</a>
             · <a href="/admin-preview" target="_blank" id="tplAdminPrevLink" style="color: var(--accent);" title="The page set for Admin preview, at an address only signed-in admins can open. Visitors keep seeing the live page.">Open admin preview →</a>
             · <a href="/admin/template-reference.html" target="_blank" rel="noopener" style="color: var(--accent);" title="Every placeholder, class, pop-up message ID and CSS variable a template can use">📖 Template reference</a>
@@ -3543,14 +3604,15 @@
           <!-- v0.33.216: player layout option, next to the player decoration settings. -->
           <div style="margin-top: 0.75rem;"></div>
           <div class="row">
-            <input type="checkbox" id="cfg_player_tall_layout"
-                   onchange="saveSetting('player_tall_layout', this.checked ? 1 : 0)" />
-            <label for="cfg_player_tall_layout" style="margin: 0;">Larger two-row player on phones</label>
+            <input type="checkbox" id="cfg_player_auto_shrink"
+                   onchange="saveSetting('player_auto_shrink', this.checked ? 1 : 0)" />
+            <label for="cfg_player_auto_shrink" style="margin: 0;">Shrink the phone player automatically</label>
           </div>
           <p class="muted" style="font-size: 0.8rem; margin: 0.25rem 0 0.75rem 1.5rem;">
-            On phones, the player uses two rows: the full song title and artist on top, and bigger,
-            spread-out controls below. It covers a little more of the page. Tablets and computers keep the
-            single row. Takes effect on page reload.
+            On phones the player opens big: the song, what&rsquo;s next, large buttons and the audio timing button.
+            With this on, it shrinks to a small bar after 8 seconds or when the visitor scrolls; they tap or swipe it
+            up to open it again. Off: it stays big until the visitor shrinks it. Tablets and computers keep the one-row
+            player. Takes effect on page reload.
           </p>
 
         </div>
@@ -3935,8 +3997,8 @@
             <div id="installCountSection" style="margin-top: 1.5rem;">
               <h3>Install count</h3>
               <p class="muted" style="font-size: 0.85rem; margin: 0.25rem 0 0.75rem;">
-                Once a day ShowPilot tells us "one more install is running" so we know how many shows use it and which versions they run.
-                It's anonymous: a random ID made on this install, the product name and the version. No show name, URL, IP address or settings are sent, and nothing is sent back.
+                Once a day ShowPilot tells us "one more install is running" so we know how many shows use it, which versions they run and what they run on.
+                It's anonymous: a random ID made on this install, the product name, the version, and Windows, macOS, Linux or Docker. No show name, URL, IP address or settings are sent, and nothing is sent back.
               </p>
               <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <input type="checkbox" id="cfg_install_count_enabled" onchange="saveInstallCount('install_count_enabled', this.checked ? 1 : 0)" />
@@ -5321,6 +5383,12 @@
       if (window.SPPsas) { if (name === 'psas') window.SPPsas.open(); else window.SPPsas.close(); }
       // Triggers page (v0.33.288-beta.9).
       if (window.SPTriggers) { if (name === 'triggers') window.SPTriggers.open(); else window.SPTriggers.close(); }
+      // Show Display page (beta.50; was a Settings tab).
+      if (name === 'display' && window.SPShowDisplay) window.SPShowDisplay.open();
+      // Virtual Show page; leaving it stops the preview (and its sound).
+      if (window.SPVirtual) { if (name === 'virtual') window.SPVirtual.open(); else window.SPVirtual.close(); }
+      // Lyrics page (v0.33.290-beta.1).
+      if (window.SPLyrics) { if (name === 'lyrics') window.SPLyrics.open(); else window.SPLyrics.close(); }
       // Visitors page polls only while it's showing (v0.33.288-beta.1).
       if (window.SPVisitors) { if (name === 'visitors') window.SPVisitors.open(); else window.SPVisitors.close(); }
       // Leaving Sequences stops an audio preview (v0.33.248-beta.3).
@@ -5347,7 +5415,10 @@
       // Refresh data when switching to these tabs
       if (name === 'queue') loadQueueTab();
       if (name === 'messages') { loadMessagesTab(); refreshMessagePreview(); }
-      if (name === 'stats') { loadStatsTab(); loadVisitorStats(); }
+      if (name === 'stats') {
+        loadStatsTab(); loadVisitorStats();
+        if (window.SPListeners && document.querySelector('.sub-tab.active[data-subtab="stats-listeners"]')) window.SPListeners.open();
+      } else if (window.SPListeners) window.SPListeners.close();
       if (name === 'sequences') loadSnapshots();
       if (name === 'users') loadUsers();
       if (name === 'tools') {
@@ -5356,6 +5427,10 @@
         else if (window.SPNormalizer) window.SPNormalizer.open();
       }
       if (name === 'settings') refreshAudioCacheStats();
+      // Picking a tab on one page unpicks the other pages' tabs (switchTab), so
+      // a page opened from the menu can have none: show its first.
+      const tabs = document.querySelectorAll('.tab-pane[data-pane="' + name + '"] .sub-tab');
+      if (tabs.length && !Array.from(tabs).some(t => t.classList.contains('active'))) window.switchTab(tabs[0].dataset.subtab);
     }
 
     function copyShowToken() {
@@ -5460,10 +5535,7 @@
         : 'Cloudflare Tunnel runtime is not installed';
 
       const archStr =
-        !s.archSupported && s.platform !== 'linux' ? `${s.platform} ${s.arch || '?'} (unsupported — Linux only)` :
-        s.archSupported                            ? `${s.arch} (supported)` :
-        s.arch                                     ? `${s.arch} (unsupported)` :
-        'Unknown architecture';
+        `${{ win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[s.platform] || s.platform} ${s.arch || ''} (${s.supported ? 'supported' : 'not supported'})`;
       document.getElementById('cfArchLine').textContent = archStr;
 
       // State panel visibility
@@ -5483,14 +5555,8 @@
       // Disable install button on unsupported platforms
       const installBtn = document.getElementById('cfInstallBtn');
       if (installBtn) {
-        installBtn.disabled = !s.archSupported || s.platform !== 'linux';
-        if (!s.archSupported || s.platform !== 'linux') {
-          cfSetStatusMessage('cfInstallStatus',
-            s.platform !== 'linux'
-              ? 'Cloudflare Tunnel only works on Linux hosts.'
-              : 'This host\'s architecture is not supported by Cloudflare\'s prebuilt cloudflared binaries.',
-            'error');
-        }
+        installBtn.disabled = !s.supported;
+        if (!s.supported) cfSetStatusMessage('cfInstallStatus', s.unsupportedReason, 'error');
       }
 
       // If the tunnel is running but not yet connected, auto-show logs so
@@ -6274,6 +6340,18 @@
           statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-success">Up to date</span></div>`;
         }
 
+        // An update that didn't start and was undone (Windows installs).
+        if (data.updateProblem && data.updateProblem.message) {
+          statusHtml += `<div style="margin-top: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--status-danger); border-radius: 8px; background: var(--status-danger-soft);">
+            ${escapeHtml(data.updateProblem.message)}
+            <div class="muted" style="font-size: 0.8rem; margin-top: 0.25rem;">${escapeHtml(new Date(data.updateProblem.at).toLocaleString())}</div></div>`;
+        }
+        if (data.needsWindowsInstaller) {
+          statusHtml += `<div class="muted" style="font-size: 0.85rem; margin-top: 0.5rem;">
+            This copy was set up by hand, so it can't update itself. In-app updates on Windows need ShowPilot installed with its Windows installer.
+          </div>`;
+        }
+
         // Deployment-specific notes.
         if (data.isDocker) {
           statusHtml += `<div class="muted" style="font-size: 0.85rem; margin-top: 0.5rem;">
@@ -6362,6 +6440,21 @@
         box.innerHTML = `<div style="color: var(--status-danger);">Could not load update status: ${escapeHtml(err.message)}</div>`;
         actionRow.style.display = 'flex';
       }
+    }
+
+    // After an update or rollback: reload once the server answers again. It's
+    // usually back within 8 seconds; an update that has to be undone takes longer.
+    function reloadWhenBack(status) {
+      const began = Date.now();
+      const tick = async () => {
+        let up = false;
+        try { up = (await fetch('/api/admin/updates/notice', { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(5000) })).status < 500; } catch (e) { /* not back yet */ }
+        if (up) { location.reload(); return; }
+        const s = Math.round((Date.now() - began) / 1000);
+        if (status) status.textContent = s < 300 ? 'Waiting for the server to come back… (' + s + ' s)' : 'The server still isn\'t answering. Check that ShowPilot is running, then reload this page.';
+        setTimeout(tick, 2000);
+      };
+      setTimeout(tick, 8000);
     }
 
     async function checkForUpdates() {
@@ -6474,8 +6567,7 @@
           applyBtn.disabled = false;
           return;
         }
-        status.textContent = 'Master update installed. The server is restarting. This page will reload in a moment…';
-        setTimeout(() => { location.reload(); }, 8000);
+        followUpdate(status, applyBtn);
       } catch (err) {
         status.textContent = 'Update failed: ' + err.message;
         applyBtn.disabled = false;
@@ -6557,12 +6649,7 @@
           applyBtn.disabled = false;
           return;
         }
-        status.textContent = `Update applied. The server is restarting on ${targetTag}. This page will reload in a moment…`;
-        // Wait a few seconds for the new process to come up, then reload.
-        // The server logs an "exiting for supervisor-managed restart"
-        // message ~1.5s after responding, then PM2 brings it back —
-        // typically ready in another 3-5s.
-        setTimeout(() => { location.reload(); }, 8000);
+        followUpdate(status, applyBtn);
       } catch (err) {
         status.textContent = 'Update failed: ' + err.message;
         applyBtn.disabled = false;
@@ -6634,6 +6721,38 @@
       box.style.display = '';
     }
 
+    // The update runs on the server in the background (beta.66); this follows
+    // it step by step until ShowPilot is back on the new version.
+    async function followUpdate(status, btn) {
+      const STEPS = { checking: 'Checking…', 'backing up': 'Backing up your data…', downloading: 'Downloading the new version…', installing: 'Installing…', restarting: 'Restarting ShowPilot…' };
+      const vEl = document.querySelector('.app-version');
+      const from = vEl ? vEl.textContent.trim().replace(/^v/, '') : '';
+      const t0 = Date.now();
+      let wentAway = false;
+      for (;;) {
+        await new Promise(r => setTimeout(r, 2000));
+        let p = null;
+        try { const r = await fetch('/api/admin/updates/progress', { credentials: 'include', cache: 'no-store' }); if (r.ok) p = await r.json(); else wentAway = true; } catch (_) { wentAway = true; }
+        const secs = Math.round((Date.now() - t0) / 1000);
+        const clock = ' (' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ')';
+        if (!p) { status.textContent = 'Restarting ShowPilot…' + clock; continue; }
+        if (p.step === 'failed') {
+          status.textContent = 'The update stopped: ' + (p.error || 'unknown error') + '. Your data is untouched; the server log has the details.';
+          if (btn) btn.disabled = false;
+          return;
+        }
+        // Done: the server came back (a new process has no update in progress).
+        if (!p.running && (wentAway || !p.startedAt || (p.version && p.version !== from))) {
+          // The same version back: a rebuilt beta, or an update that was undone (the page says so).
+          status.textContent = (p.version !== from ? 'Updated to v' + p.version : 'ShowPilot is back') + '. Reloading…';
+          setTimeout(() => location.reload(), 1200);
+          return;
+        }
+        status.textContent = (STEPS[p.step] || 'Updating…') + clock;
+        if (Date.now() - t0 > 20 * 60 * 1000) { status.textContent = 'This is taking much longer than it should. Check the server log, then reload this page.'; return; }
+      }
+    }
+
     async function installBeta(opts) {
       opts = opts || {};
       const btn = document.getElementById('betaInstallBtn');
@@ -6670,8 +6789,7 @@
           btn.disabled = false;
           return;
         }
-        status.textContent = 'Beta installed. The server is restarting. This page will reload in a moment…';
-        setTimeout(() => { location.reload(); }, 8000);
+        followUpdate(status, btn);
       } catch (err) {
         status.textContent = 'Beta install failed: ' + err.message;
         btn.disabled = false;
@@ -6701,7 +6819,7 @@
           return;
         }
         status.textContent = data.message + ' This page will reload in a moment…';
-        setTimeout(() => { location.reload(); }, 8000);
+        reloadWhenBack(status);
       } catch (err) {
         status.textContent = 'Rollback failed: ' + err.message;
         rollbackBtn.disabled = false;
@@ -6812,10 +6930,10 @@
       // so the template literal doesn't have a multi-line ternary inside a
       // ${...} substitution — that pattern was causing parse errors in some
       // browser configurations even though Node parses it fine.
-      const secretsExplain = summary.hasConfigJs
+      const secretsExplain = summary.hasSecrets
         ? "Restores just the jwtSecret and showToken from the backup, leaving this server's port, database path, and other config.js settings untouched. All current admin sessions will end. Your show player keeps working without re-pasting the token. Server restart required."
-        : "The backup does not include a config.js — secrets cannot be restored.";
-      const secretsRadios = summary.hasConfigJs
+        : "This backup doesn't contain the login key or show token (backups from older versions often don't), so this server keeps its own. If your show player was connected to the old server, paste this server's show token into it.";
+      const secretsRadios = summary.hasSecrets
         ? '<div class="sp-restore-panel-radios">'
           + '<label><input type="radio" name="policy_secrets" value="replace" />Replace (triggers server restart)</label>'
           + '<label><input type="radio" name="policy_secrets" value="keep" checked />Keep current secrets</label>'
@@ -6823,7 +6941,7 @@
         : '';
       const secretsHtml = `
         <div class="sp-restore-panel">
-          <div><strong>Secrets (config.js)</strong></div>
+          <div><strong>Secrets (login key and show token)</strong></div>
           <p class="muted" style="font-size: 0.85rem; margin: 0.3rem 0 0.5rem;">${secretsExplain}</p>
           ${secretsRadios}
         </div>
@@ -6924,12 +7042,13 @@
           if (count > 0) msg += `• ${section}: ${count} rows\n`;
         }
         if (result.coverArtRestored > 0) msg += `• cover art: ${result.coverArtRestored} files\n`;
+        if (result.appListingLeftOff) msg += '\n' + APP_LISTING_LEFT_OFF + '\n';
         if (result.requiresRestart) {
           if (result.willAutoRestart) {
             msg += '\n⚠ Server is restarting now (secrets changed). The page will become unresponsive briefly. Reload after a few seconds and log in with credentials from the backup.';
           } else {
             // Manual restart required — supervisor not detected
-            msg += '\n⚠ Server restart REQUIRED — secrets are written to config.js but the running process still has the old jwtSecret in memory until you restart.';
+            msg += '\n⚠ Server restart REQUIRED — the restored secrets are saved, but the running process still has the old jwtSecret in memory until you restart.';
             if (result.manualRestartHint) {
               msg += '\n\nRun this to restart:\n' + result.manualRestartHint;
             }
@@ -7123,7 +7242,7 @@
 
     // v0.33.209: switch this user to the new admin layout (same page, restyled).
     async function useNewAdminLayout() {
-      await api('/me/layout', { method: 'PUT', body: JSON.stringify({ layout: 'new' }) });
+      await api('/me/layout', { method: 'PUT', body: JSON.stringify({ layout: 'studio' }) });
       location.reload();
     }
 
@@ -7157,7 +7276,9 @@
       const qp = new URLSearchParams(location.search);
       const sec = (qp.get('section') || '').replace(/[^a-z-]/g, '');
       const sub = (qp.get('sub') || '').replace(/[^a-z-]/g, '');
-      if (sec && document.querySelector('.tab-btn[data-tab="' + sec + '"]')) {
+      // Show Display was Settings → Show Display until beta.50.
+      if (sec === 'settings' && sub === 'show-display') switchMainTab('display');
+      else if (sec && document.querySelector('.tab-btn[data-tab="' + sec + '"]')) {
         switchMainTab(sec);
         if (sub && document.querySelector('.tab-pane[data-pane="' + sec + '"] .sub-tab[data-subtab="' + sub + '"]')) switchTab(sub);
       }
@@ -7183,6 +7304,8 @@
         // View preferences follow the user (v0.33.277).
         if (window.SPPrefs) window.SPPrefs.load(r.data.uiPrefs);
         if (window.SPNew) window.SPNew.apply(r.data);
+        // v0.33.290-beta.10: the new look (preview), or the offer to try it.
+        if (window.SPStudio) { window.SPStudio.apply(r.data); }
         hide('loginView'); show('appView');
         await loadAll();
         // Reopen the section + sub-page named in the address, then keep the
@@ -7239,6 +7362,8 @@
         if (!r.ok || !data.ok) {
           throw new Error(data.error || ('HTTP ' + r.status));
         }
+        // Said after signing in: this page reloads before anyone could read it.
+        if (data.result?.appListingLeftOff) { try { localStorage.setItem('sp_restore_note', 'listing'); } catch (e) { /* private window */ } }
         if (data.result?.willAutoRestart) {
           msgEl.textContent = 'Restore complete. Server is restarting — page will reload in 5 seconds.';
           // Wait for the server to come back, then reload
@@ -7280,6 +7405,7 @@
         // New layout before the page is shown (v0.33.270): no classic flash.
         if (me.ok && window.SPPrefs) window.SPPrefs.load(me.data.uiPrefs);
         if (me.ok && window.SPNew) window.SPNew.apply(me.data);
+        if (me.ok && window.SPStudio) { window.SPStudio.apply(me.data); }
         hide('loginView'); show('appView');
         await loadAll();
         restoreSectionFromUrl();
@@ -7348,7 +7474,7 @@
       setVal('cfg_show_name', c.show_name || '');
       setChk('cfg_install_count_enabled', c.install_count_enabled !== 0);
       setVal('cfg_install_count_location', c.install_count_location || 'off');
-      loadInstallCountStatus().then(async st => { await maybeShowInstallCountNotice(c, st); _installNudgeArm(c, st); });
+      loadInstallCountStatus().then(async st => { await maybeShowRestoreNote(); await maybeShowInstallCountNotice(c, st); _installNudgeArm(c, st); });
 
       // Populate safeguard settings
       setVal('cfg_jukebox_queue_depth', c.jukebox_queue_depth);
@@ -7415,7 +7541,7 @@
       setVal('cfg_listener_timing_max_ms', c.listener_timing_max_ms ?? 1000);
       setChk('cfg_listener_timing_tip', c.listener_timing_tip !== 0);
       setChk('cfg_listener_beep_calibration', c.listener_beep_calibration === 1);
-      setChk('cfg_player_tall_layout', c.player_tall_layout === 1);
+      setChk('cfg_player_auto_shrink', c.player_auto_shrink !== 0);
 
       setChk('cfg_pwa_admin_enabled', c.pwa_admin_enabled);
       setChk('cfg_pwa_viewer_enabled', c.pwa_viewer_enabled);
@@ -8157,7 +8283,16 @@
       el.checked = !!v;
     }
 
+    // The live listener numbers around the admin open Stats → Listeners.
+    function openListeners() { window.switchMainTab('stats'); window.switchTab('stats-listeners'); }
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-open-listeners]')) { e.preventDefault(); openListeners(); } });
+    document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-open-listeners]:not(button)')) { e.preventDefault(); openListeners(); } });
+
     function switchTab(name) {
+      // Listeners polls only while it's showing.
+      if (window.SPListeners) { if (name === 'stats-listeners') window.SPListeners.open(); else window.SPListeners.close(); }
+      // Show Display moved to its own page (beta.50): old links to the Settings tab go there.
+      if (name === 'show-display') { switchMainTab('display'); return; }
       document.querySelectorAll('.sub-tab').forEach(t => t.classList.toggle('active', t.dataset.subtab === name));
       document.querySelectorAll('.sub-tab-pane').forEach(c => c.classList.toggle('active', c.dataset.subtab === name));
       // Per-sub-tab data refresh hooks. Same pattern as switchMainTab —
@@ -8678,6 +8813,14 @@
       await saveSetting(key, value);
       loadAppListingStatus();
     }
+    // A restore leaves "List my show in the ShowPilot app" as it was on this server.
+    const APP_LISTING_LEFT_OFF = 'Your show was listed in the ShowPilot app when this backup was made, but listing is off on this server, so a copy can\'t get in the way of your real show. If this is your show\'s new home, turn it on in Settings → ShowPilot App.';
+    async function maybeShowRestoreNote() {
+      let note = null;
+      try { note = localStorage.getItem('sp_restore_note'); localStorage.removeItem('sp_restore_note'); } catch (e) { return; }
+      if (note === 'listing') await showAlert(APP_LISTING_LEFT_OFF);
+    }
+
     async function loadInstallCountStatus() {
       const r = await api('/install-count');
       if (!r.ok) return null;
@@ -8706,8 +8849,8 @@
       const keep = await _spModalShow({
         title: 'Anonymous install count',
         icon: 'info',
-        message: 'ShowPilot now sends one anonymous check-in a day so we can see how many shows are running and which versions they use. '
-          + 'It sends only a random ID, the product name and the version. No show name, URL, IP address or settings, and nothing comes back.\n\n'
+        message: 'ShowPilot now sends one anonymous check-in a day so we can see how many shows are running, which versions they use and what they run on. '
+          + 'It sends only a random ID, the product name, the version, and Windows, macOS, Linux or Docker. No show name, URL, IP address or settings, and nothing comes back.\n\n'
           + 'You can turn it off any time, or add your show to the public map (country, state or town), in Settings → General → Install count.',
         okLabel: 'Keep it on',
         cancelLabel: 'Turn it off',
@@ -9200,25 +9343,6 @@
     }
 
     // Uses the same From/To range as the per-sequence table (empty = all time).
-    async function loadListenerStats() {
-      const from = document.getElementById('statsFrom')?.value || '';
-      const to = document.getElementById('statsTo')?.value || '';
-      const params = new URLSearchParams();
-      if (from) params.append('from', from);
-      if (to) params.append('to', to);
-      const r = await api('/stats/listeners' + (params.toString() ? '?' + params : ''));
-      if (!r.ok) return;
-      const t = r.data.today || {};
-      const today = document.getElementById('listenerStatsToday');
-      if (today) today.textContent = 'Now: ' + (t.now || 0) + ' · Today: ' + (t.uniqueToday || 0) + ' phone' + (t.uniqueToday === 1 ? '' : 's') + ', at most ' + (t.peakToday || 0) + ' at once.';
-      const body = document.getElementById('listenerStatsBody');
-      if (!body) return;
-      const days = r.data.days || [];
-      body.innerHTML = days.length
-        ? days.map(d => '<tr><td>' + escapeHtml(d.day) + '</td><td style="text-align:right;">' + d.peak + '</td><td style="text-align:right;">' + d.unique + '</td></tr>').join('')
-        : '<tr><td colspan="3" class="muted">No phone listeners in this range yet.</td></tr>';
-    }
-
     // Chart detail choices, remembered for this admin user (SPPrefs, which
     // falls back to this browser).
     function visitorPref(key, fallback) {
@@ -9264,7 +9388,6 @@
     }
 
     async function loadVisitorStats() {
-      loadListenerStats();
       const from = document.getElementById('statsFrom')?.value || '';
       const to = document.getElementById('statsTo')?.value || '';
       const params = new URLSearchParams();
@@ -9972,7 +10095,7 @@
               title="${dot.title}"></span></td>
         <td class="col-tight col-art">${art}</td>
         <td class="col-display"><span class="editable" contenteditable="true" title="${escapeAttr(seq.display_name)}"
-                  onblur="updateSeqField(${seq.id}, 'display_name', this.innerText)">${escapeHtml(seq.display_name)}</span></td>
+                  onblur="updateSeqField(${seq.id}, 'display_name', this.innerText)">${escapeHtml(seq.display_name)}</span><button type="button" class="seq-lyr${seq.has_lyrics ? ' on' : ''}" data-lyrics="${seq.has_lyrics ? 'yes' : 'no'}" title="${seq.has_lyrics ? 'Has lyrics. Open the Lyrics page' : 'No lyrics yet. Open the Lyrics page to add them'}" aria-label="${seq.has_lyrics ? 'Has lyrics' : 'No lyrics'}" onclick="switchMainTab('lyrics')">Aa</button></td>
         <td class="col-seqname"><code title="${escapeAttr(seq.name)}">${escapeHtml(seq.name)}</code></td>
         <td class="col-tight col-index" title="${leadSong ? 'Lead-in or lead-out: not offered to viewers' : inactive ? 'Not in the current playlist' : 'Position in your show player\'s playlist'}">${!inactive && seq.sort_order ? seq.sort_order : '—'}</td>
         <td class="col-artist"><span class="editable" contenteditable="true" title="${escapeAttr(seq.artist || '')}"
@@ -13037,6 +13160,9 @@
     });
     function previewPaneOpen() {
       const pane = document.querySelector('.tab-pane[data-pane="viewer"]');
+      // The new look can hide the preview to give the editor the room; no
+      // point rebuilding a page nobody can see.
+      if (document.body.classList.contains('sps-pv-hidden')) return false;
       return !!(pane && pane.classList.contains('active'));
     }
     function refreshPreview(force) {
@@ -13237,6 +13363,31 @@
       const el = document.getElementById('showPilotUpdateBanner');
       if (el) el.style.display = 'none';
     }
+    // News from ShowPilot (lib/news.js): one message at a time, plain text.
+    // Dismissing it is saved on the user, so it stays gone on every device.
+    let _newsAskedAt = 0, _news = [];
+    async function loadNews(force) {
+      if (!force && Date.now() - _newsAskedAt < 5 * 60000) return;
+      _newsAskedAt = Date.now();
+      const r = await api('/news');
+      if (r.ok) { _news = r.data.messages || []; renderNews(); }
+    }
+    function renderNews() {
+      const el = document.getElementById('newsBanner');
+      if (!el) return;
+      const gone = (SPPrefs.get('sp_news_dismissed') || '').split(',');
+      const m = _news.find((x) => !gone.includes(x.id));
+      if (!m) { el.style.display = 'none'; el.innerHTML = ''; return; }
+      el.innerHTML = '<div class="news-from"><img src="/favicons/favicon-monogram.svg" alt="">News from ShowPilot</div><h3>' + escapeHtml(m.title) + '</h3><p>' + escapeHtml(m.text) + '</p><div class="news-acts">'
+        + (m.link ? '<a href="' + escapeAttr(m.link.url) + '" target="_blank" rel="noopener noreferrer"><button type="button" tabindex="-1">' + escapeHtml(m.link.label) + '</button></a>' : '')
+        + '<button type="button" class="secondary" onclick="dismissNews(\'' + escapeAttr(m.id) + '\')">Dismiss</button></div>';
+      el.style.display = '';
+    }
+    function dismissNews(id) {
+      const gone = (SPPrefs.get('sp_news_dismissed') || '').split(',').filter((x) => x && x !== id);
+      SPPrefs.set('sp_news_dismissed', [...gone, id].slice(-50).join(','));
+      renderNews();
+    }
     function dismissShowPlayerUpdate(key) {
       try { SPPrefs.set('sp_player_update_dismissed', key); } catch (e) {}
       const el = document.getElementById('showPlayerUpdateBanner');
@@ -13249,6 +13400,7 @@
       const d = r.data;
       renderShowPlayerUpdate(d.update);
       loadShowPilotUpdate();
+      loadNews();
       const dot = document.getElementById('headerPluginDot');
       const text = document.getElementById('headerPluginText');
       const conn = document.getElementById('pluginConnStatus');
@@ -13850,7 +14002,39 @@
       loadVisitorStats();
     }
 
+    // ---- Requests that went through (GET /stats/outcomes) ----
+    async function loadOutcomes() {
+      const body = document.getElementById('outcomesBody');
+      if (!body) return;
+      const params = new URLSearchParams();
+      const from = document.getElementById('statsFrom')?.value || '';
+      const to = document.getElementById('statsTo')?.value || '';
+      if (from) params.append('from', from);
+      if (to) params.append('to', to);
+      const r = await api('/stats/outcomes' + (params.toString() ? '?' + params : ''));
+      if (!r.ok) return;
+      const d = r.data;
+      const parts = [['request', d.requests], ['vote', d.votes]].filter(([, p]) => p.tried > 0);
+      // Never round a few refusals up to 100% (or a few picks down to 0%).
+      const pct = (n, of) => { const p = n / of * 100; return n === 0 ? '0%' : n === of ? '100%' : p < 1 ? 'under 1%' : Math.min(99, Math.round(p)) + '%'; };
+      body.innerHTML = parts.map(([word, p]) => `
+        <p class="po-sum"><strong>${pct(p.ok, p.tried)}</strong> went through: ${p.ok.toLocaleString()} of ${p.tried.toLocaleString()} ${word}${p.tried === 1 ? '' : 's'}.</p>
+        <div class="po-bar" aria-hidden="true"><span style="width: ${p.ok / p.tried * 100}%;"></span></div>
+        ${p.reasons.length ? `<table class="seq-table po-table">
+          <thead><tr><th style="text-align: left;">Why the other ${p.refused === 1 ? 'one' : p.refused.toLocaleString()} didn\u2019t</th><th class="po-num">Times</th><th class="po-num">Share</th></tr></thead>
+          <tbody>${p.reasons.map(x => `<tr>
+            <td>${escapeHtml(x.label)}${x.tip ? `<div class="muted po-tip">${escapeHtml(x.tip)}</div>` : ''}</td>
+            <td class="po-num">${x.n.toLocaleString()}</td>
+            <td class="po-num">${pct(x.n, p.refused)}</td>
+          </tr>`).join('')}</tbody>
+        </table>` : ''}`).join('') || '<p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">Nothing counted in this range yet.</p>';
+      document.getElementById('outcomesNote').textContent =
+        (d.since ? 'Counted since ' + new Date(d.since).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) + '. ' : 'Counting starts with the next request or vote. ')
+        + 'One person trying three times counts three times.';
+    }
+
     async function loadStatsTab() {
+      loadOutcomes();
       const from = document.getElementById('statsFrom')?.value || '';
       const to = document.getElementById('statsTo')?.value || '';
       const params = new URLSearchParams();

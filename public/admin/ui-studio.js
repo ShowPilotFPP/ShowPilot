@@ -23,7 +23,7 @@
   'use strict';
   const GROUPS = [
     ['Show', ['dashboard', 'fpp', 'sequences', 'queue', 'psas', 'triggers', 'lyrics']],
-    ['Audience', ['messages', 'visitors', 'stats']],
+    ['Audience', ['stats', 'visitors', 'messages']],
     ['Look', ['viewer', 'display', 'virtual']],
     ['System', ['settings', 'plugin', 'tools', 'users']],
   ];
@@ -46,11 +46,70 @@
     put();
     if (window.ResizeObserver) new ResizeObserver(put).observe(top);
   }
-  function groupRail() {
+  // Your name at the bottom of the menu opens a small menu: theme, classic
+  // view, Log out (beta.93; before, a drop-down and a button for each).
+  function accountButton(me) {
+    const name = String(me.username || 'Account');
+    const shown = name.charAt(0).toUpperCase() + name.slice(1);
+    const btn = el('<button type="button" class="sps-acct" aria-haspopup="true" aria-expanded="false" title="Theme, classic view and log out"><span class="sps-ava" aria-hidden="true">' + esc(shown.charAt(0)) + '</span><span class="sps-acct-name">' + esc(shown) + '</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>');
+    let menu = null;
+    const close = (focus) => {
+      if (!menu) return;
+      menu.remove(); menu = null;
+      btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('resize', close0);
+      if (focus) btn.focus();
+    };
+    const close0 = () => close(false);
+    const outside = (e) => { if (!menu.contains(e.target) && !btn.contains(e.target)) close(false); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); } };
+    const open = () => {
+      const sel = document.getElementById('themeSelect');
+      menu = el('<div class="sps-menu" role="group" aria-label="Account"></div>');
+      if (sel) {
+        menu.appendChild(el('<div class="sps-menu-head">Theme</div>'));
+        const marks = [];
+        [...sel.options].forEach(o => {
+          const b = el('<button type="button"><span class="sps-swatch theme-' + esc(o.value) + '" aria-hidden="true"></span><span>' + esc(o.textContent.replace(/^[^A-Za-z]+/, '')) + '</span></button>');
+          marks.push(() => b.setAttribute('aria-pressed', sel.value === o.value ? 'true' : 'false'));
+          // Stays open, so you can try a few.
+          b.addEventListener('click', () => { sel.value = o.value; window.setTheme(o.value); marks.forEach(f => f()); });
+          menu.appendChild(b);
+        });
+        marks.forEach(f => f());
+        menu.appendChild(el('<hr>'));
+      }
+      const classic = el('<button type="button">Switch to classic view</button>');
+      classic.addEventListener('click', () => setLayout('classic'));
+      menu.appendChild(classic);
+      const out = el('<button type="button">Log out</button>');
+      out.addEventListener('click', () => { close(false); window.logout(); });
+      menu.appendChild(out);
+      document.body.appendChild(menu);
+      const r = btn.getBoundingClientRect();
+      menu.style.left = Math.max(8, r.left) + 'px';
+      menu.style.bottom = (window.innerHeight - r.top + 6) + 'px';
+      menu.style.maxHeight = Math.max(160, r.top - 14) + 'px';
+      btn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('pointerdown', outside, true);
+      document.addEventListener('keydown', key, true);
+      window.addEventListener('resize', close0);
+    };
+    btn.addEventListener('click', (e) => {
+      if (menu) return close(false);
+      open();
+      if (e.detail === 0) menu.querySelector('button').focus();   // opened with the keyboard
+    });
+    return btn;
+  }
+  function groupRail(me) {
     const nav = document.querySelector('.spn-rail .spn-nav');
     if (!nav) return;
     const items = new Map();
     nav.querySelectorAll(':scope > .spn-item[data-tab]').forEach(b => items.set(b.dataset.tab, b));
+    const cockpit = nav.querySelector(':scope > a.spn-item');
     const used = new Set();
     const frag = document.createDocumentFragment();
     GROUPS.forEach(([label, tabs]) => {
@@ -58,12 +117,12 @@
       if (!present.length) return;
       frag.appendChild(el('<div class="sps-group">' + esc(label) + '</div>'));
       present.forEach(t => { frag.appendChild(items.get(t)); used.add(t); });
+      if (label === 'Show' && cockpit) frag.appendChild(cockpit);
     });
     // Anything new that isn't in a group yet goes at the end of System.
     items.forEach((b, t) => { if (!used.has(t)) frag.appendChild(b); });
     // Sub-page lists in the menu aren't used here (the pages show their own tabs).
     nav.querySelectorAll(':scope > .spn-sub, :scope > .spn-sep').forEach(n => n.remove());
-    const cockpit = nav.querySelector(':scope > a.spn-item');
     nav.textContent = '';
     nav.appendChild(frag);
     // Sections with sub-pages open on the page they were last on (ui-new.js
@@ -85,18 +144,13 @@
     });
     const foot = document.querySelector('.spn-rail .spn-foot');
     if (foot) {
-      if (cockpit) { cockpit.classList.add('sps-cockpit'); foot.insertBefore(cockpit, foot.firstChild); }
-      // One menu for the layout instead of two buttons, to leave room for the pages.
-      foot.querySelectorAll('.spn-item').forEach(b => { if (/Classic layout/.test(b.textContent)) b.remove(); });
-      const lay = el('<label class="sps-layout"><span>Layout</span><select aria-label="Admin layout"><option value="studio">New look (preview)</option><option value="new">Current</option><option value="classic">Classic</option></select></label>');
-      lay.querySelector('select').addEventListener('change', (e) => setLayout(e.target.value));
-      foot.appendChild(lay);
-      const pin = document.getElementById('spnPin'); if (pin) pin.remove();
-      // Who's signed in, and Log out, at the bottom of the menu (as in the mockup).
-      const user = document.getElementById('headerUserSlot');
-      const theme = document.getElementById('themeSelect');
-      if (theme) { const w = el('<label class="sps-theme" title="Admin theme"></label>'); w.appendChild(theme); foot.appendChild(w); }
-      if (user) { const w = el('<div class="sps-user"></div>'); w.appendChild(user); foot.appendChild(w); }
+      // Two rows: the plugin's status, and the account menu.
+      foot.querySelectorAll('.spn-item').forEach(b => b.remove());
+      // These stay in the page, out of sight: index.html keeps them up to date.
+      const park = el('<div hidden></div>');
+      ['headerUserSlot', 'themeSelect'].forEach(id => { const n = document.getElementById(id); if (n) park.appendChild(n); });
+      foot.appendChild(park);
+      foot.appendChild(accountButton(me));
     }
     document.body.classList.add('rail-pinned');
   }
@@ -793,7 +847,7 @@
     if (seen) return;
     const main = document.querySelector('main');
     if (!main) return;
-    const n = el('<div class="sps-notice" role="status"><p><span class="sps-long"><strong>You’re trying the new look.</strong> Every page and setting is the same as before, just organized differently. Go back any time with <em>Layout</em> at the bottom of the menu.</span><span class="sps-short">Trying the new look. Switch back any time under <em>Layout</em> in the menu.</span></p><button type="button">Got it</button></div>');
+    const n = el('<div class="sps-notice" role="status"><p><span class="sps-long"><strong>ShowPilot has a new look.</strong> Every page and setting is still here, just organized differently. Prefer the old one? Click your name at the bottom of the menu, then <em>Switch to classic view</em>.</span><span class="sps-short">ShowPilot has a new look. For the old one, tap your name in the menu.</span></p><button type="button">Got it</button></div>');
     n.querySelector('button').addEventListener('click', () => { n.remove(); try { SPPrefs.set('sp_studio_notice', '1'); } catch (_) {} });
     main.parentNode.insertBefore(n, main);
   }
@@ -803,8 +857,7 @@
       if (applied || !me || me.adminLayout !== 'studio' || !document.body.classList.contains('ui-new')) return;
       applied = true;
       document.body.classList.add('ui-studio');
-      document.querySelectorAll('.spn-notice').forEach(n => n.remove());   // the current layout's own notice
-      groupRail();
+      groupRail(me);
       trackTopbar();
       modeButtons();
       templateBar();
@@ -816,14 +869,6 @@
       menuLabels();
       followTitle();
       notice(me);
-    },
-    // For the current layout's menu: "Try the new look".
-    offer() {
-      const foot = document.querySelector('.spn-rail .spn-foot');
-      if (!foot || document.getElementById('spsTry')) return;
-      const b = el('<button type="button" class="spn-item" id="spsTry" title="Try the new look (preview)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg><span class="spn-label">Try the new look</span></button>');
-      b.addEventListener('click', () => setLayout('studio'));
-      foot.insertBefore(b, foot.querySelector('#spnPin'));
     },
   };
 })();

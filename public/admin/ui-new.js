@@ -158,9 +158,6 @@
     if (txt) lbl.appendChild(txt);
     status.appendChild(lbl);
     foot.appendChild(status);
-    const classic = el('<button type="button" class="spn-item" title="Switch to classic layout">' + svg(ICON.classic) + '<span class="spn-label">Classic layout</span></button>');
-    classic.addEventListener('click', useClassic);
-    foot.appendChild(classic);
     const pin = el('<button type="button" class="spn-item" id="spnPin" aria-pressed="false">' + svg(ICON.pin) + '<span class="spn-label">Keep menu open</span></button>');
     pin.addEventListener('click', () => setPinned(!document.body.classList.contains('rail-pinned')));
     foot.appendChild(pin);
@@ -272,22 +269,6 @@
     const user = document.getElementById('headerUserSlot');
     if (user) top.appendChild(user);
     main.parentNode.insertBefore(top, main);
-  }
-
-  function showNotice(me) {
-    if (me.layoutNoticeSeen) return;
-    const main = document.querySelector('main');
-    const n = el('<div class="spn-notice" role="status"><p><strong>This is the new ShowPilot admin.</strong> Everything from the original is still here, now in the menu on the left. Prefer the original layout? Choose <em>Classic layout</em> at the bottom of the menu. You can switch back and forth anytime.</p>' +
-      '<button type="button" class="secondary" id="spnNoticeClassic">Switch to classic now</button><button type="button" id="spnNoticeOk">Got it</button></div>');
-    main.parentNode.insertBefore(n, main);
-    const seen = () => api('/me/layout-notice-seen', { method: 'PUT' });
-    document.getElementById('spnNoticeOk').addEventListener('click', async () => { n.remove(); await seen(); });
-    document.getElementById('spnNoticeClassic').addEventListener('click', async () => { await seen(); useClassic(); });
-  }
-
-  async function useClassic() {
-    await api('/me/layout', { method: 'PUT', body: JSON.stringify({ layout: 'classic' }) });
-    location.reload();
   }
 
   // ---------- Navigation sync ----------
@@ -544,7 +525,6 @@
       buildRail();
       buildTopbar();
       buildDash();
-      showNotice(me);
       wrapNavigation();
       setPinned((() => { try { return SPPrefs.get('sp_rail_pinned') === '1'; } catch (_) { return false; } })());
       // Refresh the dashboard whenever the classic page refreshes its stats

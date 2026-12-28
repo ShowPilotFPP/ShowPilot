@@ -28,7 +28,7 @@ Your choice is saved with your account, and the [Users](help:users) list shows *
 
 ## Signing out
 
-Click **Log out** next to your name at the top right of the admin. Signing out on one browser doesn't affect others.
+Click your name at the bottom of the menu, then **Log out**. (In the classic layout, **Log out** is at the top right.) Signing out on one browser doesn't affect others.
 
 ## Changing your password
 

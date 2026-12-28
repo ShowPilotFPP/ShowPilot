@@ -1,4 +1,4 @@
-Feature: The new look (an admin layout to try, per user)
+Feature: The new look (the standard admin layout; classic is the other one)
 
 Scenario: The new look groups the menu and puts the modes in the top bar
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -32,10 +32,24 @@ Scenario: Every page fits without scrolling sideways
   And the admin opens the FPP Monitor page
   Then the admin page doesn't scroll sideways
 
-Scenario: Other people keep the current layout
+Scenario: Everyone who isn't on the classic layout gets the new look
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   When the admin opens the Dashboard page
-  Then the admin sees "Try the new look"
+  Then the admin page is in the new look
+
+Scenario: The layout that was dropped becomes the new look
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the admin's saved layout is from before the two layouts
+  When the admin opens the Dashboard page
+  Then the admin page is in the new look
+
+Scenario: Theme and classic view are in the menu under your name
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin opens the Dashboard page
+  And the admin picks "Christmas" in the account menu
+  Then the admin page has the "christmas" theme
+  When the admin picks "Switch to classic view" in the account menu
+  Then the admin page is in the classic layout
 
 Scenario: Sequences show one Song column with the artist under the name
   Given the show has songs "Alpha", "Bravo" and "Charlie"

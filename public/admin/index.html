@@ -15,9 +15,9 @@
   <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=270"></script>
-  <link rel="stylesheet" href="/admin/ui-studio.css?v=13">
-  <script src="/admin/ui-studio.js?v=14"></script>
+  <script src="/admin/ui-new.js?v=271"></script>
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=14">
+  <script src="/admin/ui-studio.js?v=15"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
@@ -2218,7 +2218,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.92</span>
+        <span class="app-version">v0.33.290-beta.93</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2246,8 +2246,8 @@
         <option value="independence">🎆 Independence Day</option>
         <option value="valentines">💝 Valentine's</option>
       </select>
-      <button type="button" class="header-show-btn" onclick="useNewAdminLayout()" title="Switch to the new admin layout">
-        <span class="header-show-btn-label">New layout</span>
+      <button type="button" class="header-show-btn" onclick="useNewAdminLayout()" title="Switch to the new look">
+        <span class="header-show-btn-label">New look</span>
       </button>
       <span id="headerUserSlot"></span>
     </header>
@@ -7242,7 +7242,7 @@
 
     // v0.33.209: switch this user to the new admin layout (same page, restyled).
     async function useNewAdminLayout() {
-      await api('/me/layout', { method: 'PUT', body: JSON.stringify({ layout: 'new' }) });
+      await api('/me/layout', { method: 'PUT', body: JSON.stringify({ layout: 'studio' }) });
       location.reload();
     }
 
@@ -7305,7 +7305,7 @@
         if (window.SPPrefs) window.SPPrefs.load(r.data.uiPrefs);
         if (window.SPNew) window.SPNew.apply(r.data);
         // v0.33.290-beta.10: the new look (preview), or the offer to try it.
-        if (window.SPStudio) { if (r.data.adminLayout === 'studio') window.SPStudio.apply(r.data); else if (r.data.adminLayout === 'new') window.SPStudio.offer(); }
+        if (window.SPStudio) { window.SPStudio.apply(r.data); }
         hide('loginView'); show('appView');
         await loadAll();
         // Reopen the section + sub-page named in the address, then keep the
@@ -7405,7 +7405,7 @@
         // New layout before the page is shown (v0.33.270): no classic flash.
         if (me.ok && window.SPPrefs) window.SPPrefs.load(me.data.uiPrefs);
         if (me.ok && window.SPNew) window.SPNew.apply(me.data);
-        if (me.ok && window.SPStudio) { if (me.data.adminLayout === 'studio') window.SPStudio.apply(me.data); else if (me.data.adminLayout === 'new') window.SPStudio.offer(); }
+        if (me.ok && window.SPStudio) { window.SPStudio.apply(me.data); }
         hide('loginView'); show('appView');
         await loadAll();
         restoreSectionFromUrl();

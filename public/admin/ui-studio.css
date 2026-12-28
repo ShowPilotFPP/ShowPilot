@@ -1,6 +1,6 @@
-/* ShowPilot admin — "new look" preview layout (v0.33.290-beta.10+).
+/* ShowPilot admin — the new look (v0.33.290-beta.10+; the standard layout since beta.93).
    Scoped to body.ui-studio, which ui-studio.js adds (on top of body.ui-new)
-   only for users who chose the new look. Colors come only from the theme
+   for everyone who isn't on the classic layout. Colors come only from the theme
    tokens (themes.css), so all eight themes apply. */
 
 body.ui-studio {
@@ -29,18 +29,24 @@ body.ui-studio .spn-item[aria-current="page"] { background: var(--bg-tertiary); 
 body.ui-studio .spn-foot { gap: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
 body.ui-studio .spn-foot .spn-item { min-height: 30px; font-size: 13px; color: var(--text-muted); }
 body.ui-studio .spn-status { min-height: 34px; padding: 6px 10px; border-radius: 8px; }
-body.ui-studio .sps-cockpit { justify-content: center; border: 1px solid var(--border-hover); background: var(--bg-tertiary); color: var(--text) !important; }
 body.ui-studio .sps-back { justify-content: center; }
-body.ui-studio .sps-layout { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 12.5px; color: var(--text-muted); }
-body.ui-studio .sps-layout select { flex: 1; height: 30px; min-height: 30px; font-size: 12.5px; padding: 0 8px; }
+/* The bottom of the menu: plugin status, then the account menu. */
+body.ui-studio .spn-foot .spn-status { min-height: 28px; padding: 0 10px; background: transparent; border: 0; font-size: 12.5px; color: var(--text-muted); }
+body.ui-studio .sps-acct { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0; padding: 6px 10px 6px 8px; border: 0; background: transparent; color: var(--text); font: 500 14px/1.2 var(--font-body); text-align: left; box-shadow: none; cursor: pointer; }
+body.ui-studio .sps-acct:hover, body.ui-studio .sps-acct[aria-expanded="true"] { background: var(--bg-tertiary); }
+body.ui-studio .sps-acct svg { flex: 0 0 16px; color: var(--text-dim); }
+body.ui-studio .sps-acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.ui-studio .sps-ava { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); font-weight: 600; font-size: 12.5px; }
+body.ui-studio .sps-menu { position: fixed; z-index: 1100; width: 268px; max-width: calc(100vw - 16px); overflow-y: auto; padding: 8px; border: 1px solid var(--border-hover); border-radius: 12px; background: var(--bg-elevated); box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+body.ui-studio .sps-menu-head { padding: 6px 10px; font-size: 12px; color: var(--text-muted); }
+body.ui-studio .sps-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; min-height: 36px; margin: 0; padding: 0 10px; border: 0; background: transparent; color: var(--text); font: 500 13.5px/1.2 var(--font-body); text-align: left; box-shadow: none; cursor: pointer; }
+body.ui-studio .sps-menu button:hover { background: var(--bg-tertiary); }
+body.ui-studio .sps-menu button[aria-pressed="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); }
+body.ui-studio .sps-menu hr { border: 0; border-top: 1px solid var(--border); margin: 8px 2px; }
+body.ui-studio .sps-swatch { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 50%; border: 1px solid var(--border-hover); background: linear-gradient(135deg, var(--bg-elevated) 50%, var(--accent) 50%); }
 /* The Dashboard's own viewer switch and mode buttons are in the top bar here. */
 body.ui-studio #spnDash .spn-strip > .spn-group, body.ui-studio #spnDash .spn-strip > .spn-vsep { display: none; }
 body.ui-studio #spnDash .spn-strip { justify-content: flex-end; padding: 0; background: transparent; border: 0; box-shadow: none; min-height: 0; }
-body.ui-studio .sps-theme { padding: 2px 6px 0; }
-body.ui-studio .sps-theme select { width: 100%; height: 30px; min-height: 30px; font-size: 12.5px; padding: 0 8px; }
-body.ui-studio .sps-user { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 13px; flex-wrap: wrap; }
-body.ui-studio .sps-user > * { margin: 0 !important; }
-body.ui-studio .sps-user button { min-height: 28px !important; height: 28px; padding: 0 10px !important; font-size: 12.5px !important; }
 body.ui-studio .spn-sub { display: none !important; }
 
 /* ---------- Top bar ---------- */

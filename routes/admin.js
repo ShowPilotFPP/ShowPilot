@@ -138,9 +138,9 @@ router.get('/me', requireAdmin, (req, res) => {
     rememberMe: !!req.user.remember_me,
     mustChangePassword: !!req.user.must_change_password,
     theme: req.user.theme || null,
-    // v0.33.208: 'new' (default) or 'classic', and whether the one-time
-    // layout notice has been dismissed.
-    adminLayout: req.user.admin_layout === 'classic' ? 'classic' : req.user.admin_layout === 'studio' ? 'studio' : 'new',   // 'studio' = the new look preview (beta.10+)
+    // 'studio' (the new look, for everyone since beta.93) or 'classic'. The
+    // layout in between ('new' or empty in the database) is gone.
+    adminLayout: req.user.admin_layout === 'classic' ? 'classic' : 'studio',
     layoutNoticeSeen: req.user.layout_notice_seen === 1,
     // Cockpit tile layout; null = use the built-in default.
     cockpitLayout: (() => { try { const l = JSON.parse(req.user.cockpit_layout || 'null'); return Array.isArray(l) ? l : null; } catch (_) { return null; } })(),
@@ -190,7 +190,7 @@ const ALLOWED_THEMES = new Set([
 // Admin layout preference (v0.33.208+), per user like the theme.
 router.put('/me/layout', requireAdmin, (req, res) => {
   const { layout } = req.body || {};
-  if (layout !== 'new' && layout !== 'classic' && layout !== 'studio') {
+  if (layout !== 'new' && layout !== 'classic' && layout !== 'studio') {   // 'new': pages still open from before beta.93
     return res.status(400).json({ error: 'Invalid layout' });
   }
   require('../lib/db').setUserAdminLayout(req.user.id, layout);

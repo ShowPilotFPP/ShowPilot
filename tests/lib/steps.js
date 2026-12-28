@@ -308,7 +308,7 @@ const STEPS = [
       const page = await openAdmin(ctx, 'sequences');
       await eventually(async () => {
         const cls = await page.evaluate((n) => {
-          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code') || {}).textContent === n);
+          const row = [...document.querySelectorAll('#sequencesBody tr')].find((tr) => (tr.querySelector('.col-seqname code, code.sps-file') || {}).textContent === n);
           const dot = row && row.querySelector('.seq-dot');
           return dot ? dot.className + ' | ' + dot.getAttribute('aria-label') : null;
         }, name);
@@ -2689,10 +2689,10 @@ const STEPS = [
         assert(row && !row.votable, `"${name}" votable is ${row && row.votable}`);
       });
     } },
-  { doc: 'the admin uses the new look | the current layout | the classic layout   (their layout choice)',
-    re: /^the admin uses the (new look|current layout|classic layout)$/i,
+  { doc: 'the admin uses the new look | the classic layout   (their layout choice)',
+    re: /^the admin uses the (new look|classic layout)$/i,
     fn: async (ctx, which) => {
-      const layout = /new look/i.test(which) ? 'studio' : /classic/i.test(which) ? 'classic' : 'new';
+      const layout = /classic/i.test(which) ? 'classic' : 'studio';
       await adminOk(ctx, 'PUT', '/me/layout', { layout });
     } },
   { doc: 'the admin page is in the new look   (grouped menu, mode buttons)',
@@ -2707,6 +2707,28 @@ const STEPS = [
       assert(JSON.stringify(r.groups) === JSON.stringify(['Show', 'Audience', 'Look', 'System']), 'menu groups: ' + r.groups.join(', '));
       assert(r.modes.join(',') === 'Off,Voting,Jukebox,Race,Listen only', 'mode buttons: ' + r.modes.join(','));
     }) },
+  { doc: 'the admin picks "Christmas" | "Switch to classic view" in the account menu',
+    re: new RegExp(`^the admin picks ${q} in the account menu$`, 'i'),
+    fn: async (ctx, label) => {
+      const p = pageOf(ctx, 'admin');
+      if (!await p.locator('.sps-menu').count()) await p.click('.sps-acct');
+      await p.locator('.sps-menu button', { hasText: label }).click();
+    } },
+  { doc: 'the admin page has the "christmas" theme',
+    re: new RegExp(`^the admin page has the ${q} theme$`, 'i'),
+    fn: async (ctx, theme) => eventually(async () => {
+      assert(await pageOf(ctx, 'admin').evaluate((t) => document.body.classList.contains('theme-' + t), theme), 'the page has another theme');
+      const me = await adminOk(ctx, 'GET', '/me');
+      assert(me.theme === theme, 'saved theme: ' + me.theme);
+    }) },
+  { doc: 'the admin page is in the classic layout',
+    re: /^the admin page is in the classic layout$/i,
+    fn: async (ctx) => eventually(async () => {
+      assert(await pageOf(ctx, 'admin').evaluate(() => !document.body.classList.contains('ui-new') && !!document.querySelector('.app-header') && document.querySelector('.app-header').getClientRects().length > 0), 'not in the classic layout');
+    }) },
+  { doc: 'the admin\'s saved layout is from before the two layouts   (the one that was dropped)',
+    re: /^the admin's saved layout is from before the two layouts$/i,
+    fn: async (ctx) => { ctx.sp.db.prepare("UPDATE users SET admin_layout = 'new'").run(); } },
   { doc: '"A" is by "Artist"   (sets the song\'s artist)',
     re: new RegExp(`^${q} is by ${q}$`, 'i'),
     fn: async (ctx, song, artist) => { ctx.sp.db.prepare('UPDATE sequences SET artist = ? WHERE name = ?').run(artist, song); } },
@@ -3139,7 +3161,8 @@ const STEPS = [
     re: new RegExp(`^the admin sees ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => {
       const t = await visibleText(pageOf(ctx, 'admin'));
-      assert(t.includes(text), `the admin page doesn't show "${text}"`);
+      // Any case: the new look shows small headings in capitals.
+      assert(t.toLowerCase().includes(text.toLowerCase()), `the admin page doesn't show "${text}"`);
     }) },
   { doc: 'the admin does not see "text"',
     re: new RegExp(`^the admin does not see ${q}$`, 'i'),

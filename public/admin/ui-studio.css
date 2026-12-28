@@ -30,6 +30,14 @@ body.ui-studio .spn-foot { gap: 4px; padding-top: 10px; border-top: 1px solid va
 body.ui-studio .spn-foot .spn-item { min-height: 30px; font-size: 13px; color: var(--text-muted); }
 body.ui-studio .spn-status { min-height: 34px; padding: 6px 10px; border-radius: 8px; }
 body.ui-studio .sps-back { justify-content: center; }
+/* Shorter windows: the rows close up so the whole menu fits without scrolling
+   (18 items; 284px is everything but the rows). Below about 730px it scrolls.
+   Not in the slide-out menu, which needs finger-sized rows. */
+@media (max-height: 900px) {
+  body.ui-studio:not(.spn-drawer) .spn-nav { gap: 1px; }
+  body.ui-studio:not(.spn-drawer) .spn-nav .spn-item { min-height: clamp(24px, calc((100vh - 292px) / 18), 32px); }
+  body.ui-studio:not(.spn-drawer) .sps-group { padding: 8px 10px 2px; }
+}
 /* The bottom of the menu: plugin status, then the account menu. */
 body.ui-studio .spn-foot .spn-status { min-height: 28px; padding: 0 10px; background: transparent; border: 0; font-size: 12.5px; color: var(--text-muted); }
 body.ui-studio .sps-acct { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0; padding: 6px 10px 6px 8px; border: 0; background: transparent; color: var(--text); font: 500 14px/1.2 var(--font-body); text-align: left; box-shadow: none; cursor: pointer; }

@@ -19,10 +19,6 @@ Once paired, the plugin:
 
 - FPP **10.0 or newer**. The plugin doesn't support older versions.
 - FPP must be able to reach your ShowPilot server's address over the network.
-- You need your **Show Token**. In ShowPilot, open the **Plugin** tab and press **Copy** next to **Show Token (for ShowPilot Plugin)**.
-
-> **Careful:** Treat the Show Token like a password. Anyone who has it can control your show.
-
 ## 1. Install the plugin in FPP
 
 1. In FPP, go to **Content Setup › Plugin Manager**.
@@ -31,7 +27,21 @@ Once paired, the plugin:
 
 ## 2. Pair it with ShowPilot
 
-Open the plugin's settings in FPP under **Content Setup › ShowPilot** and fill in:
+Open the plugin's settings in FPP under **Content Setup › ShowPilot** (plugin 0.14.48 and newer):
+
+1. Press **Find ShowPilot**. FPP looks for it on your home network.
+2. Press **Connect** next to your show. FPP shows a 4-digit number.
+3. ShowPilot's admin page shows the same number. Press **Approve** there.
+4. Back in FPP, pick the playlist visitors can choose from and press **Send songs to ShowPilot**.
+
+**FPP can't find it?** In ShowPilot, open **Plugin** and press **Make a setup code**. Type ShowPilot's address and the code into the plugin. This also works when ShowPilot runs somewhere else.
+
+### By hand
+
+Under **Enter the address and show token yourself**, or with an older plugin, fill in the settings below. Get the token in ShowPilot: open **Plugin** and press **Copy** next to **Show Token (for ShowPilot Plugin)**.
+
+> **Careful:** Treat the Show Token like a password. Anyone who has it can control your show.
+
 
 | Plugin setting | What to enter |
 |---|---|

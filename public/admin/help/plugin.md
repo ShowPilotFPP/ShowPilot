@@ -17,9 +17,15 @@ The status refreshes on its own every few seconds. The same online/offline state
 
 A sync is what fills your [Sequences](help:sequences) list. If **Last sync** is old or shows the wrong number of sequences, see [Connecting your show player](help:fpp-plugin) for how syncing works.
 
+## Connect FPP
+
+The easy way to connect: press **Find ShowPilot** on the plugin's page in FPP, then approve it here. The pop-up shows the same number as FPP, so you know it's yours. If you didn't just do that, press **Not mine**.
+
+**Make a setup code** is for when FPP can't find ShowPilot, or ShowPilot runs somewhere else. Type the code into the plugin in FPP. It works once, for 10 minutes, and five wrong tries cancel it.
+
 ## Show Token (for ShowPilot Plugin)
 
-The token is the key that lets the plugin control your show. To pair:
+The token is the key that lets the plugin control your show. You only need it to connect by hand:
 
 1. Click **Copy**. If copying doesn't work in your browser, select the token text and copy it by hand.
 2. On your show player, open the ShowPilot plugin's settings.

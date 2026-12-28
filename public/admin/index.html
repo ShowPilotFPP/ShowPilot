@@ -16,8 +16,8 @@
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=1"></script>
   <script src="/admin/ui-new.js?v=271"></script>
-  <link rel="stylesheet" href="/admin/ui-studio.css?v=14">
-  <script src="/admin/ui-studio.js?v=15"></script>
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=15">
+  <script src="/admin/ui-studio.js?v=16"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=3"></script>
@@ -35,6 +35,9 @@
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
   <script src="/admin/text-format-bar.js?v=2"></script>
+  <link rel="stylesheet" href="/admin/setup.css?v=1">
+  <script src="/admin/pairing.js?v=1"></script>
+  <script src="/admin/setup.js?v=1"></script>
   <script src="/admin/help/help.js?v=1"></script>
   <script>
     // Help (v0.33.278-master.9+): F1 or the ? button opens help for the page
@@ -2218,7 +2221,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.290-beta.93</span>
+        <span class="app-version">v0.33.291-beta.1</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -5016,6 +5019,7 @@
       </div>
 
       <div class="tab-pane" data-pane="plugin">
+        <div class="card" id="pairingCard" data-hosted-hide style="display: none;"></div>
         <div class="card card-accent-blue">
           <h2>Plugin Status</h2>
           <div class="grid-2">
@@ -5040,7 +5044,7 @@
 
         <div class="card">
           <h2>Show Token (for ShowPilot Plugin)</h2>
-          <p class="muted">Paste this into the "Show Token" field of the ShowPilot plugin on your show player. Treat it like a password — anyone with it can control your show.</p>
+          <p class="muted">Only needed to connect FPP by hand. Paste this into the "Show Token" field of the ShowPilot plugin on your show player. Treat it like a password — anyone with it can control your show.</p>
           <div class="row">
             <code id="showToken" style="flex: 1; padding: 0.6rem; font-size: 0.85rem; word-break: break-all;">—</code>
             <button class="secondary" onclick="copyShowToken()">Copy</button>
@@ -7311,7 +7315,9 @@
         // Reopen the section + sub-page named in the address, then keep the
         // address in step with navigation (v0.33.222+).
         restoreSectionFromUrl();
-        if (r.data?.mustChangePassword) showChangePasswordModal(true);
+        // A brand-new ShowPilot opens the setup wizard, which also replaces
+        // the starter password.
+        if (!(await window.SPSetup.start()) && r.data?.mustChangePassword) showChangePasswordModal(true);
       } else {
         show('loginView'); hide('appView');
         // Check if this is a fresh install — if so, show the
@@ -7409,7 +7415,9 @@
         hide('loginView'); show('appView');
         await loadAll();
         restoreSectionFromUrl();
-        if (r.data?.mustChangePassword) showChangePasswordModal(true);
+        // A brand-new ShowPilot opens the setup wizard, which also replaces
+        // the starter password.
+        if (!(await window.SPSetup.start()) && r.data?.mustChangePassword) showChangePasswordModal(true);
         // Clear sensitive fields
         document.getElementById('loginPassword').value = '';
       } else {

@@ -313,7 +313,7 @@ To run as a background service, use `launchd` — see [Running as a service](#ru
 
 ## Install — Windows
 
-### Windows installer (beta, recommended)
+### Windows installer (recommended)
 
 **[Download ShowPilot-Setup.exe](https://github.com/ShowPilotFPP/ShowPilot/releases/download/windows-beta/ShowPilot-Setup.exe)** for 64-bit Windows 10 (version 1809 or later) and Windows 11. It brings everything ShowPilot needs, so there's no Node.js or command line to deal with.
 
@@ -325,15 +325,15 @@ ShowPilot runs in the background as a Windows service and starts with the PC, be
 
 **Good to know**
 
-- **It installs a beta version of ShowPilot** and gets its updates from the beta channel for now. If you use it for a live show, keep your current setup ready to switch back to.
+- **Windows support is new.** If you're moving a live show to it, keep your current setup ready to switch back to.
 - Turn off sleep on the PC, so ShowPilot stays up during your show.
 - **Everything the features need is included:** ffmpeg (Audio Normalizer, Announcements, automatic lyric timing), Microsoft's Visual C++ runtime (automatic lyric timing) and Cloudflare's `cloudflared` (Cloudflare Tunnel, and the `cloudflared` command in Command Prompt). The last two are separate programs in Windows' list of apps, and stay if you uninstall ShowPilot.
-- **Installed before v0.33.290-beta.92?** Download the installer again and run it over your copy to get them. Your show and settings stay. Updating from the admin page doesn't add them.
+- **Installed before v0.33.290?** Download the installer again and run it over your copy to get them. Your show and settings stay. Updating from the admin page doesn't add them.
 - Your show's data is in `C:\ProgramData\ShowPilot`. Uninstalling keeps it. To change the port or other options, put a `config.js` in that folder (see [Configuration reference](#configuration-reference)) and restart the ShowPilot service.
 
 ### By hand
 
-If you don't want a beta, or would rather set it up yourself. A copy set up this way can't update itself from the admin page: to update, repeat the download and `npm install` in step 2, then restart it.
+If you would rather set it up yourself. A copy set up this way can't update itself from the admin page: to update, repeat the download and `npm install` in step 2, then restart it.
 
 #### 1. Install Node.js
 
@@ -441,7 +441,8 @@ For Docker secrets / Kubernetes environments, you can inject `SHOWPILOT_JWT_SECR
 1. Open `http://<your-server-ip>:3100/admin`
 2. Log in with `admin` / `admin`
 3. **Change the default password** (you'll be prompted)
-4. Go to **Plugin** tab → copy the **Show Token** (you'll paste this into FPP)
+4. The setup wizard takes you through the rest: your show's name, connecting FPP, your songs, the visitor page and getting online. Or do it by hand:
+   - Go to **Plugin** tab → copy the **Show Token** (you'll paste this into FPP)
 5. Optionally go to **Users** tab and add accounts for anyone else who needs admin access
 6. Go to **Settings** tab → review jukebox/voting safeguards and configure **External Audio Access** if you want listeners outside your network to be able to hear the show
 7. Configure your viewer page on the **Viewer Page** tab (use the default ShowPilot template or import the example template provided)
@@ -621,7 +622,7 @@ nssm start ShowPilot
 - **Stable** (default): only full releases. Fewer, bigger updates, each with release notes.
 - **Master**: every fix and feature as soon as it's ready, like FPP's master. Versions look like `0.33.277-master.3`.
 
-You can switch any time; going back to Stable offers the latest release. Docker: run `:latest` for Stable or `:master` for Master. The Windows installer version updates from the beta channel until Windows support is in a full release.
+You can switch any time; going back to Stable offers the latest release. Docker: run `:latest` for Stable or `:master` for Master.
 
 ### From a release tarball
 

@@ -204,6 +204,13 @@ async function openAdmin(ctx, section) {
   return page;
 }
 
+// The show player's side of connecting (lib/pairing.js).
+async function pairCall(ctx, what, body) {
+  const r = await fetch(`${ctx.sp.base}/api/pair/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+const plain = (t) => String(t).replace(/[‘’]/g, "'");
+
 // ---- The sentences -------------------------------------------------------
 const STEPS = [
   // ===== Show setup =====
@@ -3452,6 +3459,97 @@ const STEPS = [
       const r = ctx.sp.db.prepare('SELECT draft_html FROM viewer_page_templates WHERE is_active = 1').get();
       assert(!r.draft_html, 'the draft is still there');
     }) },
+
+  // ===== Setup wizard and connecting a show player =====
+  { doc: 'a brand-new ShowPilot   (starter password, nothing set up)',
+    re: /^a brand-new ShowPilot$/i,
+    fn: async (ctx) => {
+      ctx.sp.db.prepare("UPDATE config SET setup_state = '', plugin_last_seen_at = NULL WHERE id = 1").run();
+      ctx.sp.db.prepare('UPDATE users SET must_change_password = 1').run();
+    } },
+  { doc: 'ShowPilot was updated from a version without the setup wizard',
+    re: /^ShowPilot was updated from a version without the setup wizard$/i,
+    fn: async (ctx) => { ctx.sp.db.prepare("UPDATE config SET setup_state = '' WHERE id = 1").run(); } },
+  { doc: 'the owner signs in with the starter password',
+    re: /^the owner signs in with the starter password$/i, browser: true,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'dashboard');
+      await p.context().clearCookies();
+      await p.goto(ctx.sp.base + '/admin/');
+      await p.fill('#loginUsername', 'admin'); await p.fill('#loginPassword', 'admin'); await p.press('#loginPassword', 'Enter');
+      await p.waitForSelector('#setupWizard', { timeout: 10000 });
+      assert(!(await p.isVisible('#changePasswordModal')), 'the old password box is in the way');
+    } },
+  { doc: 'the setup wizard shows "Connect FPP"   (the step\'s heading)',
+    re: new RegExp(`^the setup wizard shows ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => { const t = await pageOf(ctx, 'admin').textContent('#setupWizard h1'); assert(plain(t).startsWith(plain(text)) || /^No songs yet/.test(t) && text === 'Your songs', `it shows "${t}"`); }) },
+  { doc: 'the setup wizard says "X"   (what went wrong)',
+    re: new RegExp(`^the setup wizard says ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => { const t = await pageOf(ctx, 'admin').textContent('.spw-note'); assert(t.includes(text), `it says "${t}"`); }) },
+  { doc: 'the owner picks the username "will" and the password "x"',
+    re: new RegExp(`^the owner picks the username ${q} and the password ${q}$`, 'i'),
+    fn: async (ctx, user, pw) => {
+      const p = pageOf(ctx, 'admin');
+      await p.fill('#spwUser', user); await p.fill('#spwPw', pw); await p.fill('#spwPw2', pw); await p.click('#spwNext');
+      if (pw.length >= 8) await p.waitForSelector('#spwName');
+    } },
+  { doc: 'the starter password no longer works',
+    re: /^the starter password no longer works$/i,
+    fn: async (ctx) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
+      assert(r.status === 401, `HTTP ${r.status}`);
+      assert(!(await (await fetch(ctx.sp.base + '/api/setup/first-boot-status')).json()).firstBoot, 'it still counts as a new install');
+    } },
+  { doc: 'the owner names the show "X"',
+    re: new RegExp(`^the owner names the show ${q}$`, 'i'),
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin'); await p.fill('#spwName', name); await p.click('#spwNext');
+      await eventually(async () => assert(ctx.sp.db.prepare('SELECT show_name FROM config WHERE id = 1').get().show_name === name, 'not saved'));
+    } },
+  { doc: 'a show player called "X" asks to connect',
+    re: new RegExp(`^a show player called ${q} asks to connect$`, 'i'),
+    fn: async (ctx, name) => { ctx.asked = await pairCall(ctx, 'request', { name, version: '0.14.48' }); assert(/^\d{4}$/.test(ctx.asked.number), JSON.stringify(ctx.asked)); } },
+  { doc: 'the setup wizard shows the show player\'s number',
+    re: /^the setup wizard shows the show player's number$/i,
+    fn: async (ctx) => eventually(async () => assert((await pageOf(ctx, 'admin').textContent('.spw-asking')).includes(ctx.asked.number), 'another number')) },
+  { doc: 'the owner approves the show player',
+    re: /^the owner approves the show player$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').click('#spwApprove'); } },
+  { doc: 'the show player receives the show token, once',
+    re: /^the show player receives the show token, once$/i,
+    fn: async (ctx) => {
+      await eventually(async () => { const r = await pairCall(ctx, 'status', ctx.asked); assert(r.showToken === ctx.sp.showToken, JSON.stringify(r)); });
+      const again = await pairCall(ctx, 'status', ctx.asked); assert(!again.showToken, 'it was handed out twice');
+    } },
+  { doc: 'the show player is refused',
+    re: /^the show player is refused$/i,
+    fn: async (ctx) => eventually(async () => { const r = await pairCall(ctx, 'status', ctx.asked); assert(r.state === 'denied' || r.state === 'gone', JSON.stringify(r)); assert(!r.showToken, 'it got the token'); }) },
+  { doc: 'a pop-up asks about "X" with its number',
+    re: new RegExp(`^a pop-up asks about ${q} with its number$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => { const t = await pageOf(ctx, 'admin').textContent('.spw-ask'); assert(t.includes(name) && t.includes(ctx.asked.number), t); }, { timeout: 12000 }) },
+  { doc: 'the admin says it isn\'t theirs',
+    re: /^the admin says it isn't theirs$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('.spw-ask button.secondary'); await p.waitForSelector('.spw-ask', { state: 'detached' }); } },
+  { doc: 'the owner opens step 4 of the setup wizard',
+    re: /^the owner opens step (\d) of the setup wizard$/i,
+    fn: async (ctx, n) => { await pageOf(ctx, 'admin').click(`#spwSteps li:nth-child(${n}) button`); } },
+  { doc: 'the owner finishes the setup wizard',
+    re: /^the owner finishes the setup wizard$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#spwNext'); await p.waitForSelector('#setupWizard', { state: 'detached' }); } },
+  { doc: 'the owner leaves the setup wizard for later',
+    re: /^the owner leaves the setup wizard for later$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#spwLater'); await p.waitForSelector('#setupWizard', { state: 'detached' }); } },
+  { doc: 'the Dashboard offers to finish the setup',
+    re: /^the Dashboard offers to finish the setup$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#setupBanner button:not(.secondary)'); await p.waitForSelector('#setupWizard'); } },
+  { doc: 'the admin is not in the setup wizard, now or after a reload',
+    re: /^the admin is not in the setup wizard, now or after a reload$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      assert(!(await p.isVisible('#setupWizard')), 'the wizard is open');
+      await p.reload(); await p.waitForTimeout(1500);
+      assert(!(await p.isVisible('#setupWizard')) && !(await p.isVisible('#setupBanner')), 'the wizard came back');
+    } },
 
   // ===== Timing =====
   { doc: 'N seconds pass',

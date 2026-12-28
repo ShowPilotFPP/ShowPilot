@@ -167,6 +167,11 @@ app.use('/api/public', require('./routes/public'));
 // FPP plugin endpoints — mounted at /api/plugin for the ShowPilot plugin
 app.use('/api/plugin', require('./routes/plugin'));
 
+// Connecting a show player without copying the token (lib/pairing.js).
+app.use('/api/pair', require('./lib/pairing').router());
+app.use('/api/admin/setup', adminRouter.requireAdmin, require('./lib/setup').adminRouter());
+app.use('/api/admin/pairing', adminRouter.requireAdmin, require('./lib/pairing').adminRouter());
+
 // Home Assistant (v0.33.288-beta.22+, lib/integrations.js): status and the
 // live viewer page, with keys of its own (Settings → Home Assistant).
 app.use('/api/integration', require('./lib/integrations').router());

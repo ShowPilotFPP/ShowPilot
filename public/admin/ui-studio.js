@@ -853,6 +853,11 @@
   }
 
   window.SPStudio = {
+    // The setup wizard changed the username (setup.js).
+    setName(username) {
+      const old = document.querySelector('.sps-acct');
+      if (old) old.replaceWith(accountButton({ username }));
+    },
     apply(me) {
       if (applied || !me || me.adminLayout !== 'studio' || !document.body.classList.contains('ui-new')) return;
       applied = true;

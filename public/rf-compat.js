@@ -8825,6 +8825,7 @@
       if (!clockOk) spReportProblem('clock-sync-failed', currentSequence, clockErr || 'no answer from the server');
     }
 
+    let fullUntil = 0; // no asking again before this (the show has all the phones it takes)
     async function syncOnce() {
       if (isAppMode()) return; // the ShowPilot app plays the audio (app bridge)
       try {
@@ -8842,6 +8843,10 @@
         // latch lifts on return, server latch only clears on refresh),
         // polling resumes naturally on the next interval.
         if (_gateLatchedBlocked !== null) return;
+
+        // The show is at its limit of phones (listenersFull): ask again every
+        // few seconds, and start by itself once there's room.
+        if (Date.now() < fullUntil) return;
 
         const reqStart = spNow();
         const r = await fetch('/api/now-playing-audio' + locationQuery(), { credentials: 'include' });
@@ -8875,8 +8880,10 @@
         if (!data.playing || !data.hasAudio) {
           spOpened.at = null; // nothing to hear yet, so no wait to measure
           if (currentSource) stopAudio();
-          titleEl.textContent = data.playing ? _pt('No audio for this sequence') : _pt('Show is not playing');
-          artistEl.textContent = '';
+          titleEl.textContent = data.playing ? _pt('No audio for this sequence')
+            : data.listenersFull ? _pt('Lots of people are listening right now') : _pt('Show is not playing');
+          artistEl.textContent = data.listenersFull ? _pt('Keep this open. The music starts when there is room.') : '';
+          if (data.listenersFull) { fullUntil = Date.now() + 4500; currentSequence = null; }
           // The playing song's own cover when it has one (sent since
           // v0.33.249); otherwise none. Before, the last song's art stayed up
           // or the image showed as broken.

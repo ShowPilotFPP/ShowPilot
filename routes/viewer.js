@@ -10,7 +10,7 @@ const router = express.Router();
 
 const config = require('../lib/config-loader');
 const { getNextStartAt } = require('../lib/next-start');
-const { db, getConfig, getNowPlaying, getActiveViewerCount, getSequenceByName, getSequenceLabel, listDisplayMode, castTiebreakVote, logVote, logVoteChange, getNextUp,
+const { db, hot, getConfig, getNowPlaying, getActiveViewerCount, getSequenceByName, getSequenceLabel, listDisplayMode, castTiebreakVote, logVote, logVoteChange, getNextUp,
         addRaceTap, getRaceTapCounts, resetRaceTaps, getRaceLeader, setBaselineNext , updateConfig } = require('../lib/db');
 const { bustCoverUrl } = require('../lib/cover-art');
 const categories = require('../lib/categories');
@@ -280,9 +280,45 @@ router.get('/state', (req, res) => {
   // A whole-page block (lib/visitor-guard.js): the page polls this every few
   // seconds, sees `blocked` and goes dark straight away, without a reload.
   if (visitorGuard.pageBlocked(req)) return res.status(403).json({ error: visitorGuard.BLOCKED_MSG, blocked: true });
+  // Nearly all of the answer is the same for everyone, so it's built once and
+  // shared until the data changes, or for STATE_KEEP_MS (cooldowns and button
+  // waits count down) (v0.33.291-beta.3). Only the caller's own bits are added
+  // here. Each queue entry says whether it's the caller's own request (`mine`,
+  // for the remove button); the token itself never leaves the server. The
+  // cookie is only read here, never created: a phone without one has no
+  // requests.
+  const shared = hot('state', sharedState, STATE_KEEP_MS);
+  const callerToken = viewerToken.peek(req);
+  const queue = callerToken && shared.tokens.has(callerToken)
+    ? JSON.stringify(shared.queue.map(({ viewer_token, ...rest }) => ({ ...rest, mine: viewer_token === callerToken })))
+    : shared.queueJson;
+  const own = JSON.stringify({
+    // v0.33.206: server clock, for the viewer page's clock-offset estimate
+    // ({NOW_PLAYING_TIMER} and the progress bar).
+    serverNowMs: Date.now(),
+    activeViewers: viewersNow(),
+    // false for a signed-in admin when admins skip location checks, so their
+    // page doesn't ask for location
+    requiresLocation: gpsCheckApplies(req, shared.cfg),
+  });
+  const body = Buffer.from(`${own.slice(0, -1)},"queue":${queue},${shared.json.slice(1)}`);
+  res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length });
+  res.end(body);
+});
+
+const STATE_KEEP_MS = 250;
+
+let viewers = { at: 0, n: 0 };
+function viewersNow() {
+  const now = Date.now();
+  if (now - viewers.at >= STATE_KEEP_MS) viewers = { at: now, n: getActiveViewerCount() };
+  return viewers.n;
+}
+
+// The part of GET /api/state that's the same for every visitor.
+function sharedState() {
   const cfg = getConfig();
   const nowPlaying = getNowPlaying();
-  const activeViewers = getActiveViewerCount();
 
   const allSequences = db.prepare(`
     SELECT id, name, display_name, artist, category, image_url, badge,
@@ -337,14 +373,9 @@ router.get('/state', (req, res) => {
   // Filter out the currently-playing entry from the queue display: only the
   // request handed to the show player, not other waiting requests for the
   // same song (a second visitor's copy plays later and stays listed).
-  // Each entry says whether it's the caller's own request (`mine`, for the
-  // remove button); the token itself never leaves the server. The cookie is
-  // only read here, never created: a phone without one has no requests.
   const nowPlayingName = nowPlaying.sequence_name || null;
-  const callerToken = viewerToken.peek(req);
   const queue = queueAll
-    .filter(q => !(q.sequence_name === nowPlayingName && q.handed_off_at))
-    .map(({ viewer_token, ...rest }) => ({ ...rest, mine: !!callerToken && viewer_token === callerToken }));
+    .filter(q => !(q.sequence_name === nowPlayingName && q.handed_off_at));
 
   const nextUp = getNextUp(cfg, nowPlayingName);
 
@@ -375,7 +406,7 @@ router.get('/state', (req, res) => {
   const npLabel = getSequenceLabel(nowPlaying.sequence_name);
   const nextLabel = getSequenceLabel(nextUp);
 
-  res.json({
+  const json = JSON.stringify({
     showName: cfg.show_name,
     viewerControlMode: cfg.viewer_control_mode,
     // Song list layout to show: the mode itself, or in Listen Only the last
@@ -390,26 +421,19 @@ router.get('/state', (req, res) => {
     nextScheduledArtist: nextUp ? (nextLabel.artist || '') : '',
     nowPlayingStartedAtIso,
     nowPlayingDurationSeconds,
-    // v0.33.206: server clock (for the viewer page's clock-offset estimate,
-    // used by {NOW_PLAYING_TIMER} and the progress bar) and the progress
-    // bar settings, so admin changes reach open pages without a reload.
-    serverNowMs: Date.now(),
+    // v0.33.206: the progress bar settings, so admin changes reach open pages
+    // without a reload.
     progressBar: progressBarConfig(cfg),
     launcherColors: launcherColors(cfg), // v0.33.249: Listen-on-Phone button colors
     messages: visitorMessages.viewerState(cfg, nowPlaying), // v0.33.250: visitor message box
     showButtons: showButtons.viewerState(cfg, nowPlaying), // v0.33.278-master.12: {SHOW_BUTTONS}
     nextScheduled: nextUp,
-    activeViewers,
     sequences,
     // Category headers: rf-compat emits a header row whenever
     // `category` changes between consecutive sequences (list arrives pre-grouped).
     categoryHeaders: categories.headersEnabled(cfg),
     uncategorizedLabel: categories.uncategorizedLabel(cfg),
     voteCounts,
-    queue,
-    // false for a signed-in admin when admins skip location checks, so their
-    // page doesn't ask for location
-    requiresLocation: gpsCheckApplies(req, cfg),
     requiresLocationCode: cfg.location_code_enabled === 1,
     // Vote shifting (v0.32.6+): mirror of bootstrap allowVoteChange so an
     // admin toggling this mid-show propagates to viewers without a reload.
@@ -446,7 +470,12 @@ router.get('/state', (req, res) => {
       tapCounts: getRaceTapCounts(),
     } : null,
   });
-});
+  return {
+    cfg, json, queue,
+    tokens: new Set(queue.map(q => q.viewer_token).filter(Boolean)),
+    queueJson: JSON.stringify(queue.map(({ viewer_token, ...rest }) => ({ ...rest, mine: false }))),
+  };
+}
 
 // POST /api/message (v0.33.250+, lib/visitor-messages.js)
 // A visitor's message to the show owner. Body: { message, name?, locationCode?,
@@ -1260,6 +1289,10 @@ router.get('/visual-config', (req, res) => {
 // cache entry in the player. Only for the cached file (the one the show
 // player measured); the FPP-proxy fallback gets none.
 function audioVersionParam(sequenceName) {
+  // The audio file itself can come or go without the database changing.
+  return hot('ver:' + sequenceName, () => readAudioVersion(sequenceName), 1000);
+}
+function readAudioVersion(sequenceName) {
   try {
     const audioCache = require('../lib/audio-cache');
     // Look up via sequence name (resolves to sequence's audio_hash if
@@ -1314,10 +1347,15 @@ function nextSongInfo(seq) {
 }
 
 // Lightweight metadata endpoint — viewer page polls this to know what to play
+// Lookups every listening phone needs once a second, shared until the data
+// changes (lib/hot-cache.js).
+const songNamed = (name) => hot('song:' + name, () => getSequenceByName(name));
+const nextAfter = (name) => hot('next:' + name, () => getNextUp(getConfig(), name));
+
 router.get('/now-playing-audio', (req, res) => {
   // A whole-page block (lib/visitor-guard.js) also stops the audio.
   if (visitorGuard.pageBlocked(req)) return res.status(403).json({ playing: false, error: visitorGuard.BLOCKED_MSG, blocked: true });
-  const np = getNowPlaying();
+  const np = hot('np', getNowPlaying);
   const cfg = getConfig();
 
   // Master audio kill-switch. When admin has disabled audio entirely
@@ -1334,6 +1372,13 @@ router.get('/now-playing-audio', (req, res) => {
   {
     const tok = viewerToken.peek(req);
     if (tok && countsAsViewer(req)) {
+      // Settings → Most phones listening at once (v0.33.291-beta.3+): when
+      // it's full, a new phone waits its turn (it keeps asking and joins when
+      // there's room) and nobody already listening is touched. `playing` is
+      // false, so players that don't know listenersFull stay quiet too.
+      if (cfg.max_listeners > 0 && cfg.viewer_control_mode !== 'OFF' && !require('../lib/listeners').hasRoom(tok, cfg.max_listeners)) {
+        return res.json({ playing: false, listenersFull: true, playerDecoration: cfg.player_decoration || 'none', playerDecorationAnimated: cfg.player_decoration_animated !== 0, playerCustomColor: cfg.player_custom_color || '' });
+      }
       require('../lib/listeners').touch(tok);
       const json = res.json.bind(res);
       res.json = (body) => {
@@ -1409,11 +1454,11 @@ router.get('/now-playing-audio', (req, res) => {
         return res.json({ playing: false, liveStopped: true, ...visualConfig });
       }
       if (live.filename) {
-        const npSeq = np && np.sequence_name ? getSequenceByName(np.sequence_name) : null;
+        const npSeq = np && np.sequence_name ? songNamed(np.sequence_name) : null;
         if (!npSeq || (npSeq.media_name || '').toLowerCase() !== live.filename.toLowerCase()) {
-          const liveSeq = db.prepare(
+          const liveSeq = hot('media:' + live.filename, () => db.prepare(
             'SELECT * FROM sequences WHERE media_name = ? COLLATE NOCASE LIMIT 1'
-          ).get(live.filename);
+          ).get(live.filename));
           if (liveSeq) {
             const ageSec = Math.max(0, (Date.now() - (live.serverTs || live.receivedAt)) / 1000);
             liveOverride = { seq: liveSeq, elapsedSec: live.positionSec + Math.min(ageSec, 3) };
@@ -1428,7 +1473,7 @@ router.get('/now-playing-audio', (req, res) => {
   if (!liveOverride && (!np || !np.sequence_name)) {
     return res.json({ playing: false, ...visualConfig });
   }
-  const seq = liveOverride ? liveOverride.seq : getSequenceByName(np.sequence_name);
+  const seq = liveOverride ? liveOverride.seq : songNamed(np.sequence_name);
   if (!seq || !seq.media_name) {
     // No audio for this sequence: still send its name, artist and cover so
     // the phone player shows the right song instead of the last one's art
@@ -1442,8 +1487,8 @@ router.get('/now-playing-audio', (req, res) => {
     let nextStreamUrl = null;
     let nextSong = null;
     try {
-      const nextName = getNextUp(cfg, silentName);
-      const nextSeq = nextName ? getSequenceByName(nextName) : null;
+      const nextName = nextAfter(silentName);
+      const nextSeq = nextName ? songNamed(nextName) : null;
       if (nextSeq && nextSeq.media_name && nextSeq.name !== silentName) {
         nextScheduled = nextSeq.name;
         nextStreamUrl = `/api/audio-stream/${encodeURIComponent(nextSeq.name)}${audioVersionParam(nextSeq.name)}`;
@@ -1485,8 +1530,8 @@ router.get('/now-playing-audio', (req, res) => {
   let nextStreamUrl = null;
   let nextSong = null;
   try {
-    const nextName = getNextUp(cfg, npSequenceName);
-    const nextSeq = nextName ? getSequenceByName(nextName) : null;
+    const nextName = nextAfter(npSequenceName);
+    const nextSeq = nextName ? songNamed(nextName) : null;
     if (nextSeq && nextSeq.media_name && nextSeq.name !== seq.name) {
       nextScheduled = nextSeq.name;
       nextStreamUrl = `/api/audio-stream/${encodeURIComponent(nextSeq.name)}${audioVersionParam(nextSeq.name)}`;
@@ -1558,7 +1603,7 @@ router.get('/now-playing-audio', (req, res) => {
     languages: (() => {
       try {
         const audioCache = require('../lib/audio-cache');
-        return audioCache.getLanguagesForSequence(seq.name);
+        return hot('langs:' + seq.name, () => audioCache.getLanguagesForSequence(seq.name), 1000);
       } catch (_) { return []; }
     })(),
     // Relay URL — try this first for live sync. Falls back to streamUrl if relay

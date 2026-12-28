@@ -390,6 +390,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'audio_enabled',
     'audio_gate_enabled',
     'audio_gate_radius_miles',
+    'max_listeners',
     'audio_sync_offset_ms',
     'audio_daemon_port',
     'viewer_source_obfuscate',
@@ -464,6 +465,7 @@ router.put('/config', requireAdmin, (req, res) => {
   require('../lib/visitor-messages').sanitizeSettings(updates);
   require('../lib/show-buttons').sanitizeSettings(updates);
   require('../lib/custom-triggers').sanitizeSettings(updates);
+  if ('max_listeners' in updates) updates.max_listeners = Math.min(100000, Math.max(0, Math.floor(Number(updates.max_listeners)) || 0));
   if ('lyrics_enabled' in updates) updates.lyrics_enabled = updates.lyrics_enabled ? 1 : 0;
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)

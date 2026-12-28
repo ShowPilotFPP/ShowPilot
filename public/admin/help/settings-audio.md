@@ -32,6 +32,12 @@ How far listeners can move the timing slider, in milliseconds. Negative values p
 
 Adds a hint in the timing sheet: play the show on a second phone's speaker and adjust until the two sound together. For step-by-step help right on the viewer page, add the **Audio Sync Help** block to your template in the Visual Designer.
 
+## Most phones listening at once
+
+Sets how many phones can listen at the same time. **0** means no limit, which is the default.
+
+Every server has a point where too many phones slow it down for everyone. With a limit, the people already listening are protected. New listeners see "Lots of people are listening right now" and the music starts by itself as soon as there's room. A phone that was listening in the last 2 minutes always gets back in, so a locked screen or a lost signal doesn't cost anyone their place. Signed-in admins aren't counted or turned away.
+
 ## Audio distance gate
 
 Only lets people listen if they're near your show. Recommended if you play licensed or copyrighted music without streaming rights. You can leave it off for original music, or music you have rights to stream.

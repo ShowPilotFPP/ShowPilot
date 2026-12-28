@@ -2221,7 +2221,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.2</span>
+        <span class="app-version">v0.33.291-beta.3</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -4408,6 +4408,20 @@
                      style="max-width: 120px;" />
               <span class="muted" style="font-size: 0.8rem;">— typically smaller than the interaction radius</span>
             </div>
+            </div>
+
+            <h3 style="margin-top: 1.5rem;">Most phones listening at once</h3>
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
+              Keeps a busy night smooth for the people already listening. When it's full, new listeners see
+              "Lots of people are listening right now" and the music starts by itself as soon as there's room.
+              Leave it at 0 for no limit.
+            </p>
+            <div class="row" style="gap: 0.5rem; align-items: center;">
+              <label for="cfg_max_listeners" style="margin: 0;">Phones:</label>
+              <input type="number" id="cfg_max_listeners" step="1" min="0" max="100000"
+                     onchange="saveSetting('max_listeners', Math.max(0, parseInt(this.value) || 0))"
+                     style="max-width: 120px;" />
+              <span class="muted" style="font-size: 0.8rem;">0 = no limit</span>
             </div>
 
             <h3 style="margin-top: 1.5rem;">Audio sync offset</h3>
@@ -7536,6 +7550,7 @@
       setChk('cfg_audio_gate_enabled', c.audio_gate_enabled);
       setVal('cfg_audio_gate_radius_miles', spToUnits(c.audio_gate_radius_miles || 0.5));
       setVal('cfg_audio_sync_offset_ms', c.audio_sync_offset_ms || 0);
+      setVal('cfg_max_listeners', c.max_listeners || 0);
       setVal('cfg_audio_daemon_port', c.audio_daemon_port || 8090);
       setChk('cfg_viewer_source_obfuscate', c.viewer_source_obfuscate);
       setChk('cfg_debug_overlay_enabled', c.debug_overlay_enabled);

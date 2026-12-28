@@ -459,6 +459,13 @@ const STEPS = [
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
 
+  { doc: 'typing "150" in the settings box "max_listeners" saves it   (the settings page must be open)',
+    re: new RegExp(`^typing ${q} in the settings box ${q} saves it$`, 'i'),
+    fn: async (ctx, val, key) => {
+      await pageOf(ctx, 'admin').evaluate(([k, v]) => { const el = document.getElementById('cfg_' + k); el.value = v; el.dispatchEvent(new Event('change')); }, [key, val]);
+      await eventually(async () => { const c = await adminOk(ctx, 'GET', '/config'); assert(String(c[key]) === val, `${key} is ${c[key]}`); });
+    } },
+
   // ===== Viewer problems (master.19) =====
   { doc: 'phone 1 on Android Firefox reports "audio-stopped" during "A"   (what rf-compat.js sends when the phone stops the audio)',
     re: new RegExp(`^phone (\\w+) on (Android Firefox|iPhone Safari|the iOS app) reports ${q} during ${q}$`, 'i'),
@@ -522,6 +529,13 @@ const STEPS = [
   { doc: 'phone 1 opens the player and gets no sound   (no browser)',
     re: /^phone (\w+) opens the player and gets no sound$/i,
     fn: async (ctx, phone) => { await http(ctx, 'GET', '/api/now-playing-audio', { cookie: phoneCookie(ctx, phone) }); } },
+  { doc: 'phone 1 asks for the music and gets it | is told it\'s full   (no browser)',
+    re: /^phone (\w+) asks for the music and (gets it|is told it's full)$/i,
+    fn: async (ctx, phone, what) => {
+      const r = await fetch(ctx.sp.base + '/api/now-playing-audio', { headers: { cookie: phoneCookie(ctx, phone) } }).then(x => x.json());
+      const full = what !== 'gets it';
+      assert(!!r.listenersFull === full && r.playing === !full && !!r.streamUrl === !full, JSON.stringify(r).slice(0, 200));
+    } },
   { doc: 'the show player plays "A" with a real tone   (30 seconds a browser can really play)',
     re: new RegExp(`^the show player plays ${q} with a real tone$`, 'i'),
     fn: async (ctx, name) => {
@@ -2449,6 +2463,12 @@ const STEPS = [
       await p.click('#of-listen-btn');
       await p.waitForTimeout(2500);
     } },
+  { doc: 'phone 1\'s player says "Title"   (the title line)',
+    re: new RegExp(`^phone (\\w+)'s player says ${q}$`, 'i'),
+    fn: async (ctx, phone, title) => eventually(async () => {
+      const got = await pageOf(ctx, 'phone ' + phone).evaluate(() => document.getElementById('of-listen-title').textContent);
+      assert(got === title, `the player's title is "${got}"`);
+    }, { timeout: 15000 }) },
   { doc: 'phone 1\'s player shows "Title" with the cover of "A" | with the no-cover picture',
     re: new RegExp(`^phone (\\w+)'s player shows ${q} with (?:the cover of ${q}|the no-cover picture)$`, 'i'),
     fn: async (ctx, phone, title, coverOf) => eventually(async () => {

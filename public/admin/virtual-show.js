@@ -195,7 +195,11 @@
   const WORDS = { ready: 'Ready', waiting: 'Waiting', none: '', old: 'Needs adding again (the layout changed)', error: '' };
   // Sequences uploaded from the owner's computer (beta.20): matched to songs
   // by name on the server, sent in 8 MB pieces, picked up where they stopped.
-  let upText = '', upBusy = false;
+  // Each file gets a row that stays until the owner clears it (beta.22: with
+  // 14 files the page said "uploaded" once at the end and the songs were added
+  // out of sight, so it looked like nothing happened): uploading %, then the
+  // song's own state (waiting, adding %, ready) as the server reports it.
+  let ups = [], upBusy = false;   // [{ file, song, songId, pct, err, sent }]
   const CHUNK = 8 * 1024 * 1024;
   async function putPiece(id, at, blob) {
     try {
@@ -203,41 +207,76 @@
       return { status: r.status, ok: r.ok, data: await r.json().catch(() => null) };
     } catch (_) { return { status: 0, ok: false, data: null }; }
   }
+  function upRow(u) {
+    const q = u.songId && data && data.songs.find((x) => x.id === u.songId);
+    let text, kind = '';
+    if (u.err) { text = u.err; kind = 'bad'; }
+    else if (!u.sent) text = u.pct === null ? 'Waiting to upload' : `Uploading ${u.pct}%`;
+    else if (!q) text = 'Uploaded';
+    else if (q.state === 'working') text = `Adding to the virtual show ${(data.job && data.job.pct) || 0}%`;
+    else if (q.state === 'waiting') text = 'Uploaded, waiting its turn to be added';
+    else if (q.state === 'error') { text = q.error || 'Adding it didn’t work.'; kind = 'bad'; }
+    else if (q.state === 'ready' && q.uploaded) { text = 'Ready ✓'; kind = 'ok'; }
+    else text = 'Uploaded, adding it next';
+    return { text, kind, title: q ? q.title : u.song || '' };
+  }
+  function drawUps() {
+    const box = document.getElementById('vsUps'); if (!box) return;
+    box.replaceChildren(...ups.map((u) => { const r = upRow(u); return h('div', { class: 'vs-up' }, h('span', { class: 'vs-up-f', title: u.file }, u.file), h('span', { class: 'sd-help' }, r.title ? '→ ' + r.title : ''), h('span', { class: 'vs-up-s' + (r.kind ? ' vs-up-' + r.kind : '') }, r.text)); }));
+    const head = document.getElementById('vsUpsHead');
+    if (head) {
+      const done = ups.filter((u) => upRow(u).kind).length, bad = ups.filter((u) => upRow(u).kind === 'bad').length;
+      head.textContent = ups.length ? `${done} of ${ups.length} done${bad ? `, ${bad} with a problem` : ''}` : '';
+    }
+  }
   async function uploadFiles(list) {
     if (upBusy) return;
-    const all = [...list], files = all.filter((f) => /\.fseq$/i.test(f.name)), skipped = all.length - files.length;
+    const all = [...list], files = all.filter((f) => /\.fseq$/i.test(f.name));
     if (!files.length) return note('Choose .fseq files: the ones xLights renders into your show folder.', true);
-    upBusy = true; render(true);
-    const bad = []; let ok = 0;
+    upBusy = true;
+    ups = files.map((f) => ({ file: f.name, song: '', songId: 0, pct: null, err: '', sent: false }));
+    for (const f of all.filter((x) => !/\.fseq$/i.test(x.name))) ups.push({ file: f.name, err: 'Not a .fseq file, skipped.', pct: 0, sent: false });
+    render(true);
     for (const [i, f] of files.entries()) {
-      const say = (t) => { upText = `Uploading ${files.length > 1 ? `${i + 1} of ${files.length}: ` : ''}${f.name}… ${t}`; const e = document.getElementById('vsUp'); if (e) e.textContent = upText; };
-      say('0%');
+      const u = ups[i];
+      u.pct = 0; drawUps();
       const s = await call('POST', '/upload', { name: f.name, size: f.size });
-      if (s.error) { bad.push(s.error); continue; }
-      let at = s.data.at, failed = '';
+      if (s.error) { u.err = s.error; drawUps(); continue; }
+      u.song = s.data.song; u.songId = s.data.songId;
+      let at = s.data.at;
       while (at < f.size) {
         let r = null;
         for (let n = 0; n < 5; n++) { r = await putPiece(s.data.id, at, f.slice(at, Math.min(f.size, at + CHUNK))); if (r.status && r.status !== 502 && r.status !== 503 && r.status !== 504) break; await new Promise((ok2) => setTimeout(ok2, 1500 * (n + 1))); }
         if (r.status === 409 && r.data && typeof r.data.at === 'number') { at = r.data.at; continue; }
-        if (!r.ok) { failed = (r.data && r.data.error) || 'The upload stopped. Try again: it picks up where it stopped.'; break; }
-        at = r.data.at; say(Math.floor(at / f.size * 100) + '%');
+        if (!r.ok) { u.err = (r.data && r.data.error) || 'The upload stopped. Try again: it picks up where it stopped.'; break; }
+        at = r.data.at; u.pct = Math.floor(at / f.size * 100); drawUps();
       }
-      if (failed) { bad.push(`${f.name}: ${failed}`); continue; }
+      if (u.err) { drawUps(); continue; }
       const d = await call('POST', `/upload/${s.data.id}/done`);
-      if (d.error) bad.push(d.error); else { ok++; data = d.data; }
+      if (d.error) u.err = d.error; else { u.sent = true; data = d.data; }
+      drawUps();
     }
-    upBusy = false; upText = '';
-    note([ok ? `${ok === 1 ? 'One sequence' : ok + ' sequences'} uploaded. ${ok === 1 ? 'It’s' : 'They’re'} being added now.` : '', ...bad, skipped ? `${skipped === 1 ? 'One file was' : skipped + ' files were'} skipped: not a .fseq file.` : ''].filter(Boolean).join(' '), !!bad.length);
+    upBusy = false;
+    refresh();   // keeps the rows up to date while the songs are added
     render(true);
+  }
+  // A picture (photo of the house, background): say what's happening (beta.22).
+  async function upPicture(path, f, what) {
+    note(`Uploading ${what.toLowerCase()} (${(f.size / 1e6).toFixed(1)} MB)…`);
+    if (await act('POST', path, null, f)) note(`${what} is in. The preview shows it now.`);
   }
   function uploadPart() {
     const pick = h('input', { type: 'file', multiple: true, accept: '.fseq', style: 'display:none', onchange: (e) => { const f = [...e.target.files]; e.target.value = ''; uploadFiles(f); } });
     const drop = (e) => { e.preventDefault(); e.currentTarget.classList.remove('vs-over'); if (e.type === 'drop' && e.dataTransfer) uploadFiles(e.dataTransfer.files); };
-    return h('div', { class: 'vs-drop', ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('vs-over'); }, ondragleave: drop, ondrop: drop }, pick,
+    const box = h('div', { class: 'vs-drop', ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('vs-over'); }, ondragleave: drop, ondrop: drop }, pick,
       h('div', {}, 'Faster: drop sequences (.fseq) from your xLights show folder here'),
       h('div', { class: 'vs-line' }, btn(upBusy ? 'Uploading…' : 'Choose files…', () => pick.click(), 'secondary', { disabled: upBusy || !data.layout || !!data.layoutNews })),
       help('They’re full files, so no props go missing, and they go as fast as your network. Each is matched to a song by its name. Big files go up in pieces and pick up where they stopped.'),
-      h('div', { id: 'vsUp', class: 'sd-help', role: 'status' }, upText));
+      ups.length ? h('div', { class: 'vs-ups-wrap' },
+        h('div', { class: 'vs-line', style: 'justify-content:space-between;margin:.3rem 0' }, h('b', { id: 'vsUpsHead', role: 'status' }), upBusy ? null : btn('Clear the list', () => { ups = []; render(true); })),
+        h('div', { id: 'vsUps', class: 'vs-ups' })) : null);
+    setTimeout(drawUps, 0);
+    return box;
   }
   // A song's place in the list: ready, missing (ready, but some props have no
   // lights), old (out of date), none (not added yet, or on its way), error.
@@ -360,7 +399,7 @@
     const put = (o) => set({ model: o });
     const pickFile = h('input', { type: 'file', multiple: true, accept: window.SPVirtualModel.ACCEPT, style: 'display:none', id: 'vsModelFile', onchange: (e) => { chosen(e.target.files); e.target.value = ''; } });
     const drop = (e) => { e.preventDefault(); e.currentTarget.classList.remove('vs-over'); if (e.type === 'drop') chosen(e.dataTransfer.files); };
-    const photoFile = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) act('POST', '/photo', null, f); } });
+    const photoFile = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) upPicture('/photo', f, 'Your photo'); } });
     const kids = [row('House', null, select('House', show, [['yard', 'A plain house'], ['model', 'My 3D model'], ['photo', 'My photo'], ['none', 'No house']], (v) => { set(v === 'none' ? { scene: 'yard', house: false } : v === 'yard' ? { scene: 'yard', house: true } : { scene: v }); render(true); }))];
     if (show === 'model') {
       if (choice) kids.push(h('div', { class: 'vs-drop' }, h('div', {}, `There are ${choice.models.length} 3D models in there. Which one is your house?`),
@@ -391,7 +430,7 @@
     if (show === 'photo') kids.push(help('Use the same picture as your xLights background, then line it up with the props.'), h('div', { class: 'vs-line' }, photoFile, btn(p.rev ? 'Change photo…' : 'Choose photo…', () => photoFile.click()), p.rev ? btn('Remove', () => act('DELETE', '/photo')) : null),
       p.rev ? h('div', { class: 'vs-grid' }, slide('Size', p.scale, 0.3, 2.5, 0.01, (v) => set({ photo: { scale: v } })), slide('Left and right', p.x, -0.6, 0.6, 0.005, (v) => set({ photo: { x: v } })), slide('Up and down', p.y, -0.6, 0.6, 0.005, (v) => set({ photo: { y: v } })), slide('Brightness', p.dim, 0.05, 1, 0.01, (v) => set({ photo: { dim: v } }))) : null);
     else {
-      const b = s.backdrop, file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) act('POST', '/backdrop', null, f); } });
+      const b = s.backdrop, file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; if (f) upPicture('/backdrop', f, 'Your background picture'); } });
       kids.push(row('Ground', null, select('Ground', s.ground, [['plain', 'Plain'], ['snow', 'Snow'], ['grass', 'Grass']], (v) => set({ ground: v }))),
         row('Background', null, select('Background', s.back, [['plain', 'Starry sky'], ['woods', 'Moon and pine trees'], ['picture', 'My picture']], (v) => { set({ back: v }); render(true); })));
       if (s.back === 'picture') kids.push(help('A wide picture works best, with the horizon along its bottom edge.'), h('div', { class: 'vs-line' }, file, btn(b.rev ? 'Change picture…' : 'Choose picture…', () => file.click()), b.rev ? btn('Remove', () => act('DELETE', '/backdrop')) : null),
@@ -455,7 +494,7 @@
 #vsRoot .vs-line{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}#vsRoot .vs-line input[type=search]{flex:1;min-width:9rem;width:auto}
 #vsRoot .vs-check{display:flex;gap:.6rem;align-items:flex-start;padding:.4rem 0;margin:0;cursor:pointer;color:var(--text)}#vsRoot .vs-check input{width:auto;margin-top:.25rem;flex:none}
 #vsRoot .vs-props{max-height:22rem;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--bg-input)}#vsRoot .vs-prop{display:grid;grid-template-columns:1.2rem minmax(0,1fr) auto 4.5rem;gap:.7rem;align-items:center;padding:.4rem .7rem;border-bottom:1px solid var(--border);margin:0;cursor:pointer;color:var(--text)}#vsRoot .vs-prop:last-child{border-bottom:0}#vsRoot .vs-prop:hover{background:var(--bg-tertiary)}#vsRoot .vs-prop input{width:auto;margin:0}#vsRoot .vs-pn{min-width:0}#vsRoot .vs-pn>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}#vsRoot .vs-pn small{color:var(--text-dim,var(--text-muted));font-size:.75rem}#vsRoot .vs-pc{text-align:right;color:var(--text-muted);font-size:.82rem;font-variant-numeric:tabular-nums}#vsRoot .vs-tag{font-size:.75rem;padding:.1rem .45rem;border-radius:6px;border:1px solid rgba(59,130,246,.45);background:rgba(59,130,246,.14);color:#93c5fd;white-space:nowrap}#vsRoot .vs-tag-bad{border-color:var(--status-danger);background:var(--status-danger-soft);color:var(--text)}#vsRoot .vs-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}#vsRoot .vs-chip{height:2rem;min-height:0;padding:0 .75rem;margin:0;border-radius:999px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);font-size:.82rem;box-shadow:none;cursor:pointer}#vsRoot .vs-chip[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}#vsRoot .vs-chip.vs-c-warn:not([aria-pressed=true]){border-color:var(--status-warning);color:var(--text)}#vsRoot .vs-chip.vs-c-bad:not([aria-pressed=true]){border-color:var(--status-danger);color:var(--text)}#vsRoot summary{cursor:pointer;padding:.4rem 0}
-#vsRoot .vs-songs{max-height:28rem;overflow:auto;border:1px solid var(--border);border-radius:8px}#vsRoot .vs-song{padding:.55rem .8rem;border-bottom:1px solid var(--border)}#vsRoot .vs-song:last-child{border-bottom:0}#vsRoot .vs-song-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.7rem;align-items:center}#vsRoot .vs-st{min-width:0}#vsRoot .vs-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#vsRoot .vs-acts{display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:nowrap}#vsRoot .vs-acts button{white-space:nowrap}#vsRoot .vs-acts button{margin:0}#vsRoot .vs-pill{font-size:.75rem;padding:.12rem .55rem;border-radius:999px;border:1px solid var(--border);color:var(--text-muted);white-space:nowrap}#vsRoot .vs-pill-ok{border-color:var(--status-success);color:var(--status-success);background:var(--status-success-soft)}#vsRoot .vs-pill-warn{border-color:var(--status-warning);color:var(--status-warning);background:var(--status-warning-soft)}#vsRoot .vs-pill-bad{border-color:var(--status-danger);color:var(--status-danger);background:var(--status-danger-soft)}#vsRoot .vs-pill-info{border-color:#3b82f6;color:#93c5fd;background:rgba(59,130,246,.14)}#vsRoot .vs-bar{height:5px;border-radius:3px;background:var(--bg-tertiary);margin-top:.4rem;overflow:hidden}#vsRoot .vs-bar>div{height:100%;background:#3b82f6}#vsRoot .vs-note-warn{color:var(--status-warning);font-size:.85rem;margin-top:.3rem}#vsRoot .vs-missing{margin-top:.4rem;padding:.45rem .65rem;border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;font-size:.85rem;color:var(--text)}#vsRoot .vs-link{display:inline;height:auto;min-height:0;padding:0;margin:0;border:0;background:none;box-shadow:none;color:var(--text);text-decoration:underline;cursor:pointer;font:inherit}#vsRoot .vs-flex{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;justify-content:space-between}#vsRoot .vs-flex>div{flex:1 1 16rem}#vsRoot .vs-flex button{margin:0}#vsRoot .vs-num{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);flex:none}#vsRoot .vs-num button{width:1.6rem;height:2rem;min-height:0;padding:0;margin:0;border:0;background:none;box-shadow:none;color:var(--text-muted);cursor:pointer}#vsRoot .vs-num button:hover{color:var(--text)}#vsRoot .vs-num input[type=number]{width:4.2rem!important;border:0!important;background:none!important;text-align:center;padding:0!important;height:2rem;border-radius:0!important;-moz-appearance:textfield}#vsRoot .vs-num input::-webkit-inner-spin-button,#vsRoot .vs-num input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}#vsRoot .vs-num small{padding-right:.45rem;color:var(--text-muted)}#vsRoot .vs-sl input[type=range]{flex:1;min-width:0}
+#vsRoot .vs-songs{max-height:28rem;overflow:auto;border:1px solid var(--border);border-radius:8px}#vsRoot .vs-song{padding:.55rem .8rem;border-bottom:1px solid var(--border)}#vsRoot .vs-song:last-child{border-bottom:0}#vsRoot .vs-song-top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.7rem;align-items:center}#vsRoot .vs-st{min-width:0}#vsRoot .vs-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#vsRoot .vs-acts{display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:nowrap}#vsRoot .vs-acts button{white-space:nowrap}#vsRoot .vs-acts button{margin:0}#vsRoot .vs-pill{font-size:.75rem;padding:.12rem .55rem;border-radius:999px;border:1px solid var(--border);color:var(--text-muted);white-space:nowrap}#vsRoot .vs-pill-ok{border-color:var(--status-success);color:var(--status-success);background:var(--status-success-soft)}#vsRoot .vs-pill-warn{border-color:var(--status-warning);color:var(--status-warning);background:var(--status-warning-soft)}#vsRoot .vs-pill-bad{border-color:var(--status-danger);color:var(--status-danger);background:var(--status-danger-soft)}#vsRoot .vs-pill-info{border-color:#3b82f6;color:#93c5fd;background:rgba(59,130,246,.14)}#vsRoot .vs-bar{height:5px;border-radius:3px;background:var(--bg-tertiary);margin-top:.4rem;overflow:hidden}#vsRoot .vs-bar>div{height:100%;background:#3b82f6}#vsRoot .vs-note-warn{color:var(--status-warning);font-size:.85rem;margin-top:.3rem}#vsRoot .vs-missing{margin-top:.4rem;padding:.45rem .65rem;border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;font-size:.85rem;color:var(--text)}#vsRoot .vs-link{display:inline;height:auto;min-height:0;padding:0;margin:0;border:0;background:none;box-shadow:none;color:var(--text);text-decoration:underline;cursor:pointer;font:inherit}#vsRoot .vs-flex{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;justify-content:space-between}#vsRoot .vs-flex>div{flex:1 1 16rem}#vsRoot .vs-flex button{margin:0}#vsRoot .vs-ups-wrap{text-align:left;margin-top:.5rem}#vsRoot .vs-ups{max-height:16rem;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--bg-input)}#vsRoot .vs-up{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:.6rem;align-items:center;padding:.35rem .6rem;border-bottom:1px solid var(--border);font-size:.85rem}#vsRoot .vs-up:last-child{border-bottom:0}#vsRoot .vs-up-f{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#vsRoot .vs-up-s{white-space:nowrap;color:var(--text-muted)}#vsRoot .vs-up-ok{color:var(--status-success)}#vsRoot .vs-up-bad{color:var(--status-danger);white-space:normal}#vsRoot .vs-num{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);flex:none}#vsRoot .vs-num button{width:1.6rem;height:2rem;min-height:0;padding:0;margin:0;border:0;background:none;box-shadow:none;color:var(--text-muted);cursor:pointer}#vsRoot .vs-num button:hover{color:var(--text)}#vsRoot .vs-num input[type=number]{width:4.2rem!important;border:0!important;background:none!important;text-align:center;padding:0!important;height:2rem;border-radius:0!important;-moz-appearance:textfield}#vsRoot .vs-num input::-webkit-inner-spin-button,#vsRoot .vs-num input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}#vsRoot .vs-num small{padding-right:.45rem;color:var(--text-muted)}#vsRoot .vs-sl input[type=range]{flex:1;min-width:0}
 #vsRoot .vs-bad{color:var(--status-danger);font-size:.88rem}#vsRoot .vs-warn{border:1px solid var(--status-warning);background:var(--status-warning-soft);border-radius:8px;padding:.6rem .8rem;font-size:.88rem;margin:.4rem 0}
 #vsRoot .vs-sub{font-weight:600;margin-top:1rem}#vsRoot .vs-line select{width:auto;flex:1;min-width:10rem}#vsRoot .vs-drop{border:2px dashed var(--border);border-radius:10px;padding:1rem;margin:.6rem 0;text-align:center}#vsRoot .vs-drop.vs-over{border-color:var(--accent);background:var(--accent-soft)}#vsRoot .vs-drop .vs-line{justify-content:center}
 #vsRoot .vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.5rem 1.2rem;margin:.6rem 0}#vsRoot .vs-f{display:block;margin:0;color:var(--text);font-size:.88rem}#vsRoot .vs-f>span:first-child{display:block;color:var(--text-muted)}#vsRoot .vs-sl{display:flex;gap:.6rem;align-items:center}#vsRoot .vs-row>.vs-name:last-child{flex:0 0 min(13rem,50%)}#vsRoot .vs-sl input[type=number]{background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.45rem .6rem;font:inherit}#vsRoot .vs-sl input{flex:1;width:auto;min-width:0}#vsRoot .vs-sl output{min-width:3rem;text-align:right;font-variant-numeric:tabular-nums}

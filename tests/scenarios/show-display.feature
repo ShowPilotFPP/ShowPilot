@@ -58,13 +58,16 @@ Scenario: Between shows it counts down to the next show
 Scenario: The owner sets it up on the Show Display settings page
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   When the admin opens the Show Display page
-  Then the admin sees "Display address"
-  And the admin sees "Live pop-ups"
-  And the admin sees "Panels take turns"
-  And the admin sees "The show display is off, so this address shows a note"
+  Then the admin sees "Address for this screen"
+  And the admin sees "Take turns, one at a time"
+  And the admin sees "Pause"
+  When the admin opens the show display's Settings tab
+  Then the admin sees "Live pop-ups"
+  And the admin sees "QR code and web address"
+  And the admin sees "The show display is off, so its addresses show a note"
   When the admin ticks "Show display on"
   Then the show display is on now
-  And the admin does not see "The show display is off, so this address shows a note"
+  And the admin does not see "The show display is off, so its addresses show a note"
 
 Scenario: Photo of everything at once
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -123,7 +126,7 @@ Scenario: The owner starts a layout of their own on the settings page
   And the admin picks the show display design "code"
   Then the admin sees "Start again from the example"
   And the admin sees "{LIVE_BOARD}"
-  And the admin does not see "Panels take turns"
+  And the admin does not see "Take turns, one at a time"
 
 Scenario: A show player command switches the display between a layout and the built-in panels
   Given the show has songs "Alpha", "Bravo" and "Charlie"
@@ -151,6 +154,7 @@ Scenario: Show times differ by day: the countdown and the hours follow the next 
 Scenario: The owner sets show times for each day and a special date
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   When the admin opens the Show Display page
+  And the admin opens the show display's Settings tab
   Then the admin sees "Show times"
   And the admin sees "Same times every day"
   When the admin clicks "+ Add a date"
@@ -209,7 +213,7 @@ Scenario: More screens share the address, each with its own key and layout
 Scenario: The owner adds a screen on the settings page
   Given the show display is on
   When the admin opens the Show Display page
-  Then the admin sees "More screens"
+  Then the admin sees "+ Add screen"
   Then the admin adds a screen on the Show Display page and it gets its own link
 
 Scenario: Live lyrics on the screen follow the show
@@ -308,13 +312,28 @@ Scenario: A layout is saved to a file and loaded back as a new layout
   When the admin loads the layout file "Test 2026-12-20 2100.html"
   Then the show display has a layout "Test" with the HTML "<h2 class='t'>{NOW_PLAYING}</h2>" and the CSS ".sp-custom h2 { font-size: 90px; margin: 120px; }"
 
+Scenario: A layout in use can't be deleted, the CSS saves on its own, and a too-long layout is refused, not cut off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show display is on without a key
+  And the show display uses its own layout "<h2 class='t'>{NOW_PLAYING}</h2>"
+  When the admin opens the Show Display page
+  And the admin opens the show display's Layout editor
+  Then the layout can't be deleted, because the main screen shows it
+  And the admin saves the CSS to a file, and it holds ".sp-custom h2"
+  When the admin types 260000 characters of HTML into the layout, and it isn't saved: the editor and the server say why
+
 Scenario: A layout file is loaded while the display uses the built-in panels
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   And the show display is on without a key
   When the admin opens the Show Display page
   And the admin opens the show display's Layout editor
   And the admin loads the layout file "Porch.html" holding "<p>{CLOCK}</p>"
+  Then the show display uses the built-in panels
+  When the admin shows the layout on the main screen
   Then the show display uses the layout "Porch"
+  When the admin loads the layout file "Porch.html" holding "<p>{SHOW_NAME}</p>"
+  Then the show display uses the layout "Porch"
+  And the show display has 1 layout
 
 Scenario: Sections parts are moved by dragging their handle, or with the arrow keys
   Given the show display is on
@@ -365,3 +384,85 @@ Scenario: The owner can let a kiosk page show the display in a frame, and only t
   And the display page may be framed by "http://localhost:PORT" only
   And a page on localhost shows the display in a frame
   And the viewer page still may not be framed by other sites
+
+Scenario: A layout can show a part only while the request queue is empty, or only while it has songs
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Jukebox
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  And the show display uses its own layout "<h2 data-sp-when='queue-empty'>Pick the next song</h2><h2 data-sp-when='queue-populated'>Songs waiting: {QUEUE_SIZE}</h2>"
+  When the screen opens the show display
+  Then the screen shows "Pick the next song"
+  And the screen does not show "Songs waiting"
+  When phone 1 requests "Charlie"
+  Then the screen shows "Songs waiting: 1"
+  And the screen does not show "Pick the next song"
+
+Scenario: Text marked to fit grows or shrinks to fill its box
+  Given the show has songs "Alpha", "Bravo" and "A song with a much much longer name than the others"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  And the show display uses its own layout "<div style='width:600px;height:200px' data-sp-fit-text data-sp-fit-min='10' data-sp-fit-max='300'>{NOW_PLAYING}</div>"
+  When the screen opens the show display
+  Then the screen's fitted text fits its box, at 100 px or more
+  When the show player plays "A song with a much much longer name than the others"
+  Then the screen's fitted text got smaller
+
+Scenario: The QR code and the address on the screen can point somewhere else
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  And the show display uses its own layout "<p>Visit {VIEWER_LINK}</p>{QR_CODE}"
+  And the show display's QR code goes to "example.org/lights" and the address says "example.org/lights"
+  When the screen opens the show display
+  Then the screen shows "Visit example.org/lights"
+  And the QR code is saved as "https://example.org/lights", and the screen's QR code goes there
+
+Scenario: When ShowPilot can't be reached the screen says so instead of showing old numbers
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  When the screen opens the show display
+  Then the screen shows "Alpha"
+  When the screen loses ShowPilot
+  Then the screen still shows its last picture with "Reconnecting…" on top
+  And after a minute the screen says "We’ll be right back." with the QR code, not old numbers
+  When the screen gets ShowPilot back
+  Then the screen is back to normal
+
+Scenario: The page around a framed display can hear how it's doing
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show display is on without a key
+  When the admin opens the Show Display page
+  And the admin lets "http://localhost:PORT" show the display in a frame
+  And the admin turns on status messages for the framing page
+  Then a page on localhost frames the display and hears "initialized", "connected" and nothing with a key
+
+Scenario: In the last minute the countdown says the seconds in words
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Off
+  And the show display is on without a key
+  And the show display has a show every night starting in under a minute
+  When the screen opens the show display
+  Then the screen shows "The show starts in"
+  And the countdown says "N seconds", not "0:N"
+
+Scenario: With "During show times" a sequence before the show still gets the countdown, and the show player can change it
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player plays "Alpha"
+  And the show display is on without a key
+  And the show display has a show only tomorrow, from "17:30" to "22:00"
+  And the show display counts the show as on "During show times"
+  When the screen opens the show display
+  Then the screen shows "The show starts in"
+  And the screen does not show "Alpha"
+  When the show player sets the show display mode to "While songs play"
+  Then the screen shows "Alpha"
+  When the show player sets the show display mode to "Always off"
+  Then the screen shows "The show starts in"
+  When the show player turns the show display off
+  Then the screen shows "The show display is off"
+  When the show player turns the show display on
+  Then the screen shows "The show starts in"

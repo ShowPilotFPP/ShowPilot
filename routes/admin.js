@@ -1242,7 +1242,8 @@ function displayOut(req) {
 }
 router.get('/display', requireAdmin, (req, res) => res.json(displayOut(req)));
 router.put('/display', requireAdmin, (req, res) => {
-  require('../lib/show-display').save(req.body || {});
+  try { require('../lib/show-display').save(req.body || {}); }
+  catch (e) { if (e.status === 400) return res.status(400).json({ error: e.message, tooLong: true }); throw e; }
   res.json(displayOut(req));
 });
 router.post('/display/key', requireAdmin, (req, res) => { require('../lib/show-display').makeKey(); res.json(displayOut(req)); });
@@ -1260,7 +1261,7 @@ router.delete('/display/background', requireAdmin, (req, res) => { require('../l
 // For the admin's preview (/display?demo=1 in a frame).
 router.get('/display/demo-qr.svg', requireAdmin, async (req, res) => {
   try {
-    const svg = await QRCode.toString(require('../lib/show-display').publicUrl(req, getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    const svg = await QRCode.toString(require('../lib/show-display').qrTarget(req, getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
   } catch (e) { res.status(500).end(); }
 });

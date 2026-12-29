@@ -1716,6 +1716,43 @@ router.post('/display-layout', (req, res) => {
 });
 
 // ============================================================
+// Show display on/off and when the show counts as on, by command (beta.22)
+// GET  /api/plugin/display-state  -> { enabled, onWhen, onWhenChoices }
+// POST /api/plugin/display-state {enabled?: bool, onWhen?: 'playing'|'times'|'on'|'off'}
+// Used by the FPP plugin's "ShowPilot - Show Display On/Off" and "ShowPilot -
+// Set Show Display Mode" commands. Words FPP users type are accepted too:
+// "While songs play", "During show times", "Always on", "Always off".
+// ============================================================
+const ON_WHEN_WORDS = { 'while songs play': 'playing', 'during show times': 'times', 'show times': 'times', 'always on': 'on', 'always off': 'off' };
+router.get('/display-state', (req, res) => {
+  const sd = require('../lib/show-display');
+  const s = sd.settings();
+  res.json({ enabled: s.enabled ? 1 : 0, onWhen: s.onWhen || 'playing', onWhenChoices: ['While songs play', 'During show times', 'Always on', 'Always off'] });
+});
+router.post('/display-state', (req, res) => {
+  const sd = require('../lib/show-display');
+  const b = req.body || {};
+  const put = {};
+  if (b.enabled !== undefined) {
+    const v = String(b.enabled).trim().toLowerCase();
+    if (!['1', '0', 'true', 'false', 'on', 'off', 'yes', 'no'].includes(v)) return res.status(400).json({ error: 'enabled must be on or off' });
+    put.enabled = ['1', 'true', 'on', 'yes'].includes(v);
+  }
+  if (b.onWhen !== undefined) {
+    const v = String(b.onWhen).trim().toLowerCase();
+    const w = sd.ON_WHEN.includes(v) ? v : ON_WHEN_WORDS[v];
+    if (!w) return res.status(400).json({ error: 'onWhen must be one of: While songs play, During show times, Always on, Always off' });
+    put.onWhen = w;
+  }
+  if (!Object.keys(put).length) return res.status(400).json({ error: 'nothing to change: send enabled and/or onWhen' });
+  const was = sd.settings();
+  const changed = Object.keys(put).some(k => !!was[k] !== !!put[k] || (k === 'onWhen' && (was.onWhen || 'playing') !== put.onWhen));
+  if (changed) { sd.save(put); console.log('[show-display] ' + JSON.stringify(put) + ' by the show player'); }
+  const s = sd.settings();
+  res.json({ ok: true, enabled: s.enabled ? 1 : 0, onWhen: s.onWhen, changed });
+});
+
+// ============================================================
 // GET /api/plugin/health
 // ============================================================
 router.get('/health', (req, res) => {

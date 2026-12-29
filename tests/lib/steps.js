@@ -1626,7 +1626,9 @@ const STEPS = [
       const p = await openAdmin(ctx, 'virtual show');
       await p.waitForSelector('#vsRoot input[type=file][accept=".fseq"]', { state: 'attached', timeout: 10000 });
       await p.setInputFiles('#vsRoot input[type=file][accept=".fseq"]', { name, mimeType: 'application/octet-stream', buffer: b });
-      await eventually(async () => { const t = await p.innerText('#vsNote'); assert(/uploaded/i.test(t), 'it says: ' + t); }, { timeout: 30000 });
+      // Each file has a row that follows it to the end (beta.22): uploading, adding, ready.
+      await eventually(async () => { const t = await p.innerText('#vsUps'); assert(new RegExp(name.replace('.', '\\.') + '[\\s\\S]*Ready ✓').test(t), 'its row says: ' + t); }, { timeout: 40000 });
+      assert(/1 of 1 done/.test(await p.innerText('#vsUpsHead')), 'the heading: ' + await p.innerText('#vsUpsHead'));
     } },
   { doc: 'the virtual show draws "Garage Matrix" lighter, 3×3, with all its lights', re: new RegExp(`^the virtual show draws ${q} lighter, (\\d)×\\d, with all its lights$`, 'i'),
     fn: async (ctx, name, b) => {
@@ -2020,6 +2022,36 @@ const STEPS = [
       const start = hm(Date.now() - 3600000), end = hm(Date.now() + Number(n) * 3600000 + 60000);
       await adminOk(ctx, 'PUT', '/display', { week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ on: true, start, end })), dates: [] });
     } },
+  { doc: 'the show display has a show every night starting in under a minute   (the next whole minute; waits if that\'s under 20 seconds away)',
+    re: /^the show display has a show every night starting in under a minute$/i,
+    fn: async (ctx) => {
+      while (new Date().getSeconds() > 40) await new Promise(r => setTimeout(r, 1000));
+      const d = new Date(Date.now() + 60000);
+      const start = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      const e = new Date(Date.now() + 3 * 3600000);
+      const end = String(e.getHours()).padStart(2, '0') + ':' + String(e.getMinutes()).padStart(2, '0');
+      await adminOk(ctx, 'PUT', '/display', { offAction: 'countdown', week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ on: true, start, end })), dates: [] });
+    } },
+  { doc: 'the countdown says "N seconds", not "0:N"',
+    re: /^the countdown says "N seconds", not "0:N"$/i,
+    fn: async (ctx) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const c = document.querySelector('[data-countdown]'); return c ? c.textContent : null; });
+      assert(/^\d{1,2} seconds?$/.test(t || ''), `the countdown says ${JSON.stringify(t)}`);
+    }, { timeout: 15000 }) },
+  { doc: 'the show display counts the show as on "While songs play" | "During show times" | "Always on" | "Always off"   (saved)',
+    re: new RegExp(`^the show display counts the show as on ${q}$`, 'i'),
+    fn: async (ctx, w) => { const v = { 'while songs play': 'playing', 'during show times': 'times', 'always on': 'on', 'always off': 'off' }[w.toLowerCase()]; assert(v, 'no such choice'); await adminOk(ctx, 'PUT', '/display', { onWhen: v }); } },
+  { doc: 'the show player sets the show display mode to "Always off"   (the FPP command)',
+    re: new RegExp(`^the show player sets the show display mode to ${q}$`, 'i'),
+    fn: async (ctx, w) => { const r = await ctx.player.call('POST', '/display-state', { onWhen: w }); assert(r && r.ok, JSON.stringify(r)); } },
+  { doc: 'the show player turns the show display off | on   (the FPP command)',
+    re: /^the show player turns the show display (off|on)$/i,
+    fn: async (ctx, w) => {
+      const r = await ctx.player.call('POST', '/display-state', { enabled: w.toLowerCase() });
+      assert(r && r.ok && r.enabled === (w.toLowerCase() === 'on' ? 1 : 0), JSON.stringify(r));
+      const g = await ctx.player.call('GET', '/display-state');
+      assert(g.enabled === r.enabled, JSON.stringify(g));
+    } },
   { doc: 'the show display has a show only tomorrow, from "17:30" to "22:00"   (Show times: every other day off; the test server\'s time zone)',
     re: new RegExp(`^the show display has a show only tomorrow, from ${q} to ${q}$`, 'i'),
     fn: async (ctx, start, end) => {
@@ -2081,6 +2113,7 @@ const STEPS = [
     re: new RegExp(`^the admin drags the ${q} (?:part|panel) (above|below) ${q} in (Sections|Panels)$`, 'i'),
     fn: async (ctx, a, where, b, card) => {
       const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdPanels');
       const row = (t) => p.locator((/panels/i.test(card) ? '#sdPanels' : '#sdSections') + ' .sd-panel', { has: p.locator('b', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
       await row(b).scrollIntoViewIfNeeded(); await row(a).scrollIntoViewIfNeeded();
       const g = await row(a).locator('.sd-grip').boundingBox();
@@ -2240,9 +2273,10 @@ const STEPS = [
     re: new RegExp(`^the ${q} screen gets its own look on the Show Display page, turned for a portrait screen$`, 'i'),
     fn: async (ctx, name) => {
       const p = pageOf(ctx, 'admin');
-      const box = p.locator(`#sdScreens .sd-screen[data-screen="${name}"]`);
-      await box.locator(`select[aria-label="Look for ${name}"]`).selectOption('own');
-      await p.locator(`#sdScreens select[aria-label="Screen shape for ${name}"]`).selectOption('portrait');
+      await sdTab(p, '#sdScrBar');
+      await p.locator('#sdScreenPick').selectOption({ label: name });
+      await p.locator(`#sdLook select[aria-label="Look for ${name}"]`).selectOption('own');
+      await p.locator(`#sdScrBar [aria-label="Screen shape for ${name}"] [data-shape="portrait"]`).click();
       await p.waitForTimeout(1500);
     } },
   { doc: 'the "Garage" screen is portrait | landscape   (the page as that screen sees it)',
@@ -2280,6 +2314,7 @@ const STEPS = [
     fn: async (ctx, list) => {
       const port = new URL(ctx.sp.base).port;
       const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdEmbedOn');
       const on = p.locator('#sdEmbedOn');
       await on.scrollIntoViewIfNeeded();
       if (!(await on.isChecked())) await on.check();
@@ -2325,12 +2360,97 @@ const STEPS = [
         else assert(!loaded, 'the frame shows the display');
       } finally { await c.close(); }
     } },
+  // Layout helpers (beta.22, Kevin's notes)
+  { doc: 'the screen\'s fitted text fits its box, at N px or more   (data-sp-fit-text)',
+    re: /^the screen's fitted text fits its box, at (\d+) px or more$/i,
+    fn: async (ctx, min) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('.sp-custom [data-sp-fit-text]'); return e ? { px: parseFloat(e.style.fontSize), fits: e.scrollWidth <= e.clientWidth + 1, text: e.textContent } : null; });
+      assert(r, 'no fitted text on the screen');
+      assert(r.fits && r.px >= +min, `"${r.text}" is ${r.px}px and ${r.fits ? 'fits' : 'runs over'}`);
+      ctx.fitPx = r.px;
+    }, { timeout: 15000 }) },
+  { doc: 'the screen\'s fitted text got smaller   (than the last check)',
+    re: /^the screen's fitted text got smaller$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('.sp-custom [data-sp-fit-text]'); return e ? { px: parseFloat(e.style.fontSize), fits: e.scrollWidth <= e.clientWidth + 1 } : null; });
+      assert(r && r.fits && r.px < ctx.fitPx, `it is ${r && r.px}px (was ${ctx.fitPx}px), ${r && r.fits ? 'fits' : 'runs over'}`);
+    }, { timeout: 15000 }) },
+  { doc: 'the show display\'s QR code goes to "https://…" and the address says "text"   (Show Display settings, saved)',
+    re: new RegExp(`^the show display's QR code goes to ${q} and the address says ${q}$`, 'i'),
+    fn: async (ctx, url, text) => {
+      const d = await adminOk(ctx, 'PUT', '/display', { qrUrl: url, linkText: text });
+      ctx.qrSaved = d.settings.qrUrl;
+    } },
+  { doc: 'the QR code is saved as "https://…", and the screen\'s QR code goes there   (state the display page gets)',
+    re: new RegExp(`^the QR code is saved as ${q}, and the screen's QR code goes there$`, 'i'),
+    fn: async (ctx, url) => {
+      assert(ctx.qrSaved === url, `saved as ${JSON.stringify(ctx.qrSaved)}`);
+      const st = await (await fetch(ctx.sp.base + '/api/display/state')).json();
+      assert(st.qrUrl === url, `the display's QR code goes to ${st.qrUrl}`);
+      const svg = await (await fetch(ctx.sp.base + '/api/display/qr.svg')).text();
+      assert(/^<svg/.test(svg.trim()), 'no QR picture');
+    } },
+  { doc: 'the screen loses ShowPilot | gets ShowPilot back   (the display page\'s requests fail, then work again)',
+    re: /^the screen (loses ShowPilot|gets ShowPilot back)$/i,
+    fn: async (ctx, what) => {
+      const page = pageOf(ctx, 'screen');
+      if (/loses/i.test(what)) await page.route('**/api/display/state*', (r) => r.abort('connectionrefused'));
+      else await page.unroute('**/api/display/state*');
+    } },
+  { doc: 'the screen still shows its last picture with "Reconnecting…" on top',
+    re: /^the screen still shows its last picture with "Reconnecting…" on top$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => ({ tag: !!document.querySelector('#sp-conn.on'), text: (document.querySelector('#sp-conn') || {}).textContent, msg: !!document.querySelector('.msg'), custom: !!document.querySelector('.sp-custom, .panel.on') }));
+      assert(r.tag && r.text === 'Reconnecting…' && !r.msg && r.custom, JSON.stringify(r));
+    }, { timeout: 20000 }) },
+  { doc: 'after a minute the screen says "text" with the QR code, not old numbers',
+    re: new RegExp(`^after a minute the screen says ${q} with the QR code, not old numbers$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const o = document.querySelector('#sp-offline.on'); return o ? { text: o.innerText, qr: !!o.querySelector('img'), w: o.getBoundingClientRect().width } : null; });
+      assert(r && r.text.replace(/’/g, "'").includes(text.replace(/’/g, "'")) && r.qr && r.w > 100, JSON.stringify(r));
+    }, { timeout: 90000 }) },
+  { doc: 'the screen is back to normal',
+    re: /^the screen is back to normal$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => ({ tag: !!document.querySelector('#sp-conn.on'), off: !!document.querySelector('#sp-offline.on') }));
+      assert(!r.tag && !r.off, JSON.stringify(r));
+    }, { timeout: 20000 }) },
+  { doc: 'the admin turns on status messages for the framing page   (Show Display → Show it inside another page)',
+    re: /^the admin turns on status messages for the framing page$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdEmbedStatus');
+      const on = p.locator('#sdEmbedStatus');
+      await on.scrollIntoViewIfNeeded();
+      if (!(await on.isChecked())) await on.check();
+      await p.waitForTimeout(1500);
+      const d = await adminOk(ctx, 'GET', '/display');
+      assert(d.settings.embedStatus, 'not saved');
+    } },
+  { doc: 'a page on localhost frames the display and hears "initialized", "connected" (and nothing with a key)   (postMessage status)',
+    re: new RegExp(`^a page on localhost frames the display and hears ${q}, ${q}(?: and nothing with a key)?$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const port = new URL(ctx.sp.base).port;
+      const c = await (await ctx.browser()).newContext();
+      try {
+        const page = await c.newPage();
+        await page.goto('http://localhost:' + port + '/robots.txt').catch(() => {});
+        await page.evaluate((src) => { window.__got = []; addEventListener('message', (e) => window.__got.push({ origin: e.origin, data: e.data })); document.body.innerHTML = ''; const f = document.createElement('iframe'); f.src = src; f.style.width = '960px'; f.style.height = '540px'; document.body.appendChild(f); }, 'http://127.0.0.1:' + port + '/display');
+        await eventually(async () => {
+          const got = await page.evaluate(() => window.__got);
+          const types = got.map(g => g.data && g.data.type);
+          assert(types.includes(a) && types.includes(b), `heard ${JSON.stringify(types)}`);
+          assert(got.every(g => g.data.source === 'showpilot-display' && !/key/i.test(JSON.stringify(g.data))), JSON.stringify(got));
+        }, { timeout: 15000 });
+      } finally { await c.close(); }
+    } },
   { doc: 'the admin adds a screen on the Show Display page and it gets its own link',
     re: /^the admin adds a screen on the Show Display page and it gets its own link$/i,
     fn: async (ctx) => {
       const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdScrBar');
       await p.locator('#sdAddScreen').click();
-      await p.locator('#sdScreens .sd-mono', { hasText: '/display?key=' }).first().waitFor({ timeout: 10000 });
+      await p.locator('#sdWhat .sd-mono', { hasText: '/display?key=' }).first().waitFor({ timeout: 10000 });
       const d = await adminOk(ctx, 'GET', '/display');
       assert((d.settings.screens || []).length === 1 && d.settings.screens[0].key && d.settings.screens[0].key !== d.settings.key, 'no screen with its own key was saved');
     } },
@@ -2345,8 +2465,12 @@ const STEPS = [
     re: new RegExp(`^the admin picks the show display design ${q}$`, 'i'),
     fn: async (ctx, d) => {
       const p = pageOf(ctx, 'admin');
-      const ok = await p.evaluate((d) => { const b = document.querySelector('#sdLayout [data-design="' + d + '"]'); if (!b) return false; b.click(); return true; }, d);
-      assert(ok, 'no "' + d + '" choice under Layout');
+      await sdTab(p, '#sdWhat');
+      await p.locator('#sdScreenPick').selectOption('main');
+      const sel = p.locator('#sdWhat select[aria-label="Layout for Main screen"]');
+      // My own layout: the first one, or a new one (which opens the editor).
+      const v = d === 'sections' ? 'sections' : await sel.evaluate((s) => { const o = [...s.options].find(x => x.value !== 'sections' && x.value !== 'new'); return o ? o.value : 'new'; });
+      await sel.selectOption(v);
       await p.waitForTimeout(1200);
     } },
   { doc: 'the screen has a QR code in the layout',
@@ -2414,11 +2538,14 @@ const STEPS = [
     re: /^the show display preview doesn't cover the cards under it when the page scrolls$/i,
     fn: async (ctx) => {
       const p = pageOf(ctx, 'admin');
-      for (const sel of ['#sdScreens', '#sdOff', '#sdTimes']) {
+      await sdTab(p, '#sdWhat');
+      // beta.22: the preview has its own column and stays in view beside the cards.
+      for (const sel of ['#sdWhat', '#sdSections', '#sdLook']) {
         await p.locator(sel).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
-        const r = await p.evaluate(() => { const pv = document.getElementById('sdPvCard'); const next = pv && pv.nextElementSibling; if (!pv || !next) return null; return { pv: pv.getBoundingClientRect().bottom, next: next.getBoundingClientRect().top }; });
+        const r = await p.evaluate((sel) => { const pv = document.getElementById('sdPvCard'), c = document.querySelector(sel); if (!pv || !c) return null; const a = pv.getBoundingClientRect(), b = c.getBoundingClientRect(); return { right: a.right, left: b.left, top: a.top, bottom: a.bottom, vh: innerHeight }; }, sel);
         assert(r, 'no preview card');
-        assert(r.pv <= r.next + 1, `the preview reaches ${Math.round(r.pv - r.next)}px over the card under it`);
+        assert(r.right <= r.left + 1, `the preview reaches ${Math.round(r.right - r.left)}px over the cards beside it`);
+        assert(r.bottom > 0 && r.top < r.vh, `the preview is out of view (${Math.round(r.top)}–${Math.round(r.bottom)})`);
       }
     } },
   { doc: 'the Settings side list stays in view when the page scrolls down   (the new look)',
@@ -3269,6 +3396,9 @@ const STEPS = [
   { doc: 'the admin opens the show display\'s Layout editor',
     re: /^the admin opens the show display's Layout editor$/i,
     fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="editor"]').click(); await p.waitForSelector('#sdCode button', { timeout: 10000 }); } },
+  { doc: 'the admin opens the show display\'s Settings | Screens tab',
+    re: /^the admin opens the show display's (Settings|Screens) tab$/i,
+    fn: async (ctx, t) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="' + t.toLowerCase() + '"]').click(); await p.waitForTimeout(400); } },
   { doc: 'the show display uses the layout "Name"   (its own layout, picked)',
     re: new RegExp(`^the show display uses the layout ${q}$`, 'i'),
     fn: async (ctx, name) => eventually(async () => {
@@ -3276,6 +3406,39 @@ const STEPS = [
       const l = (d.settings.layouts || []).find(x => x.id === d.settings.activeLayout);
       assert(d.settings.design === 'code' && l && l.name === name, `design ${d.settings.design}, layout ${l && l.name}`);
     }) },
+  { doc: 'the layout can\'t be deleted, because the main screen shows it', re: /^the layout can't be deleted, because the main screen shows it$/i,
+    fn: async (ctx) => {
+      const b = pageOf(ctx, 'admin').locator('#sdCode button', { hasText: /^Delete$/ });
+      assert(await b.isDisabled(), 'Delete can be pressed');
+      assert(/main screen/.test(await b.getAttribute('title')), 'it does not say why: ' + await b.getAttribute('title'));
+    } },
+  { doc: 'the admin saves the CSS to a file, and it holds ".x"   (Layout editor, CSS tab)', re: new RegExp(`^the admin saves the CSS to a file, and it holds ${q}$`, 'i'),
+    fn: async (ctx, css) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sdCode .sd-codetab', { hasText: 'CSS' }).click();
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), p.locator('#sdCode button', { hasText: 'Save the CSS to a file' }).click()]);
+      const text = require('fs').readFileSync(await dl.path(), 'utf8');
+      assert(/\.css$/.test(dl.suggestedFilename()) && text.includes(css), `${dl.suggestedFilename()}: ${text.slice(0, 200)}`);
+      await p.locator('#sdCode .sd-codetab', { hasText: 'HTML' }).click();
+    } },
+  { doc: 'the admin types N characters of HTML into the layout, and it isn\'t saved: the editor and the server say why', re: /^the admin types (\d+) characters of HTML into the layout, and it isn't saved: the editor and the server say why$/i,
+    fn: async (ctx, n) => {
+      const p = pageOf(ctx, 'admin'), before = await adminOk(ctx, 'GET', '/display');
+      const big = '<p>' + 'x'.repeat(Number(n) - 7) + '</p>';
+      await p.evaluate((v) => { const a = document.getElementById('sdCodeArea'); a.value = v; a.dispatchEvent(new Event('input')); }, big);
+      await p.waitForTimeout(1500);
+      assert(/too long, not saved/.test(await p.innerText('#sdCodeFoot')), 'the editor says: ' + await p.innerText('#sdCodeFoot'));
+      const after = await adminOk(ctx, 'GET', '/display');
+      assert(JSON.stringify(after.settings.layouts) === JSON.stringify(before.settings.layouts), 'it was saved anyway');
+      const r = await http(ctx, 'PUT', '/api/admin/display', { cookie: ctx.sp.adminCookie, body: { ...after.settings, layouts: after.settings.layouts.map((l) => ({ ...l, html: big })) } });
+      assert(r.status === 400 && /HTML is [\d,]+ characters/.test(r.body.error) && /Nothing was saved/.test(r.body.error), `HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    } },
+  { doc: 'the show display uses the built-in panels', re: /^the show display uses the built-in panels$/i,
+    fn: async (ctx) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/display'); assert(d.settings.design !== 'code', 'design ' + d.settings.design); }) },
+  { doc: 'the admin shows the layout on the main screen   (Layout editor: Show it on the main screen)', re: /^the admin shows the layout on the main screen$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').locator('#sdCode button', { hasText: 'Show it on the main screen' }).click(); await pageOf(ctx, 'admin').waitForTimeout(1200); } },
+  { doc: 'the show display has N layout(s)', re: /^the show display has (\d+) layouts?$/i,
+    fn: async (ctx, n) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/display'); assert((d.settings.layouts || []).length === Number(n), 'layouts: ' + (d.settings.layouts || []).map((l) => l.name).join(', ')); }) },
   { doc: 'the admin saves the layout to a file   (Save to file…; the file is kept for the next steps)',
     re: /^the admin saves the layout to a file$/i,
     fn: async (ctx) => {
@@ -4086,6 +4249,12 @@ async function syncWithAudio(ctx) {
     assert(up.status < 400, `audio upload → HTTP ${up.status}`);
   }
   return r;
+}
+
+// The Show Display page has tabs (beta.22): open the one holding this element.
+async function sdTab(p, sel) {
+  await p.evaluate((sel) => { const e = document.querySelector(sel); const v = e && e.closest('[data-sd-view]'); if (v && v.classList.contains('sd-hide')) { const b = document.querySelector('#sdRoot .sd-tab[data-view="' + v.dataset.sdView + '"]'); if (b) b.click(); } }, sel);
+  await p.waitForTimeout(200);
 }
 
 module.exports = { STEPS };

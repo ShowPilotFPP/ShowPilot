@@ -300,6 +300,9 @@ body.ui-new.spn-drawer.spn-drawer-open .spn-rail:hover { box-shadow: 8px 0 32px 
 /* Unread visitor messages on the rail (v0.33.250+): a dot on the icon when
    the rail is collapsed, a count pill next to the label when expanded. */
 .spn-item[data-unread] { position: relative; }
+/* Something needs the owner on that page (Virtual Show out of date, beta.18). */
+.spn-item[data-dot] { position: relative; }
+.spn-item[data-dot]::after { content: ''; position: absolute; top: 6px; left: 26px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-elevated, #14233f); pointer-events: none; }
 .spn-item[data-unread]::after { content: attr(data-unread); position: absolute; top: 4px; left: 26px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text, #fff); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; pointer-events: none; }
 
 /* "Coming soon" style tag on a sub-page label (data-tag on .sub-tab). */

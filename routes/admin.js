@@ -400,6 +400,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'max_listeners',
     'audio_sync_offset_ms',
     'audio_daemon_port',
+    'fpp_web_off',
     'viewer_source_obfuscate',
     'seo_description',
     'seo_indexing',
@@ -1035,6 +1036,7 @@ router.get('/stats', requireAdmin, (req, res) => {
     // Visitor messages (v0.33.250+): unread count for the dashboard / tab badge.
     messagesEnabled: cfg.visitor_messages_enabled === 1,
     unreadMessages: require('../lib/visitor-messages').unreadCount(),
+    virtualNews: require('../lib/virtual-show').newsCount(), // the Virtual Show needs updating (beta.18): a dot on its menu item
     pendingMessages: require('../lib/visitor-messages').pendingCount(), // waiting to go on the message wall
     fpp: require('../lib/fpp-monitor').summary(), // v0.33.278-master.13: Dashboard FPP card
   });

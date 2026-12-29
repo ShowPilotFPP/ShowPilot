@@ -65,6 +65,8 @@ Moves the audio for **every** listener, in milliseconds, so you can match it to 
 
 The **Daemon port** is where ShowPilot reaches the audio helper the FPP plugin runs on your show player. That helper reports exactly where each song is, many times a second, which is what keeps phones in sync. The default is **8090**. Only change it if you changed the port in the plugin too; the two must match.
 
+**Only use the audio port** keeps ShowPilot off your show player's web server (port 80), for a show player behind a firewall that only lets ShowPilot through on the audio port. The music then comes from the audio port, and the plugin (0.14.51 or newer) sends the Virtual Show's files itself. Tools that need the web server, such as Normalize, are off while it's on.
+
 ## External audio access
 
 Listeners on cellular data, or anywhere off your home network, can't reach your ShowPilot by its local address. Their players get the music from your **Public web address**, set in [Settings › General](help:settings-general#public-web-address), while people on your own network still use the faster direct path.

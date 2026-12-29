@@ -1871,7 +1871,11 @@ router.get('/audio-stream/:sequence', async (req, res) => {
 
   // Build upstream URL. FPP serves audio file BYTES at /api/file/Music/<file>.
   // (/api/media/<file>/meta is the tag-reading endpoint — not the bytes.)
-  const upstreamUrl = `http://${fppHost}/api/file/Music/${encodeURIComponent(seq.media_name)}`;
+  // Settings → FPP plugin, "only the audio port" (beta.18): the plugin's audio
+  // service has the same files, with ranges.
+  const upstreamUrl = cfg.fpp_web_off === 1
+    ? `http://${fppHost}:${cfg.audio_daemon_port || 8090}/audio/${encodeURIComponent(seq.media_name)}`
+    : `http://${fppHost}/api/file/Music/${encodeURIComponent(seq.media_name)}`;
 
   try {
     // Forward Range header so the browser can seek

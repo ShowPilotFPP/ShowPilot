@@ -95,7 +95,7 @@ Theme and layout are saved for you only; nobody else's admin changes.
 
 Make the menu your own: click **Customize menu** at the bottom of it.
 
-- **Move** something by dragging it, also into another group. On a phone, drag it by the dots. You can also click its name and use the arrows.
+- **Move** something by dragging it, also into another group. Groups move the same way, by their heading. On a phone, drag by the dots. From the keyboard, Alt+↑ and Alt+↓ move the page or group you're on.
 - **Take something out** with its **X**. The page itself keeps working, and stays in the list on the right so you can add it back.
 - **Rename** an item or a group by clicking its name and typing. Clear an item's name to get the original back.
 - **Groups** can be added, moved and removed. A group with an empty name has no heading.

@@ -41,7 +41,7 @@ The list marks questions that still have [brackets] to fill in.
 
 Each question shows whether it's shown or hidden, which modes it's limited to (if any), and whether it has an image.
 
-- **↑** and **↓** change the order on the page.
+- Drag a question by its dots to change the order on the page (or click in its row and press Alt+↑ / Alt+↓).
 - **Hide** takes a question off the viewer page without deleting it; **Show** puts it back.
 - **Edit** opens it; **Delete** removes it for good.
 

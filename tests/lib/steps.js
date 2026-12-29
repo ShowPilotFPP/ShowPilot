@@ -711,6 +711,12 @@ const STEPS = [
       ctx.sp.db.prepare('UPDATE config SET app_listing_town = ?, show_country_coords = ?, location_code = ? WHERE id = 1')
         .run(town, `${lat},${lng}`, code);
     } },
+  { doc: 'the Show Display and the Virtual Show have link keys "A" and "B"', re: new RegExp(`^the Show Display and the Virtual Show have link keys ${q} and ${q}$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const row = ctx.sp.db.prepare('SELECT display_settings, virtual_settings FROM config WHERE id = 1').get() || {};
+      const d = JSON.parse(row.display_settings || '{}'), v = JSON.parse(row.virtual_settings || '{}');
+      ctx.sp.db.prepare('UPDATE config SET display_settings = ?, virtual_settings = ? WHERE id = 1').run(JSON.stringify({ ...d, key: a }), JSON.stringify({ ...v, key: b }));
+    } },
   { doc: 'the support report is made   (Settings → Debug → See what will be sent)',
     re: /^the support report is made$/i,
     fn: async (ctx) => {
@@ -1174,6 +1180,33 @@ const STEPS = [
       const action = { effect: 'effect', 'command preset': 'preset', script: 'script' }[kind.toLowerCase()];
       await adminOk(ctx, 'POST', '/show-buttons', { label, action, target, cooldownSeconds: wait === undefined ? 30 : Number(wait) });
     } },
+  { doc: 'the admin drags the "Snow" button above "Fog" [by touch]   (Settings → Show Buttons, by its dots; beta.18)', re: new RegExp(`^the admin drags the ${q} button above ${q}( by touch)?$`, 'i'),
+    fn: async (ctx, from, to, touch) => {
+      const p = await openAdmin(ctx, 'settings');
+      await p.evaluate(() => window.switchTab('show-buttons'));
+      const row = (n) => p.locator('#sbList .sb-row', { hasText: n });
+      await row(to).waitFor({ timeout: 8000 });
+      const a = await row(from).locator('.sp-grip').boundingBox(), b = await row(to).boundingBox();
+      const x = a.x + a.width / 2, y = a.y + a.height / 2, ey = b.y + 4;
+      if (touch) {
+        const c = await p.context().newCDPSession(p), send = (type, py) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: py }] });
+        await send('touchStart', y); for (let i = 1; i <= 10; i++) await send('touchMove', y + (ey - y) * i / 10); await send('touchEnd');
+      } else { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, ey, { steps: 10 }); await p.mouse.up(); }
+      await p.waitForTimeout(400);
+    } },
+  { doc: 'the admin moves the "Fog" button down with the keyboard   (Alt+↓ on its Edit button)', re: new RegExp(`^the admin moves the ${q} button (up|down) with the keyboard$`, 'i'),
+    fn: async (ctx, n, dir) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sbList .sb-row', { hasText: n }).locator('button', { hasText: 'Edit' }).focus();
+      await p.keyboard.press(dir.toLowerCase() === 'up' ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
+      await p.waitForTimeout(400);
+    } },
+  { doc: 'the show buttons are in the order "A", "B" and "C" with no up or down buttons', re: new RegExp(`^the show buttons are in the order ${LIST} with no up or down buttons$`, 'i'),
+    fn: async (ctx, list) => {
+      await eventually(async () => { const rows = ctx.sp.db.prepare('SELECT label FROM show_buttons ORDER BY sort_order, id').all().map((r) => r.label); assert(rows.join() === names(list).join(), 'order: ' + rows.join(', ')); });
+      const p = pageOf(ctx, 'admin');
+      assert(await p.locator('#sbList button', { hasText: /^[↑↓]$/ }).count() === 0, 'there are still arrow buttons');
+    } },
   { doc: 'show buttons are on [any time]   (Settings → Show Buttons)',
     re: /^show buttons are on( any time)?$/i,
     fn: async (ctx, any) => { await adminOk(ctx, 'PUT', '/config', { show_buttons_enabled: 1, show_buttons_when: any ? 'always' : 'show' }); } },
@@ -1514,6 +1547,65 @@ const STEPS = [
       });
       files['/api/files/Sequences'] = JSON.stringify({ files: all.map((n) => ({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 })) });
     } },
+  { doc: 'the show player has a layout with a big garage matrix and a sequence for "A"   (160×160 lights, more than is sent per picture)',
+    re: new RegExp(`^the show player has a layout with a big garage matrix and a sequence for ${q}$`, 'i'),
+    fn: async (ctx, n) => {
+      const F = require('./virtualfixture'), map = F.buildMap({ garage: true }), files = ctx.sp.playerFiles;
+      files['/api/configfile/virtualdisplaymap'] = map.text;
+      files[`/api/file/Sequences/${n}.fseq`] = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: 2, paint: F.flash });
+      files[`/api/file/Music/${n}.wav`] = F.buildWav(30);
+      ctx.sp.db.prepare('UPDATE sequences SET media_name = ?, duration_seconds = 30 WHERE name = ?').run(n + '.wav', n);
+      files['/api/files/Sequences'] = JSON.stringify({ files: [{ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 }] });
+      ctx.layoutNodes = 2732 + 54 * 54;   // the matrix sends one color per 3×3 block
+    } },
+  { doc: 'the show player gets a new version of "A" | a new layout   (FPP Connect uploaded again)', re: new RegExp(`^the show player gets (a new version of ${q}|a new layout)$`, 'i'),
+    fn: async (ctx, what, n) => {
+      const files = ctx.sp.playerFiles;
+      if (n) {
+        const k = `/api/file/Sequences/${n}.fseq`, b = Buffer.concat([files[k], Buffer.alloc(64)]);
+        files[k] = b;
+        const list = JSON.parse(files['/api/files/Sequences']); list.files.find((f) => f.name === n + '.fseq').sizeBytes = b.length; files['/api/files/Sequences'] = JSON.stringify(list);
+      } else files['/api/configfile/virtualdisplaymap'] = files['/api/configfile/virtualdisplaymap'] + '# changed\n';
+    } },
+  { doc: 'the Virtual Show page says "A" is out of date because it changed | the layout changed', re: new RegExp(`^the Virtual Show page says (?:${q} is out of date because it changed|(the layout changed))$`, 'i'),
+    fn: async (ctx, n, lay) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/virtual');
+      if (lay) return assert(d.layoutNews && d.layoutNews.at, 'no news of a new layout');
+      const q = d.songs.find((x) => x.title === n);
+      assert(q && q.state === 'old' && q.why === 'changed', JSON.stringify(q));
+    }, { timeout: 15000 }) },
+  { doc: 'adding "A" to the virtual show waits until the layout is got again', re: new RegExp(`^adding ${q} to the virtual show waits until the layout is got again$`, 'i'),
+    fn: async (ctx, n) => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.find((x) => x.title === n);
+      const r = await http(ctx, 'POST', '/api/admin/virtual/songs/' + q.id, { cookie: ctx.sp.adminCookie });
+      assert(r.status === 400 && /Get the layout again first/.test(JSON.stringify(r.body)), `HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    } },
+  { doc: 'the admin menu has | has no dot on Virtual Show', re: /^the admin menu has (no )?a dot on Virtual Show$|^the admin menu has (no) dot on Virtual Show$/i,
+    fn: async (ctx, no1, no2) => {
+      const no = !!(no1 || no2), p = await openAdmin(ctx, 'dashboard');
+      await eventually(async () => { const on = await p.locator('.spn-item[data-tab="virtual"][data-dot], .tab-btn[data-tab="virtual"][data-dot]').count(); assert(no ? on === 0 : on > 0, no ? 'there is a dot' : 'no dot'); }, { timeout: 12000 });
+    } },
+  { doc: 'the admin gets the virtual show\'s layout again', re: /^the admin gets the virtual show's layout again$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/virtual/layout'); } },
+  { doc: 'the admin updates the virtual show\'s out-of-date songs   (and waits for them)', re: /^the admin updates the virtual show's out-of-date songs$/i,
+    fn: async (ctx) => {
+      await adminOk(ctx, 'POST', '/virtual/songs?old=1');
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); const o = d.songs.filter((q) => q.state === 'old' || q.state === 'waiting' || q.state === 'working'); assert(!o.length, 'still: ' + o.map((q) => q.title + ' ' + q.state)); }, { timeout: 60000 });
+    } },
+  { doc: 'the virtual show draws "Garage Matrix" lighter, 3×3, with all its lights', re: new RegExp(`^the virtual show draws ${q} lighter, (\\d)×\\d, with all its lights$`, 'i'),
+    fn: async (ctx, name, b) => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), m = d.layout.models.find((x) => x.name === name);
+      assert(m && !m.big && m.thin === Number(b) && m.count === 25600, JSON.stringify(m));
+    } },
+  { doc: 'every light of the virtual show lights up, the big matrix\'s too   (with the flashes)', re: /^every light of the virtual show lights up, the big matrix's too$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('virtual show');
+      const n = await p.evaluate(() => window.__virtual().count);
+      assert(n === 2732 + 25600, 'lights drawn: ' + n);
+      let best = 0;
+      for (let i = 0; i < 120 && best < 0.97; i++) { best = Math.max(best, await p.evaluate(() => window.__virtual().litShare)); await p.waitForTimeout(40); }
+      assert(best >= 0.97, `only ${Math.round(best * 100)}% of the lights lit up together`);
+    } },
   { doc: 'the show player has "A" in full, and only pieces of "B" and "C" are on the show\'s other FPPs', re: new RegExp(`^the show player has ${q} in full, and only pieces of ${q} and ${q} are on the show's other FPPs$`, 'i'),
     fn: async (ctx, whole, split, part) => {
       const F = require('./virtualfixture'), files = ctx.sp.playerFiles, map = F.buildMap(), N = map.channels, t = { frames: 240, stepMs: 25 };
@@ -1562,13 +1654,14 @@ const STEPS = [
       await eventually(async () => assert(ctx.carrier.connected(), 'it did not come back'), { timeout: 10000 });
     } },
   { doc: 'ShowPilot reaches the show player at "10.9.9.9" only on its audio port, so the show player connects to it   (a firewall that lets through 8090 but not FPP\'s web server)',
-    re: new RegExp(`^ShowPilot reaches the show player at ${q} only on its audio port, so the show player connects to it$`, 'i'),
-    fn: async (ctx, ip) => {
+    re: new RegExp(`^ShowPilot reaches the show player at ${q} only on its audio port( by choice)?, so the show player connects to it$`, 'i'),
+    fn: async (ctx, ip, choice) => {
       ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
-      delete ctx.sp.playerFiles['/api/system/status'];
+      if (choice) { ctx.sp.playerFiles['/api/system/status'] = JSON.stringify({ fppd: 'running', mode_name: 'player' }); await adminOk(ctx, 'PUT', '/config', { fpp_web_off: 1 }); }
+      else delete ctx.sp.playerFiles['/api/system/status'];
       const hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: [ip], features: ['files'] });
       await eventually(async () => assert((await hb()).link === true, 'it never asked the show player to connect'));
-      assert(/on its audio port, but not FPP's web server/.test(ctx.sp.log()), 'the server log does not say why');
+      if (!choice) assert(/on its audio port, but not FPP's web server/.test(ctx.sp.log()), 'the server log does not say why');
       // Only the plugin's connection from here on: nothing at the address serves the files.
       const files = { ...ctx.sp.playerFiles }, token = ctx.sp.showToken;
       for (const k of Object.keys(ctx.sp.playerFiles)) if (k !== '/health') delete ctx.sp.playerFiles[k];
@@ -1604,7 +1697,7 @@ const STEPS = [
     re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
     fn: async (ctx, list) => {
       let d = await adminOk(ctx, 'POST', '/virtual/layout');
-      assert(d.layout && d.layout.nodes === 2732, `pixels in the layout: ${d.layout && d.layout.nodes}`);
+      assert(d.layout && d.layout.nodes === (ctx.layoutNodes || 2732), `pixels in the layout: ${d.layout && d.layout.nodes}`);
       for (const n of names(list)) await adminOk(ctx, 'POST', '/virtual/songs/' + d.songs.find((x) => x.title === n).id);
       await eventually(async () => {
         d = await adminOk(ctx, 'GET', '/virtual');
@@ -1633,29 +1726,49 @@ const STEPS = [
   { doc: 'the admin unticks "A" and "B" from the virtual show\'s props   (each counts right away, and the list and the page stay where they are)', re: new RegExp(`^the admin unticks ${LIST} from the virtual show's props$`, 'i'),
     fn: async (ctx, list) => {
       const p = await openAdmin(ctx, 'virtual show'), all = names(list);
-      await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.click('#vsProps summary');
+      await p.waitForSelector('#vsProps', { timeout: 10000 });
       const at = () => p.evaluate(() => { const e = document.querySelector('.vs-props'); return { list: e.scrollTop, page: document.scrollingElement.scrollTop, same: !!e.sameOne }; });
       await p.evaluate(() => { document.scrollingElement.scrollTop = 120; const e = document.querySelector('.vs-props'); e.scrollTop = 60; e.sameOne = true; });
       const from = await at(); assert(from.list > 0 && from.page > 0, 'nothing to scroll: ' + JSON.stringify(from));
       const stays = async (when) => { const now = await at(); assert(JSON.stringify(now) === JSON.stringify(from), `${when}: ${JSON.stringify(from)} became ${JSON.stringify(now)}`); };
       // Clicked in the page, so that the browser itself doesn't scroll the list.
-      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.textContent.startsWith(name + ' (')).querySelector('input').click(), n);
+      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.querySelector('.vs-pn span').textContent === name).querySelector('input').click(), n);
       const saved = (want) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.settings.hidden.sort().join() === want.slice().sort().join(), 'left out: ' + d.settings.hidden); }, { timeout: 5000 });
       await click(all[0]); await stays('after a tick'); await saved(all.slice(0, 1)); await p.waitForTimeout(400); await stays('after saving');
       for (const n of all.slice(1)) await click(n);
       await saved(all); await p.waitForTimeout(6500); await stays('after a refresh');
-      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.textContent.replace(/ \(\d+\)$/, '')));
+      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.querySelector('.vs-pn span').textContent));
       assert(off.sort().join() === all.slice().sort().join(), 'unticked: ' + off);
+    } },
+  { doc: 'the admin finds "Candy" in the virtual show\'s props and hides all listed   (search, then Hide all N listed)', re: new RegExp(`^the admin finds ${q} in the virtual show's props and hides all listed$`, 'i'),
+    fn: async (ctx, text) => {
+      const p = await openAdmin(ctx, 'virtual show');
+      await p.waitForSelector('#vsProps', { timeout: 10000 });
+      await p.fill('#vsProps input[type=search]', text);
+      await p.locator('#vsProps button', { hasText: /^Hide all \d+ listed$/ }).click();
+    } },
+  { doc: 'the virtual show leaves out every prop with "Candy" in its name', re: new RegExp(`^the virtual show leaves out every prop with ${q} in its name$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), want = d.layout.models.filter((m) => !m.big && m.name.includes(text)).map((m) => m.name).sort();
+      assert(want.length > 1 && want.every((n) => d.settings.hidden.includes(n)), 'left out: ' + d.settings.hidden);
+    }, { timeout: 5000 }) },
+  { doc: 'the Virtual Show page lists only "A" under Out of date   (its song filter)', re: new RegExp(`^the Virtual Show page lists only ${q} under Out of date$`, 'i'),
+    fn: async (ctx, n) => {
+      const p = await openAdmin(ctx, 'virtual show');
+      await p.locator('#vsRoot .vs-chip', { hasText: /^Out of date \d+$/ }).click();
+      await eventually(async () => { const t = await p.$$eval('#vsRoot .vs-song .vs-title', (e) => e.map((x) => x.textContent)); assert(t.join() === n, 'listed: ' + t.join(', ')); });
+      assert(await p.locator('#vsRoot .vs-song .vs-note-warn').first().textContent().then((t) => /changed since it was added/.test(t)), 'it does not say why');
     } },
   { doc: 'the virtual show\'s preview stays in sight all the way down the page', re: /^the virtual show's preview stays in sight all the way down the page$/i,
     fn: async (ctx) => {
       const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show');
-      for (const [width, height] of [[1400, 900], [390, 844]]) {
+      for (const [width, height] of [[1400, 900], [2000, 1100], [1280, 720], [390, 844]]) {
         await p.setViewportSize({ width, height }); await p.waitForTimeout(600);
         // The whole way, short of the end of the page itself.
         for (const part of [0.3, 0.6, 0.9]) {
-          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { y: e.scrollTop, top: b.top, bottom: b.bottom, h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
-          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front, `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
+          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); const c = document.querySelector('#vsRoot .vs-stage .card').getBoundingClientRect(); return { y: e.scrollTop, top: b.top, bottom: b.bottom, card: Math.round(c.bottom), h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
+          // Beside the panels, the whole preview card stays on the screen too (beta.18).
+          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front && (width <= 1000 || r.card <= r.h), `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
         }
       }
       await p.setViewportSize({ width: 1400, height: 900 });
@@ -2283,6 +2396,8 @@ const STEPS = [
   { doc: 'the admin points at the menu   (opens the sidebar that opens on hover; for photos)',
     re: /^the admin points at the menu$/i,
     fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.mouse.move(30, 450); await p.waitForTimeout(700); } },
+  { doc: 'the admin opens the Virtual Show page at 1800 by 1000', re: /^the admin opens the Virtual Show page at (\d+) by (\d+)$/i,
+    fn: async (ctx, w, h) => { const p = await openAdmin(ctx, 'virtual show'); await p.setViewportSize({ width: Number(w), height: Number(h) }); await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.waitForTimeout(1500); } },
   { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
     re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },

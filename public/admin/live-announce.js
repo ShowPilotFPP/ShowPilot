@@ -255,13 +255,17 @@
     function renderEditor(card) {
       const box = h('div', { style: 'margin-top:0.5rem;padding:0.6rem;border:1px solid var(--border, rgba(127,127,127,0.3));border-radius:8px;' });
       s.draft.forEach((p, i) => {
-        box.appendChild(h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:flex-start;margin-bottom:0.5rem;' }, [
+        const row = h('div', { class: 'la-phrase', style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:flex-start;margin-bottom:0.5rem;' }, [
           h('input', { 'data-k': 'l' + i, type: 'text', maxlength: 40, placeholder: 'Button label', value: p.label, style: 'flex:0 1 10rem;min-width:7rem;', oninput: (e) => { p.label = e.target.value; } }),
           h('input', { 'data-k': 't' + i, type: 'text', maxlength: 500, placeholder: 'What it says', value: p.text, style: 'flex:1 1 16rem;min-width:10rem;', oninput: (e) => { p.text = e.target.value; } }),
-          h('button', { class: 'secondary', text: '↑', title: 'Move up', disabled: i === 0, onclick: () => { s.draft.splice(i - 1, 0, s.draft.splice(i, 1)[0]); render(); } }),
           h('button', { class: 'secondary', text: 'Remove', onclick: () => { s.draft.splice(i, 1); render(); } }),
-        ]));
+        ]);
+        // Phrases move by dragging their dots, or Alt+↑ / Alt+↓ (beta.18).
+        row.dataset.key = String(i);
+        if (window.SPDrag) row.insertBefore(window.SPDrag.grip('this phrase'), row.firstChild);
+        box.appendChild(row);
       });
+      if (window.SPDrag) window.SPDrag.attach(box, { rows: '.la-phrase', onOrder: (keys) => { s.draft = keys.map((k) => s.draft[Number(k)]); render(); } });
       box.appendChild(h('div', { class: rowCls, style: 'gap:0.5rem;flex-wrap:wrap;' }, [
         h('button', { class: 'secondary', text: 'Add phrase', disabled: s.draft.length >= 24, onclick: () => { s.draft.push({ label: '', text: '' }); render(); } }),
         h('button', { text: 'Save phrases', onclick: async () => {

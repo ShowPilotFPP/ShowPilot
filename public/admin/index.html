@@ -12,7 +12,7 @@
        the classic layout. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
+  <link rel="stylesheet" href="/admin/ui-new.css?v=2585">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=2"></script>
   <script src="/admin/ui-new.js?v=272"></script>
@@ -21,7 +21,8 @@
   <script src="/admin/ui-studio.js?v=17"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
-  <script src="/admin/live-announce.js?v=3"></script>
+  <script src="/admin/live-announce.js?v=4"></script>
+  <script src="/admin/sp-drag.js?v=1"></script>
   <script src="/admin/fpp-monitor.js?v=4"></script>
   <script src="/admin/psas.js?v=1"></script>
   <script src="/admin/triggers.js?v=5"></script>
@@ -29,12 +30,12 @@
   <script src="/admin/home-assistant.js?v=1"></script>
   <script src="/admin/show-display.js?v=19"></script>
   <script src="/admin/virtual-model.js?v=2"></script>
-  <script src="/admin/virtual-show.js?v=18"></script>
+  <script src="/admin/virtual-show.js?v=19"></script>
   <script src="/admin/visitors.js?v=4"></script>
   <script src="/admin/listeners.js?v=2"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
-  <script src="/admin/block-editors.js?v=3"></script>
+  <script src="/admin/block-editors.js?v=4"></script>
   <script src="/admin/text-format-bar.js?v=2"></script>
   <link rel="stylesheet" href="/admin/setup.css?v=2">
   <script src="/admin/pairing.js?v=1"></script>
@@ -976,6 +977,7 @@
     }
     .tab-btn:hover { color: var(--text); }
     /* Unread visitor messages (v0.33.250+) */
+    .tab-btn[data-dot]::after { content: ''; display: inline-block; margin-left: 0.4em; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--accent); vertical-align: 0.2em; }
     .tab-btn[data-unread]::after { content: attr(data-unread); display: inline-block; margin-left: 0.4em; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--accent-text); font-size: 0.72em; font-weight: 700; line-height: 1.4em; text-align: center; vertical-align: middle; }
     .tab-btn.active {
       color: var(--text);
@@ -2222,7 +2224,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.17</span>
+        <span class="app-version">v0.33.291-beta.18</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -4454,6 +4456,15 @@
                      style="max-width: 120px;" />
               <span class="muted" style="font-size: 0.8rem;">— default 8090, must match ShowPilot plugin setting</span>
             </div>
+            <div class="row" style="margin-top: 0.75rem;">
+              <input type="checkbox" id="cfg_fpp_web_off" onchange="saveSetting('fpp_web_off', this.checked ? 1 : 0)" />
+              <label for="cfg_fpp_web_off" style="margin: 0;">Only use the audio port (never connect to the show player's web server on port 80)</label>
+            </div>
+            <p class="muted" style="font-size: 0.8rem; margin: 0.25rem 0 0;">
+              For a show player behind a firewall that only lets ShowPilot through on the audio port.
+              Music comes from the audio port, and the plugin sends the Virtual Show's files itself (plugin 0.14.51 or newer).
+              Tools that need the show player's web server, such as Normalize, are off while this is on.
+            </p>
 
             <h3 style="margin-top: 1.5rem;">External audio access</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0;">
@@ -7547,6 +7558,7 @@
       setChk('cfg_location_code_enabled', c.location_code_enabled);
       setVal('cfg_location_code', c.location_code || '');
       setChk('cfg_audio_enabled', c.audio_enabled !== 0);
+      setChk('cfg_fpp_web_off', c.fpp_web_off === 1);
       document.documentElement.classList.toggle('sp-audio-locked', !!c.audio_locked);
       setChk('cfg_audio_gate_enabled', c.audio_gate_enabled);
       setVal('cfg_audio_gate_radius_miles', spToUnits(c.audio_gate_radius_miles || 0.5));
@@ -8395,6 +8407,8 @@
       hfEntries.forEach((e, i) => {
         const row = document.createElement('div');
         row.className = 'hf-row' + (e.hidden ? ' hf-hidden' : '');
+        row.dataset.key = String(e.id);
+        if (window.SPDrag) row.appendChild(SPDrag.grip('this question'));   // drag, or Alt+↑ / Alt+↓ (beta.18)
         const text = document.createElement('div');
         text.className = 'hf-row-text';
         const q = document.createElement('div');
@@ -8406,13 +8420,12 @@
         text.appendChild(q); text.appendChild(meta);
         row.appendChild(text);
         const btn = (label, fn, cls, dis, title) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.disabled = !!dis; if (title) { x.title = title; x.setAttribute('aria-label', title); } x.onclick = fn; row.appendChild(x); };
-        btn('↑', () => hfMove(i, -1), 'secondary', i === 0, 'Move up');
-        btn('↓', () => hfMove(i, 1), 'secondary', i === hfEntries.length - 1, 'Move down');
         btn(e.hidden ? 'Show' : 'Hide', () => hfToggleHidden(e));
         btn('Edit', () => hfEdit(e));
         btn('Delete', () => hfDelete(e), 'danger');
         box.appendChild(row);
       });
+      if (window.SPDrag) SPDrag.attach(box, { rows: '.hf-row', onOrder: (ids) => hfOrder(ids) });
     }
     function hfSetImage(url) {
       document.getElementById('hf_image_url').value = url || '';
@@ -8509,11 +8522,8 @@
       hfSay('hfMsg', r.ok ? 'Deleted.' : 'Could not delete the question.', r.ok);
       loadHelpFaq();
     }
-    async function hfMove(i, d) {
-      const j = i + d;
-      if (j < 0 || j >= hfEntries.length) return;
-      const ids = hfEntries.map(e => e.id);
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+    async function hfOrder(keys) {
+      const ids = keys.map((k) => (hfEntries.find((e) => String(e.id) === k) || {}).id).filter((x) => x !== undefined);
       await hfFetch('/order', { ids });
       loadHelpFaq();
     }
@@ -8561,6 +8571,8 @@
       sbButtons.forEach((b, i) => {
         const row = document.createElement('div');
         row.className = 'sb-row';
+        row.dataset.key = String(b.id);
+        if (window.SPDrag) row.appendChild(SPDrag.grip('this button'));   // drag, or Alt+↑ / Alt+↓ (beta.18)
         row.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0.5rem 0.75rem;border:1px solid var(--border);border-radius:8px;' + (b.enabled ? '' : 'opacity:.6;');
         const chip = document.createElement('span');
         chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;font-weight:700;background:' + (b.color || '#dc2626') + ';color:' + sbTextOn(b.color || '#dc2626') + ';';
@@ -8572,13 +8584,12 @@
         row.appendChild(chip);
         row.appendChild(info);
         const btn = (label, fn, cls, dis) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.style.fontSize = '0.85rem'; x.disabled = !!dis; x.onclick = fn; row.appendChild(x); };
-        btn('↑', () => sbMove(i, -1), 'secondary', i === 0);
-        btn('↓', () => sbMove(i, 1), 'secondary', i === sbButtons.length - 1);
         btn('Test', () => sbTest(b.id));
         btn('Edit', () => sbEdit(b));
         btn('Delete', () => sbDelete(b), 'danger');
         box.appendChild(row);
       });
+      if (window.SPDrag) SPDrag.attach(box, { rows: '.sb-row', onOrder: (ids) => sbOrder(ids) });
     }
     function sbTextOn(hex) {
       const n = parseInt(String(hex).slice(1), 16);
@@ -8633,11 +8644,8 @@
       sbSay('sbMsg', r.ok ? 'Deleted.' : 'Could not delete the button.', r.ok);
       loadShowButtons();
     }
-    async function sbMove(i, d) {
-      const j = i + d;
-      if (j < 0 || j >= sbButtons.length) return;
-      const ids = sbButtons.map(b => b.id);
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+    async function sbOrder(keys) {
+      const ids = keys.map((k) => (sbButtons.find((b) => String(b.id) === k) || {}).id).filter((x) => x !== undefined);
       await sbFetch('/order', { ids });
       loadShowButtons();
     }
@@ -12499,30 +12507,19 @@
       saveDraftSoon();
     }
     function secEditable(i) { const x = secModel.sections[i]; return x && !x.fixed; }
-    // Neighbouring section in the list as shown (skips fixed ones unless shown).
-    function secNeighbour(i, dir) {
-      const showFixed = document.getElementById('secShowFixed')?.checked;
-      for (let k = i + dir; k >= 0 && k < secModel.sections.length; k += dir) {
-        if (showFixed || !secModel.sections[k].fixed) return k;
-      }
-      return -1;
-    }
     function secLocked() {
       if (_isLocked) { showAlert('This template is locked. Unlock it first.'); return true; }
       return false;
     }
-    function secMove(i, dir) {
-      if (secLocked()) return;
-      const j = secNeighbour(i, dir);
-      if (j < 0) return;
+    // The shown sections in a new order (dragged). Each place keeps its own
+    // leading whitespace and comments, so the page's formatting stays tidy.
+    function secReorder(keys) {
+      if (secLocked()) { secRender(); return; }
       secSnapshot();
-      const a = secModel.sections;
-      // Swap the elements but keep each slot's leading whitespace/comments
-      // where it was, so the page's formatting stays tidy.
-      const ai = a[i], aj = a[j];
-      [ai.lead, aj.lead] = [aj.lead, ai.lead];
-      a[i] = aj; a[j] = ai;
-      if (secOpen === i) secOpen = j; else if (secOpen === j) secOpen = i;
+      const A = secModel.sections, slots = keys.map(Number).slice().sort((a, b) => a - b);
+      const moved = keys.map((k) => A[Number(k)]), leads = slots.map((i) => A[i].lead), open = secOpen >= 0 ? A[secOpen] : null;
+      slots.forEach((pos, n) => { A[pos] = moved[n]; A[pos].lead = leads[n]; });
+      secOpen = open ? A.indexOf(open) : -1;
       secRuns = null;
       secApply(); secRender();
     }
@@ -12663,13 +12660,11 @@
         } else if (/\{[A-Z_]+\}/.test(x.src)) tags.push('<span class="sec-tag live">Live info</span>');
         const open = secOpen === i && !x.fixed;
         const btn = (label, title, fn, dis) => '<button class="secondary" title="' + title + '" onclick="' + fn + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
-        html += '<div class="sec-card' + (x.hidden ? ' hidden-sec' : '') + (x.fixed ? ' fixed-sec' : '') + (open ? ' open' : '') + '" data-i="' + i + '">' +
-          '<div class="sec-head">' +
+        html += '<div class="sec-card' + (x.hidden ? ' hidden-sec' : '') + (x.fixed ? ' fixed-sec' : '') + (open ? ' open' : '') + '" data-i="' + i + '" data-key="' + i + '">' +
+          '<div class="sec-head">' + (window.SPDrag ? SPDrag.grip('this section').outerHTML : '') +
             '<span class="sec-num">' + (x.fixed ? '·' : num) + '</span>' +
             '<span class="sec-name"' + (x.fixed ? '' : ' onclick="secToggleOpen(' + i + ')" title="Edit this section"') + '>' + escapeHtml(name) + tags.join('') + '</span>' +
             '<span class="sec-btns">' +
-              btn('↑', 'Move up', 'secMove(' + i + ',-1)', secNeighbour(i, -1) < 0) +
-              btn('↓', 'Move down', 'secMove(' + i + ',1)', secNeighbour(i, 1) < 0) +
               (x.fixed ? '' :
                 btn(x.hidden ? '🙈' : '👁', x.hidden ? 'Hidden from visitors. Click to show it again' : 'Hide from visitors (kept in the page so you can show it again)', 'secToggleHidden(' + i + ')') +
                 btn('✎', 'Edit text', 'secToggleOpen(' + i + ')') +
@@ -12683,6 +12678,8 @@
       });
       if (!shownAny) html = picker(A.length);
       list.innerHTML = html;
+      // Sections move by dragging their dots, or Alt+↑ / Alt+↓ (beta.18).
+      if (window.SPDrag) SPDrag.attach(list, { rows: '.sec-card', onOrder: secReorder });
       // List settings of an open block section (v0.33.268+).
       list.querySelectorAll('.sp-list-editor').forEach((el) => {
         const i = Number(String(el.dataset.ctx).slice(4)), key = el.dataset.key;
@@ -13545,6 +13542,10 @@
       document.getElementById('statPlayed').textContent = d.totalPlays ?? 0;
 
       updateMessageBadge(d); // visitor messages (v0.33.250+)
+      // A dot on Virtual Show when its layout or songs are out of date (beta.18).
+      document.querySelectorAll('.tab-btn[data-tab="virtual"], .spn-item[data-tab="virtual"]').forEach((b) => {
+        if (d.virtualNews > 0) { b.setAttribute('data-dot', ''); b.title = 'Virtual Show: the layout or some songs are out of date'; } else if (b.hasAttribute('data-dot')) { b.removeAttribute('data-dot'); b.removeAttribute('title'); }
+      });
       if (window.SPFpp) window.SPFpp.dashboard(d.fpp); // FPP Monitor strip (v0.33.278-master.13+)
 
       // Header count

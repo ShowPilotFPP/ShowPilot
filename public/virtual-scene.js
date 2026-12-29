@@ -205,6 +205,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   // ---- state ----
   let count = 0, set = null, geo = null;
   let clusterOf = null, weightOf = null, colors = null, nClusters = 0;
+  let grow = null;   // props drawn lighter (beta.18): sent colors → every light; see blowUp()
   const lPos = new Float32Array(LIGHTS * 4), lCol = new Float32Array(LIGHTS * 3);
   const bPos = gl.createBuffer(), bCol = gl.createBuffer(), bSize = gl.createBuffer(), bQuads = gl.createBuffer(), bBeams = gl.createBuffer();
   let heads = [], rays = 0;              // the moving heads, and how many corners their beams have now
@@ -340,18 +341,20 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     const U = m.up ? [[1, 0, 0], [0, 0, 1], [0, -1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], T = [[C, 0, S], [0, 1, 0], [-S, 0, C]];   // up first (z-up files), then the turn
     const R = T.map((r) => [0, 1, 2].map((j) => r[0] * U[0][j] + r[1] * U[1][j] + r[2] * U[2][j]));
     const half = R.map((r) => r.reduce((q, v, j) => q + Math.abs(v) * size[j] / 2, 0));
+    // The owner's stretch, wide, high and deep (beta.18), on top of the size.
+    const sx = m.sw || 1, sy = m.sh || 1, sz = m.sd || 1, sv = [sx, sy, sz];
     let k, at, top;                    // at: where the middle of the file's box goes
-    if (m.space === 'layout') { const c = min.map((v, i) => v + size[i] / 2); k = st.k * m.size; at = [(c[0] - st.midX) * st.k + m.x, (c[1] + st.dy) * st.k + m.y, (c[2] + st.dz) * st.k + m.z]; top = at[1] + half[1] * k; }
+    if (m.space === 'layout') { const c = min.map((v, i) => v + size[i] / 2); k = st.k * m.size; at = [(c[0] - st.midX) * st.k + m.x, (c[1] + st.dy) * st.k + m.y, (c[2] + st.dz) * st.k + m.z]; top = at[1] + half[1] * k * sy; }
     else {
       const A = []; for (let j = 0; j < 3; j++) for (let r = 0; r < 3; r++) A[j * 3 + r] = R[r][j] * size[j];
       const h = houseIn(A), H = st.house || { x: -51.5, w: 103 };
       k = (H.w - 3) / Math.max(1e-6, h.x1 - h.x0) * m.size;
-      at = [H.x + H.w / 2 - (h.x0 + h.x1) / 2 * k + m.x, -h.y0 * k + m.y, (st.is3d ? -st.front - 2 : -0.9) - h.z1 * k + m.z];
-      top = (h.y1 - h.y0) * k + m.y;
+      at = [H.x + H.w / 2 - (h.x0 + h.x1) / 2 * k * sx + m.x, -h.y0 * k * sy + m.y, (st.is3d ? -st.front - 2 : -0.9) - h.z1 * k * sz + m.z];
+      top = (h.y1 - h.y0) * k * sy + m.y;
     }
     // From the file's 0..1 positions straight to the scene.
     const M = new Float32Array(16); M[15] = 1;
-    for (let r = 0; r < 3; r++) { for (let j = 0; j < 3; j++) M[j * 4 + r] = R[r][j] * size[j] * k; M[12 + r] = at[r] - (R[r][0] * size[0] + R[r][1] * size[1] + R[r][2] * size[2]) / 2 * k; }
+    for (let r = 0; r < 3; r++) { for (let j = 0; j < 3; j++) M[j * 4 + r] = R[r][j] * size[j] * k * sv[r]; M[12 + r] = at[r] - (R[r][0] * size[0] + R[r][1] * size[1] + R[r][2] * size[2]) / 2 * k * sv[r]; }
     return { M, per: k, turn: new Float32Array([R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]]), top };
   }
   // Props the owner put somewhere by clicking on the model (settings.model.pins,
@@ -457,6 +460,7 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
     const edge = front && st.house ? eave || front.eave(st.house.x + st.house.w * 0.15, st.house.x + st.house.w * 0.85, placed.top) : 0;
     sizes = realSizes(st, s.heights, edge ? footOf(edge, placed.per) : st.house ? st.house.h / 9.5 : W / 45);
     count = ms.reduce((a, q) => a + q.n, 0);
+    grow = blowUp(ms);
     const pos = new Float32Array(count * 3), size = new Float32Array(count);
     clusterOf = new Uint16Array(count); weightOf = new Float32Array(count); colors = new Uint8Array(count * 3);
     let clusters = [];
@@ -596,9 +600,48 @@ o = vec4(b * (amb + lit(p, N) * 1.25), 1.); }`);
   // beams: true, or false for a song added before the moving heads were known.
   // turned: the first pixels of the props this song has as moving heads. Theirs
   // are no lights, so they stay dark when that isn't a head (any more).
+  // Props drawn lighter send one color per block of b×b lights. Every light is
+  // still drawn: on a grid each takes the blend of the four nearest blocks
+  // (only blocks that have lights count), otherwise its block's color. The
+  // song's colors are in the order sent; from: sent light → light here.
+  function blowUp(ms) {
+    if (!ms.some((q) => q.m.thin)) return null;
+    let sent = 0;
+    for (const q of ms) sent += q.m.thin ? q.m.thin.cells : q.n;
+    const src = new Int32Array(count * 4).fill(-1), w = new Float32Array(count * 4), from = new Int32Array(sent);
+    let i = 0, d = 0;
+    for (const q of ms) {
+      const t = q.m.thin;
+      if (!t) { for (let j = 0; j < q.n; j++, i++, d++) { src[i * 4] = d; w[i * 4] = 1; from[d] = i; } continue; }
+      const has = new Uint8Array(t.cells);
+      const cellOf = (j) => (t.grid ? Math.min(t.gh - 1, Math.floor(t.at[j * 2 + 1] / t.b)) * t.gw + Math.min(t.gw - 1, Math.floor(t.at[j * 2] / t.b)) : Math.floor(j / (t.b * t.b)));
+      for (let j = 0; j < q.n; j++) has[cellOf(j)] = 1;
+      for (let j = 0; j < t.cells; j++) from[d + j] = i;
+      for (let j = 0; j < q.n; j++, i++) {
+        if (!t.grid) { src[i * 4] = d + cellOf(j); w[i * 4] = 1; continue; }
+        const u = Math.max(0, Math.min(t.gw - 1, (t.at[j * 2] + 0.5) / t.b - 0.5)), v = Math.max(0, Math.min(t.gh - 1, (t.at[j * 2 + 1] + 0.5) / t.b - 0.5));
+        const u0 = Math.floor(u), v0 = Math.floor(v), u1 = Math.min(t.gw - 1, u0 + 1), v1 = Math.min(t.gh - 1, v0 + 1), fu = u - u0, fv = v - v0;
+        const c4 = [v0 * t.gw + u0, v0 * t.gw + u1, v1 * t.gw + u0, v1 * t.gw + u1], w4 = [(1 - fu) * (1 - fv), fu * (1 - fv), (1 - fu) * fv, fu * fv];
+        let sum = 0; for (let k = 0; k < 4; k++) if (!has[c4[k]]) w4[k] = 0; else sum += w4[k];
+        if (!sum) { src[i * 4] = d + cellOf(j); w[i * 4] = 1; continue; }
+        for (let k = 0; k < 4; k++) { src[i * 4 + k] = w4[k] ? d + c4[k] : -1; w[i * 4 + k] = w4[k] / sum; }
+      }
+      d += t.cells;
+    }
+    return { sent, src, w, from };
+  }
   function setColors(src, beams, turned) {
     if (!count) return;
-    colors.set(src.length > colors.length ? src.subarray(0, colors.length) : src);
+    if (grow && src.length === grow.sent * 3) {
+      const S = grow.src, Wt = grow.w;
+      for (let i = 0, q = 0, o = 0; i < count; i++, q += 4, o += 3) {
+        if (S[q + 1] < 0 && S[q + 2] < 0 && S[q + 3] < 0) { const a = S[q] * 3; colors[o] = src[a]; colors[o + 1] = src[a + 1]; colors[o + 2] = src[a + 2]; continue; }
+        let r = 0, g = 0, b = 0;
+        for (let k = 0; k < 4; k++) { const c = S[q + k]; if (c < 0) continue; const ww = Wt[q + k], a = c * 3; r += src[a] * ww; g += src[a + 1] * ww; b += src[a + 2] * ww; }
+        colors[o] = r; colors[o + 1] = g; colors[o + 2] = b;
+      }
+      if (turned) turned = turned.map((t) => grow.from[t]);
+    } else colors.set(src.length > colors.length ? src.subarray(0, colors.length) : src);
     if (beams === false) for (const h of heads) colors.fill(0, h.lamp * 3, h.lamp * 3 + 3);
     if (turned) for (const i of turned) if (!beams || !heads.some((h) => h.lamp === i)) colors.fill(0, i * 3, i * 3 + 9);
     if (beams) aim(); else rays = 0;

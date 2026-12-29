@@ -16,6 +16,12 @@ Scenario: A firewall lets ShowPilot reach only the audio port, so the show playe
   When ShowPilot reaches the show player at "10.9.9.9" only on its audio port, so the show player connects to it
   Then the virtual show has the layout and the songs "Alpha" and "Bravo"
 
+Scenario: Set to use only the audio port, ShowPilot never needs FPP's web server
+  Given the show has songs "Alpha" and "Bravo"
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  When ShowPilot reaches the show player at "10.9.9.9" only on its audio port by choice, so the show player connects to it
+  Then the virtual show has the layout and the songs "Alpha" and "Bravo"
+
 Scenario: At home nothing changes
   Given the show has songs "Alpha" and "Bravo"
   Then a show player that ShowPilot reaches at "10.9.9.9" isn't asked to connect, and can't

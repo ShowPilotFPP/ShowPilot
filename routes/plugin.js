@@ -1516,6 +1516,10 @@ router.post('/sync-sequences', (req, res) => {
 //                  (useful for "Turn On" FPP commands that shouldn't
 //                  hardcode a voting vs jukebox choice)
 //   mode = "OFF" — also stashes the current mode so ON can restore it
+//   keepOff: true (beta.24) — with VOTING, JUKEBOX or RACE while viewer
+//                  control is Off or Listen Only: get that mode ready for
+//                  the next "ON" without turning anything on (a pre-show
+//                  intro keeps playing without requests jumping in)
 //
 // RACE mode activates tap-as-fast-as-you-can competitive voting.
 // The race timer and settings are configured in the ShowPilot admin UI;
@@ -1553,6 +1557,11 @@ router.post('/viewer-mode', (req, res) => {
     }
     updateConfig(updates);
     newMode = requested;
+  } else if (req.body && req.body.keepOff && (cfg.viewer_control_mode === 'OFF' || cfg.viewer_control_mode === 'LISTEN')) {
+    // Ready for later: the next ON brings this mode back; nothing changes now.
+    updateConfig({ last_active_mode: requested });
+    newMode = cfg.viewer_control_mode;
+    return res.json({ ok: true, mode: newMode, requested, ready: requested });
   } else {
     // Explicit VOTING, JUKEBOX, or RACE — also update last_active_mode
     updateConfig({ viewer_control_mode: requested, last_active_mode: requested });

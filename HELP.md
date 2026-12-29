@@ -1,6 +1,6 @@
 # ShowPilot help (every page in one file)
 
-All of ShowPilot's in-app help, for version 0.33.291-beta.23. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
+All of ShowPilot's in-app help, for version 0.33.291-beta.24. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
 
 ## Contents
 
@@ -3485,6 +3485,24 @@ ShowPilot shows the connection in several places:
 The plugin checks in regularly. The admin shows **Online** while ShowPilot has heard from it in the last minute.
 
 If a newer plugin version is available, a banner at the top of the **Dashboard** says so. It turns red when your plugin is too old for this version of ShowPilot; update it from FPP's **Plugin Manager**, then restart FPPD if FPP asks.
+
+### FPP commands
+
+The plugin adds commands to FPP, all starting with **ShowPilot -**. Use them in playlists, the scheduler and command presets, for example to open requests at showtime and close them before the end.
+
+| Command | What it does |
+|---|---|
+| **Set Viewer Mode** | Voting, Jukebox, Race, Listen Only or Off. **When viewer control is off**: **Turn it on** (the default) switches to that mode now; **Keep it off** gets the mode ready, so the next **Turn Viewer Control On/Off** (On) opens it, and an intro can play first without requests jumping in. (Keep it off needs ShowPilot v0.33.291-beta.24 or newer.) |
+| **Turn Viewer Control On/Off** | On brings back the last mode (or the one got ready); Off closes the page's voting and requests. |
+| **Turn Interrupt Schedule On/Off** | Whether requests may interrupt the FPP schedule. |
+| **Turn Category On/Off** | Switches a category on or off. |
+| **Turn Show Display On/Off**, **Set Show Display Mode**, **Set Show Display Layout** | The show display: see [Show Display](#help-settings-show-display). |
+| **Play Song Next / Now**, **Play Random From Category Next / Now** | Plays a song, or a random one from a category. |
+| **Clear Queue**, **Clear Cooldowns** | Empties the request queue, or lets every song be picked again. |
+| **Set Viewer Page** | Switches the viewer page to one of your templates. |
+| **Restart Listener**, **Stop Listener** | Restarts or stops the plugin's connection to ShowPilot. |
+
+Older commands still work but are being retired in a later plugin update: **Switch to Voting / Jukebox / Race / Listen Only Mode**, the separate **Turn … On** and **Turn … Off** commands, and **Enable / Disable Category**. Switch your presets to the commands above.
 
 ### If it won't connect
 

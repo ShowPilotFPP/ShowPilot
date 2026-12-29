@@ -12,6 +12,8 @@ It's a page of its own. Nothing is added to your viewer page; link to it from th
 
 The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. Under a song you see which props no FPP has. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the full sequence to the show player.
 
+**ShowPilot on a rented server, or anywhere else that isn't your home?** It can't reach your show player there, so your show player connects to it and sends the files itself. You don't have to set anything up: update the ShowPilot plugin to 0.14.51 or newer, and within a minute or two the page says so and **Get the layout** works. It sends slowly on purpose (about 1 MB a second, and a quarter of that while a song plays), so a long song can take a few minutes. A small server needs room for it: keep at least 1 GB of disk space free.
+
 Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence. **Add all songs again** does every song in one go: it copies them again one after the other, while nothing is playing, and the copies you have keep working until the new ones are in.
 
 The preview stays in sight while you scroll, so you can see what a setting does as you change it.

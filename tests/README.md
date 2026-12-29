@@ -252,6 +252,10 @@ it and reports back. The scenario then stays in the suite.
   a missing picture "/x.png" gets a short 404
   the show player has a layout and sequences for "A" and "B"   (30 s songs: lights flash and sound beeps at every second)
   the show player has "A" in full, and only pieces of "B" and "C" are on the show's other FPPs
+  those other FPPs can only be reached through the show player   (their own addresses go nowhere)
+  ShowPilot can't reach the show player at "10.1.1.1", so the show player connects to it   (a rented server; uses the plugin's own showpilot_carry.js, a copy of which is plugin-carry.js)
+  that connection drops, and comes back
+  a show player that ShowPilot reaches at "10.9.9.9" isn't asked to connect, and can't
   the virtual show has the same lights for "A" as for "B"
   the virtual show says which prop of "A" no FPP has   (Flood 4)
   the virtual show has the layout and the songs "A" and "B"   (fetched from the show player)
@@ -425,6 +429,7 @@ it and reports back. The scenario then stays in the suite.
   the Sequences list shows "Alpha" with "Artist" and "file" under it   (new look's Song column)
   the admin page's outline is saved as "name"   (tests/out/outline-name.json: each card's heading, for building layouts)
   the admin page has the tabs "A", "B" and "C"   (the page's own tabs, left to right)
+  the ShowPilot icon sees "Alpha" playing | nothing playing, and only programs on this computer can ask
   the admin customizes the menu   (opens the menu editor)
   the admin finishes the menu   (Done)
   the admin takes "PSAs" out of the menu | adds "Voting" to the menu   (the X | the card)

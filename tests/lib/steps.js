@@ -1535,6 +1535,40 @@ const STEPS = [
       files['/api/files/Sequences'] = JSON.stringify({ files: [whole, split, part].map((n) => ({ name: n + '.fseq', sizeBytes: files[at(n)].length, playtimeSeconds: 6 })) });
       ctx.otherFpps = fpps;
     } },
+  { doc: 'those other FPPs can only be reached through the show player   (their own addresses go nowhere)', re: /^those other FPPs can only be reached through the show player$/i,
+    fn: async (ctx) => {
+      const files = ctx.sp.playerFiles, j = JSON.parse(files['/api/fppd/multiSyncSystems']); let i = 0;
+      for (const x of j.systems) { if (x.local) continue; x.address = '10.2.0.' + (++i); for (const [k, v] of Object.entries(ctx.otherFpps[i - 1].files)) files[`/proxy/${x.address}${k}`] = v; }
+      files['/api/fppd/multiSyncSystems'] = JSON.stringify(j);
+    } },
+  { doc: 'ShowPilot can\'t reach the show player at "10.1.1.1", so the show player connects to it   (a rented server; uses the plugin\'s own showpilot_carry.js, a copy of which is plugin-carry.js)',
+    re: new RegExp(`^ShowPilot can't reach the show player at ${q}, so the show player connects to it$`, 'i'),
+    fn: async (ctx, ip) => {
+      const WebSocket = require('ws'), hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: ip.split(', '), features: ['files'] });
+      await eventually(async () => assert((await hb()).link === true, 'it never asked the show player to connect'));
+      const token = ctx.sp.showToken;
+      ctx.carrier = require('./plugin-carry').createCarrier({ WebSocket, base: ctx.sp.playerUrl, target: () => ({ url: ctx.sp.base, token }), busy: () => false, log() {} });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.away && d.player, `away ${d.away}, player ${d.player}, why ${d.playerWhy}`); });
+      ctx.live = new WebSocket(ctx.sp.base.replace('http', 'ws') + '/api/plugin/link', { headers: { authorization: 'Bearer ' + token } });
+      await new Promise((ok, no) => { ctx.live.on('open', ok); ctx.live.on('error', no); });
+    } },
+  { doc: 'that connection drops, and comes back', re: /^that connection drops, and comes back$/i,
+    fn: async (ctx) => {
+      const was = () => (ctx.sp.log().match(/sends its files itself/g) || []).length, n = was();
+      // A second one with the same token takes its place, which ends the first.
+      const w = new (require('ws'))(ctx.sp.base.replace('http', 'ws') + '/api/plugin/files', { headers: { authorization: 'Bearer ' + ctx.sp.showToken } });
+      await new Promise((ok, no) => { w.on('open', ok); w.on('error', no); });
+      await eventually(async () => assert(!ctx.carrier.connected() || was() > n + 1, 'the first one is still there')); w.terminate();
+      await eventually(async () => assert(ctx.carrier.connected(), 'it did not come back'), { timeout: 10000 });
+    } },
+  { doc: 'a show player that ShowPilot reaches at "10.9.9.9" isn\'t asked to connect, and can\'t', re: new RegExp(`^a show player that ShowPilot reaches at ${q} isn't asked to connect, and can't$`, 'i'),
+    fn: async (ctx, ip) => {
+      ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      const hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: [ip], features: ['files'] });
+      for (let i = 0; i < 4; i++) { assert((await hb()).link === false, 'it was asked to connect'); await new Promise((r) => setTimeout(r, 400)); }
+      const code = (path, auth) => new Promise((ok) => { const w = new (require('ws'))(ctx.sp.base.replace('http', 'ws') + path, { headers: { authorization: 'Bearer ' + auth } }); w.on('open', () => { w.terminate(); ok(101); }); w.on('unexpected-response', (q, r) => ok(r.statusCode)); w.on('error', () => {}); });
+      for (const p of ['/api/plugin/files', '/api/plugin/link']) { assert(await code(p, ctx.sp.showToken) === 403, p + ' let it in'); assert(await code(p, 'wrong') === 401, p + ' took a wrong token'); }
+    } },
   { doc: 'the virtual show has the same lights for "A" as for "B"', re: new RegExp(`^the virtual show has the same lights for ${q} as for ${q}$`, 'i'),
     fn: async (ctx, a, b) => {
       const { songs } = await adminOk(ctx, 'GET', '/virtual');

@@ -1129,7 +1129,7 @@ router.post('/heartbeat', (req, res) => {
     // IP. Say so once per address, not every heartbeat (master.17).
     lastRejectedFppHost = source;
     console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${source}), so it probably reaches ShowPilot through its public web address.`
-      + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, update the plugin to 0.14.50 or newer, or point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
+      + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, update the plugin to 0.14.51 or newer, or point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
   }
 
   // Persist so server restarts don't lose state. We only update plugin_fpp_host
@@ -1161,8 +1161,13 @@ router.post('/heartbeat', (req, res) => {
   // GET /announcements every tick. Players that don't send it never get it.
   const live = require('../lib/live-announce');
   live.noteHeartbeat(req.body || {});
+  // A show player that can connect out to us says features: ['files']. While
+  // we can't reach it, ask it to: link: true (lib/player-files.js, beta.10).
+  const playerFiles = require('../lib/player-files');
+  playerFiles.noteHeartbeat(req.body || {});
+  const link = playerFiles.wanted();
   const announce = live.pluginWanted();
-  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, announce, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor, announce });
+  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, announce, link, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor, announce, link });
 });
 
 // ============================================================

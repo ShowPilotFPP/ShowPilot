@@ -74,13 +74,22 @@ function secondsLeftInSong() {
   return null;
 }
 
+// Constant-time compare so the bearer check can't be probed byte-by-byte with
+// response timing (v0.33.291+). Same pattern as lib/plugin-link.js.
+const crypto = require('crypto');
+function tokensMatch(given, want) {
+  const a = Buffer.from(String(given || ''));
+  const b = Buffer.from(String(want || ''));
+  return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 // Bearer token auth
 function requireBearerToken(req, res, next) {
   const auth = req.header('authorization') || '';
   const match = auth.match(/^Bearer\s+(.+)$/i);
   const token = match ? match[1].trim() : null;
 
-  if (!token || token !== config.showToken) {
+  if (!token || !tokensMatch(token, config.showToken)) {
     return res.status(401).json({ error: 'Invalid or missing bearer token' });
   }
   next();

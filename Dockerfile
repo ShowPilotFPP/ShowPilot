@@ -43,6 +43,11 @@ RUN if [ -f package-lock.json ]; then \
 # ---------- Stage 2: runtime ----------
 FROM node:22-trixie-slim
 
+# Run in production mode so Express never serves stack traces / file paths to
+# clients on an error (v0.33.291+). The app also has a final error handler as
+# a backstop, but setting this is defense in depth for the Docker image.
+ENV NODE_ENV=production
+
 # Minimal runtime deps. tini is a tiny init that handles signals correctly —
 # without it, SIGTERM from `docker stop` doesn't reach the Node process
 # cleanly, and the container takes 10s to die instead of 1s.

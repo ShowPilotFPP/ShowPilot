@@ -261,17 +261,36 @@ class Manager : Form {
   static ToolStripMenuItem Item(string text, EventHandler click) { return new ToolStripMenuItem(text, null, click); }
 
   static Color ColorOf(string kind) { return kind == "on" ? Color.FromArgb(34, 160, 80) : kind == "wait" ? Color.FromArgb(235, 160, 20) : kind == "bad" ? Color.FromArgb(214, 40, 40) : Color.FromArgb(130, 138, 152); }
-  // ShowPilot's nine lights (gray while it's stopped) with the status dot.
+  // The ShowPilot logo, a play triangle in a ring of lights, with bolder lights
+  // than the big one so it can be read this small. Gray while it's stopped, a
+  // dot in the corner while it's starting or in trouble. Same as icon() in
+  // mac/manager/main.swift; the numbers are on a 32 x 32 square.
+  static void DrawLogo(Graphics g, float px, string kind) {
+    bool off = kind == "off";
+    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+    g.ScaleTransform(px / 32, px / 32);
+    using (var amber = new SolidBrush(off ? Color.FromArgb(213, 217, 224) : Color.FromArgb(245, 158, 11)))
+    using (var red = new SolidBrush(off ? Color.FromArgb(162, 169, 181) : Color.FromArgb(239, 68, 68)))
+    using (var back = new SolidBrush(off ? Color.FromArgb(91, 99, 112) : Color.FromArgb(17, 21, 31)))
+    using (var tile = new System.Drawing.Drawing2D.GraphicsPath()) {
+      tile.AddArc(0, 0, 14, 14, 180, 90); tile.AddArc(18, 0, 14, 14, 270, 90); tile.AddArc(18, 18, 14, 14, 0, 90); tile.AddArc(0, 18, 14, 14, 90, 90); tile.CloseFigure();
+      g.FillPath(back, tile);
+      foreach (var p in new[] { new PointF(16, 4.4f), new PointF(27.6f, 16), new PointF(16, 27.6f), new PointF(4.4f, 16) }) g.FillRectangle(amber, p.X - 2.1f, p.Y - 2.1f, 4.2f, 4.2f);
+      foreach (var x in new[] { 7.6f, 24.4f }) foreach (var y in new[] { 7.6f, 24.4f }) g.FillRectangle(red, x - 1.8f, y - 1.8f, 3.6f, 3.6f);
+      g.FillPolygon(amber, new[] { new PointF(11.4f, 9.4f), new PointF(11.4f, 22.6f), new PointF(23, 16) });
+    }
+    if (kind == "wait" || kind == "bad") {
+      g.FillEllipse(Brushes.White, 16, 16, 16, 16);
+      using (var c = new SolidBrush(ColorOf(kind))) g.FillEllipse(c, 17.8f, 17.8f, 12.4f, 12.4f);
+    }
+  }
   Icon IconFor(string kind) {
     Icon got;
     if (icons.TryGetValue(kind, out got)) return got;
-    var on = new[] { Color.FromArgb(239, 68, 68), Color.FromArgb(110, 124, 150), Color.FromArgb(34, 197, 94), Color.FromArgb(110, 124, 150), Color.FromArgb(239, 68, 68), Color.FromArgb(110, 124, 150), Color.FromArgb(59, 130, 246), Color.FromArgb(110, 124, 150), Color.FromArgb(245, 158, 11) };
-    using (var b = new Bitmap(32, 32)) {
-      using (var g = Graphics.FromImage(b)) {
-        for (int i = 0; i < 9; i++) using (var c = new SolidBrush(kind == "off" ? Color.FromArgb(130, 138, 152) : on[i])) g.FillRectangle(c, 1 + (i % 3) * 11, 1 + (i / 3) * 11, 9, 9);
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        if (kind != "on") { g.FillEllipse(Brushes.White, 14, 14, 18, 18); using (var c = new SolidBrush(ColorOf(kind))) g.FillEllipse(c, 16, 16, 14, 14); }
-      }
+    int px = Math.Max(16, SystemInformation.SmallIconSize.Width);
+    using (var b = new Bitmap(px, px)) {
+      using (var g = Graphics.FromImage(b)) DrawLogo(g, px, kind);
       return icons[kind] = Icon.FromHandle(b.GetHicon());   // four at most, kept until the program ends
     }
   }

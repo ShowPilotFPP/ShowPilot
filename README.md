@@ -269,9 +269,15 @@ sudo firewall-cmd --reload
 
 ---
 
+## Install — Mac (beta)
+
+**[Download ShowPilot.pkg](https://github.com/ShowPilotFPP/ShowPilot/releases/download/mac-beta/ShowPilot.pkg)** for Macs with Apple silicon (M1 or later) and macOS 13.5 or later. It isn't signed yet, so your Mac blocks it the first time: open **System Settings → Privacy & Security** and choose **Open Anyway**. The admin page opens when it's done.
+
+ShowPilot runs in the background, starts with the Mac, and updates from **Settings → Updates** (Beta channel for now). **The ShowPilot icon in the menu bar** starts, stops and restarts it.
+
 ## Install — macOS
 
-Useful for development and testing on a Mac mini or laptop. For a show, a Linux PC, virtual machine or VPS is the usual choice, but macOS works fine.
+For an Intel Mac, an older macOS, or if you'd rather do it by hand. Useful for development and testing on a Mac mini or laptop. For a show, a Linux PC, virtual machine or VPS is the usual choice, but macOS works fine.
 
 ### 1. Install Node.js
 

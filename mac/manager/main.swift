@@ -138,21 +138,29 @@ final class Manager: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item.button?.setAccessibilityLabel(busy ?? n.title)
     fill()
   }
-  // ShowPilot’s nine lights, in the menu bar’s own color. Hollow when it’s
-  // stopped, half when it’s starting, with a gap and a ! when it’s in trouble.
+  // The ShowPilot logo, a play triangle in a ring of lights, with bolder lights
+  // than the big one so it can be read this small. Gray while it's stopped, a
+  // dot in the corner while it's starting or in trouble. Same as DrawLogo() in
+  // windows/manager/Manager.cs; the numbers are on a 32 x 32 square. In color
+  // on its own dark tile, so it isn't a template image.
   static func icon(_ kind: String) -> NSImage {
+    func rgb(_ hex: Int) -> NSColor { NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1) }
+    let off = kind == "off"
     let i = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-      NSColor.black.set()
-      for k in 0..<9 {
-        let r = NSRect(x: 1.5 + Double(k % 3) * 5.5, y: 1.5 + Double(k / 3) * 5.5, width: 4, height: 4)
-        if kind == "bad" && k % 3 == 2 { continue }
-        if kind == "on" || kind == "bad" || (kind == "wait" && k % 2 == 0) { NSBezierPath(roundedRect: r, xRadius: 1, yRadius: 1).fill() }
-        else { let p = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 0.8, yRadius: 0.8); p.lineWidth = 1; p.stroke() }
-      }
-      if kind == "bad" { NSBezierPath(rect: NSRect(x: 13.6, y: 1.5, width: 2.4, height: 9.5)).fill(); NSBezierPath(ovalIn: NSRect(x: 13.3, y: 13, width: 3, height: 3)).fill() }
+      let t = NSAffineTransform(); t.scale(by: 18.0 / 32.0); t.concat()
+      func light(_ x: Double, _ y: Double, _ s: Double) { NSBezierPath(roundedRect: NSRect(x: x - s / 2, y: y - s / 2, width: s, height: s), xRadius: 0.9, yRadius: 0.9).fill() }
+      func dot(_ x: Double, _ s: Double) { NSBezierPath(ovalIn: NSRect(x: x, y: x, width: s, height: s)).fill() }
+      rgb(off ? 0x5B6370 : 0x11151F).set()
+      NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 32, height: 32), xRadius: 7, yRadius: 7).fill()
+      rgb(off ? 0xA2A9B5 : 0xEF4444).set()
+      for x in [7.6, 24.4] { for y in [7.6, 24.4] { light(x, y, 3.6) } }
+      rgb(off ? 0xD5D9E0 : 0xF59E0B).set()
+      light(16, 4.4, 4.2); light(27.6, 16, 4.2); light(16, 27.6, 4.2); light(4.4, 16, 4.2)
+      let play = NSBezierPath(); play.move(to: NSPoint(x: 11.4, y: 9.4)); play.line(to: NSPoint(x: 11.4, y: 22.6)); play.line(to: NSPoint(x: 23, y: 16)); play.close(); play.fill()
+      if kind == "wait" || kind == "bad" { NSColor.white.set(); dot(16, 16); rgb(kind == "wait" ? 0xEBA014 : 0xD62828).set(); dot(17.8, 12.4) }
       return true
     }
-    i.isTemplate = true
+    i.isTemplate = false
     return i
   }
 

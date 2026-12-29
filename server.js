@@ -973,6 +973,25 @@ app.get('/health', (req, res) => {
 // Anything nothing above answered. Keep this last.
 app.use(require('./lib/not-found').handler);
 
+// Final error handler (v0.33.291+). Without this, Express's default handler
+// returns a full stack trace — including absolute file paths — to the client
+// whenever anything throws or a body parser rejects (e.g. malformed JSON to a
+// public endpoint like /api/admin/login). That's an unauthenticated info leak
+// regardless of NODE_ENV. Log the detail server-side; send the client only a
+// generic message. Must have four args so Express treats it as error-handling.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) console.error('[error]', req.method, req.originalUrl, err && (err.stack || err.message));
+  else console.warn('[error]', req.method, req.originalUrl, err && err.message);
+  const msg = status === 413 ? 'Request too large'
+    : status === 400 ? 'Bad request'
+    : status >= 500 ? 'Server error'
+    : (err && err.expose && err.message) ? err.message : 'Request failed';
+  if (/^\/api(\/|$)/i.test(req.path)) return res.status(status).json({ error: msg });
+  res.status(status).type('text/plain').send(msg);
+});
+
 // ============================================================
 // Socket.IO
 // ============================================================

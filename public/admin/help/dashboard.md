@@ -91,6 +91,20 @@ The menu on the left is grouped into **Show**, **Audience**, **Look** and **Syst
 
 Theme and layout are saved for you only; nobody else's admin changes.
 
+## Customize menu
+
+Make the menu your own: click **Customize menu** at the bottom of it.
+
+- **Move** something by dragging it, also into another group. On a phone, drag it by the dots. You can also click its name and use the arrows.
+- **Take something out** with its **X**. The page itself keeps working, and stays in the list on the right so you can add it back.
+- **Rename** an item or a group by clicking its name and typing. Clear an item's name to get the original back.
+- **Groups** can be added, moved and removed. A group with an empty name has no heading.
+- **Add to your menu** lists everything that can go in: every page, single parts of a page (such as **Voting** in Settings), a few controls (**Viewer control**, **Reset votes**, **Reset race**, **Purge queue**) and **Your own link**, such as the address of your show player. Click one to add it, or drag it where you want it.
+
+Changes are saved as you go, for you only. **Undo** takes back the last change, and **Standard menu** puts everything back the way it came. New pages in an update are added to your menu by themselves.
+
+> **Note:** the classic layout has its own fixed row of pages; your menu shows in the standard layout.
+
 ## Classic layout
 
 Click your name at the bottom of the menu, then **Switch to classic view**. The classic layout has a **New look** button at the top to switch back. Its Dashboard has the same information, arranged differently:

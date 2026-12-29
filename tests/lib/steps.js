@@ -2880,6 +2880,117 @@ const STEPS = [
       const want = names(list);
       assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
     }) },
+  // Customize menu (v0.33.291-beta.7+)
+  { doc: 'the admin customizes the menu   (opens the menu editor)',
+    re: /^the admin customizes the menu$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      if (await p.evaluate(() => document.body.classList.contains('spn-drawer'))) await p.click('#spnMenuBtn');
+      await p.click('#spmOpen'); await p.waitForSelector('#spmPanel');
+    } },
+  { doc: 'the admin finishes the menu   (Done)', re: /^the admin finishes the menu$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#spmDone'); await p.waitForSelector('#spmPanel', { state: 'detached' }); await p.waitForTimeout(900); } },
+  { doc: 'the admin takes "PSAs" out of the menu | adds "Voting" to the menu   (the X | the card)',
+    re: new RegExp(`^the admin (takes|adds) ${q} (?:out of|to) the menu$`, 'i'),
+    fn: async (ctx, what, name) => {
+      const p = pageOf(ctx, 'admin');
+      if (/takes/i.test(what)) await p.locator('#spmList .spm-row', { has: p.locator(`.spm-n:text-is("${name}")`) }).locator('.spm-b').last().click();
+      else await p.locator('#spmLib .spm-card', { has: p.locator(`.spm-t:text-matches("^${name}")`) }).first().click();
+    } },
+  { doc: 'the admin drags "Users" onto "FPP Monitor" in the menu | by touch   (a real drag; lands above it)',
+    re: new RegExp(`^the admin drags ${q} onto ${q} in the menu( by touch)?$`, 'i'),
+    fn: async (ctx, from, to, touch) => {
+      const p = pageOf(ctx, 'admin');
+      const row = (n) => p.locator('#spmList .spm-row', { has: p.locator(`.spm-n:text-is("${n}")`) });
+      const src = await row(from).count() ? row(from) : p.locator('#spmLib .spm-card', { has: p.locator(`.spm-t:text-matches("^${from}")`) }).first();
+      const box = async (l) => { const b = await l.boundingBox(); return b; };
+      await row(to).scrollIntoViewIfNeeded(); await src.scrollIntoViewIfNeeded();
+      const a = await box(src), b = await box(row(to));
+      const x = a.x + 12, y = a.y + a.height / 2, ex = b.x + 30, ey = b.y + 5;
+      if (touch) {
+        const c = await p.context().newCDPSession(p);
+        const send = (type, px, py) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+        await send('touchStart', x, y);
+        for (let i = 1; i <= 8; i++) await send('touchMove', x + (ex - x) * i / 8, y + (ey - y) * i / 8);
+        await send('touchEnd');
+      } else {
+        await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(ex, ey, { steps: 8 }); await p.mouse.up();
+      }
+      await p.waitForTimeout(150);
+    } },
+  { doc: 'the admin renames "Queue" to "Requests" in the menu',
+    re: new RegExp(`^the admin renames ${q} to ${q} in the menu$`, 'i'),
+    fn: async (ctx, from, to) => {
+      const p = pageOf(ctx, 'admin');
+      const group = p.locator(`#spmList .spm-gn`), n = await group.evaluateAll((l, v) => l.findIndex(i => i.value === v), from);
+      if (n >= 0) { await group.nth(n).fill(to); await group.nth(n).press('Enter'); return; }
+      await p.locator(`#spmList .spm-n:text-is("${from}")`).click();
+      await p.locator('#spmList .spm-in').fill(to); await p.locator('#spmList .spm-in').press('Enter');
+    } },
+  { doc: 'the admin adds a menu link "My FPP" to "http://fpp.local"',
+    re: new RegExp(`^the admin adds a menu link ${q} to ${q}$`, 'i'),
+    fn: async (ctx, name, url) => { const p = pageOf(ctx, 'admin'); await p.fill('#spmLinkName', name); await p.fill('#spmLinkUrl', url); await p.click('#spmLinkAdd'); } },
+  { doc: 'the menu editor says "text"', re: new RegExp(`^the menu editor says ${q}$`, 'i'),
+    fn: async (ctx, t) => eventually(async () => { const got = plain(await pageOf(ctx, 'admin').locator('#spmPanel').innerText()); assert(got.includes(t), 'it says: ' + got.slice(0, 300)); }) },
+  { doc: 'the admin presses "Undo" | "Standard menu" in the menu editor', re: new RegExp(`^the admin presses ${q} in the menu editor$`, 'i'),
+    fn: async (ctx, t) => { await pageOf(ctx, 'admin').locator(`#spmPanel .spm-btn:text-is("${t}")`).click(); } },
+  { doc: 'the menu group "Show" is "Dashboard", "Queue" and "Lyrics"   (exactly, in order)',
+    re: new RegExp(`^the menu group ${q} is ${LIST}$`, 'i'),
+    fn: async (ctx, group, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate((g) => {
+        const out = []; let on = false;
+        const shown = (n) => [...n.children].filter(c => /spn-label|spm-name/.test(c.className) && getComputedStyle(c).display !== 'none').map(c => c.textContent.trim()).join('');
+        for (const n of document.querySelector('.spn-nav').children) { if (n.classList.contains('sps-group')) on = n.textContent.trim() === g; else if (on && n.classList.contains('spn-item')) out.push(shown(n)); }
+        return out;
+      }, group);
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `it is: ${got.join(', ')}`);
+    }) },
+  { doc: 'the admin clicks "Voting" in the menu, and "Voting" is marked and open on the "settings" page',
+    re: new RegExp(`^the admin clicks ${q} in the menu, and it is marked and open on the ${q} page$`, 'i'),
+    fn: async (ctx, name, pane) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('.spn-nav .spn-item', { hasText: name }).first().click();
+      await eventually(async () => {
+        const r = await p.evaluate(() => ({ pane: document.querySelector('.tab-pane.active').dataset.pane, sub: (document.querySelector('.tab-pane.active .sub-tab.active') || {}).textContent, marked: [...document.querySelectorAll('.spn-nav [aria-current="page"]')].map(n => n.textContent.trim()) }));
+        assert(r.pane === pane && r.sub === name && r.marked.join() === name, JSON.stringify(r));
+      });
+    } },
+  { doc: 'the menu link "My FPP" goes to "http://fpp.local/" in a new tab', re: new RegExp(`^the menu link ${q} goes to ${q} in a new tab$`, 'i'),
+    fn: async (ctx, name, url) => { const l = pageOf(ctx, 'admin').locator('.spn-nav a.spn-item', { hasText: name }); assert(await l.getAttribute('href') === url && await l.getAttribute('target') === '_blank', 'it goes to ' + await l.getAttribute('href')); } },
+  { doc: 'the admin clicks "Purge queue" in the menu, and ShowPilot asks first', re: new RegExp(`^the admin clicks ${q} in the menu, and ShowPilot asks first$`, 'i'),
+    fn: async (ctx, name) => { const p = pageOf(ctx, 'admin'); await p.locator('.spn-nav .spn-item', { hasText: name }).click(); await p.getByText('Delete all pending jukebox requests?').waitFor({ timeout: 5000 }); await p.getByRole('button', { name: 'Cancel' }).last().click(); } },
+  { doc: 'the menu’s viewer control turns "On" | "Off" when clicked', re: new RegExp(`^the menu's viewer control turns ${q} when clicked$`, 'i'),
+    fn: async (ctx, want) => { const p = pageOf(ctx, 'admin'); await p.locator('.spn-nav [data-menu="do:control"]').click(); await eventually(async () => { const g = await p.locator('.spn-nav .spm-state').innerText(); assert(g === want, 'it says ' + g); }); } },
+  { doc: 'someone else signing in here has the standard menu   (same browser, another account)', re: /^someone else signing in here has the standard menu$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(() => { SPPrefs.load({}); return { menu: SPPrefs.get('sp_menu'), left: localStorage.getItem('sp_menu') }; });
+      assert(r.menu === null && r.left === null, 'the menu stayed in the browser');
+    } },
+  { doc: 'the saved menu is from before the "lyrics" page existed', re: new RegExp(`^the saved menu is from before the ${q} page existed$`, 'i'),
+    fn: async (ctx, id) => {
+      const me = await adminOk(ctx, 'GET', '/me'), m = JSON.parse((me.uiPrefs || me.data.uiPrefs).sp_menu);
+      m.g.forEach(g => { g[1] = g[1].filter(x => x !== id); }); m.off = m.off.filter(x => x !== id);
+      await adminOk(ctx, 'PUT', '/me/prefs', { prefs: { sp_menu: JSON.stringify(m) } });
+    } },
+  { doc: 'the menu editor says so when a change can\'t be saved, and saves it with the next one', re: /^the menu editor says so when a change can't be saved, and saves it with the next one$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin'), out = (n) => p.locator('#spmList .spm-row', { has: p.locator(`.spm-n:text-is("${n}")`) }).locator('.spm-b').last().click();
+      await p.evaluate(() => { window._f = window.fetch; window.fetch = (u, o) => (String(u).endsWith('/me/prefs') ? Promise.resolve(new Response('{}', { status: 500 })) : window._f(u, o)); });
+      await out('Stats');
+      await eventually(async () => { const t = plain(await p.locator('#spmSaid').innerText()); assert(t.includes("couldn't be saved"), 'it says: ' + t); });
+      await p.evaluate(() => { window.fetch = window._f; });
+      await out('Visitors');
+      await eventually(async () => { const me = await adminOk(ctx, 'GET', '/me'), off = JSON.parse((me.uiPrefs || me.data.uiPrefs).sp_menu || '{}').off || []; assert(off.includes('stats') && off.includes('visitors'), 'saved as out: ' + off); });
+    } },
+  { doc: 'the whole menu fits in a window 720 pixels high   (without scrolling)', re: /^the whole menu fits in a window (\d+) pixels high$/i,
+    fn: async (ctx, h) => { const p = pageOf(ctx, 'admin'); await p.setViewportSize({ width: 1280, height: Number(h) }); await p.waitForTimeout(300); const r = await p.evaluate(() => { const n = document.querySelector('.spn-nav'); return [n.scrollHeight, n.clientHeight]; }); assert(r[0] <= r[1], 'it is ' + r.join(' in ')); } },
+  { doc: 'the menu list is on the page   (editing on a phone)', re: /^the menu list is on the page$/i,
+    fn: async (ctx) => eventually(async () => { assert(await pageOf(ctx, 'admin').locator('#spmHere .spm-row').count() > 10, 'it isn\'t'); }) },
+  { doc: 'the saved menu is broken   (nonsense in the account)', re: /^the saved menu is broken$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'PUT', '/me/prefs', { prefs: { sp_menu: JSON.stringify({ g: [['Show', ['dashboard', 'nope', 'dashboard', 5, 'link:a']], 7], l: { 'link:a': ['Bad', 'javascript:alert(1)'] }, n: 4, off: 'x' }) } }); } },
+  { doc: 'the menu has no "javascript" links', re: /^the menu has no script links$/i,
+    fn: async (ctx) => { assert(await pageOf(ctx, 'admin').locator('.spn-nav a[href^="javascript"]').count() === 0, 'it does'); } },
   // Show display layout files (v0.33.290-beta.45+)
   { doc: 'the admin opens the old Show Display link   (Settings → Show Display, from before it had its own page)',
     re: /^the admin opens the old show display link$/i,

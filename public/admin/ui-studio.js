@@ -872,6 +872,8 @@
       users();
       viewerBar();
       menuLabels();
+      // The user's own arrangement of the menu (menu-editor.js, beta.7).
+      if (window.SPMenu) window.SPMenu.start({ groups: GROUPS.map(([g, tabs]) => [g, g === 'Show' ? [...tabs, 'cockpit'] : tabs]) });
       followTitle();
       notice(me);
     },

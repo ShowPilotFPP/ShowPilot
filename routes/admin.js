@@ -167,7 +167,7 @@ router.put('/me/prefs', requireAdmin, (req, res) => {
   for (const [k, v] of Object.entries(given).slice(0, 50)) {
     if (!/^sp[-_][a-z0-9_-]{1,60}$/i.test(k)) continue;
     if (v == null) delete cur[k];
-    else if (typeof v === 'string' && v.length <= 4000) cur[k] = v;
+    else if (typeof v === 'string' && v.length <= (k === 'sp_menu' ? 20000 : 4000)) cur[k] = v;   // the menu can hold links
   }
   const keys = Object.keys(cur);
   if (keys.length > 100) for (const k of keys.slice(0, keys.length - 100)) delete cur[k];

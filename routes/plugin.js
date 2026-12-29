@@ -78,9 +78,13 @@ function secondsLeftInSong() {
 // response timing (v0.33.291+). Same pattern as lib/plugin-link.js.
 const crypto = require('crypto');
 function tokensMatch(given, want) {
-  const a = Buffer.from(String(given || ''));
-  const b = Buffer.from(String(want || ''));
-  return b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+  // Hash both sides first so the compare is constant-time even across
+  // different lengths (a raw length check would leak the token's length via
+  // timing). The digests are always 32 bytes.
+  if (!want) return false;
+  const a = crypto.createHash('sha256').update(String(given || '')).digest();
+  const b = crypto.createHash('sha256').update(String(want)).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 // Bearer token auth

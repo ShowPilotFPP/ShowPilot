@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // ============================================================
-// Windows updater test: real updates, failures and rollbacks
+// Windows and Mac updater test: real updates, failures and rollbacks
 // ============================================================
 //   node tests/windows-update.js               a throwaway install in a temp folder
 //                                              (also runs on Linux: same launcher and updater)
 //   node tests/windows-update.js --installed   the installed Windows service (CI)
+//   sudo node tests/windows-update.js --installed   the installed Mac service (CI),
+//                                              from a folder the _showpilot account can read
 //
 // A small local server stands in for GitHub and offers made-up versions:
 // good ones, one that crashes, one that never starts, one whose packages
@@ -23,14 +25,24 @@ const { spawn, execFileSync } = require('child_process');
 const REPO = path.resolve(__dirname, '..');
 const INSTALLED = process.argv.includes('--installed');
 const WIN = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
+const MAC_PLIST = '/Library/LaunchDaemons/dev.showpilot.server.plist';
 const TAR = WIN ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+// The icon that starts and stops the installed service, first (while still root on a Mac).
+if (INSTALLED && require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'service-manager.js')], { stdio: 'inherit' }).status !== 0) process.exit(1);
+
+// Installed on a Mac: the files belong to ShowPilot's own account, so work as
+// that account, and as root only to start and stop the service.
+const asRoot = (fn) => { process.seteuid(0); process.setegid(0); try { return fn(); } finally { process.setegid('_showpilot'); process.seteuid('_showpilot'); } };
+if (INSTALLED && MAC) { process.setegid('_showpilot'); process.seteuid('_showpilot'); }
+
 // A space and an accent, like a real user folder.
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp win é-'));
-const ROOT = INSTALLED ? path.join(process.env.ProgramFiles, 'ShowPilot', 'versions') : path.join(tmp, 'versions');
-const DATA = INSTALLED ? path.join(process.env.ProgramData, 'ShowPilot', 'data') : path.join(tmp, 'show data', 'data');
+const tmp = fs.mkdtempSync(path.join(MAC && INSTALLED ? '/tmp' : os.tmpdir(), 'sp win é-'));
+const ROOT = INSTALLED && MAC ? '/Library/ShowPilot/versions' : INSTALLED ? path.join(process.env.ProgramFiles, 'ShowPilot', 'versions') : path.join(tmp, 'versions');
+const DATA = INSTALLED && MAC ? '/Library/Application Support/ShowPilot/data' : INSTALLED ? path.join(process.env.ProgramData, 'ShowPilot', 'data') : path.join(tmp, 'show data', 'data');
 const PORT = INSTALLED ? 3100 : 3177;
 const GH_PORT = 3199;
 const BASE = 'http://127.0.0.1:' + PORT;
@@ -73,12 +85,17 @@ const github = http.createServer((req, res) => {
 let proc = null;
 const env = { NODE_ENV: 'test', SHOWPILOT_TEST_GITHUB: `http://127.0.0.1:${GH_PORT}`, SHOWPILOT_NO_INSTALL_COUNT: '1', SHOWPILOT_READY_MS: '30000', SHOWPILOT_SETTLE_MS: '3000' };
 function startIt() {
+  if (INSTALLED && MAC) return asRoot(() => execFileSync('launchctl', ['bootstrap', 'system', MAC_PLIST]));
   if (INSTALLED) return execFileSync('sc.exe', ['start', 'ShowPilot']);
   const out = fs.openSync(path.join(tmp, 'launcher.log'), 'a');
   proc = spawn(process.execPath, [path.join(ROOT, 'launcher.js'), '--root', ROOT, '--data', DATA], { env: { ...process.env, ...env }, stdio: ['ignore', out, out] });
 }
 async function stopIt() {
-  if (INSTALLED) {
+  if (INSTALLED && MAC) {
+    asRoot(() => execFileSync('launchctl', ['bootout', 'system/dev.showpilot.server']));
+    const there = () => { try { execFileSync('launchctl', ['print', 'system/dev.showpilot.server'], { stdio: 'ignore' }); return true; } catch (_) { return false; } };
+    for (let i = 0; i < 80 && there(); i++) await sleep(500);
+  } else if (INSTALLED) {
     execFileSync('sc.exe', ['stop', 'ShowPilot']);
     for (let i = 0; i < 60 && !/STOPPED/.test(execFileSync('sc.exe', ['query', 'ShowPilot']).toString()); i++) await sleep(500);
   } else if (proc && proc.exitCode === null && proc.signalCode === null) {
@@ -90,6 +107,10 @@ async function stopIt() {
   throw new Error('ShowPilot kept running after it was stopped');
 }
 function install() {
+  if (INSTALLED && MAC) {
+    asRoot(() => { for (const [k, v] of Object.entries(env)) execFileSync('plutil', ['-replace', 'EnvironmentVariables.' + k, '-string', v, MAC_PLIST]); });
+    return;
+  }
   if (INSTALLED) {
     // Service-only environment variables, so the stand-in GitHub is used.
     execFileSync('reg.exe', ['add', 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\ShowPilot', '/v', 'Environment', '/t', 'REG_MULTI_SZ', '/d', Object.entries(env).map(([k, v]) => k + '=' + v).join('\\0'), '/f']);
@@ -108,6 +129,7 @@ function withDb(fn) { const d = new (Database())(path.join(DATA, 'showpilot.db')
 
 let cookie = '';
 async function api(p, body) {
+  await sleep(100);   // packing a version takes seconds and holds everything up; first notice which connections closed meanwhile
   const r = await fetch(BASE + '/api/admin/updates/' + p, { method: body ? 'POST' : 'GET', headers: { cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json() };
 }
@@ -156,7 +178,7 @@ async function main() {
   cookie = 'showpilot_session=' + require(path.join(REPO, 'node_modules', 'jsonwebtoken')).sign({ userId: uid }, secrets.jwtSecret);
 
   let s = (await api('status')).body;
-  assert.equal(s.currentVersion, first); assert.equal(s.updaterAvailable, true); assert.equal(s.supervisor, 'windows-service'); assert.equal(s.rollback, null);
+  assert.equal(s.currentVersion, first); assert.equal(s.updaterAvailable, true); assert.equal(s.supervisor, MAC ? 'mac-service' : 'windows-service'); assert.equal(s.rollback, null);
   fs.mkdirSync(path.join(DATA, 'audio-cache'), { recursive: true });
   fs.writeFileSync(path.join(DATA, 'audio-cache', 'song.mp3'), 'song');
   // Big and downloadable again: never copied, never deleted.
@@ -197,8 +219,8 @@ async function main() {
   setNote('keep me');
   await offerTag('v0.91.0', publish('0.91.0', (top, pkg) => { pkg.dependencies['showpilot-no-such-package-xyz'] = '1.0.0'; }));
   await stopsWith('apply', { tag: 'v0.91.0' }, /nothing was changed/); assert.equal(await versionNow(), first);
-  await offerTag('v0.92.0', publish('0.92.0', (top) => fs.rmSync(path.join(top, 'windows'), { recursive: true })));
-  await stopsWith('apply', { tag: 'v0.92.0' }, /before ShowPilot had a Windows version/);
+  await offerTag('v0.92.0', publish('0.92.0', (top) => fs.rmSync(path.join(top, MAC ? 'mac' : 'windows'), { recursive: true })));
+  await stopsWith('apply', { tag: 'v0.92.0' }, /before ShowPilot had a (Windows|Mac) version/);
   assert.equal(fs.existsSync(path.join(ROOT, 'app-staging')), false);
   say('ok   versions that can\'t work here are refused');
 
@@ -249,7 +271,7 @@ async function main() {
 
 main().then(async () => { await stopIt(); say('ALL PASSED'); }, async (e) => {
   console.error(e.stack);
-  const logs = INSTALLED ? path.join(process.env.ProgramData, 'ShowPilot', 'logs') : tmp;
+  const logs = INSTALLED && MAC ? path.join(path.dirname(DATA), 'logs') : INSTALLED ? path.join(process.env.ProgramData, 'ShowPilot', 'logs') : tmp;
   for (const f of fs.readdirSync(logs)) if (/\.log$/.test(f)) console.error('---- ' + f + '\n' + fs.readFileSync(path.join(logs, f), 'utf8').split('\n').slice(-60).join('\n'));
   process.exitCode = 1;
   await stopIt().catch(() => {});

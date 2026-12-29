@@ -1,7 +1,7 @@
 // ============================================================
-// ShowPilot — Windows launcher
+// ShowPilot — launcher for the Windows and Mac installs
 // ============================================================
-// The Windows service runs this file; it runs ShowPilot (server.js) and
+// The Windows service (or, on a Mac, launchd) runs this file; it runs ShowPilot (server.js) and
 // starts it again whenever it stops. It also finishes updates and rollbacks,
 // because Windows won't replace files a running program has open: ShowPilot
 // prepares the new version next to the old one, writes update/state.json and
@@ -35,6 +35,7 @@ const STAGING = path.join(ROOT, 'app-staging');
 const UPDATE = path.join(ROOT, 'update');
 const STATE = path.join(UPDATE, 'state.json');
 const RESULT = path.join(UPDATE, 'result.json');
+const LOG = arg('log');   // Mac: launchd writes our output here and never tidies it
 const PROBLEM = path.join(UPDATE, 'problem.json');
 const SNAPSHOT = path.join(DATA, '.snapshots', 'previous');
 const READY_MS = Number(process.env.SHOWPILOT_READY_MS) || 120000;   // time a new version gets to start (database changes included)
@@ -262,8 +263,27 @@ function refreshLauncher() {
   } catch (e) { log('launcher not updated:', e.message); }
 }
 
+// Mac only: keep the computer awake while it's plugged in (a sleeping Mac takes
+// the show's page down; ends by itself when the launcher does), and keep the
+// log from growing forever.
+function macChores() {
+  if (process.platform !== 'darwin') return;
+  spawn('/usr/bin/caffeinate', ['-s', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', (e) => log('could not keep the Mac awake:', e.message));
+  if (!LOG) return;
+  const tidy = () => {
+    try {
+      if (fs.statSync(LOG).size < 5 * 1024 * 1024) return;
+      fs.copyFileSync(LOG, LOG + '.1');
+      fs.truncateSync(LOG);
+    } catch (e) { log('log not tidied:', e.message); }
+  };
+  tidy();
+  setInterval(tidy, 10 * 60 * 1000).unref();
+}
+
 async function main() {
   process.chdir(ROOT);
+  macChores();
   fs.mkdirSync(UPDATE, { recursive: true });
   emptyTrash();
   let wait = 1000;

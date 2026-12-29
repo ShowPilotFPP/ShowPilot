@@ -2880,6 +2880,15 @@ const STEPS = [
       const want = names(list);
       assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
     }) },
+  // The status for the icon on Windows and Mac installs (lib/local-status.js)
+  { doc: 'the ShowPilot icon sees "Alpha" playing | nothing playing, and only programs on this computer can ask', re: new RegExp(`^the ShowPilot icon sees (?:${q}|nothing) playing, and only programs on this computer can ask$`, 'i'),
+    fn: async (ctx, song) => {
+      const http = require('http'), u = new URL(ctx.sp.base);
+      const ask = (headers) => new Promise((ok, no) => http.get({ host: '127.0.0.1', port: u.port, path: '/api/local-status', headers }, (r) => { let b = ''; r.on('data', d => { b += d; }).on('end', () => ok({ status: r.statusCode, body: JSON.parse(b) })); }).on('error', no));
+      const host = '127.0.0.1:' + u.port;
+      await eventually(async () => { const r = await ask({ host }); assert(r.status === 200 && r.body.playing === (song || '') && r.body.version === require('../../package.json').version && r.body.tunnel === 'off' && Array.isArray(r.body.addresses), JSON.stringify(r)); });
+      for (const h of [{ host, 'cf-connecting-ip': '8.8.8.8' }, { host, 'x-forwarded-for': '8.8.8.8' }, { host, origin: 'https://example.com' }, { host, 'sec-fetch-site': 'cross-site' }, { host: 'lights.example.com' }]) assert((await ask(h)).status === 404, 'answered ' + JSON.stringify(h));
+    } },
   // Customize menu (v0.33.291-beta.7+)
   { doc: 'the admin customizes the menu   (opens the menu editor)',
     re: /^the admin customizes the menu$/i,

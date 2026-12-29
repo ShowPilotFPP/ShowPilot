@@ -36,11 +36,18 @@ Source: "{#Setup}\*"; DestDir: "{tmp}"; Flags: deleteafterinstall
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\tools"
 
+[Registry]
+; The icon next to the clock, for everyone who signs in (each can turn it off in its window).
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ShowPilotManager"; ValueData: """{app}\manager\ShowPilotManager.exe"" --signin"; Flags: uninsdeletevalue
+
 [Icons]
+Name: "{group}\ShowPilot"; Filename: "{app}\manager\ShowPilotManager.exe"; Comment: "Start, stop and restart ShowPilot"
 Name: "{group}\ShowPilot Admin"; Filename: "http://localhost:3100/admin/"
 Name: "{group}\Uninstall ShowPilot"; Filename: "{uninstallexe}"
 
 [Run]
+Filename: "{app}\manager\ShowPilotManager.exe"; Parameters: "--signin"; Flags: nowait runasoriginaluser skipifsilent
+; (Not in a silent install: a script that waits for the installer would wait for the icon too. It comes at the next sign-in.)
 Filename: "http://localhost:3100/admin/"; Description: "Open the ShowPilot admin page (first sign-in: admin / admin)"; Flags: postinstall shellexec nowait skipifsilent
 
 [UninstallDelete]
@@ -64,6 +71,7 @@ procedure Detach;
 var V: String;
 begin
   V := ExpandConstant('{app}\versions\');
+  Run(ExpandConstant('{sys}\taskkill.exe'), '/f /im ShowPilotManager.exe');   { the icon; it can't be replaced while it runs }
   if FileExists(ExpandConstant('{app}\service\ShowPilotService.exe')) then begin
     Run(ExpandConstant('{app}\service\ShowPilotService.exe'), 'stopwait');
     Run(ExpandConstant('{app}\service\ShowPilotService.exe'), 'uninstall');
@@ -120,6 +128,9 @@ begin
   Run(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="ShowPilot"');
   if WizardIsTaskSelected('firewall') then
     Run(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="ShowPilot" dir=in action=allow protocol=TCP localport=3100 program="' + App + '\runtime\node.exe"');
+  { Whoever installs ShowPilot can start and stop it from the icon without a
+    prompt. Not needed for ShowPilot itself, so a failure is only logged. }
+  Run(App + '\manager\ShowPilotManager.exe', '--grant');
   Need('Starting ShowPilot', Svc, 'start');
 end;
 

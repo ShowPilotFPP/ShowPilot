@@ -123,6 +123,8 @@ if (config.hosted) {
 // the app a 1MB request is comfortably above any legitimate use, and
 // keeping that ceiling is a useful defense against accidental or
 // adversarial blob uploads.
+// For the icon that starts and stops ShowPilot (Windows and Mac installs).
+if (!config.hosted) app.get('/api/local-status', require('./lib/local-status').handler);
 const backupRouter = require('./routes/backup');
 const adminRouter = require('./routes/admin');
 app.use('/api/admin/backup', adminRouter.requireAdmin, backupRouter);

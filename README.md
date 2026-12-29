@@ -323,6 +323,8 @@ To run as a background service, use `launchd` — see [Running as a service](#ru
 
 ShowPilot runs in the background as a Windows service and starts with the PC, before anyone signs in. Updates and **Roll back** work from **Settings → Updates**; if a new version doesn't start, ShowPilot puts the previous version and your data back.
 
+**The ShowPilot icon next to the clock** shows whether ShowPilot is running and starts, stops and restarts it. It comes with installers from v0.33.291 on: if you don't have it, run the newest installer over your copy.
+
 **Good to know**
 
 - **Windows support is new.** If you're moving a live show to it, keep your current setup ready to switch back to.

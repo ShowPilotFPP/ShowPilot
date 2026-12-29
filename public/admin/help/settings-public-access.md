@@ -16,7 +16,7 @@ The badge at the top right sums up the tunnel:
 | **Tunnel Online** | Connected. Your show is reachable at the address you set up in Cloudflare. |
 | **Stopped** | Set up, but switched off. |
 
-**Status** says the same thing in a sentence. **Architecture** shows the kind of processor your server has. The tunnel works only on Linux servers with a supported processor (64-bit Intel/AMD, 64-bit ARM, or 32-bit ARM such as older Raspberry Pis). On anything else the install button is greyed out and the page says why.
+**Status** says the same thing in a sentence. **Architecture** shows the kind of processor your server has. The tunnel works on Macs, 64-bit Windows, and Linux servers with a supported processor (64-bit Intel/AMD, 64-bit ARM, or 32-bit ARM such as older Raspberry Pis). On anything else the install button is greyed out and the page says why.
 
 ## Step 1: install the tunnel runtime
 

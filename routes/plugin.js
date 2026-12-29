@@ -108,21 +108,7 @@ router.use(requireBearerToken);
 //   - Public IPv4 ranges
 //   - 169.254.169.254 specifically (cloud metadata service — common SSRF target)
 //   - IPv6 except loopback (no LAN IPv6 use case for FPP today)
-function isPrivateLanIp(ip) {
-  if (!ip || typeof ip !== 'string') return false;
-  // Cloud metadata endpoint — explicitly blocked even though it falls in 169.254.0.0/16
-  if (ip === '169.254.169.254') return false;
-  // Match RFC1918 + link-local
-  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) return true;
-  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(ip)) return true;
-  if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(ip)) return true;
-  const m172 = ip.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-  if (m172) {
-    const n = Number(m172[1]);
-    return n >= 16 && n <= 31;
-  }
-  return false;
-}
+const { isPrivateLanIp, addressFor } = require('../lib/player-address');
 
 // ---- PSA counter handling (patched) ----
 // The PSA counter is zeroed when a PSA actually STARTS playing (see /playing),
@@ -1108,6 +1094,13 @@ router.post('/next', (req, res) => {
 // ============================================================
 // POST /api/plugin/heartbeat
 // ============================================================
+function savePlayerAddress(ip) {
+  if (getConfig().plugin_fpp_host !== ip) {
+    console.log(`[plugin] The show player is at ${ip} on this network`);
+    updateConfig({ plugin_fpp_host: ip });
+  }
+  pluginStatus.fppHost = ip;
+}
 // The last public address a heartbeat came from (warned about once).
 let lastRejectedFppHost = null;
 router.post('/heartbeat', (req, res) => {
@@ -1124,17 +1117,19 @@ router.post('/heartbeat', (req, res) => {
   // upstream — if an attacker had a compromised showToken AND could spoof
   // their source IP, an unvalidated value here would allow them to redirect
   // every audio-stream request to any internet host (SSRF). FPP only ever
-  // runs on a LAN, so a private-IP-only check is correct.
-  if (fppHost && !isPrivateLanIp(fppHost)) {
+  // runs on a LAN, so a private-IP-only check is correct. When heartbeats come
+  // through a tunnel or proxy, the address the plugin gives (0.14.49+) is used
+  // once a show player has answered there (lib/player-address.js, beta.5).
+  const source = fppHost;
+  const claimed = config.hosted ? null : req.body?.lanAddress;
+  fppHost = config.hosted ? null : addressFor({ source, claimed, daemonPort: getConfig().audio_daemon_port }, savePlayerAddress);
+  if (!fppHost && source && !isPrivateLanIp(source) && !isPrivateLanIp(claimed) && source !== lastRejectedFppHost) {
     // Usually the show player reaches ShowPilot through its public web
     // address (a tunnel or proxy), so every heartbeat comes from a public
     // IP. Say so once per address, not every heartbeat (master.17).
-    if (fppHost !== lastRejectedFppHost) {
-      lastRejectedFppHost = fppHost;
-      console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${fppHost}), so it probably reaches ShowPilot through its public web address.`
-        + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
-    }
-    fppHost = null;
+    lastRejectedFppHost = source;
+    console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${source}), so it probably reaches ShowPilot through its public web address.`
+      + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, update the plugin to 0.14.49 or newer, or point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
   }
 
   // Persist so server restarts don't lose state. We only update plugin_fpp_host

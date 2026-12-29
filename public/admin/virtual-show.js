@@ -149,7 +149,9 @@
     const l = data.layout, busy = data.job && data.job.kind === 'layout';
     const kids = [help('Your props, exactly where they are in xLights. The show player already has this from the last FPP Connect upload with Models ticked.')];
     kids.push(h('div', { class: 'vs-line' }, btn(busy ? 'Getting the layout…' : l ? 'Get the layout again' : 'Get the layout', () => act('POST', '/layout'), l ? 'secondary' : '', { disabled: !!data.job || !data.player }),
-      h('span', {}, l ? `${l.nodes.toLocaleString()} pixels in ${l.models.filter((m) => !m.big).length} props` : data.player ? 'No layout yet' : 'Waiting for the show player to check in')));
+      h('span', {}, l ? `${l.nodes.toLocaleString()} pixels in ${l.models.filter((m) => !m.big).length} props` : data.player ? 'No layout yet' : data.playerWhy === 'address' ? 'ShowPilot can’t reach the show player yet' : 'Waiting for the show player to check in')));
+    if (data.playerWhy === 'address') kids.push(help('The show player is connected, but probably through your public web address, so ShowPilot doesn’t know where it is on your network and can’t copy from it. Update the ShowPilot plugin to 0.14.49 or newer and this fixes itself within a minute or two, as long as both are on the same network. Or put ShowPilot’s home network address (like http://192.168.1.50:3100) in the plugin’s ShowPilot Server URL.'));
+    if (data.playerWhy === 'hosted') kids.push(help('This ShowPilot runs outside your home network, so it can’t copy from the show player.'));
     if (data.layoutError) kids.push(h('div', { class: 'vs-bad' }, data.layoutError));
     if (l) kids.push(propsPart(l), headsPart());
     return card('1. Layout', kids);

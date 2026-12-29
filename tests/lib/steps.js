@@ -927,6 +927,20 @@ const STEPS = [
   { doc: 'the show player is the FPP plugin version "0.14.18"   (its heartbeat)',
     re: new RegExp(`^the show player is the FPP plugin version ${q}$`, 'i'),
     fn: async (ctx, v) => { ctx.last.heartbeat = await ctx.player.heartbeat({ pluginVersion: v }); } },
+  { doc: 'FPP checks in through a proxy and says it is at "10.9.9.9"   (a show player answers at 10.9.9.9 only; "through a proxy": not from its own address)',
+    re: new RegExp(`^FPP checks in through a proxy and says it is at ${q}$`, 'i'),
+    fn: async (ctx, ip) => {
+      ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      await ctx.player.heartbeat({ pluginVersion: '0.14.49', lanAddress: ip });
+    } },
+  { doc: 'ShowPilot reaches the show player at "10.9.9.9" | doesn\'t know where the show player is',
+    re: new RegExp(`^ShowPilot (?:reaches the show player at ${q}|doesn't know where the show player is)$`, 'i'),
+    fn: async (ctx, ip) => {
+      const at = () => ctx.sp.db.prepare('SELECT plugin_fpp_host AS h FROM config').get().h || '';
+      if (ip) return eventually(async () => assert(at() === ip, `it has "${at()}"`));
+      await new Promise(r => setTimeout(r, 1500));
+      assert(at() === '', `it has "${at()}"`);
+    } },
   { doc: 'the show player is version "player-0.13.6" and says "0.13.7" is the newest   (a non-FPP show player\'s heartbeat)',
     re: new RegExp(`^the show player is version ${q} and says ${q} is the newest$`, 'i'),
     fn: async (ctx, v, latest) => { ctx.last.heartbeat = await ctx.player.heartbeat({ pluginVersion: v, latestVersion: latest }); } },

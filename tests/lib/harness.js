@@ -56,7 +56,7 @@ async function startShowPilot() {
   const log = fs.openSync(logPath, 'a');
   const child = spawn(process.execPath, ['server.js'], {
     cwd: app,
-    env: { ...process.env, SHOWPILOT_TEST_PLAYER: player.url, SHOWPILOT_SHOW_TOKEN: SHOW_TOKEN, SHOWPILOT_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test',
+    env: { ...process.env, SHOWPILOT_TEST_PLAYER: player.url, SHOWPILOT_TEST_LAN: '10.9.9.9=' + new URL(player.url).port, SHOWPILOT_SHOW_TOKEN: SHOW_TOKEN, SHOWPILOT_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test',
       // Throwaway test servers never send the anonymous install count (and so never show its notice).
       SHOWPILOT_NO_INSTALL_COUNT: '1' },
     stdio: ['ignore', log, log],

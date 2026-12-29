@@ -73,6 +73,8 @@ More in [Signing in](help:signing-in).
 **Audio Normalizer** or **Announcements** says ShowPilot doesn't know your show player's address yet, or doesn't list your FPP songs:
 
 - the plugin must have connected at least once, and
-- ShowPilot learns the address only when FPP is on a private home network it can reach.
+- FPP and ShowPilot must be on the same home network.
+
+If the plugin's **ShowPilot Server URL** is your public web address, ShowPilot only sees your tunnel or proxy. Update the plugin to 0.14.49 or newer and ShowPilot finds FPP by itself, or put ShowPilot's home network address there, like `http://192.168.1.50:3100`. The same goes for **Virtual Show** and the live song position for phone audio.
 
 You can still use **Files from this computer** or upload a song instead. If either tool says **ffmpeg is needed**, follow the install hint it shows, then restart ShowPilot. See [Audio Normalizer](help:tools-normalizer).

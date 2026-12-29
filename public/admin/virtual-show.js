@@ -193,6 +193,52 @@
     return card('1. Layout and props', kids);
   }
   const WORDS = { ready: 'Ready', waiting: 'Waiting', none: '', old: 'Needs adding again (the layout changed)', error: '' };
+  // Sequences uploaded from the owner's computer (beta.20): matched to songs
+  // by name on the server, sent in 8 MB pieces, picked up where they stopped.
+  let upText = '', upBusy = false;
+  const CHUNK = 8 * 1024 * 1024;
+  async function putPiece(id, at, blob) {
+    try {
+      const r = await fetch(`/api/admin/virtual/upload/${id}?at=${at}`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/octet-stream' }, body: blob });
+      return { status: r.status, ok: r.ok, data: await r.json().catch(() => null) };
+    } catch (_) { return { status: 0, ok: false, data: null }; }
+  }
+  async function uploadFiles(list) {
+    if (upBusy) return;
+    const all = [...list], files = all.filter((f) => /\.fseq$/i.test(f.name)), skipped = all.length - files.length;
+    if (!files.length) return note('Choose .fseq files: the ones xLights renders into your show folder.', true);
+    upBusy = true; render(true);
+    const bad = []; let ok = 0;
+    for (const [i, f] of files.entries()) {
+      const say = (t) => { upText = `Uploading ${files.length > 1 ? `${i + 1} of ${files.length}: ` : ''}${f.name}… ${t}`; const e = document.getElementById('vsUp'); if (e) e.textContent = upText; };
+      say('0%');
+      const s = await call('POST', '/upload', { name: f.name, size: f.size });
+      if (s.error) { bad.push(s.error); continue; }
+      let at = s.data.at, failed = '';
+      while (at < f.size) {
+        let r = null;
+        for (let n = 0; n < 5; n++) { r = await putPiece(s.data.id, at, f.slice(at, Math.min(f.size, at + CHUNK))); if (r.status && r.status !== 502 && r.status !== 503 && r.status !== 504) break; await new Promise((ok2) => setTimeout(ok2, 1500 * (n + 1))); }
+        if (r.status === 409 && r.data && typeof r.data.at === 'number') { at = r.data.at; continue; }
+        if (!r.ok) { failed = (r.data && r.data.error) || 'The upload stopped. Try again: it picks up where it stopped.'; break; }
+        at = r.data.at; say(Math.floor(at / f.size * 100) + '%');
+      }
+      if (failed) { bad.push(`${f.name}: ${failed}`); continue; }
+      const d = await call('POST', `/upload/${s.data.id}/done`);
+      if (d.error) bad.push(d.error); else { ok++; data = d.data; }
+    }
+    upBusy = false; upText = '';
+    note([ok ? `${ok === 1 ? 'One sequence' : ok + ' sequences'} uploaded. ${ok === 1 ? 'It’s' : 'They’re'} being added now.` : '', ...bad, skipped ? `${skipped === 1 ? 'One file was' : skipped + ' files were'} skipped: not a .fseq file.` : ''].filter(Boolean).join(' '), !!bad.length);
+    render(true);
+  }
+  function uploadPart() {
+    const pick = h('input', { type: 'file', multiple: true, accept: '.fseq', style: 'display:none', onchange: (e) => { const f = [...e.target.files]; e.target.value = ''; uploadFiles(f); } });
+    const drop = (e) => { e.preventDefault(); e.currentTarget.classList.remove('vs-over'); if (e.type === 'drop' && e.dataTransfer) uploadFiles(e.dataTransfer.files); };
+    return h('div', { class: 'vs-drop', ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('vs-over'); }, ondragleave: drop, ondrop: drop }, pick,
+      h('div', {}, 'Faster: drop sequences (.fseq) from your xLights show folder here'),
+      h('div', { class: 'vs-line' }, btn(upBusy ? 'Uploading…' : 'Choose files…', () => pick.click(), 'secondary', { disabled: upBusy || !data.layout || !!data.layoutNews })),
+      help('They’re full files, so no props go missing, and they go as fast as your network. Each is matched to a song by its name. Big files go up in pieces and pick up where they stopped.'),
+      h('div', { id: 'vsUp', class: 'sd-help', role: 'status' }, upText));
+  }
   // A song's place in the list: ready, missing (ready, but some props have no
   // lights), old (out of date), none (not added yet, or on its way), error.
   const kindOf = (q) => (q.state === 'ready' ? (q.missing.length ? 'missing' : 'ready') : q.state === 'old' ? 'old' : q.state === 'error' ? 'error' : 'none');
@@ -215,9 +261,10 @@
       sure === 'again' ? help('Every song is copied from the show player again, one after the other. That can take a while. The ones that are ready keep working until their new copy is in.') : null,
       h('div', { class: 'vs-chips' }, chip('all', 'All', s.length), chip('ready', 'Ready', count('ready')), chip('none', 'Not added yet', count('none')), chip('missing', 'Missing props', missing), chip('old', 'Out of date', old), chip('error', 'Errors', count('error'))),
       data.waiting ? h('div', { class: 'sd-help' }, 'The rest are added when nothing is playing, so the show player isn’t slowed down.') : null,
+      uploadPart(),
       h('div', { class: 'vs-songs' }, list.length ? list.map((q) => h('div', { class: 'vs-song', 'data-song': q.title },
         h('div', { class: 'vs-song-top' },
-          h('div', { class: 'vs-st' }, h('div', { class: 'vs-title' }, q.title), h('div', { class: 'sd-help' }, [q.artist, q.state === 'ready' || q.state === 'old' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', (q.state === 'ready' || q.state === 'old') && !q.music ? 'no music file' : '', q.state === 'ready' && q.beams === 'old' ? 'add again: the moving heads changed' : ''].filter(Boolean).join(' · '))),
+          h('div', { class: 'vs-st' }, h('div', { class: 'vs-title' }, q.title), h('div', { class: 'sd-help' }, [q.artist, q.state === 'ready' || q.state === 'old' ? (q.bytes / 1e6).toFixed(1) + ' MB' : '', q.uploaded && (q.state === 'ready' || q.state === 'old') ? 'uploaded' : '', (q.state === 'ready' || q.state === 'old') && !q.music ? 'no music file' : '', q.state === 'ready' && q.beams === 'old' ? 'add again: the moving heads changed' : ''].filter(Boolean).join(' · '))),
           pill(q),
           q.state === 'working' || q.state === 'waiting' ? h('div', { class: 'vs-acts' }) : h('div', { class: 'vs-acts' }, btn(q.state === 'none' || q.state === 'error' ? 'Add' : 'Add again', () => act('POST', '/songs/' + q.id), 'secondary', { disabled: !data.layout || !!data.layoutNews }), q.state === 'ready' || q.state === 'old' ? btn('Remove', () => act('DELETE', '/songs/' + q.id)) : null)),
         q.state === 'working' ? h('div', { class: 'vs-bar' }, h('div', { style: `width:${data.job.pct || 0}%` })) : null,
@@ -422,12 +469,18 @@
         h('div', { class: 'vs-top' }, h('div', { class: 'vs-stage' }, h('div', { class: 'card' }, h('h2', {}, 'Preview'), h('iframe', { src: '/virtual?preview=1', title: 'Preview of the virtual show', allow: 'autoplay', onload: () => push() }), h('div', { class: 'sd-help' }, 'Changes show right away. Silent until you unmute it. ', h('a', { href: '/virtual', target: '_blank', rel: 'noopener' }, 'Open it full size')), h('div', { class: 'vs-line', id: 'vsView' }))), h('div', { id: 'vsLeft' })));
     }
     if (!saved) push();
-    if (saved && root().contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) force = false;   // a save never pulls a slider away
+    // A control in use: a box, a list, or a slider's − and + (beta.20).
+    const inUse = (a) => !!a && root().contains(a) && (/^(INPUT|SELECT)$/.test(a.tagName) || !!(a.closest && a.closest('.vs-num, .vs-sl')));
+    if (saved && inUse(document.activeElement)) force = false;   // a save never pulls a slider away
     const key = JSON.stringify(data);
     if (!force && key === renderedKey) return;
     const act = document.activeElement;
     if (!force && act && root().contains(act) && /^(INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') return;   // don't pull a control away mid-use
     renderedKey = key;
+    // The page stays where it was scrolled to while the cards are drawn again
+    // (beta.20: a slider's − or + sent it back to the top).
+    const scrolled = []; for (let e = root().parentElement; e; e = e.parentElement) if (e.scrollTop) scrolled.push([e, e.scrollTop]);
+    const page = document.scrollingElement, pageY = page ? page.scrollTop : 0;
     // The lists inside the cards stay where they were scrolled to.
     const lists = ['.vs-songs', '.vs-props'], tops = lists.map((c) => (root().querySelector(c) || {}).scrollTop || 0);
     viewLine();
@@ -437,6 +490,8 @@
     if (lk === layoutKey && left.firstElementChild) { while (left.children.length > 1) left.lastElementChild.remove(); left.append(...cards); if (syncProps) syncProps(); }
     else { layoutKey = lk; syncProps = null; left.replaceChildren(layoutCard(), ...cards); }
     lists.forEach((c, i) => { const e = root().querySelector(c); if (e) e.scrollTop = tops[i]; });
+    for (const [e, t] of scrolled) if (e.scrollTop !== t) e.scrollTop = t;
+    if (page && page.scrollTop !== pageY) page.scrollTop = pageY;
   }
   window.SPVirtual = {
     open() { showing = true; refresh(); },

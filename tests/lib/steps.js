@@ -1592,6 +1592,42 @@ const STEPS = [
       await adminOk(ctx, 'POST', '/virtual/songs?old=1');
       await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); const o = d.songs.filter((q) => q.state === 'old' || q.state === 'waiting' || q.state === 'working'); assert(!o.length, 'still: ' + o.map((q) => q.title + ' ' + q.state)); }, { timeout: 60000 });
     } },
+  { doc: 'the admin uploads "A.fseq" to the virtual show in pieces, picking up after a stop   (the full file from xLights; the show player doesn\'t have it)', re: new RegExp(`^the admin uploads ${q} to the virtual show in pieces, picking up after a stop$`, 'i'),
+    fn: async (ctx, name) => {
+      const F = require('./virtualfixture'), map = F.buildMap();
+      const b = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: 2, paint: F.flash });
+      delete ctx.sp.playerFiles['/api/file/Sequences/' + name];
+      const start = async () => adminOk(ctx, 'POST', '/virtual/upload', { name, size: b.length });
+      const put = async (id, at, part) => { const r = await fetch(`${ctx.sp.base}/api/admin/virtual/upload/${id}?at=${at}`, { method: 'PUT', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body: part }); return { status: r.status, body: await r.json() }; };
+      const s1 = await start(); assert(s1.at === 0, JSON.stringify(s1));
+      const third = Math.floor(b.length / 3);
+      assert((await put(s1.id, 0, b.subarray(0, third))).body.at === third, 'the first piece');
+      const wrong = await put(s1.id, 0, b.subarray(0, 10)); assert(wrong.status === 409 && wrong.body.at === third, 'a piece out of step: ' + JSON.stringify(wrong));
+      const s2 = await start(); assert(s2.id === s1.id && s2.at === third, 'it did not pick up where it stopped: ' + JSON.stringify(s2));
+      assert((await put(s2.id, third, b.subarray(third))).body.at === b.length, 'the rest');
+      await adminOk(ctx, 'POST', `/virtual/upload/${s2.id}/done`);
+      ctx.uploadedSize = b.length;
+    } },
+  { doc: 'the virtual show has "A" ready, uploaded', re: new RegExp(`^the virtual show has ${q} ready, uploaded$`, 'i'),
+    fn: async (ctx, n) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.find((x) => x.title === n);
+      assert(q && q.state === 'ready' && q.uploaded && !q.missing.length, JSON.stringify(q));
+    }, { timeout: 30000 }) },
+  { doc: 'uploading "X.fseq" to the virtual show says "text"', re: new RegExp(`^uploading ${q} to the virtual show says ${q}$`, 'i'),
+    fn: async (ctx, name, text) => {
+      const r = await http(ctx, 'POST', '/api/admin/virtual/upload', { cookie: ctx.sp.adminCookie, body: { name, size: 1000 } });
+      assert(r.status === 400 && JSON.stringify(r.body).includes(text), `HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    } },
+  { doc: 'the admin drops "A.fseq" on the Virtual Show page   (Choose files…, in the browser)', re: new RegExp(`^the admin drops ${q} on the Virtual Show page$`, 'i'),
+    fn: async (ctx, name) => {
+      const F = require('./virtualfixture'), map = F.buildMap();
+      const b = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: 0, paint: F.flash });   // uncompressed: over 8 MB, so more than one piece
+      delete ctx.sp.playerFiles['/api/file/Sequences/' + name];
+      const p = await openAdmin(ctx, 'virtual show');
+      await p.waitForSelector('#vsRoot input[type=file][accept=".fseq"]', { state: 'attached', timeout: 10000 });
+      await p.setInputFiles('#vsRoot input[type=file][accept=".fseq"]', { name, mimeType: 'application/octet-stream', buffer: b });
+      await eventually(async () => { const t = await p.innerText('#vsNote'); assert(/uploaded/i.test(t), 'it says: ' + t); }, { timeout: 30000 });
+    } },
   { doc: 'the virtual show draws "Garage Matrix" lighter, 3×3, with all its lights', re: new RegExp(`^the virtual show draws ${q} lighter, (\\d)×\\d, with all its lights$`, 'i'),
     fn: async (ctx, name, b) => {
       const d = await adminOk(ctx, 'GET', '/virtual'), m = d.layout.models.find((x) => x.name === name);
@@ -1760,6 +1796,19 @@ const STEPS = [
       await p.locator('#vsRoot .vs-chip', { hasText: /^Out of date \d+$/ }).click();
       await eventually(async () => { const t = await p.$$eval('#vsRoot .vs-song .vs-title', (e) => e.map((x) => x.textContent)); assert(t.join() === n, 'listed: ' + t.join(', ')); });
       assert(await p.locator('#vsRoot .vs-song .vs-note-warn').first().textContent().then((t) => /changed since it was added/.test(t)), 'it does not say why');
+    } },
+  { doc: 'the admin presses + on the virtual show\'s Glow three times, and the page stays where it is   (a slider\'s number box)', re: /^the admin presses \+ on the virtual show's Glow three times, and the page stays where it is$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'virtual show');
+      const plus = p.locator('#vsRoot button[aria-label="More Glow"]');
+      await plus.scrollIntoViewIfNeeded();
+      const y0 = await p.evaluate(() => document.scrollingElement.scrollTop);
+      assert(y0 > 100, 'the page did not scroll down to it: ' + y0);
+      for (let i = 0; i < 3; i++) { await plus.click(); await p.waitForTimeout(900); }   // each one saves, and the page is drawn again
+      await p.waitForTimeout(1500);
+      const y1 = await p.evaluate(() => document.scrollingElement.scrollTop);
+      assert(Math.abs(y1 - y0) < 5, `the page moved from ${y0} to ${y1}`);
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(Math.abs(d.settings.glow - 1.03) < 0.001, 'glow: ' + d.settings.glow); });
     } },
   { doc: 'the virtual show\'s preview stays in sight all the way down the page', re: /^the virtual show's preview stays in sight all the way down the page$/i,
     fn: async (ctx) => {

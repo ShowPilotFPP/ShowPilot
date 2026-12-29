@@ -136,6 +136,7 @@ Scenario: Unticking props counts right away and leaves the list where it is, wit
   And the admin finds "Candy" in the virtual show's props and hides all listed
   Then the virtual show leaves out every prop with "Candy" in its name
   Then the virtual show's preview stays in sight all the way down the page
+  When the admin presses + on the virtual show's Glow three times, and the page stays where it is
   And the virtual show's preview stays in sight on a phone, also with something too wide on the page
 
 Scenario: Moving heads get their beams once the owner's xLights file is in and the songs are added again
@@ -184,3 +185,14 @@ Scenario: A sequence or layout that changed on the show player is marked out of 
   When the admin gets the virtual show's layout again
   And the admin updates the virtual show's out-of-date songs
   Then the admin menu has no dot on Virtual Show
+
+Scenario: Sequences uploaded straight from the owner's computer, in pieces
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  When the admin uploads "Bravo.fseq" to the virtual show in pieces, picking up after a stop
+  Then the virtual show has "Bravo" ready, uploaded
+  And uploading "Nope.fseq" to the virtual show says "No song called Nope in ShowPilot"
+  And uploading "notes.txt" to the virtual show says "a sequence (.fseq) file"
+  When the admin drops "Charlie.fseq" on the Virtual Show page
+  Then the virtual show has "Charlie" ready, uploaded

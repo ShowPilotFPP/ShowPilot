@@ -35,6 +35,13 @@ const loginLimiter = rateLimit({
   // Don't count successful logins. The limiter sees every request, but
   // skipSuccessfulRequests means a 200/2xx response doesn't burn the budget.
   skipSuccessfulRequests: true,
+  // Key on the real client IP (lib/client-ip.js), not Express's req.ip. With
+  // the default trustProxy:false behind a Cloudflare tunnel, req.ip is the
+  // tunnel's 127.0.0.1 for EVERY visitor, so the limiter would be global —
+  // one person's 8 bad tries would lock the real admin out of logging in.
+  // client-ip trusts CF-Connecting-IP / X-Forwarded-For only from a local
+  // peer or with trustProxy, so this stays per-attacker and unspoofable.
+  keyGenerator: (req) => require('../lib/client-ip').clientIp(req) || req.ip,
   message: { error: 'Too many login attempts. Please wait a few minutes and try again.' },
 });
 
@@ -549,8 +556,8 @@ router.put('/config', requireAdmin, (req, res) => {
 
 router.post('/change-password', requireAdmin, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
-  if (!newPassword || newPassword.length < 4) {
-    return res.status(400).json({ error: 'New password must be at least 4 characters' });
+  if (!newPassword || newPassword.length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters' });
   }
 
   const { setUserPassword } = require('../lib/db');
@@ -578,8 +585,8 @@ router.post('/users', requireAdmin, async (req, res) => {
   if (!/^[a-zA-Z0-9_.-]{2,32}$/.test(u)) {
     return res.status(400).json({ error: 'Username must be 2-32 characters: letters, digits, _ . -' });
   }
-  if (!password || password.length < 4) {
-    return res.status(400).json({ error: 'Password must be at least 4 characters' });
+  if (!password || password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
   }
 
   const { getUserByUsername, createUser } = require('../lib/db');
@@ -639,8 +646,8 @@ router.post('/users/:id/reset-password', requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid id' });
   const { newPassword } = req.body || {};
-  if (!newPassword || newPassword.length < 4) {
-    return res.status(400).json({ error: 'Password must be at least 4 characters' });
+  if (!newPassword || newPassword.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
   }
   const { getUserById, setUserPassword } = require('../lib/db');
   const target = getUserById(id);

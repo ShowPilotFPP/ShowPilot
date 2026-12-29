@@ -1744,6 +1744,8 @@ const STEPS = [
     fn: async (ctx, text) => {
       const p = await openAdmin(ctx, 'virtual show');
       await p.waitForSelector('#vsProps', { timeout: 10000 });
+      const chips = await p.locator('#vsProps .vs-chips').innerText();
+      assert(!/null|undefined/.test(chips), 'the filters say: ' + chips);
       await p.fill('#vsProps input[type=search]', text);
       await p.locator('#vsProps button', { hasText: /^Hide all \d+ listed$/ }).click();
     } },

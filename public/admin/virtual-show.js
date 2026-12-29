@@ -145,7 +145,7 @@
       const L = listed(), n = all.filter((m) => !m.big && shown(m)).length;
       title.textContent = `Which props to draw (${n} of ${all.filter((m) => !m.big).length})`;
       const chip = (k, t, show = true) => show ? h('button', { type: 'button', class: 'vs-chip', 'aria-pressed': String(propF === k), onclick: () => { propF = k; draw(); } }, t) : null;
-      chips.replaceChildren(chip('all', 'All'), chip('shown', 'Shown'), chip('hidden', 'Hidden'), chip('thin', 'Drawn lighter', all.some((m) => m.thin)), chip('big', 'Too big to draw', all.some((m) => m.big)));
+      chips.replaceChildren(...[chip('all', 'All'), chip('shown', 'Shown'), chip('hidden', 'Hidden'), chip('thin', 'Drawn lighter', all.some((m) => m.thin)), chip('big', 'Too big to draw', all.some((m) => m.big))].filter(Boolean));
       const can = L.filter((m) => !m.big);
       bulk.replaceChildren(btn(`Show all ${can.length} listed`, () => tick(can.map((m) => m.name), true), 'secondary', { disabled: !can.length }), btn(`Hide all ${can.length} listed`, () => tick(can.map((m) => m.name), false), 'secondary', { disabled: !can.length }));
       list.replaceChildren(...(L.length ? L.map((m) => {

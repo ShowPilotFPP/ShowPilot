@@ -15,3 +15,7 @@ Scenario: An address where no show player answers isn't used
 Scenario: A public address is never used
   When FPP checks in through a proxy and says it is at "8.8.8.8"
   Then ShowPilot doesn't know where the show player is
+
+Scenario: An FPP on two networks is found on the one ShowPilot can reach
+  When FPP checks in through a proxy and says it is at "10.9.9.8, 10.9.9.9"
+  Then ShowPilot reaches the show player at "10.9.9.9"

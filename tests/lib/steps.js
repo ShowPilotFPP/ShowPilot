@@ -931,7 +931,7 @@ const STEPS = [
     re: new RegExp(`^FPP checks in through a proxy and says it is at ${q}$`, 'i'),
     fn: async (ctx, ip) => {
       ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
-      await ctx.player.heartbeat({ pluginVersion: '0.14.49', lanAddress: ip });
+      await ctx.player.heartbeat({ pluginVersion: '0.14.50', ...(ip.includes(',') ? { lanAddresses: ip.split(', ') } : { lanAddress: ip }) });
     } },
   { doc: 'ShowPilot reaches the show player at "10.9.9.9" | doesn\'t know where the show player is',
     re: new RegExp(`^ShowPilot (?:reaches the show player at ${q}|doesn't know where the show player is)$`, 'i'),

@@ -145,12 +145,27 @@
       })));
     syncProps(); return box;
   }
+  // The show player checks in, but ShowPilot has no address for it: say what
+  // was tried and what to do about it.
+  function cantReach(t) {
+    const old = /^\d/.test(t.plugin) && t.plugin.split('.').map(Number).reduce((x, n) => x * 1000 + n, 0) < 14050;
+    const own = 'You can also put ShowPilot’s home network address (like http://192.168.1.50:3100) in the plugin’s ShowPilot Server URL.';
+    if (old) return [help(`The show player is connected, but probably through your public web address, so ShowPilot doesn’t know where it is on your network. Its plugin is version ${t.plugin}. Update it to 0.14.50 or newer and this fixes itself within a minute or two. ${own}`)];
+    if (t.result === 'none') return [help(`The show player is connected (plugin ${t.plugin || 'version unknown'}), but it didn’t say where it is on your network. ${own}`)];
+    if (t.result === 'checking' || t.result === 'found') return [help(`The show player says it’s at ${(t.addresses || [t.address]).join(' and ')}. ShowPilot is checking. Come back to this page in a minute.`)];
+    const all = t.addresses || [t.address], places = all.join(' and '), either = all.length > 1 ? 'at either of them' : 'there';
+    const see = `http://${t.address}:${t.port}/health`;
+    const what = t.result === 'login' ? `FPP at ${t.address} asks for a password, and the plugin’s audio service there isn’t running. Press Restart Listener in the plugin.`
+      : t.result === 'refused' ? `Something answered at ${t.address}, but not the show player. Press Restart Listener in the plugin.`
+      : `The show player says it’s at ${places}, but nothing answers ${either}. ShowPilot’s computer and the show player can’t reach each other: they may be on different networks (such as a guest or separate Wi-Fi), a firewall may be in the way, or ShowPilot isn’t running at home.`;
+    return [h('div', { class: 'vs-bad' }, what), help(`To check, open ${see} on the computer that runs ShowPilot. It should show a line of text with "ok".`)];
+  }
   function layoutCard() {
     const l = data.layout, busy = data.job && data.job.kind === 'layout';
     const kids = [help('Your props, exactly where they are in xLights. The show player already has this from the last FPP Connect upload with Models ticked.')];
     kids.push(h('div', { class: 'vs-line' }, btn(busy ? 'Getting the layout…' : l ? 'Get the layout again' : 'Get the layout', () => act('POST', '/layout'), l ? 'secondary' : '', { disabled: !!data.job || !data.player }),
       h('span', {}, l ? `${l.nodes.toLocaleString()} pixels in ${l.models.filter((m) => !m.big).length} props` : data.player ? 'No layout yet' : data.playerWhy === 'address' ? 'ShowPilot can’t reach the show player yet' : 'Waiting for the show player to check in')));
-    if (data.playerWhy === 'address') kids.push(help('The show player is connected, but probably through your public web address, so ShowPilot doesn’t know where it is on your network and can’t copy from it. Update the ShowPilot plugin to 0.14.49 or newer and this fixes itself within a minute or two, as long as both are on the same network. Or put ShowPilot’s home network address (like http://192.168.1.50:3100) in the plugin’s ShowPilot Server URL.'));
+    if (data.playerWhy === 'address') kids.push(...cantReach(data.playerTry || {}));
     if (data.playerWhy === 'hosted') kids.push(help('This ShowPilot runs outside your home network, so it can’t copy from the show player.'));
     if (data.layoutError) kids.push(h('div', { class: 'vs-bad' }, data.layoutError));
     if (l) kids.push(propsPart(l), headsPart());

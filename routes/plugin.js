@@ -1121,15 +1121,15 @@ router.post('/heartbeat', (req, res) => {
   // through a tunnel or proxy, the address the plugin gives (0.14.49+) is used
   // once a show player has answered there (lib/player-address.js, beta.5).
   const source = fppHost;
-  const claimed = config.hosted ? null : req.body?.lanAddress;
+  const claimed = config.hosted ? [] : [].concat(Array.isArray(req.body?.lanAddresses) ? req.body.lanAddresses : [], req.body?.lanAddress || []);
   fppHost = config.hosted ? null : addressFor({ source, claimed, daemonPort: getConfig().audio_daemon_port }, savePlayerAddress);
-  if (!fppHost && source && !isPrivateLanIp(source) && !isPrivateLanIp(claimed) && source !== lastRejectedFppHost) {
+  if (!fppHost && source && !isPrivateLanIp(source) && !claimed.some(isPrivateLanIp) && source !== lastRejectedFppHost) {
     // Usually the show player reaches ShowPilot through its public web
     // address (a tunnel or proxy), so every heartbeat comes from a public
     // IP. Say so once per address, not every heartbeat (master.17).
     lastRejectedFppHost = source;
     console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${source}), so it probably reaches ShowPilot through its public web address.`
-      + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, update the plugin to 0.14.49 or newer, or point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
+      + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, update the plugin to 0.14.50 or newer, or point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
   }
 
   // Persist so server restarts don't lose state. We only update plugin_fpp_host

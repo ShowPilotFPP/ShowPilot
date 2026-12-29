@@ -2,7 +2,7 @@
 const assert = require('assert');
 const http = require('http');
 process.env.NODE_ENV = 'test';
-const { addressFor, isPrivateLanIp } = require('../lib/player-address');
+const { addressFor, isPrivateLanIp, lastTry } = require('../lib/player-address');
 
 for (const ip of ['10.0.0.1', '192.168.1.247', '172.16.0.1', '172.31.255.1', '169.254.1.1']) assert(isPrivateLanIp(ip), ip);
 for (const ip of ['8.8.8.8', '172.32.0.1', '169.254.169.254', '127.0.0.1', '192.168.1.999', '192.168.1.1.evil.com', '::1', '', null, 5, {}]) assert(!isPrivateLanIp(ip), String(ip));
@@ -34,6 +34,18 @@ for (const ip of ['8.8.8.8', '172.32.0.1', '169.254.169.254', '127.0.0.1', '192.
   // Neither answers: a private address it comes from, as before.
   assert.deepStrictEqual(await ask('192.168.1.6', '10.0.0.7'), [null, null]);
   assert.deepStrictEqual(await ask('192.168.1.6', '10.0.0.7'), ['192.168.1.6', null]);
+  // What the admin page says about it.
+  assert.deepStrictEqual(lastTry(), { address: '10.0.0.7', result: 'timeout', addresses: ['10.0.0.7'] });
+  await ask('8.8.8.8', '192.168.1.20'); assert.strictEqual(lastTry().address, '192.168.1.20');
+  await ask('8.8.8.8'); assert.deepStrictEqual(lastTry(), { address: '', result: 'none', addresses: [] });
+  // On two networks: whichever this server can reach, in any order.
+  assert.deepStrictEqual(await ask('8.8.4.4', ['192.168.20.130', '192.168.1.20']), [null, '192.168.1.20']);
+  assert.deepStrictEqual(lastTry(), { address: '192.168.1.20', result: 'found', addresses: ['192.168.20.130', '192.168.1.20'] });
+  assert.deepStrictEqual(await ask('8.8.4.4', ['192.168.1.20', '192.168.20.130']), [null, '192.168.1.20']);
+  // It checks in from one of its own addresses, and answers there.
+  assert.deepStrictEqual(await ask('192.168.1.20', ['192.168.20.130', '192.168.1.20']), [null, '192.168.1.20']);
+  assert.deepStrictEqual(await ask('192.168.1.20', ['192.168.1.20']), ['192.168.1.20', null]);
+  assert.deepStrictEqual(await ask('8.8.4.4', ['8.8.8.8', { a: 1 }, null]), [null, null]);
   // Never a public or odd address, whoever claims it.
   const before = asked;
   for (const bad of ['8.8.8.8', '127.0.0.1', '169.254.169.254', 'evil.com', { a: 1 }, ['10.0.0.1']]) assert.deepStrictEqual(await ask('9.9.9.9', bad), [null, null]);

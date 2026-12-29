@@ -52,6 +52,17 @@ Scenario: Controls and your own links
   And the menu's viewer control turns "Off" when clicked
   And the menu's viewer control turns "On" when clicked
 
+Scenario: Groups and pages move by dragging or the keyboard, with no arrow buttons
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  When the admin opens the Dashboard page
+  And the admin customizes the menu
+  Then the menu editor has no up or down buttons
+  When the admin drags the menu group "System" above "Show"
+  And the admin moves "Queue" down with the keyboard in the menu
+  And the admin finishes the menu
+  Then the menu groups are "System", "Show", "Audience" and "Look"
+  And the menu group "Show" is "Dashboard", "FPP Monitor", "Sequences", "PSAs", "Queue", "Triggers", "Lyrics" and "Cockpit (tablet)"
+
 Scenario: A page added by an update shows up in a customized menu
   Given the show has songs "Alpha", "Bravo" and "Charlie"
   When the admin opens the Dashboard page
@@ -86,5 +97,7 @@ Scenario: On a phone, with a finger
   And the admin drags "Queue" onto "FPP Monitor" in the menu by touch
   And the admin takes "PSAs" out of the menu
   Then the admin page doesn't scroll sideways
+  And the admin drags the menu group "Audience" above "Show" by touch
   When the admin finishes the menu
-  Then the menu group "Show" is "Dashboard", "Queue", "FPP Monitor", "Sequences", "Triggers", "Lyrics" and "Cockpit (tablet)"
+  Then the menu groups are "Audience", "Show", "Look" and "System"
+  And the menu group "Show" is "Dashboard", "Queue", "FPP Monitor", "Sequences", "Triggers", "Lyrics" and "Cockpit (tablet)"

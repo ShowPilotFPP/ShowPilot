@@ -27,7 +27,7 @@
   const KEY = 'sp_menu', MAX = { groups: 20, items: 80, links: 20, name: 40, url: 500, saved: 19000 };
   const DOC = 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', BOLT = 'M13 3L5 14h6l-1 7 8-11h-6z';
   const LINK = 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1';
-  const UP = 'M6 15l6-6 6 6', DOWN = 'M6 9l6 6 6-6', X = 'M6 6l12 12M18 6L6 18', PEN = 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4';
+  const X = 'M6 6l12 12M18 6L6 18', PEN = 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4';
   const ACTIONS = {
     'do:open': { label: 'Open viewer page', href: '/' },
     'do:control': { label: 'Viewer control', state: true, run: () => window.toggleViewerControl() },
@@ -203,6 +203,22 @@
       if (by < 0) to.items.push(id); else to.items.unshift(id);
     });
   }
+  function shiftGroup(gi, by) {
+    if (gi + by < 0 || gi + by >= S.groups.length) return;
+    change(() => { const [x] = S.groups.splice(gi, 1); S.groups.splice(gi + by, 0, x); });
+  }
+  // Alt+↑ / Alt+↓ moves the row or group that has the focus.
+  function moveKey(e) {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const by = e.key === 'ArrowUp' ? -1 : 1, row = e.target.closest('.spm-row'), gh = e.target.closest('.spm-gh');
+    if (!row && !gh) return;
+    e.preventDefault();
+    const key = e.target.dataset.f;
+    if (row) { step(row.dataset.id, by); focus(key); return; }
+    const gi = Number(gh.parentNode.dataset.g), to = Math.max(0, Math.min(S.groups.length - 1, gi + by));
+    shiftGroup(gi, by);
+    focus('g' + to + ':name');
+  }
   function toggle(id) {
     if (groupOf(id) >= 0) return change(() => takeOut(id), labelOf(id) + ' removed');
     if (S.groups.reduce((n, g) => n + g.items.length, 0) >= MAX.items) return say('The menu is full. Remove something first.', true);
@@ -228,20 +244,17 @@
     const on = (root, key, fn) => { const b = [...root.querySelectorAll('[data-f]')].find(x => x.dataset.f === key); if (b) b.addEventListener('click', fn); };
     S.groups.forEach((g, gi) => {
       const name = g.name || 'this group';
-      const box = el('<div class="spm-g"><div class="spm-gh"><input class="spm-gn" data-f="g' + gi + ':name" maxlength="' + MAX.name + '" aria-label="Group name" placeholder="No heading" value="' + esc(g.name) + '">' +
-        small('g' + gi + ':up', UP, 'Move ' + name + ' up', 'Move group up') + small('g' + gi + ':down', DOWN, 'Move ' + name + ' down', 'Move group down') +
+      // Groups move by dragging their heading too (beta.14: no more ↑ ↓
+      // buttons); from the keyboard, Alt+↑ / Alt+↓ in the name.
+      const box = el('<div class="spm-g" data-g="' + gi + '"><div class="spm-gh" title="Drag to move the group">' + GRIP + '<input class="spm-gn" data-f="g' + gi + ':name" maxlength="' + MAX.name + '" aria-label="Group name (Alt+Up or Alt+Down moves it)" placeholder="No heading" value="' + esc(g.name) + '">' +
         small('g' + gi + ':x', X, 'Remove the group ' + name, 'Remove group') + '</div></div>');
       typing(box.querySelector('.spm-gn'), v => { g.name = v; });
-      const shift = (by) => { const [x] = S.groups.splice(gi, 1); S.groups.splice(gi + by, 0, x); };
-      on(box, 'g' + gi + ':up', () => { if (gi) change(() => shift(-1)); focus('g' + Math.max(0, gi - 1) + ':up'); });
-      on(box, 'g' + gi + ':down', () => { if (gi < S.groups.length - 1) change(() => shift(1)); focus('g' + Math.min(S.groups.length - 1, gi + 1) + ':down'); });
       on(box, 'g' + gi + ':x', () => change(() => S.groups.splice(gi, 1), 'Group removed. What was in it is in the list, to add back.'));
       g.items.forEach(id => {
         const label = labelOf(id), open = sel === id;
         const row = el('<div class="spm-row" data-id="' + esc(id) + '"' + hostedOnly(id) + '>' + GRIP + '<span class="spm-i">' + iconOf(id) + '</span>' +
-          (open ? '<input class="spm-in" data-f="' + esc(id) + ':name" maxlength="' + MAX.name + '" aria-label="Name in the menu" placeholder="' + esc(ownLabel(id)) + '" value="' + esc(label) + '">' +
-            small(id + ':up', UP, 'Move ' + label + ' up', 'Move up') + small(id + ':down', DOWN, 'Move ' + label + ' down', 'Move down')
-            : '<button type="button" class="spm-n" data-f="' + esc(id) + ':pick" title="Rename or move">' + esc(label) + '</button>') +
+          (open ? '<input class="spm-in" data-f="' + esc(id) + ':name" maxlength="' + MAX.name + '" aria-label="Name in the menu (Alt+Up or Alt+Down moves it)" placeholder="' + esc(ownLabel(id)) + '" value="' + esc(label) + '">'
+            : '<button type="button" class="spm-n" data-f="' + esc(id) + ':pick" title="Click to rename, drag to move" aria-label="' + esc(label) + ' (Alt+Up or Alt+Down moves it)">' + esc(label) + '</button>') +
           small(id + ':x', X, 'Remove ' + label + ' from the menu', 'Remove from menu') + '</div>');
         const input = row.querySelector('.spm-in');
         if (input) typing(input, v => {
@@ -249,8 +262,6 @@
           else if (!v.trim() || v.trim() === ownLabel(id)) delete S.names[id]; else S.names[id] = v;
         });
         on(row, id + ':pick', () => { sel = id; drawEdit(); focus(id + ':name'); });
-        on(row, id + ':up', () => { step(id, -1); focus(id + ':up'); });
-        on(row, id + ':down', () => { step(id, 1); focus(id + ':down'); });
         on(row, id + ':x', () => { if (sel === id) sel = null; change(() => takeOut(id), label + ' removed'); });
         box.appendChild(row);
       });
@@ -313,11 +324,12 @@
   let drag = null, watch = null;
   function dragFrom(e) {
     if (e.button || drag) return;
-    const src = e.target.closest('.spm-row, .spm-card');
+    const src = e.target.closest('.spm-row, .spm-card, .spm-gh');
     if (!src || e.target.closest('input, .spm-b')) return;
     // A finger scrolls the list; it drags only by the dots.
     if (e.pointerType === 'touch' && !e.target.closest('.spm-grip')) return;
-    drag = { id: src.dataset.id, src, x: e.clientX, y: e.clientY, pid: e.pointerId, ghost: null, to: null };
+    const g = src.classList.contains('spm-gh') ? Number(src.parentNode.dataset.g) : -1;
+    drag = { id: src.dataset.id, g, src: g >= 0 ? src.parentNode : src, x: e.clientX, y: e.clientY, pid: e.pointerId, ghost: null, to: null };
     window.addEventListener('pointermove', dragMove, { passive: false });
     window.addEventListener('pointerup', dragEnd);
     window.addEventListener('pointercancel', dragStop);
@@ -328,7 +340,7 @@
     drag.cx = e.clientX; drag.cy = e.clientY;
     if (!drag.ghost) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
-      drag.ghost = el('<div class="spm-ghost"></div>'); drag.ghost.textContent = labelOf(drag.id);
+      drag.ghost = el('<div class="spm-ghost"></div>'); drag.ghost.textContent = drag.g >= 0 ? (S.groups[drag.g].name || 'Group') : labelOf(drag.id);
       document.body.appendChild(drag.ghost);
       document.body.classList.add('spm-dragging');
       drag.src.classList.add('spm-moving');
@@ -345,6 +357,14 @@
     if (drag.cx < r.left - 40 || drag.cx > r.right + 40) return;
     const boxes = [...list.querySelectorAll('.spm-g')];
     if (!boxes.length) return;
+    if (drag.g >= 0) {   // a whole group: it goes before the group the pointer is above the middle of
+      const others = boxes.filter(b => b !== drag.src);
+      const next = others.find(b => { const r = b.getBoundingClientRect(); return drag.cy < r.top + r.height / 2; });
+      drag.to = { before: next ? Number(next.dataset.g) : -1 };
+      const mark = next || others[others.length - 1];
+      if (mark) mark.classList.add(next ? 'spm-before' : 'spm-after');
+      return;
+    }
     let gi = boxes.findIndex(b => drag.cy < b.getBoundingClientRect().bottom + 4);
     if (gi < 0) gi = boxes.length - 1;
     const rows = [...boxes[gi].querySelectorAll('.spm-row')].filter(n => n.dataset.id !== drag.id && n.getClientRects().length);
@@ -360,7 +380,7 @@
   }
   function dragEnd(e) {
     if (!drag || e.pointerId !== drag.pid) return;
-    const { id, to, ghost } = drag;
+    const { id, g, to, ghost } = drag;
     dragStop();
     if (!ghost) return;
     // Letting go also clicks what was picked up; that isn't a click.
@@ -368,6 +388,11 @@
     window.addEventListener('click', eat, true);
     setTimeout(() => window.removeEventListener('click', eat, true), 0);
     if (!to) return;
+    if (g >= 0) {
+      const moved = S.groups[g], before = to.before >= 0 ? S.groups[to.before] : null;
+      if (before === moved) return;
+      return change(() => { S.groups.splice(g, 1); const i = before ? S.groups.indexOf(before) : -1; S.groups.splice(i < 0 ? S.groups.length : i, 0, moved); }, (moved.name || 'Group') + ' moved');
+    }
     if (groupOf(id) < 0 && S.groups.reduce((n, g) => n + g.items.length, 0) >= MAX.items) return say('The menu is full. Remove something first.', true);
     change(() => {
       takeOut(id);
@@ -397,8 +422,9 @@
     pages.forEach(b => park.appendChild(b));
     nav.textContent = '';
     list = el('<div id="spmList"></div>');
+    list.addEventListener('keydown', moveKey);
     panel = el('<section id="spmPanel" aria-labelledby="spmTitle">' +
-      '<div class="spm-head"><div class="spm-headt"><h1 id="spmTitle" tabindex="-1">Customize your menu</h1><p class="spm-p">Drag to reorder. Click a name to rename it. Changes save as you go, on your sign-in only.</p></div>' +
+      '<div class="spm-head"><div class="spm-headt"><h1 id="spmTitle" tabindex="-1">Customize your menu</h1><p class="spm-p">Drag a page or a group heading to move it (or Alt+↑ / Alt+↓). Click a name to rename it. Changes save as you go, on your sign-in only.</p></div>' +
       '<button type="button" class="spm-btn" id="spmUndo">Undo</button><button type="button" class="spm-btn" id="spmStd">Standard menu</button><button type="button" class="spm-btn spm-go" id="spmDone">Done</button></div>' +
       '<p id="spmSaid" class="spm-p" role="status"></p><div id="spmHere"></div>' +
       '<label class="spm-l spm-find">Add to your menu<input type="search" id="spmFind" placeholder="Search pages, settings and controls"></label><div id="spmLib"></div>' +

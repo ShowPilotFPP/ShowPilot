@@ -411,7 +411,9 @@ body.ui-studio.spm-editing main, body.ui-studio.spm-editing .spn-top, body.ui-st
 body.ui-studio.spm-editing:not(.spn-drawer) { --sps-rail: 290px; }
 body.spm-dragging, body.spm-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 #spmList { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
-#spmList .spm-g { display: flex; flex-direction: column; gap: 1px; }
+#spmList .spm-g { position: relative; display: flex; flex-direction: column; gap: 1px; }
+#spmList .spm-g.spm-moving { opacity: .4; }
+#spmList .spm-gh { cursor: grab; }
 #spmList .spm-gh { display: flex; align-items: center; gap: 1px; padding-bottom: 2px; }
 #spmList input { flex: 1 1 0; width: auto; min-width: 0; box-sizing: border-box; height: 30px; min-height: 0; margin: 0; padding: 0 8px; border-radius: 7px; color: var(--text); font: 500 14px/1.2 var(--font-body); }
 #spmList .spm-gn { border: 1px dashed var(--border-hover); background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; }

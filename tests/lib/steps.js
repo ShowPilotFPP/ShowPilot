@@ -2979,6 +2979,43 @@ const STEPS = [
       }
       await p.waitForTimeout(150);
     } },
+  { doc: 'the admin drags the menu group "System" above "Show" | by touch   (by its heading; beta.14)',
+    re: new RegExp(`^the admin drags the menu group ${q} above ${q}( by touch)?$`, 'i'),
+    fn: async (ctx, from, to, touch) => {
+      const p = pageOf(ctx, 'admin');
+      const head = async (n) => { const i = await p.locator('#spmList .spm-gn').evaluateAll((l, v) => l.findIndex(x => x.value === v), n); assert(i >= 0, 'no group ' + n); return p.locator('#spmList .spm-g').nth(i); };
+      const src = (await head(from)).locator('.spm-gh .spm-grip'), dst = await head(to);
+      await dst.scrollIntoViewIfNeeded();
+      const a = await src.boundingBox(), b = await dst.boundingBox();
+      const x = a.x + a.width / 2, y = a.y + a.height / 2, ex = b.x + 30, ey = b.y + 6;
+      if (touch) {
+        const c = await p.context().newCDPSession(p);
+        const send = (type, px, py) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+        await send('touchStart', x, y);
+        for (let i = 1; i <= 10; i++) await send('touchMove', x + (ex - x) * i / 10, y + (ey - y) * i / 10);
+        await send('touchEnd');
+      } else {
+        await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(ex, ey, { steps: 10 }); await p.mouse.up();
+      }
+      await p.waitForTimeout(150);
+    } },
+  { doc: 'the admin moves "Queue" down with the keyboard in the menu   (Alt+↓ on its name)',
+    re: new RegExp(`^the admin moves ${q} (up|down) with the keyboard in the menu$`, 'i'),
+    fn: async (ctx, n, dir) => {
+      const p = pageOf(ctx, 'admin'), b = p.locator(`#spmList .spm-n:text-is("${n}")`);
+      await b.focus(); await p.keyboard.press(dir.toLowerCase() === 'up' ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
+      await eventually(async () => assert(await p.evaluate((t) => document.activeElement && document.activeElement.textContent.trim() === t, n), 'the focus did not stay on ' + n));
+    } },
+  { doc: 'the menu editor has no up or down buttons', re: /^the menu editor has no up or down buttons$/i,
+    fn: async (ctx) => {
+      const n = await pageOf(ctx, 'admin').locator('#spmList button[title*="Move"], #spmList button[aria-label*=" up"], #spmList button[aria-label*=" down"]').count();
+      assert(n === 0, n + ' up/down buttons');
+    } },
+  { doc: 'the menu groups are "Show", "Audience" and "System"   (in order)', re: new RegExp(`^the menu groups are ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate(() => [...document.querySelectorAll('.spn-nav .sps-group')].map(n => n.textContent.trim()));
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `they are: ${got.join(', ')}`);
+    }) },
   { doc: 'the admin renames "Queue" to "Requests" in the menu',
     re: new RegExp(`^the admin renames ${q} to ${q} in the menu$`, 'i'),
     fn: async (ctx, from, to) => {

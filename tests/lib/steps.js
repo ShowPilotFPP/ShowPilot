@@ -1561,9 +1561,27 @@ const STEPS = [
       await eventually(async () => assert(!ctx.carrier.connected() || was() > n + 1, 'the first one is still there')); w.terminate();
       await eventually(async () => assert(ctx.carrier.connected(), 'it did not come back'), { timeout: 10000 });
     } },
+  { doc: 'ShowPilot reaches the show player at "10.9.9.9" only on its audio port, so the show player connects to it   (a firewall that lets through 8090 but not FPP\'s web server)',
+    re: new RegExp(`^ShowPilot reaches the show player at ${q} only on its audio port, so the show player connects to it$`, 'i'),
+    fn: async (ctx, ip) => {
+      ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      delete ctx.sp.playerFiles['/api/system/status'];
+      const hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: [ip], features: ['files'] });
+      await eventually(async () => assert((await hb()).link === true, 'it never asked the show player to connect'));
+      assert(/on its audio port, but not FPP's web server/.test(ctx.sp.log()), 'the server log does not say why');
+      // Only the plugin's connection from here on: nothing at the address serves the files.
+      const files = { ...ctx.sp.playerFiles }, token = ctx.sp.showToken;
+      for (const k of Object.keys(ctx.sp.playerFiles)) if (k !== '/health') delete ctx.sp.playerFiles[k];
+      const srv = require('http').createServer((q, r) => { const f = files[q.url.split('?')[0]]; if (f == null) { r.statusCode = 404; return r.end(); } r.end(f); });
+      await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+      srv.unref();
+      ctx.carrier = require('./plugin-carry').createCarrier({ WebSocket: require('ws'), base: `http://127.0.0.1:${srv.address().port}`, target: () => ({ url: ctx.sp.base, token }), busy: () => false, log() {} });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.away && d.player, `away ${d.away}, player ${d.player}, why ${d.playerWhy}`); });
+    } },
   { doc: 'a show player that ShowPilot reaches at "10.9.9.9" isn\'t asked to connect, and can\'t', re: new RegExp(`^a show player that ShowPilot reaches at ${q} isn't asked to connect, and can't$`, 'i'),
     fn: async (ctx, ip) => {
       ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      ctx.sp.playerFiles['/api/system/status'] = JSON.stringify({ fppd: 'running', mode_name: 'player' });
       const hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: [ip], features: ['files'] });
       for (let i = 0; i < 4; i++) { assert((await hb()).link === false, 'it was asked to connect'); await new Promise((r) => setTimeout(r, 400)); }
       const code = (path, auth) => new Promise((ok) => { const w = new (require('ws'))(ctx.sp.base.replace('http', 'ws') + path, { headers: { authorization: 'Bearer ' + auth } }); w.on('open', () => { w.terminate(); ok(101); }); w.on('unexpected-response', (q, r) => ok(r.statusCode)); w.on('error', () => {}); });

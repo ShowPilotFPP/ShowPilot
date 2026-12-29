@@ -10,6 +10,12 @@ Scenario: The show player sends the layout and the songs itself, its other FPPs'
   And the virtual show has the same lights for "Split" as for "Whole"
   And the virtual show says which prop of "Part" no FPP has
 
+Scenario: A firewall lets ShowPilot reach only the audio port, so the show player sends the files itself
+  Given the show has songs "Alpha" and "Bravo"
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  When ShowPilot reaches the show player at "10.9.9.9" only on its audio port, so the show player connects to it
+  Then the virtual show has the layout and the songs "Alpha" and "Bravo"
+
 Scenario: At home nothing changes
   Given the show has songs "Alpha" and "Bravo"
   Then a show player that ShowPilot reaches at "10.9.9.9" isn't asked to connect, and can't

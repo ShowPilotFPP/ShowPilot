@@ -209,6 +209,13 @@ Scenario: More screens share the address, each with its own key and layout
   When the show player switches the show display to "test"
   Then the screen shows "Our own layout: Alpha"
   And the "Garage" screen shows "Scan to vote for the next song"
+  And the show player's list of show display screens is "Main screen", "Garage", "Porch", "All screens"
+  When the show player switches the show display to "test" on the "Garage" screen
+  Then the "Garage" screen shows "Our own layout: Alpha"
+  When the show player switches the show display to "built-in panels" on all screens
+  Then the screen shows "Scan to vote for the next song"
+  And the "Garage" screen shows "Scan to vote for the next song"
+  And the "Porch" screen shows "Scan to vote for the next song"
 
 Scenario: The owner adds a screen on the settings page
   Given the show display is on

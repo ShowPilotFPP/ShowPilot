@@ -158,7 +158,7 @@ Give elements `data-sp-screen` and they take turns, one at a time, for **Seconds
 
 ### Switching layouts from a schedule
 
-The FPP plugin (0.14.47+) has a command, **ShowPilot - Set Show Display Layout**: pick one of your layouts, or **Built-in panels**, and the display switches within a couple of seconds. Put it in a playlist or a scheduled command preset to show, say, an intermission layout between shows and your main one while the show runs. It changes the main screen, and any screen set to **Same as the main screen**; other screens keep their own layout.
+The FPP plugin (0.14.47+) has a command, **ShowPilot - Set Show Display Layout**: pick one of your layouts, or **Built-in panels**, and the display switches within a couple of seconds. Put it in a playlist or a scheduled command preset to show, say, an intermission layout between shows and your main one while the show runs. With its **Screen** left empty (or **Main screen**) it changes the main screen, and any screen set to **Same as the main screen**; other screens keep their own layout. Pick a screen by name to change only that one, or **All screens** for every screen (plugin 0.14.54 and ShowPilot v0.33.291-beta.23 or later).
 
 ### Where the QR code goes
 
@@ -188,7 +188,7 @@ The countdown counts down to the next show from these, and `{SHOW_HOURS}` and `{
 - **During show times**: only between the start and end of **Show times**, and never while the mode is Off. A sequence before the show still gets the countdown. With no show times set, it works like **While songs play**.
 - **Always on** / **Always off**: whatever plays.
 
-The FPP plugin's commands **ShowPilot - Show Display On/Off** and **ShowPilot - Set Show Display Mode** turn the display on or off and change this setting from a playlist or a schedule (plugin 0.14.53 and later).
+The FPP plugin's commands **ShowPilot - Turn Show Display On**, **ShowPilot - Turn Show Display Off** and **ShowPilot - Set Show Display Mode** turn the display on or off and change this setting from a playlist or a schedule (plugin 0.14.54 and later).
 
 When the show is off, the display shows what you pick: a countdown, the QR code, the custom slide, the display dimmed, or a black screen. **Protect the screen** moves everything a few pixels now and then, and **Reload the page every night** keeps a screen that runs for weeks fresh.
 

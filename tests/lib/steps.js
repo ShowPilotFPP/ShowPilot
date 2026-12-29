@@ -2252,9 +2252,12 @@ const STEPS = [
       assert(r, 'no layout on the screen');
       assert(!r.scripts && !r.on && !r.hacked, `left in: ${JSON.stringify(r)}`);
     } },
-  { doc: 'the show player switches the show display to "Layout name"   (the FPP command; "Built-in panels" for the panels)',
-    re: new RegExp(`^the show player switches the show display to ${q}$`, 'i'),
-    fn: async (ctx, name) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', { name }); } },
+  { doc: 'the show player switches the show display to "Layout name" (on the "Garage" screen | on all screens)   (the FPP command; "Built-in panels" for the panels)',
+    re: new RegExp(`^the show player switches the show display to ${q}(?: on (?:the ${q} screen|(all screens)))?$`, 'i'),
+    fn: async (ctx, name, screen, all) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', Object.assign({ name }, screen ? { screen } : all ? { screen: 'All screens' } : {})); } },
+  { doc: 'the show player\'s list of show display screens is "Main screen", "Garage", …',
+    re: new RegExp(`^the show player's list of show display screens is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => { const r = await ctx.player.call('GET', '/display-screens'); assert(JSON.stringify(r.screens) === JSON.stringify(names(list)), `the list is ${JSON.stringify(r.screens)}`); } },
   // More screens (v0.33.290-beta.35+)
   { doc: 'the show display has a screen "Garage" showing "Built-in panels" | "Layout name" | the main screen\'s layout',
     re: new RegExp(`^the show display has a screen ${q} showing (?:${q}|the main screen's layout)$`, 'i'),

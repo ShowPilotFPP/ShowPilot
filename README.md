@@ -531,6 +531,7 @@ Then:
 ```bash
 # Create the service user
 sudo useradd -r -s /bin/false -d /opt/showpilot showpilot
+# (-d must be the folder ShowPilot is in, spelled the same, capitals included)
 sudo chown -R showpilot:showpilot /opt/showpilot
 
 sudo systemctl daemon-reload

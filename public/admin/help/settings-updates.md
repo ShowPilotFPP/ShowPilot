@@ -47,6 +47,12 @@ If a check fails, the page lists why. The disk-space and database checks must be
 
 > **Tip:** Update when your show is off for the night, not while viewers are voting.
 
+## If an update doesn't work
+
+If the new version can't be installed, for example because the internet connection dropped or the disk is full, ShowPilot puts the version you had back and keeps running. The Updates page says what went wrong. Fix that and update again.
+
+If it says **don't restart**, the old version could not be put back completely. Your show keeps running, but follow the repair step on the page before you restart ShowPilot.
+
 ## Roll back to previous version
 
 After an update, **Roll back to …** takes you back to the version you had before. It also puts your data back as it was just before that update.

@@ -2218,7 +2218,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-master.2</span>
+        <span class="app-version">v0.33.291-master.3</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -6340,7 +6340,7 @@
           statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-success">Up to date</span></div>`;
         }
 
-        // An update that didn't start and was undone (Windows installs).
+        // An update that didn't work, and whether the old version was put back.
         if (data.updateProblem && data.updateProblem.message) {
           statusHtml += `<div style="margin-top: 0.6rem; padding: 0.6rem 0.75rem; border: 1px solid var(--status-danger); border-radius: 8px; background: var(--status-danger-soft);">
             ${escapeHtml(data.updateProblem.message)}
@@ -6737,7 +6737,7 @@
         const clock = ' (' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ')';
         if (!p) { status.textContent = 'Restarting ShowPilot…' + clock; continue; }
         if (p.step === 'failed') {
-          status.textContent = 'The update stopped: ' + (p.error || 'unknown error') + '. Your data is untouched; the server log has the details.';
+          status.textContent = 'The update stopped: ' + String(p.error || 'unknown error').replace(/\.$/, '') + '. Your data is untouched; the server log has the details.';
           if (btn) btn.disabled = false;
           return;
         }

@@ -31,7 +31,10 @@ body.spw-open { overflow: hidden; }
 .spw-line { display: flex; align-items: center; gap: 24px; margin-top: 36px; }
 .spw-line > div { flex: 1; } .spw button { white-space: nowrap; }
 .spw-how { margin: 0 0 24px; padding-left: 22px; display: flex; flex-direction: column; gap: 16px; } .spw-how li { padding-left: 6px; }
-.spw-copy { display: flex; gap: 10px; margin-top: 10px; } .spw-copy code { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+.spw-find { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; } .spw-find details { width: 100%; } .spw-find details[open] > summary { margin-bottom: 8px; }
+.spw-fpp { width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-elevated); } .spw-fpp strong { overflow-wrap: anywhere; }
+.spw-hand { width: 100%; } .spw-hand .spw-field { margin-bottom: 10px; } .spw-hand .spw-note, .spw-hand .spw-btn + .spw-note + p { margin-top: 10px; }
+.spw .spw-btn { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none; white-space: nowrap; } .spw .spw-btn:hover { filter: brightness(1.08); }
 .spw-asking, .spw-ok, .spw-wait { box-sizing: border-box; margin: 0 0 18px; padding: 20px 22px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-elevated); }
 .spw-asking { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; border-color: var(--status-warning); } .spw-ok { border-color: var(--status-success); } .spw-wait { color: var(--text-muted); }
 .spw-number { font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; color: var(--status-warning); }

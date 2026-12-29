@@ -23,6 +23,24 @@ Scenario: A brand-new ShowPilot walks the owner through everything
   When the owner finishes the setup wizard
   Then the admin is not in the setup wizard, now or after a reload
 
+Scenario: The wizard finds FPP and opens it where Install is
+  Given a brand-new ShowPilot
+  And an FPP called "FPP main" is on the network, without the plugin
+  When the owner signs in with the starter password
+  And the owner picks the username "will" and the password "lights-2026"
+  And the owner opens step 3 of the setup wizard
+  Then the setup wizard offers "FPP main" with a button to its plugin list
+  When the owner presses the button to FPP
+  And the plugin is installed in FPP
+  Then the setup wizard offers to open ShowPilot in FPP
+
+Scenario: The wizard asks for FPP's address when it can't find it
+  Given a brand-new ShowPilot
+  When the owner signs in with the starter password
+  And the owner picks the username "will" and the password "lights-2026"
+  And the owner opens step 3 of the setup wizard
+  Then the setup wizard asks for FPP's address, and "192.168.1.60" gives a button to it
+
 Scenario: Leaving the wizard early offers to finish it from the Dashboard
   Given a brand-new ShowPilot
   When the owner signs in with the starter password

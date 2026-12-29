@@ -3817,6 +3817,39 @@ const STEPS = [
       const p = pageOf(ctx, 'admin'); await p.fill('#spwName', name); await p.click('#spwNext');
       await eventually(async () => assert(ctx.sp.db.prepare('SELECT show_name FROM config WHERE id = 1').get().show_name === name, 'not saved'));
     } },
+  { doc: 'an FPP called "X" is on the network, without the plugin   (FPP 10.6; also: ", with the plugin")',
+    re: new RegExp(`^an FPP called ${q} is on the network, (without|with) the plugin$`, 'i'),
+    fn: async (ctx, name, how) => {
+      const f = ctx.sp.playerFiles;
+      f['/api/system/info'] = JSON.stringify({ HostName: name, Version: '10.6-1-gabc', majorVersion: 10, minorVersion: 6, Mode: 'player' });
+      f['/api/plugin'] = JSON.stringify(how.toLowerCase() === 'with' ? ['other-plugin', 'showpilot-plugin'] : ['other-plugin']);
+    } },
+  { doc: 'the plugin is installed in FPP',
+    re: /^the plugin is installed in FPP$/i,
+    fn: async (ctx) => { ctx.sp.playerFiles['/api/plugin'] = JSON.stringify(['showpilot-plugin']); } },
+  { doc: 'the setup wizard offers "X" with a button to its plugin list   (straight to ShowPilot\'s card)',
+    re: new RegExp(`^the setup wizard offers ${q} with a button to its plugin list$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => {
+      const p = pageOf(ctx, 'admin'); assert((await p.textContent('.spw-fpp')).includes(name), 'not listed');
+      const a = p.locator('.spw-fpp a.spw-btn'), to = await a.getAttribute('href');
+      assert(to === 'http://10.9.9.9/plugins.php#row-showpilot-plugin:~:text=ShowPilot%20Blackbox', to);
+      assert(/noopener/.test(await a.getAttribute('rel')), 'the browser only highlights the plugin with rel=noopener');
+    }) },
+  { doc: 'the owner presses the button to FPP',
+    re: /^the owner presses the button to FPP$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.context().route('http://10.9.9.9/**', (r) => r.fulfill({ contentType: 'text/html', body: 'FPP' })); await p.click('.spw-fpp a.spw-btn'); } },
+  { doc: 'the setup wizard offers to open ShowPilot in FPP',
+    re: /^the setup wizard offers to open ShowPilot in FPP$/i,
+    fn: async (ctx) => eventually(async () => { const to = await pageOf(ctx, 'admin').getAttribute('.spw-fpp a.spw-btn', 'href'); assert(to === 'http://10.9.9.9/plugin.php?plugin=showpilot-plugin&page=showpilot_ui.html', to); }, { timeout: 15000 }) },
+  { doc: 'the setup wizard asks for FPP\'s address, and "192.168.1.60" gives a button to it',
+    re: new RegExp(`^the setup wizard asks for FPP's address, and ${q} gives a button to it$`, 'i'),
+    fn: async (ctx, at) => {
+      const p = pageOf(ctx, 'admin'); await p.waitForSelector('#spwFppAt');
+      await p.click('#spwFppGo'); assert(/Type FPP/.test(await p.textContent('.spw-hand .spw-note')), 'an empty address was taken');
+      await p.context().route('http://' + at + '/**', (r) => r.fulfill({ contentType: 'text/html', body: 'FPP' }));
+      await p.fill('#spwFppAt', 'http://' + at + '/index.php'); await p.click('#spwFppGo');
+      const to = await p.getAttribute('#spwFppGo', 'href'); assert(to.startsWith('http://' + at + '/plugins.php#row-showpilot-plugin'), to);
+    } },
   { doc: 'a show player called "X" asks to connect',
     re: new RegExp(`^a show player called ${q} asks to connect$`, 'i'),
     fn: async (ctx, name) => { ctx.asked = await pairCall(ctx, 'request', { name, version: '0.14.48' }); assert(/^\d{4}$/.test(ctx.asked.number), JSON.stringify(ctx.asked)); } },

@@ -22,8 +22,10 @@ Once paired, the plugin:
 ## 1. Install the plugin in FPP
 
 1. In FPP, go to **Content Setup › Plugin Manager**.
-2. Paste the plugin's install address into the plugin URL box. You'll find it in the "Install the FPP plugin" section of ShowPilot's README.
-3. Press **Get Plugin Info**, then **Install**. The plugin is called **ShowPilot Blackbox** in the Plugin Manager; its settings page is called **ShowPilot**.
+2. Type **ShowPilot** in **Find a Plugin**.
+3. Press **Install** on **ShowPilot Blackbox**. The plugin is called **ShowPilot Blackbox** in the Plugin Manager; its settings page is called **ShowPilot**.
+
+The setup wizard can take you there: open **Plugin**, press **Open the setup wizard** and go to **Connect FPP**. It looks for FPP on your home network and gives you a button that opens FPP right at the plugin.
 
 ## 2. Pair it with ShowPilot
 

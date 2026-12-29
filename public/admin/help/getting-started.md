@@ -20,7 +20,7 @@ Go to **Settings › General** and fill in **Show name**. It becomes the browser
 
 ShowPilot doesn't play anything itself. Your show player (Falcon Player, FPP) runs the show, and the ShowPilot plugin on it talks to ShowPilot.
 
-1. Install the ShowPilot plugin in FPP, open **Content Setup › ShowPilot** there and press **Find ShowPilot**, then **Connect**.
+1. Install the ShowPilot plugin in FPP (**Content Setup › Plugin Manager**, search for **ShowPilot**), open **Content Setup › ShowPilot** there and press **Find ShowPilot**, then **Connect**.
 2. ShowPilot shows the same 4-digit number as FPP. Press **Approve**.
 3. Back in FPP, pick your playlist and press **Send songs to ShowPilot**. In ShowPilot, the plugin status at the bottom of the menu changes to **plugin online**.
 

@@ -36,9 +36,9 @@
   <script src="/admin/social-icons.js?v=2"></script>
   <script src="/admin/block-editors.js?v=3"></script>
   <script src="/admin/text-format-bar.js?v=2"></script>
-  <link rel="stylesheet" href="/admin/setup.css?v=1">
+  <link rel="stylesheet" href="/admin/setup.css?v=2">
   <script src="/admin/pairing.js?v=1"></script>
-  <script src="/admin/setup.js?v=1"></script>
+  <script src="/admin/setup.js?v=2"></script>
   <script src="/admin/help/help.js?v=1"></script>
   <script>
     // Help (v0.33.278-master.9+): F1 or the ? button opens help for the page
@@ -2222,7 +2222,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.14</span>
+        <span class="app-version">v0.33.291-beta.15</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -13337,7 +13337,7 @@
       el.style.background = danger ? 'var(--status-danger-soft)' : 'var(--status-warning-soft)';
       let html;
       if (u.kind === 'fpp') {
-        const fpp = u.fppHost ? '<a href="http://' + esc(u.fppHost) + '/plugins.php" target="_blank" rel="noopener">FPP → Content Setup → Plugin Manager</a>' : 'FPP → Content Setup → Plugin Manager';
+        const fpp = u.fppHost ? '<a href="http://' + esc(u.fppHost) + '/plugins.php?tab=updates" target="_blank" rel="noopener">FPP → Content Setup → Plugin Manager</a>' : 'FPP → Content Setup → Plugin Manager';
         html = '<b>' + (danger ? '⚠ Your ShowPilot plugin in FPP needs updating.' : '⬆ An update for the ShowPilot plugin in FPP is available.') + '</b> '
           + 'Installed: v' + esc(u.installed) + ' · Newest: v' + esc(u.latest) + '.'
           + (danger && u.why ? ' This version of ShowPilot needs v' + esc(u.required) + ' or newer: ' + esc(u.why) + '.' : '')

@@ -5,7 +5,11 @@
 (function () {
   'use strict';
   const h = window.SPPairing.h;
-  const PLUGIN_URL = 'https://raw.githubusercontent.com/ShowPilotFPP/ShowPilot-plugin/main/pluginInfo.json';
+  // The plugin's card in FPP's own list. The browser scrolls to its name and
+  // highlights it; that needs a plain link with rel=noopener (not window.open).
+  // Browsers that can't do that just open the list.
+  const installUrl = (at) => 'http://' + at + '/plugins.php#row-showpilot-plugin:~:text=ShowPilot%20Blackbox';
+  const pluginUrl = (at) => 'http://' + at + '/plugin.php?plugin=showpilot-plugin&page=showpilot_ui.html';
   const NAMES = ['Your account', 'Your show', 'Connect FPP', 'Your songs', 'Visitor page', 'Get online', 'Try it'];
   const MODES = [['VOTING', 'Voting', 'Visitors vote. The most votes plays next.'], ['JUKEBOX', 'Jukebox', 'Visitors request songs, played in order.'],
     ['RACE', 'Race', 'Visitors tap fast for their favorite.'], ['LISTEN', 'Listen only', 'Visitors hear the music, no picking.']];
@@ -119,14 +123,6 @@
   const field = (label, input, hint) => h('div', { class: 'spw-field' }, h('label', { for: input.id }, label), input, hint ? h('p', { class: 'spw-small' }, hint) : null);
   const note = () => h('p', { class: 'spw-note', role: 'alert' });
   const say = (el, text, good) => { el.textContent = text || ''; el.classList.toggle('spw-good', !!good); return !good && !text; };
-  function copyBtn(text) {
-    const b = h('button', { type: 'button', class: 'secondary', onclick: () => {
-      const ok = (y) => { b.textContent = y ? '✓ Copied' : 'Select it and copy'; setTimeout(() => { b.textContent = 'Copy'; }, 2500); };
-      const old = () => { const t = h('textarea', { class: 'spw-hide' }); t.value = text; root.appendChild(t); t.select(); let y = false; try { y = document.execCommand('copy'); } catch (_) { /* refused */ } t.remove(); ok(y); };
-      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => ok(true), old); else old();
-    } }, 'Copy');
-    return b;
-  }
   const choice = (on, cls, pick, ...kids) => h('button', { type: 'button', class: 'spw-pick ' + cls + (on ? ' is-on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: pick }, ...kids);
 
   // ---- 1. Account ---------------------------------------------------
@@ -175,10 +171,64 @@
   }
 
   // ---- 3. FPP -------------------------------------------------------
+  // Looks for FPP and offers a button that opens it where Install is.
+  let fpps = [];   // found so far; kept while going back and forth
+  function finder() {
+    const box = h('div', { class: 'spw-find', 'aria-live': 'polite' });
+    // Opened at a public address: ShowPilot may be on a rented server, whose
+    // neighbors are other people's computers. Only look there when asked.
+    const home = /^(localhost|\[::1\]|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.(local|lan|home|internal)$|^[^.:]+$/i.test(location.hostname);
+    let opened = false, busy = false, last = '';
+    const link = (at, ready) => h('a', { class: 'spw-btn', href: ready ? pluginUrl(at) : installUrl(at), target: '_blank', rel: 'noopener noreferrer', onclick: () => { opened = true; setTimeout(() => draw(true), 300); } }, ready ? 'Open ShowPilot in FPP' : 'Open FPP to install');
+    const row = (f) => {
+      const old = f.major && f.major < 10;
+      return h('div', { class: 'spw-fpp' }, h('div', { class: 'spw-grow' }, h('strong', {}, f.name), h('p', { class: 'spw-small' }, [f.address, f.version ? 'FPP ' + f.version : '', f.mode === 'remote' ? 'remote' : ''].filter(Boolean).join(' · ')),
+        old ? h('p', { class: 'spw-small' }, 'Update it to FPP 10 or newer first.') : f.installed ? h('p', { class: 'spw-small spw-good' }, '✓ The plugin is installed') : null), old ? null : link(f.address, f.installed));
+    };
+    const byHand = () => {
+      const n = note(), at = h('input', { id: 'spwFppAt', type: 'text', placeholder: '192.168.1.60', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+      const go3 = h('a', { class: 'spw-btn', id: 'spwFppGo', target: '_blank', rel: 'noopener noreferrer', href: '#', onclick: (e) => {
+        const v = at.value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+        if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i.test(v)) { e.preventDefault(); return say(n, 'Type FPP’s address, like 192.168.1.60 or fpp.local.'); }
+        say(n, ''); go3.href = installUrl(v); opened = true; tip.hidden = false;
+      } }, 'Open FPP to install');
+      const tip = hint(); tip.hidden = !opened;
+      return h('div', { class: 'spw-hand' }, field('FPP’s address', at, 'It’s what you type in your browser to open FPP.'), go3, n, tip);
+    };
+    const hint = () => h('p', { class: 'spw-small' }, 'FPP opens at ShowPilot Blackbox. Press Install there, then come back here. If you don’t see it, type ShowPilot in FPP’s Find a Plugin box.');
+    function draw(force) {
+      const k = JSON.stringify([busy, fpps, opened]); if (k === last && !force) return; last = k;
+      const again = h('button', { type: 'button', class: 'spw-link', id: 'spwFind', onclick: search }, fpps.length ? 'Look again' : 'Look for FPP');
+      if (busy) return box.replaceChildren(h('p', { class: 'spw-small' }, 'Looking for FPP on your network. This takes a few seconds…'));
+      if (!fpps.length) return box.replaceChildren(...[home ? h('p', { class: 'spw-small' }, 'ShowPilot didn’t find FPP by itself. Check that it’s on, or type its address.') : null, byHand(), again].filter(Boolean));
+      const todo = fpps.some((f) => !f.installed);
+      box.replaceChildren(...[fpps.length > 1 ? h('p', { class: 'spw-small' }, 'Use the one that plays your show.') : null, ...fpps.map(row), opened && todo ? hint() : null,
+        h('details', {}, h('summary', { class: 'spw-small' }, 'Is yours not here?'), byHand(), again)].filter(Boolean));
+    }
+    async function search() {
+      if (busy) return; busy = true; draw();
+      const r = await post('/setup/find-fpp', { host: location.hostname });
+      busy = false; if (r.ok) fpps = r.data.found; if (box.isConnected) draw(true);
+    }
+    // Install pressed in FPP: the button here turns into the next one.
+    let soon = 0;
+    async function recheck() {
+      if (busy || !fpps.length || Date.now() < soon) return; soon = Date.now() + 5000;
+      const r = await post('/setup/find-fpp', { check: fpps.map((f) => f.address) });
+      if (!r.ok || busy) return;
+      const now = new Map(r.data.found.map((f) => [f.address, f]));
+      fpps = fpps.map((f) => now.get(f.address) || f);   // one that's restarting stays
+      if (box.isConnected && !(box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) draw();   // not while typing
+    }
+    if (fpps.length || !home) draw(); else search();
+    return { box, recheck };
+  }
   function fpp() {
+    const find = finder();
     const box = h('div', { 'aria-live': 'polite' }), help = h('div', { class: 'spw-small' });
     let pair = null, key = '';
     live = () => {
+      find.recheck();
       const ask = window.SPPairing.waiting(pair)[0], ok = ((pair && pair.requests) || []).some((x) => x.state === 'approved' || x.state === 'connected') || !!(pair && pair.code && pair.code.usedBy);
       const code = pair && pair.code;
       const k = [ask && ask.id, ok, st.player.online, st.player.everSeen, code && code.value, code && Math.ceil(code.secondsLeft / 60)].join('|');
@@ -194,8 +244,8 @@
     };
     stopWatch = window.SPPairing.watch((d) => { pair = d; if (step === 3 && root && live) live(); });
     return [...title('Connect FPP', 'FPP runs your show. A small plugin on it talks to ShowPilot. It needs FPP 10 or newer.'),
-      h('ol', { class: 'spw-how' }, h('li', {}, 'In FPP, open Content Setup, then Plugin Manager. Paste this and press Install.', h('div', { class: 'spw-copy' }, h('code', {}, PLUGIN_URL), copyBtn(PLUGIN_URL))),
-        h('li', {}, 'Open Content Setup, then ShowPilot, and press Find ShowPilot.')), box, help];
+      h('ol', { class: 'spw-how' }, h('li', {}, 'Install the ShowPilot plugin in FPP.', find.box),
+        h('li', {}, 'In FPP, open Content Setup, then ShowPilot, and press Find ShowPilot.')), box, help];
   }
 
   // ---- 4. Songs -----------------------------------------------------

@@ -255,6 +255,7 @@ it and reports back. The scenario then stays in the suite.
   those other FPPs can only be reached through the show player   (their own addresses go nowhere)
   ShowPilot can't reach the show player at "10.1.1.1", so the show player connects to it   (a rented server; uses the plugin's own showpilot_carry.js, a copy of which is plugin-carry.js)
   that connection drops, and comes back
+  ShowPilot reaches the show player at "10.9.9.9" only on its audio port, so the show player connects to it   (a firewall that lets through 8090 but not FPP's web server)
   a show player that ShowPilot reaches at "10.9.9.9" isn't asked to connect, and can't
   the virtual show has the same lights for "A" as for "B"
   the virtual show says which prop of "A" no FPP has   (Flood 4)
@@ -434,6 +435,10 @@ it and reports back. The scenario then stays in the suite.
   the admin finishes the menu   (Done)
   the admin takes "PSAs" out of the menu | adds "Voting" to the menu   (the X | the card)
   the admin drags "Users" onto "FPP Monitor" in the menu | by touch   (a real drag; lands above it)
+  the admin drags the menu group "System" above "Show" | by touch   (by its heading; beta.14)
+  the admin moves "Queue" down with the keyboard in the menu   (Alt+↓ on its name)
+  the menu editor has no up or down buttons
+  the menu groups are "Show", "Audience" and "System"   (in order)
   the admin renames "Queue" to "Requests" in the menu
   the admin adds a menu link "My FPP" to "http://fpp.local"
   the menu editor says "text"
@@ -552,6 +557,12 @@ it and reports back. The scenario then stays in the suite.
   the owner picks the username "will" and the password "x"
   the starter password no longer works
   the owner names the show "X"
+  an FPP called "X" is on the network, without the plugin   (FPP 10.6; also: ", with the plugin")
+  the plugin is installed in FPP
+  the setup wizard offers "X" with a button to its plugin list   (straight to ShowPilot's card)
+  the owner presses the button to FPP
+  the setup wizard offers to open ShowPilot in FPP
+  the setup wizard asks for FPP's address, and "192.168.1.60" gives a button to it
   a show player called "X" asks to connect
   the setup wizard shows the show player's number
   the owner approves the show player

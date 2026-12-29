@@ -366,6 +366,12 @@ class Manager : Form {
     var verb = args.Length > 0 ? args[0] : "";
     var arg = args.Length > 1 ? args[1] : null;
     if (verb == "--grant") { try { Service.Grant(arg); return 0; } catch (Exception e) { Console.WriteLine(e.Message); return 1; } }
+    // For the installer: wait until the admin page opens, or give up.
+    if (verb == "--wait") {
+      int most; if (!int.TryParse(arg, out most)) most = 120;
+      for (var t = Stopwatch.StartNew(); t.Elapsed.TotalSeconds < most; Thread.Sleep(500)) if (Health.Ask() != null) return 0;
+      return 1;
+    }
     if (verb == "--do" && arg == "status") {
       var n = Now.Look(null);
       Console.WriteLine(n.Kind + " | " + n.Title + " | " + n.Detail + " | auto=" + (n.Auto ? "on" : "off"));

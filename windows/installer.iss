@@ -54,6 +54,15 @@ Filename: "http://localhost:3100/admin/"; Description: "Open the ShowPilot admin
 Type: filesandordirs; Name: "{app}\versions"
 
 [Code]
+var Ready: Boolean;
+
+{ Never open a page that isn't there yet: a browser error right after setup
+  looks like a failed install. }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and not Ready and (WizardForm.RunList.Items.Count > 0) then WizardForm.RunList.Checked[0] := False;
+end;
+
 function Run(const FileName, Params: String): Integer;
 begin
   if not Exec(FileName, Params, '', SW_HIDE, ewWaitUntilTerminated, Result) then Result := -1;
@@ -132,6 +141,11 @@ begin
     prompt. Not needed for ShowPilot itself, so a failure is only logged. }
   Run(App + '\manager\ShowPilotManager.exe', '--grant');
   Need('Starting ShowPilot', Svc, 'start');
+  { The service runs a while before the page answers: 20-30 seconds the first time. }
+  WizardForm.StatusLabel.Caption := 'Starting ShowPilot for the first time. This can take a minute...';
+  Ready := Run(App + '\manager\ShowPilotManager.exe', '--wait 120') = 0;
+  if not Ready and not WizardSilent then
+    MsgBox('ShowPilot is installed, but it is still starting. Give it another minute or two. Then click the ShowPilot icon next to the clock and choose Open ShowPilot.', mbInformation, MB_OK);
 end;
 
 { Microsoft's and Cloudflare's own installers, run silently. ShowPilot works

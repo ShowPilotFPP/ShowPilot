@@ -125,9 +125,32 @@ function clearTree(dir, rel = '') {
     else remove(p);
   }
 }
-function takeSnapshot(version, skip) {
-  useSkip(skip);
+// Since beta.30 ShowPilot sends `keep` instead: the backup holds only those
+// (its data and settings, lib/backup-list.js) and nothing else. The same
+// matching as there: a name is the whole file or folder, '*' within a name.
+const keepRules = (keep) => keep.map((p) => ({ p, re: new RegExp('^' + p.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$') }));
+function keptIn(dir, keep) {
+  const rules = keepRules(keep), out = [];
+  const walk = (abs, rel) => {
+    let names; try { names = fs.readdirSync(abs); } catch (_) { return; }
+    for (const n of names) {
+      const r = rel ? rel + '/' + n : n;
+      if (rules.some((x) => x.re.test(r))) { out.push(r); continue; }
+      if (rules.some((x) => x.p.startsWith(r + '/')) && fs.statSync(path.join(abs, n)).isDirectory()) walk(path.join(abs, n), r);
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+const copyOne = (a, b) => { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.cpSync(a, b, { recursive: true, force: true }); };
+function takeSnapshot(version, skip, keep) {
   remove(SNAPSHOT);
+  if (Array.isArray(keep) && keep.length) {
+    for (const r of keptIn(DATA, keep)) copyOne(path.join(DATA, r), path.join(SNAPSHOT, r));
+    writeJson(path.join(SNAPSHOT, '.snapshot-meta.json'), { version, createdAt: new Date().toISOString(), keep });
+    return;
+  }
+  useSkip(skip);
   copyTree(DATA, SNAPSHOT);
   // Written last: a snapshot without it is incomplete and never restored.
   writeJson(path.join(SNAPSHOT, '.snapshot-meta.json'), { version, createdAt: new Date().toISOString(), skip: [...SKIP] });
@@ -135,11 +158,18 @@ function takeSnapshot(version, skip) {
 function restoreSnapshot() {
   const meta = readJson(path.join(SNAPSHOT, '.snapshot-meta.json'));
   if (!meta) { log('no complete data snapshot; keeping the data as it is'); return; }
+  if (Array.isArray(meta.keep)) {
+    for (const r of keptIn(DATA, meta.keep)) remove(path.join(DATA, r));
+    for (const r of keptIn(SNAPSHOT, meta.keep)) copyOne(path.join(SNAPSHOT, r), path.join(DATA, r));
+    return;
+  }
   useSkip(meta.skip);
   clearTree(DATA);
   copyTree(SNAPSHOT, DATA);
   remove(path.join(DATA, '.snapshot-meta.json'));
 }
+// An older, bigger backup is trimmed by ShowPilot itself at start-up
+// (trimOldSnapshot in lib/updater.js): data/ here is the same folder.
 
 // ---- Running ShowPilot --------------------------------------------
 let child = null, stopping = false;
@@ -189,7 +219,7 @@ async function finishState(s) {
     try {
       if (s.phase === 'requested') {
         if (!exists(STAGING) || !exists(APP)) throw new Error('the new version was not ready to install');
-        takeSnapshot(s.fromVersion, s.skip);
+        takeSnapshot(s.fromVersion, s.skip, s.keep);
         phase('swapping');
       }
       if (exists(STAGING)) {

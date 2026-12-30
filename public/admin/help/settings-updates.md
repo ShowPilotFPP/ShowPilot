@@ -59,7 +59,7 @@ After an update, **Roll back to …** takes you back to the version you had befo
 
 > **Careful:** Rolling back restores the data copy taken before the update. Any changes you made since updating (settings, sequences, templates) are lost. Only one copy is kept: the one from the most recent update.
 
-The copy leaves out big things ShowPilot can get again, so updates stay quick: the audio cache, the announcement voices, the lyric timing engine and its models, and the Virtual Show's songs. A roll back leaves those as they are, so the Virtual Show keeps its songs.
+The copy holds only ShowPilot's own data and settings: the database (songs, settings, stats, templates), its keys, the tunnel settings, the pictures you uploaded, and a few small settings files. Everything else, like the audio cache, the announcement voices, the lyric timing engine and its models, and the Virtual Show's songs and 3D house, isn't copied, so updates stay quick. A roll back leaves those as they are. A bigger copy left by an older version is trimmed down to the same things when ShowPilot starts.
 
 The copy doesn't include the cached song audio, which your show player uploads again on its next sync.
 

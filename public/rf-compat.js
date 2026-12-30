@@ -2234,8 +2234,8 @@
     const { counts, bars, leadingSequence } = data;
     if (!counts) return;
     counts.forEach(r => {
-      const countEl = document.querySelector('[data-race-count="' + CSS.escape(r.sequence_name) + '"]');
-      if (countEl) {
+      // All of them: a song can be listed under more than one category.
+      document.querySelectorAll('[data-race-count="' + CSS.escape(r.sequence_name) + '"]').forEach(countEl => {
         const old = parseInt(countEl.textContent, 10) || 0;
         countEl.textContent = String(r.count);
         if (r.count > old) {
@@ -2244,10 +2244,9 @@
           countEl.classList.add('race-bump');
           setTimeout(() => countEl.classList.remove('race-bump'), 300);
         }
-      }
+      });
       if (bars) {
-        const barEl = document.querySelector('[data-race-bar="' + CSS.escape(r.sequence_name) + '"]');
-        if (barEl) barEl.style.width = (bars[r.sequence_name] || 0) + '%';
+        document.querySelectorAll('[data-race-bar="' + CSS.escape(r.sequence_name) + '"]').forEach(barEl => { barEl.style.width = (bars[r.sequence_name] || 0) + '%'; });
       }
     });
     document.querySelectorAll('.race-row').forEach(row => {

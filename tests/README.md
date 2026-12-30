@@ -77,6 +77,9 @@ it and reports back. The scenario then stays in the suite.
   the show player adds "D" to its playlist | the show player adds "D" and "E" to its playlist   (new songs at the end of the FPP playlist)
   the title of "A" is changed to "Zed"   (the Display Name box or a title lookup on the Sequences page)
   the song list is "A", "B" and "C"   (the Sequences page and viewer order, top to bottom)
+  songs are listed under every category they are in | songs are listed under their main category only
+  on phone 1, the heading "Movies" has "A" and "B" | on phone 1, there is no heading "Movies"
+  on phone 1, all 2 copies of "A" show 1 vote | are marked as in the queue | show 3 taps
   "A" is offered to viewers | "A" is not offered to viewers   (the viewer page's song list)
   the Sequences page marks "A" as having lyrics | as having no lyrics   (the Aa mark)
   the Sequences page marks "A" as lead-in or lead-out   (blue status dot)

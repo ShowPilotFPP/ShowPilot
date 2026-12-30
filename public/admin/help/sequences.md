@@ -39,7 +39,7 @@ Drag the **⋮⋮** handle to change the order songs appear in here and on the v
 The **+** next to a song's badge or category opens all of them for that song. When a song has more, the button shows how many (**+2**); hover it to see which.
 
 - **Badges:** pick up to 3, for example New and Funny. They show in the order you pick them.
-- **Categories:** the **Main** category sets the song's heading on the viewer page, whether it's hidden when a category is off or outside its schedule, and its category cooldown. The ones under **Also in** count when a trigger or show player command plays a random song from that category, and in the category filter on this page. Each song is still listed once for viewers, under its main category.
+- **Categories:** the **Main** category sets the song's heading on the viewer page, whether it's hidden when a category is off or outside its schedule, and its category cooldown. The ones under **Also in** count when a trigger or show player command plays a random song from that category, and in the category filter on this page. Viewers see each song once, under its main category, unless you turn on **List songs under every category they're in** (see Categories below).
 
 If you clear a song's first badge or main category, its next one takes that place.
 
@@ -102,6 +102,7 @@ Categories group songs under headings on the viewer page. Each category row has:
 Songs with no category are always shown. Display options:
 
 - **Show category headings on the viewer page**. With headings off, categories still control visibility but the list keeps its normal order.
+- **List songs under every category they're in** (off by default) shows a song under its main category and its extra ones. Every copy is the same song: votes, requests and "In queue" match on all of them. Turning a category off (or its schedule ending) only takes the song off that heading; it's hidden, and votes and requests for it are refused, once all its categories are off. The cooldown still comes from the main category. It needs category headings on.
 - **Heading for uncategorized sequences** is the heading those songs get.
 - **Dim songs that are already in the request queue** makes requested songs stand back in the list.
 

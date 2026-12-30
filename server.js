@@ -608,7 +608,7 @@ async function serveViewerPage(req, res) {
     const nowPlaying = getNowPlaying();
 
     const sequences = db.prepare(`
-      SELECT id, name, display_name, artist, category, image_url, badge, extra_badges,
+      SELECT id, name, display_name, artist, category, extra_categories, image_url, badge, extra_badges,
              duration_seconds, votable, jukeboxable,
              last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
       FROM sequences
@@ -620,10 +620,12 @@ async function serveViewerPage(req, res) {
     const songBadges = require('./lib/song-tags').badgeFields(cfg);
     // Category view: drop disabled categories, group into category order.
     // Cooldown (v0.33.258): cooling-down songs are left out, or kept and
-    // marked when the show keeps them on the page (same as /api/state).
+    // marked when the show keeps them on the page (same as /api/state). It
+    // comes first: it goes by the song's main category, and the category view
+    // may list a song under others too.
     const sequencesBusted = bustSequenceCovers(
-      require('./lib/cooldown').applyToList(require('./lib/categories').applyCategoryView(sequences, cfg), cfg)
-        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, ...rest }) => ({
+      require('./lib/categories').applyCategoryView(require('./lib/cooldown').applyToList(sequences, cfg), cfg)
+        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, extra_categories, ...rest }) => ({
           ...rest, ...songBadges({ badge: rest.badge, extra_badges }, rest.image_url),
           ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
         })));

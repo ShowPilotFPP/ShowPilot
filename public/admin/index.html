@@ -2241,7 +2241,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.27</span>
+        <span class="app-version">v0.33.291-beta.28</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2553,6 +2553,7 @@
             Assign a category with the Category column above. Sequences with no category are always shown.
             A song can be in more than one category (the <strong>+</strong> next to it): its main category decides the heading, on/off,
             schedule and cooldown; the others count for “random song from a category” and the filter on this page.
+            With <strong>List songs under every category they're in</strong>, a song shows under each of its headings, and turning a category off only takes it off that one.
           </p>
           <div id="categoriesList"></div>
           <div class="row" style="margin-top: 0.75rem;">
@@ -2563,6 +2564,10 @@
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               <input type="checkbox" id="cfgViewerShowCategories" onchange="saveCategoryDisplayOptions()" style="width:auto;" />
               Show category headings on the viewer page
+            </label>
+            <label style="display:flex; align-items:center; gap:0.5rem; margin:0;" title="Needs category headings.">
+              <input type="checkbox" id="cfgViewerMultiCategory" onchange="saveCategoryDisplayOptions()" style="width:auto;" />
+              List songs under every category they're in
             </label>
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               Heading for uncategorized sequences
@@ -10051,6 +10056,8 @@
       const cb = document.getElementById('cfgViewerShowCategories');
       const lbl = document.getElementById('cfgUncategorizedLabel');
       if (cb) cb.checked = r.data.viewer_show_categories !== 0;
+      document.getElementById('cfgViewerMultiCategory').checked = r.data.viewer_multi_category === 1;
+      document.getElementById('cfgViewerMultiCategory').disabled = !cb.checked;
       if (lbl) lbl.value = r.data.uncategorized_label || 'Other';
       const sb = document.getElementById('cfgViewerShowBadges');
       const dq = document.getElementById('cfgViewerDimQueued');
@@ -10087,9 +10094,11 @@
 
     async function saveCategoryDisplayOptions() {
       paintBadgePreview();
+      document.getElementById('cfgViewerMultiCategory').disabled = !document.getElementById('cfgViewerShowCategories').checked;
       const label = document.getElementById('cfgUncategorizedLabel').value.trim() || 'Other';
       await api('/config', { method: 'PUT', body: JSON.stringify({
         viewer_show_categories: document.getElementById('cfgViewerShowCategories').checked ? 1 : 0,
+        viewer_multi_category: document.getElementById('cfgViewerMultiCategory').checked ? 1 : 0,
         uncategorized_label: label,
         viewer_show_badges: document.getElementById('cfgViewerShowBadges').checked ? 1 : 0,
         viewer_badge_position: document.getElementById('cfgBadgePosition').value,

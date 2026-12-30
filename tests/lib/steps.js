@@ -289,6 +289,35 @@ const STEPS = [
       const got = ctx.sp.db.prepare(`SELECT name FROM sequences WHERE audio_only = 0 ORDER BY display_order, display_name`).all().map((r) => r.name);
       assert(JSON.stringify(got) === JSON.stringify(want), `expected the list ${JSON.stringify(want)}, it is ${JSON.stringify(got)}`);
     } },
+  { doc: 'songs are listed under every category they are in | songs are listed under their main category only',
+    re: /^songs are listed under (every category they are in|their main category only)$/i,
+    fn: async (ctx, how) => { await adminOk(ctx, 'PUT', '/config', { viewer_multi_category: /^every/i.test(how) ? 1 : 0 }); } },
+  { doc: 'on phone 1, the heading "Movies" has "A" and "B" | on phone 1, there is no heading "Movies"',
+    re: new RegExp(`^on phone (\\w+), (?:the heading ${q} has ${LIST}|there is no heading ${q})$`, 'i'),
+    fn: async (ctx, phone, head, list, none) => eventually(async () => {
+      const got = await pageOf(ctx, 'phone ' + phone).evaluate(() => {
+        const out = {}; let h = '';
+        document.querySelectorAll('.sequence-category-header, .sequence-item[data-seq], .race-row').forEach(e => {
+          if (!e.getClientRects().length) return;
+          if (e.classList.contains('sequence-category-header')) { h = e.getAttribute('data-showpilot-category'); out[h] = out[h] || []; }
+          else (out[h] = out[h] || []).push(e.getAttribute('data-seq') || e.getAttribute('data-race-seq'));
+        });
+        return out;
+      });
+      if (none) { assert(!got[none], `it lists ${JSON.stringify(got)}`); return; }
+      assert(JSON.stringify(got[head]) === JSON.stringify(names(list)), `the page lists ${JSON.stringify(got)}`);
+    }) },
+  { doc: 'on phone 1, all 2 copies of "A" show 1 vote | are marked as in the queue | show 3 taps',
+    re: new RegExp(`^on phone (\\w+), all (\\d+) copies of ${q} (?:show (\\d+) (votes?|taps?)|(are marked as in the queue))$`, 'i'),
+    fn: async (ctx, phone, n, name, count, what, queued) => eventually(async () => {
+      const got = await pageOf(ctx, 'phone ' + phone).evaluate(([nm, w]) => {
+        const all = (sel) => [...document.querySelectorAll(sel)].filter(e => [...e.attributes].some(a => a.value === nm) && e.getClientRects().length);
+        return w === 'queued' ? all('.sequence-item[data-seq]').map(e => e.classList.contains('showpilot-queued') ? 1 : 0)
+          : all(w === 'tap' ? '[data-race-count]' : '[data-seq-count]').map(e => parseInt(e.textContent, 10));
+      }, [name, queued ? 'queued' : /tap/i.test(what) ? 'tap' : 'vote']);
+      const want = Array(Number(n)).fill(queued ? 1 : Number(count));
+      assert(JSON.stringify(got) === JSON.stringify(want), `the copies show ${JSON.stringify(got)}`);
+    }) },
   { doc: '"A" is offered to viewers | "A" is not offered to viewers   (the viewer page\'s song list)',
     re: new RegExp(`^${q} is (not )?offered to viewers$`, 'i'),
     fn: async (ctx, name, not) => eventually(async () => {

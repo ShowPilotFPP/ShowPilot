@@ -73,3 +73,60 @@ Scenario: The + button gives a song more badges and categories
   Then the saved badges of "Alpha" are "New", "Funny" and "2026 Debut"
   And the saved categories of "Alpha" are "Classic" and "Movies"
   And the badge and category menus on the Sequences page are wide enough to read
+
+Scenario: A song can be listed under every category it's in, and the copies stay matched
+  Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
+  And "Alpha" is in the categories "Classic" and "Movies"
+  And the category "Movies" has "Bravo"
+  And the category "Classic" has "Charlie"
+  And the viewer page uses the test template
+  And the mode is Voting
+  When phone 1 opens the viewer page
+  # Off by default: once, under its main category.
+  Then on phone 1, the heading "Classic" has "Alpha" and "Charlie"
+  And on phone 1, the heading "Movies" has "Bravo"
+  When songs are listed under every category they are in
+  Then on phone 1, the heading "Classic" has "Alpha" and "Charlie"
+  And on phone 1, the heading "Movies" has "Alpha" and "Bravo"
+  And on phone 1, the heading "Other" has "Delta"
+  When phone 1 votes for "Alpha"
+  Then it is accepted
+  And on phone 1, all 2 copies of "Alpha" show 1 vote
+  When the mode is Jukebox
+  And phone 2 requests "Alpha"
+  Then it is accepted
+  And on phone 1, all 2 copies of "Alpha" are marked as in the queue
+
+Scenario: Listed under every category, a song goes only when all of them are off
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And "Alpha" is in the categories "Classic" and "Movies"
+  And the category "Movies" has "Bravo"
+  And the viewer page uses the test template
+  And the mode is Jukebox
+  And songs are listed under every category they are in
+  When phone 1 opens the viewer page
+  And the show player switches the category "Classic" off
+  Then on phone 1, there is no heading "Classic"
+  And on phone 1, the heading "Movies" has "Alpha" and "Bravo"
+  When phone 2 requests "Alpha"
+  Then it is accepted
+  When the show player switches the category "Movies" off
+  Then "Alpha" is not offered to viewers
+  When phone 3 requests "Alpha"
+  Then it is refused
+  # Back to the main category only: "Classic" is off, so it stays hidden.
+  When songs are listed under their main category only
+  And the show player switches the category "Movies" on
+  Then "Alpha" is not offered to viewers
+
+Scenario: In a race, a song listed twice shows the same taps on both
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And "Alpha" is in the categories "Classic" and "Movies"
+  And the category "Movies" has "Bravo"
+  And songs are listed under every category they are in
+  And the viewer page uses the test template
+  And the mode is Race
+  And the show player plays "Charlie"
+  When phone 1 opens the viewer page
+  And 3 phones tap "Alpha" in the race
+  Then on phone 1, all 2 copies of "Alpha" show 3 taps

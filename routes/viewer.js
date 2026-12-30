@@ -327,7 +327,7 @@ function sharedState() {
   const nowPlaying = getNowPlaying();
 
   const allSequences = db.prepare(`
-    SELECT id, name, display_name, artist, category, image_url, badge, extra_badges,
+    SELECT id, name, display_name, artist, category, extra_categories, image_url, badge, extra_badges,
            duration_seconds, votable, jukeboxable,
            last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
     FROM sequences
@@ -358,9 +358,11 @@ function sharedState() {
   //      they stay, carrying { cooldown: { unit, left, text } } so the page
   //      can mark them; otherwise they drop out as before.
   const sequences = bustSequenceCovers(
-    require('../lib/cooldown').applyToList(
-      categories.applyCategoryView(allSequences, cfg).filter(s => !isSequenceHidden(s, cfg)), cfg)
-      .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, ...rest }) => ({
+    // Cooldown first: it goes by the main category, and the category view may
+    // list a song under its others too.
+    categories.applyCategoryView(require('../lib/cooldown').applyToList(
+      allSequences.filter(s => !isSequenceHidden(s, cfg)), cfg), cfg)
+      .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, extra_categories, ...rest }) => ({
           ...rest, ...songBadges({ badge: rest.badge, extra_badges }, rest.image_url),
           ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
         }))
@@ -654,7 +656,7 @@ router.post('/vote', (req, res) => {
   const seq = getSequenceByName(sequenceName);
   if (!seq) return res.status(404).json({ error: 'Unknown sequence' });
   if (!seq.votable || seq.is_psa || seq.active === 0) return res.status(400).json({ error: 'Sequence is not votable' });
-  if (categories.isCategoryDisabled(seq.category, cfg)) {
+  if (categories.isSongDisabled(seq, cfg)) {
     return res.status(400).json({ error: 'That sequence is not available right now.' });
   }
   if (isSequenceHidden(seq, cfg)) {
@@ -909,7 +911,7 @@ router.post('/race/tap', (req, res) => {
 
   const seq = getSequenceByName(sequenceName);
   if (!seq || !seq.visible || seq.active === 0) return res.status(404).json({ error: 'Sequence not found' });
-  if (categories.isCategoryDisabled(seq.category, cfg)) {
+  if (categories.isSongDisabled(seq, cfg)) {
     return res.status(404).json({ error: 'Sequence not found' });
   }
 
@@ -957,7 +959,7 @@ router.post('/jukebox/add', (req, res) => {
   if (!seq.jukeboxable || seq.is_psa || seq.active === 0) {
     return res.status(400).json({ error: 'Sequence is not available via jukebox' });
   }
-  if (categories.isCategoryDisabled(seq.category, cfg)) {
+  if (categories.isSongDisabled(seq, cfg)) {
     return res.status(400).json({ error: 'That sequence is not available right now.' });
   }
   if (isSequenceHidden(seq, cfg)) {

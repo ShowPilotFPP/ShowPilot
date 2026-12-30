@@ -364,6 +364,7 @@ router.put('/config', requireAdmin, (req, res) => {
     // Sequence categories — display options only. The category list itself
     // (config.sequence_categories) is managed via /api/admin/categories.
     'viewer_show_categories',
+    'viewer_multi_category',
     'viewer_dim_queued',
     'viewer_show_badges',
     'viewer_badge_position',

@@ -327,7 +327,7 @@ function sharedState() {
   const nowPlaying = getNowPlaying();
 
   const allSequences = db.prepare(`
-    SELECT id, name, display_name, artist, category, image_url, badge,
+    SELECT id, name, display_name, artist, category, image_url, badge, extra_badges,
            duration_seconds, votable, jukeboxable,
            last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
     FROM sequences
@@ -359,7 +359,10 @@ function sharedState() {
   const sequences = bustSequenceCovers(
     require('../lib/cooldown').applyToList(
       categories.applyCategoryView(allSequences, cfg).filter(s => !isSequenceHidden(s, cfg)), cfg)
-      .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest))
+      .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, ...rest }) => ({
+          ...rest, badges: require('../lib/song-tags').badgesOf({ badge: rest.badge, extra_badges }),
+          ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
+        }))
   );
 
   const voteCounts = db.prepare(`

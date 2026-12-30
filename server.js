@@ -595,7 +595,7 @@ async function serveViewerPage(req, res) {
     const nowPlaying = getNowPlaying();
 
     const sequences = db.prepare(`
-      SELECT id, name, display_name, artist, category, image_url, badge,
+      SELECT id, name, display_name, artist, category, image_url, badge, extra_badges,
              duration_seconds, votable, jukeboxable,
              last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
       FROM sequences
@@ -609,7 +609,10 @@ async function serveViewerPage(req, res) {
     // marked when the show keeps them on the page (same as /api/state).
     const sequencesBusted = bustSequenceCovers(
       require('./lib/cooldown').applyToList(require('./lib/categories').applyCategoryView(sequences, cfg), cfg)
-        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest)));
+        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, ...rest }) => ({
+          ...rest, badges: require('./lib/song-tags').badgesOf({ badge: rest.badge, extra_badges }),
+          ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
+        })));
 
     const voteCounts = db.prepare(`
       SELECT sequence_name, COUNT(*) AS count FROM votes

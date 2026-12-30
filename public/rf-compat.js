@@ -2670,7 +2670,7 @@
         (s.artist || '') + '|' +
         (s.image_url || '') + '|' +
         (s.category || '') + '|' +
-        (s.badge || '') + '|' +
+        badgeList(s).join(',') + '|' +
         (s.cooldown ? s.cooldown.text : '')
         // vote counts excluded — managed by the direct DOM update in applyStateUpdate
       );
@@ -2709,7 +2709,15 @@
     return out;
   }
 
-  // Mirror of lib/viewer-renderer.js#badgeSlug.
+  // Mirrors of lib/viewer-renderer.js#badgeList, badgeLabels and badgeSlug.
+  function badgeList(seq) {
+    const list = Array.isArray(seq.badges) ? seq.badges : [seq.badge];
+    return list.map(b => String(b == null ? '' : b).trim()).filter(Boolean);
+  }
+  function badgeLabels(badges) {
+    const html = badges.map(b => `<span class="sequence-badge">${escapeHtml(b)}</span>`).join('');
+    return badges.length > 1 ? `<span class="sequence-badges">${html}</span>` : html;
+  }
   function badgeSlug(b) {
     return String(b).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'badge';
   }
@@ -2774,15 +2782,16 @@
         ? `<img class="sequence-image" data-seq-name="${safeNameAttr}" src="${escapeHtml(seq.image_url)}" alt="" width="40" loading="lazy" />`
         : '';
       // Badge: same markup as the server (queued state is applied after by markQueued).
-      const badge = seq.badge ? String(seq.badge).trim() : '';
+      const badges = badgeList(seq);
+      const badge = badges[0] || '';
       // Cooldown marks (v0.33.258), same as the server's cooldownMarkup.
       const cd = seq.cooldown && typeof seq.cooldown === 'object' ? seq.cooldown : null;
       const cdText = cd ? String(cd.text || '') : '';
       const cdCls = cd ? ' showpilot-cooldown' : '';
-      const extraCls = (badge ? ` showpilot-badge showpilot-badge-${badgeSlug(badge)}` : '') + cdCls;
-      const extraAttr = (badge ? ` data-badge="${escapeHtml(badge)}"` : '') +
+      const extraCls = (badge ? ' showpilot-badge' + badges.map(b => ` showpilot-badge-${badgeSlug(b)}`).join('') : '') + cdCls;
+      const extraAttr = (badge ? ` data-badge="${escapeHtml(badge)}"` : '') + (badges.length > 1 ? ` data-badges="${escapeHtml(badges.join('|'))}"` : '') +
         (cd ? ` data-cooldown="${escapeHtml(cdText)}" data-cooldown-left="${Number(cd.left) || 0}" data-cooldown-unit="${cd.unit === 'songs' ? 'songs' : 'minutes'}" aria-disabled="true"` : '');
-      const badgeEl = badge ? `<span class="sequence-badge">${escapeHtml(badge)}</span>` : '';
+      const badgeEl = badgeLabels(badges);
       // Inside the artist line, like the server render.
       const artistHtml = safeArtist + (cd ? `<span class="sequence-cooldown">Available again ${escapeHtml(cdText)}</span>` : '');
       if (mode === 'VOTING') {

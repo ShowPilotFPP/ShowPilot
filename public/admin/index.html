@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
   <script src="/admin/user-prefs.js?v=2"></script>
   <script src="/admin/ui-new.js?v=272"></script>
-  <link rel="stylesheet" href="/admin/ui-studio.css?v=17">
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=18">
   <script src="/admin/menu-editor.js?v=2"></script>
   <script src="/admin/ui-studio.js?v=17"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
@@ -1636,8 +1636,8 @@
     #sequencesTable { width: 100%; min-width: 1400px; }
     /* Text columns: resizable by dragging their header's right edge
        (v0.33.258/259, see initSeqColResize); double-click the edge to reset.
-       Badge is narrower by default (labels are short). */
-    #sequencesTable { --w-display: 26%; --w-seqname: 19%; --w-artist: 17%; --w-category: 19%; --w-badge: 9%; }
+       Badge has room for its menu and the + button. */
+    #sequencesTable { --w-display: 21%; --w-seqname: 16%; --w-artist: 14%; --w-category: 23%; --w-badge: 16%; }
     #sequencesTable th.col-display, #sequencesTable td.col-display { width: var(--w-display); max-width: 0; }
     #sequencesTable th.col-seqname, #sequencesTable td.col-seqname { width: var(--w-seqname); max-width: 0; }
     #sequencesTable th.col-artist, #sequencesTable td.col-artist { width: var(--w-artist); max-width: 0; }
@@ -1652,7 +1652,9 @@
     #sequencesTable .col-resize { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
     #sequencesTable .col-resize::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: var(--border); }
     #sequencesTable th[data-resize]:hover .col-resize::after, #sequencesTable .col-resize.dragging::after { background: var(--accent, #dc2626); width: 2px; }
-    #sequencesTable .seq-badge-select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+    /* In a narrow column (a saved width) the + drops below the menu. */
+    #sequencesTable .col-badge .seq-cat-wrap { flex-wrap: wrap; }
+    #sequencesTable .seq-badge-select { flex: 1 1 5rem; width: 5rem; min-width: min(100%, 5rem); text-overflow: ellipsis; }
     #sequencesTable .col-seqname code { display: block; max-width: 100%; width: fit-content; overflow: hidden; text-overflow: ellipsis;
                                         white-space: nowrap; }
     #sequencesTable .seq-lyr { margin-left: 0.4rem; padding: 0 0.3rem; min-height: 0; height: auto; font: 700 0.68rem/1.45 system-ui, sans-serif; border-radius: 5px; border: 1px dashed var(--border); background: transparent; color: var(--text-muted); opacity: 0.55; vertical-align: middle; cursor: pointer; }
@@ -1662,6 +1664,15 @@
     #sequencesTable .seq-cat-wrap { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
     #sequencesTable .seq-category-select { flex: 1 1 auto; min-width: 0; width: 100%; text-overflow: ellipsis; }
     #sequencesTable .seq-cat-filter { flex: 0 0 auto; margin-left: 0; }
+    /* More badges / categories on one song (v0.33.291-beta.25). */
+    #sequencesTable .seq-tags-btn { flex: 0 0 auto; padding: 0 0.35rem !important; min-width: 1.7rem; height: 1.7rem; min-height: 0; margin: 0; font-size: 0.8rem; line-height: 1; }
+    #sequencesTable .seq-tags-btn.has-more { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+    .tag-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; }
+    .tag-pills button { margin: 0; padding: 0.35rem 0.75rem; min-height: 0; border-radius: 999px; font-size: 0.85rem; }
+    .tag-pills button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, rgba(249,115,22,.15)); font-weight: 600; }
+    .tag-pills button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .tag-add { display: flex; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .tag-add input { flex: 1; min-width: 0; }
     /* Row buttons are right-aligned, and the header reserves room for the
        wider "■ 0:42" preview button, so playing a preview never moves the
        other buttons or columns. Each hidden button takes its share out. */
@@ -2224,7 +2235,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.24</span>
+        <span class="app-version">v0.33.291-beta.25</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2481,8 +2492,8 @@
             <span style="flex: 1;"></span>
             <button class="secondary" onclick="bulkSetField('visible', 1)">Show</button>
             <button class="secondary" onclick="bulkSetField('visible', 0)">Hide</button>
-            <select id="seqBulkCategory" onchange="bulkSetCategory(this)" title="Set the category of all selected sequences" style="width: auto; padding: 0.35rem 0.5rem;"></select>
-            <select id="seqBulkBadge" onchange="bulkSetBadge(this)" title="Set or clear the badge of all selected sequences" style="width: auto; padding: 0.35rem 0.5rem;"></select>
+            <select id="seqBulkCategory" onchange="bulkSetCategory(this)" title="Set the category of all selected sequences, or put them in one more category" style="width: auto; padding: 0.35rem 0.5rem;"></select>
+            <select id="seqBulkBadge" onchange="bulkSetBadge(this)" title="Add, set or clear the badges of all selected sequences" style="width: auto; padding: 0.35rem 0.5rem;"></select>
             <button class="secondary" onclick="bulkSetCooldown()" title="Set the cooldown of all selected sequences">⏳ Cooldown…</button>
             <button class="secondary" onclick="bulkScrapeSelected()">🪄 Re-scrape titles</button>
             <button class="danger" onclick="bulkDeleteSelected()">Delete selected</button>
@@ -2504,8 +2515,8 @@
                   <th data-resize="seqname" class="col-seqname">Sequence Name</th>
                   <th class="col-tight col-index" title="Position in your show player's playlist, from the last sync. If the wrong song plays, check this matches the playlist (and sync again).">Playlist #</th>
                   <th data-resize="artist" class="col-artist">Artist</th>
-                  <th data-resize="category" class="col-category" title="Group sequences on the viewer page. Manage categories in the Categories card below.">Category</th>
-                  <th data-resize="badge" class="col-badge" title="A short label shown after the song's name on the viewer page, like New or Fan Favorite.">Badge</th>
+                  <th data-resize="category" class="col-category" title="Group sequences on the viewer page. The + button puts a song in more than one category. Manage categories in the Categories card below.">Category</th>
+                  <th data-resize="badge" class="col-badge" title="A short label shown after the song's name on the viewer page, like New or Fan Favorite. The + button adds more, up to 3 per song.">Badge</th>
                   <th class="col-tight col-visible col-flag" title="Visible: shown on the viewer page" aria-label="Visible"><span class="flag-txt">Visible</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></th>
                   <th class="col-tight col-vote col-flag" title="Vote: can be voted for (Voting mode)" aria-label="Vote"><span class="flag-txt">Vote</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l3 3 5-6"/></svg></th>
                   <th class="col-tight col-jukebox col-flag" title="Jukebox: can be requested (Jukebox mode)" aria-label="Jukebox"><span class="flag-txt">Jukebox</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></th>
@@ -2534,6 +2545,8 @@
             Group sequences under headings on the viewer page. Turning a category <strong>off</strong> hides all of its
             sequences from viewers and blocks votes/requests for them — it does not change what your show player plays on its own schedule.
             Assign a category with the Category column above. Sequences with no category are always shown.
+            A song can be in more than one category (the <strong>+</strong> next to it): its main category decides the heading, on/off,
+            schedule and cooldown; the others count for “random song from a category” and the filter on this page.
           </p>
           <div id="categoriesList"></div>
           <div class="row" style="margin-top: 0.75rem;">
@@ -2587,7 +2600,8 @@
           </div>
           <p class="muted" style="font-size: 0.8rem;">
             For template authors: a song tile with a badge has <code>data-badge</code>, the class <code>showpilot-badge-&lt;name&gt;</code>
-            (for example <code>showpilot-badge-fan-favorite</code>) and a <code>.sequence-badge</code> label. A song in the request queue has
+            (for example <code>showpilot-badge-fan-favorite</code>) and a <code>.sequence-badge</code> label. With more than one badge it has a class for each,
+            <code>data-badges</code> with all of them, and the labels inside <code>.sequence-badges</code>. A song in the request queue has
             the class <code>showpilot-queued</code> and <code>data-queue-position</code> (1 = next). Both update live.
           </p>
         </div>
@@ -9543,6 +9557,21 @@
     let categoriesCache = [];
     const CATEGORY_NEW = '__sp_new_category__';
 
+    // Bulk menus: the same names twice, to add to what each song has or to set.
+    const TAG_CLEAR = '__clear__';
+    function fillBulkTagSelect(sel, label, addLabel, setLabel, names, extra, clearLabel) {
+      sel.innerHTML = '';
+      sel.add(new Option(label, ''));
+      [['add', addLabel], ['set', setLabel]].forEach(([mode, text]) => {
+        const g = document.createElement('optgroup');
+        g.label = text;
+        names.forEach(n => g.appendChild(new Option(n, mode + ':' + n)));
+        g.appendChild(new Option(extra[1], mode + ':' + extra[0]));
+        sel.appendChild(g);
+      });
+      sel.add(new Option(clearLabel, 'set:' + TAG_CLEAR));
+    }
+
     function fillCategorySelect(sel, current, noneLabel) {
       sel.innerHTML = '';
       const add = (value, text) => {
@@ -9568,7 +9597,7 @@
       categoriesCache = r.data || [];
       renderCategoriesList();
       const bulkSel = document.getElementById('seqBulkCategory');
-      if (bulkSel) fillCategorySelect(bulkSel, '', 'Set category…');
+      if (bulkSel) fillBulkTagSelect(bulkSel, 'Category…', 'Also put in', 'Set main category', categoriesCache.map(c => c.name), [CATEGORY_NEW, '+ New category…'], 'Remove all categories');
     }
 
     function renderCategoriesList() {
@@ -9615,7 +9644,8 @@
         const count = document.createElement('span');
         count.className = 'muted';
         count.style.fontSize = '0.85rem';
-        count.textContent = c.sequence_count + (c.sequence_count === 1 ? ' sequence' : ' sequences');
+        count.textContent = c.sequence_count + (c.sequence_count === 1 ? ' sequence' : ' sequences') + (c.extra_count ? ' + ' + c.extra_count + ' extra' : '');
+        if (c.extra_count) count.title = c.extra_count + ' more are in this category as an extra one; their main category is another.';
 
         const mkBtn = (text, title, fn, cls, disabled) => {
           const b = document.createElement('button');
@@ -9634,7 +9664,7 @@
           if (nn && nn.trim() && nn.trim() !== c.name) categoryAction('/categories/rename', { name: c.name, new_name: nn.trim() });
         });
         const del = mkBtn('Delete', 'Delete this category (its sequences become uncategorized)', async () => {
-          const ok = await showConfirm(`Delete category “${c.name}”?\n\nIts ${c.sequence_count} sequence(s) are NOT deleted — they just become uncategorized.`, { danger: true, okLabel: 'Delete' });
+          const ok = await showConfirm(`Delete category “${c.name}”?\n\nIts ${c.sequence_count} sequence(s) are NOT deleted — they just become uncategorized, or move to their next category if they have one.`, { danger: true, okLabel: 'Delete' });
           if (ok) categoryAction('/categories/delete', { name: c.name });
         }, 'danger');
 
@@ -9780,15 +9810,15 @@
 
     // Resolves a category <select> to a name; handles the "+ New category…" option.
     // Returns undefined if the user cancelled.
-    async function resolveCategoryChoice(sel) {
-      if (sel.value !== CATEGORY_NEW) return sel.value;
+    async function resolveCategoryChoice(value) {
+      if (value !== CATEGORY_NEW) return value;
       const nn = await showPrompt('New category name', '');
       if (!nn || !nn.trim()) return undefined;
       return nn.trim();
     }
 
     async function onSeqCategoryChange(id, sel) {
-      const value = await resolveCategoryChoice(sel);
+      const value = await resolveCategoryChoice(sel.value);
       if (value === undefined) { loadSequences(); return; }
       await updateSeqField(id, 'category', value);
       loadSequences(); // refresh counts + pick up canonical spelling / new category
@@ -9799,51 +9829,169 @@
     // offers common ones plus any already in use; "Custom…" asks for text.
     const BADGE_PRESETS = ['New', 'Fan Favorite', 'Classic', 'Kids\' Pick', 'Pretty', 'Funny', 'Spooky'];
     const BADGE_CUSTOM = '__custom__';
-    const BADGE_CLEAR = '__clear__';
-    function fillBadgeSelect(sel, current, noneLabel, bulk) {
+    const MAX_BADGES = 3; // same as lib/song-tags.js
+    // The presets plus every badge in use.
+    function badgeNames() {
+      const names = BADGE_PRESETS.slice();
+      (sequencesCache || []).forEach(x => (x.badges || []).forEach(b => { if (!names.some(n => n.toLowerCase() === b.toLowerCase())) names.push(b); }));
+      return names;
+    }
+    function fillBadgeSelect(sel, current, noneLabel) {
       sel.innerHTML = '';
       const add = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); return o; };
       add('', noneLabel);
-      if (bulk) add(BADGE_CLEAR, 'No badge');
-      const names = BADGE_PRESETS.slice();
-      (sequencesCache || []).forEach(x => { const b = String(x.badge || '').trim(); if (b && !names.some(n => n.toLowerCase() === b.toLowerCase())) names.push(b); });
       const cur = String(current || '').trim().toLowerCase();
-      names.forEach(n => { const o = add(n, n); if (cur && n.toLowerCase() === cur) o.selected = true; });
+      badgeNames().forEach(n => { const o = add(n, n); if (cur && n.toLowerCase() === cur) o.selected = true; });
       add(BADGE_CUSTOM, 'Custom…');
     }
-    async function resolveBadgeChoice(sel) {
-      if (sel.value === BADGE_CLEAR) return '';
-      if (sel.value !== BADGE_CUSTOM) return sel.value;
+    async function resolveBadgeChoice(value) {
+      if (value !== BADGE_CUSTOM) return value;
       const v = await showPrompt('Badge text (up to 24 characters), e.g. "New for 2026"', '', { title: 'Custom badge' });
       if (v === null || v === undefined || !String(v).trim()) return undefined;
       return String(v).trim().slice(0, 24);
     }
     async function onSeqBadgeChange(id, sel) {
-      const value = await resolveBadgeChoice(sel);
+      const value = await resolveBadgeChoice(sel.value);
       if (value === undefined) { loadSequences(); return; }
       await updateSeqField(id, 'badge', value);
       loadSequences();
     }
+    // "add:Funny" / "set:Funny" / "set:__clear__" -> { mode, value }, or null.
+    async function readBulkTag(sel, resolve) {
+      const raw = sel.value;
+      sel.value = '';
+      if (_seqSelection.size === 0 || !raw) return null;
+      const mode = raw.slice(0, 3), pick = raw.slice(4);
+      const value = pick === TAG_CLEAR ? '' : await resolve(pick);
+      return value === undefined ? null : { mode, value };
+    }
     async function bulkSetBadge(sel) {
-      if (_seqSelection.size === 0 || sel.value === '') { sel.value = ''; return; }
-      const value = await resolveBadgeChoice(sel);
-      if (value === undefined) { sel.value = ''; return; }
-      await api('/sequences/bulk-badge', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), badge: value }) });
+      const p = await readBulkTag(sel, resolveBadgeChoice);
+      if (!p) return;
+      const r = await api('/sequences/bulk-badge', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), badge: p.value, mode: p.mode }) });
+      if (r.ok && r.data.full) showAlert(`${r.data.full} song(s) already have ${MAX_BADGES} badges, so “${p.value}” wasn't added to them.`);
       clearSeqSelection();
       loadSequences();
     }
     function refreshBulkBadgeSelect() {
       const sel = document.getElementById('seqBulkBadge');
-      if (sel) fillBadgeSelect(sel, '', 'Set badge…', true);
+      if (sel) fillBulkTagSelect(sel, 'Badge…', 'Add badge', 'Set as the only badge', badgeNames(), [BADGE_CUSTOM, 'Custom…'], 'Remove all badges');
     }
 
     async function bulkSetCategory(sel) {
-      if (_seqSelection.size === 0) { sel.value = ''; return; }
-      const value = await resolveCategoryChoice(sel);
-      if (value === undefined) { sel.value = ''; return; }
-      await api('/sequences/bulk-category', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), category: value }) });
+      const p = await readBulkTag(sel, resolveCategoryChoice);
+      if (!p) return;
+      await api('/sequences/bulk-category', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), category: p.value, mode: p.mode }) });
       clearSeqSelection();
       loadSequences();
+    }
+
+    // The + next to a song's badge or category (v0.33.291-beta.25): all its
+    // badges and categories in one place. The first one picked is the first
+    // badge / main category; picking another adds it after.
+    function openSongTagsModal(seq) {
+      const old = document.getElementById('songTagsModal');
+      if (old) old.remove();
+      const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+      const has = (list, n) => list.some(x => same(x, n));
+      const badges = (seq.badges || []).slice(), cats = (seq.categories || []).slice();
+      const allBadges = badgeNames(), allCats = categoriesCache.map(c => c.name);
+      cats.forEach(c => { if (!has(allCats, c)) allCats.push(c); });
+      const bd = document.createElement('div');
+      bd.className = 'modal-backdrop'; bd.id = 'songTagsModal';
+      bd.innerHTML = `
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="songTagsTitle" style="max-width: 540px;">
+          <div class="modal-header"><h2 id="songTagsTitle" style="margin: 0; font-size: 1.05rem;"></h2>
+            <button class="modal-close" type="button" aria-label="Close">&times;</button></div>
+          <div class="modal-body">
+            <div style="font-weight: 600;">Badges <span class="muted" style="font-weight: 400; font-size: 0.85rem;">up to ${MAX_BADGES}, shown in the order you pick them</span></div>
+            <div class="tag-pills" data-tags="badges"></div>
+            <div class="tag-add"><input type="text" maxlength="24" placeholder="Your own badge" aria-label="Your own badge" /><button type="button" class="secondary">Add</button></div>
+            <div style="font-weight: 600;">Categories</div>
+            <p class="muted" style="font-size: 0.85rem; margin: 0.2rem 0 0;">The main category sets the heading, on/off, schedule and cooldown. The others count for “random song from a category” and the filter on this page.</p>
+            <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0 0;">Main <select class="tag-main" style="flex: 1; min-width: 0;"></select></label>
+            <div class="muted" style="font-size: 0.85rem; margin-top: 0.6rem;">Also in</div>
+            <div class="tag-pills" data-tags="cats"></div>
+            <div class="tag-add"><input type="text" maxlength="60" placeholder="New category" aria-label="New category" /><button type="button" class="secondary">Add</button></div>
+            <div class="row" style="justify-content: flex-end; gap: 0.5rem; margin: 0;">
+              <button type="button" class="secondary tag-cancel">Cancel</button><button type="button" class="tag-save">Save</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(bd);
+      const $ = (s) => bd.querySelector(s);
+      $('#songTagsTitle').textContent = seq.display_name || seq.name;
+      const toggle = (list, n) => { const i = list.findIndex(x => same(x, n)); if (i >= 0) list.splice(i, 1); else list.push(n); };
+      const pills = (host, names, on, full, pick, label) => {
+        host.innerHTML = '';
+        names.forEach(n => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'secondary';
+          b.textContent = label(n);
+          b.dataset.tag = n;
+          b.setAttribute('aria-pressed', on(n) ? 'true' : 'false');
+          b.disabled = !on(n) && full;
+          b.addEventListener('click', () => { pick(n); paint(); const again = [...host.children].find(x => x.dataset.tag === n); if (again) again.focus(); });
+          host.appendChild(b);
+        });
+      };
+      const paint = () => {
+        pills($('[data-tags="badges"]'), allBadges, n => has(badges, n), badges.length >= MAX_BADGES, n => toggle(badges, n),
+          n => { const i = badges.findIndex(x => same(x, n)); return i >= 0 && badges.length > 1 ? (i + 1) + '. ' + n : n; });
+        const main = $('.tag-main');
+        main.innerHTML = '';
+        main.add(new Option('— none —', ''));
+        allCats.forEach(n => main.add(new Option(n, n, false, !!cats[0] && same(cats[0], n))));
+        // With no main one yet, the first one picked becomes it.
+        pills($('[data-tags="cats"]'), allCats.filter(n => !cats[0] || !same(n, cats[0])), n => has(cats, n), cats.length >= 10, n => toggle(cats, n), n => n);
+      };
+      $('.tag-main').addEventListener('change', (e) => {
+        const v = e.target.value;
+        const rest = cats.slice(1).filter(c => !same(c, v));
+        cats.splice(0, cats.length, ...(v ? [v, ...rest] : rest));
+        paint();
+      });
+      const adders = bd.querySelectorAll('.tag-add');
+      const wireAdd = (box, names, list, max) => {
+        const input = box.querySelector('input');
+        const go = () => {
+          const v = input.value.replace(/\s+/g, ' ').trim();
+          if (!v) return;
+          const known = names.find(n => same(n, v)) || v;
+          if (!has(list, known)) {
+            if (list.length >= max) { showAlert('That\'s the most a song can have (' + max + '). Turn one off first.'); return; }
+            list.push(known);
+          }
+          if (!has(names, known)) names.push(known);
+          input.value = '';
+          paint();
+        };
+        box.querySelector('button').addEventListener('click', go);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        return go;
+      };
+      const addBadge = wireAdd(adders[0], allBadges, badges, MAX_BADGES), addCat = wireAdd(adders[1], allCats, cats, 10);
+      const close = () => { document.removeEventListener('keydown', onKey); bd.remove(); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      document.addEventListener('keydown', onKey);
+      bd.addEventListener('click', e => { if (e.target === bd) close(); });
+      $('.modal-close').addEventListener('click', close);
+      $('.tag-cancel').addEventListener('click', close);
+      $('.tag-save').addEventListener('click', async () => {
+        addBadge(); addCat(); // text typed but not added yet
+        if ([...adders].some(a => a.querySelector('input').value.trim())) return;
+        const r = await api('/sequences/' + seq.id, { method: 'PATCH', body: JSON.stringify({ badges, categories: cats }) });
+        if (!r.ok) { showAlert('Could not save. Please try again.'); return; }
+        close();
+        loadSequences();
+      });
+      paint();
+      $('[data-tags="badges"] button').focus();
+    }
+    function songTagsBtn(list, what) {
+      const more = list.slice(1);
+      const label = more.length ? 'Also: ' + more.join(', ') + '. Click to change' : (what === 'badge' ? 'More badges for this song' : 'Put this song in more categories');
+      return `<button type="button" class="secondary seq-tags-btn${more.length ? ' has-more' : ''}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">+${more.length || ''}</button>`;
     }
 
     async function loadCategoryDisplayOptions() {
@@ -10132,8 +10280,8 @@
         <td class="col-tight col-index" title="${leadSong ? 'Lead-in or lead-out: not offered to viewers' : inactive ? 'Not in the current playlist' : 'Position in your show player\'s playlist'}">${!inactive && seq.sort_order ? seq.sort_order : '—'}</td>
         <td class="col-artist"><span class="editable" contenteditable="true" title="${escapeAttr(seq.artist || '')}"
                   onblur="updateSeqField(${seq.id}, 'artist', this.innerText)">${escapeHtml(seq.artist || '')}</span></td>
-        <td class="col-category"><div class="seq-cat-wrap"><select class="seq-category-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr(seq.category || '')}"></select>${seq.category ? '<button class="secondary seq-cat-filter" title="Show only this category" aria-label="Filter by this category">' + SEQ_ICONS.filter + '</button>' : ''}</div></td>
-        <td class="col-badge"><select class="seq-badge-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr(seq.badge || '')}"></select></td>
+        <td class="col-category"><div class="seq-cat-wrap"><select class="seq-category-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr(seq.category || '')}"></select>${seq.category ? '<button class="secondary seq-cat-filter" title="Show only this category" aria-label="Filter by this category">' + SEQ_ICONS.filter + '</button>' : ''}${songTagsBtn(seq.categories || [], 'category')}</div></td>
+        <td class="col-badge"><div class="seq-cat-wrap"><select class="seq-badge-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr((seq.badges || []).join(', '))}"></select>${songTagsBtn(seq.badges || [], 'badge')}</div></td>
         <td class="col-tight col-visible col-flag"><label class="toggle seq-flag seq-flag-visible" title="Visible: ${seq.visible ? 'on' : 'off'}"><input type="checkbox" ${seq.visible ? 'checked' : ''} aria-label="Visible" onchange="this.parentNode.title='Visible: ' + (this.checked ? 'on' : 'off'); updateSeqField(${seq.id}, 'visible', this.checked ? 1 : 0)" /><span class="slider"></span><span class="seq-flag-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span></label></td>
         <td class="col-tight col-vote col-flag"><label class="toggle seq-flag seq-flag-vote" title="Vote: ${seq.votable ? 'on' : 'off'}"><input type="checkbox" ${seq.votable ? 'checked' : ''} aria-label="Vote" onchange="this.parentNode.title='Vote: ' + (this.checked ? 'on' : 'off'); updateSeqField(${seq.id}, 'votable', this.checked ? 1 : 0)" /><span class="slider"></span><span class="seq-flag-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l3 3 5-6"/></svg></span></label></td>
         <td class="col-tight col-jukebox col-flag"><label class="toggle seq-flag seq-flag-jukebox" title="Jukebox: ${seq.jukeboxable ? 'on' : 'off'}"><input type="checkbox" ${seq.jukeboxable ? 'checked' : ''} aria-label="Jukebox" onchange="this.parentNode.title='Jukebox: ' + (this.checked ? 'on' : 'off'); updateSeqField(${seq.id}, 'jukeboxable', this.checked ? 1 : 0)" /><span class="slider"></span><span class="seq-flag-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span></label></td>
@@ -10159,6 +10307,7 @@
         fillBadgeSelect(badgeSel, seq.badge || '', '—');
         badgeSel.addEventListener('change', () => onSeqBadgeChange(seq.id, badgeSel));
       }
+      tr.querySelectorAll('.seq-tags-btn').forEach(b => b.addEventListener('click', () => openSongTagsModal(seq)));
       orderSeqCells(tr);
       const catFilterBtn = tr.querySelector('.seq-cat-filter');
       if (catFilterBtn) catFilterBtn.addEventListener('click', () => setSeqCategoryFilter(seq.category));
@@ -10435,7 +10584,7 @@
       const all = sequencesCache || [];
       const count = (pred) => all.filter(pred).length;
       const key = (v) => String(v || '').trim().toLowerCase();
-      const cats = (categoriesCache || []).filter(c => count(s => key(s.category) === key(c.name)) > 0);
+      const cats = (categoriesCache || []).filter(c => count(s => seqInCategory(s, c.name)) > 0);
       const uncat = count(s => !key(s.category));
       if (!cats.length) { host.style.display = 'none'; host.innerHTML = ''; return; }
       host.style.display = 'flex';
@@ -10459,19 +10608,23 @@
         const off = c.enabled === 0 || c.available_now === false;
         const why = c.enabled === 0 ? 'Switched off — hidden from viewers'
           : (c.available_now === false ? 'Outside its schedule right now — hidden from viewers' : '');
-        pill(c.name, c.name, count(s => key(s.category) === key(c.name)), why, off);
+        pill(c.name, c.name, count(s => seqInCategory(s, c.name)), why, off);
       });
       if (uncat) pill('Uncategorized', SEQ_UNCATEGORIZED, uncat);
     }
 
+    // In its main category or any extra one.
+    function seqInCategory(seq, name) {
+      return (seq.categories || []).some(c => c.trim().toLowerCase() === String(name).trim().toLowerCase());
+    }
     function seqMatchesFilter(seq, q) {
       if (_seqFilter === 'active' && seq.active === 0) return false;
       if (_seqFilter === 'inactive' && (seq.active !== 0 || seq.audio_only)) return false;
       if (_seqFilter === 'hidden' && seq.visible) return false;
       if (_seqCategoryFilter === SEQ_UNCATEGORIZED) { if (String(seq.category || '').trim()) return false; }
-      else if (_seqCategoryFilter && String(seq.category || '').trim().toLowerCase() !== _seqCategoryFilter.trim().toLowerCase()) return false;
+      else if (_seqCategoryFilter && !seqInCategory(seq, _seqCategoryFilter)) return false;
       if (q) {
-        const hay = [seq.display_name, seq.name, seq.artist, seq.category].join(' ').toLowerCase();
+        const hay = [seq.display_name, seq.name, seq.artist, ...(seq.categories || []), ...(seq.badges || [])].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;

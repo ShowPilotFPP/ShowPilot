@@ -211,6 +211,7 @@ body.ui-studio .sps-modepick, body.ui-studio .sps-break, body.ui-studio .sps-hel
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown { display: block; grid-row: 4; grid-column: 1 / span 4; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions { display: flex; gap: 6px; justify-content: flex-end; grid-row: 4; grid-column: 5 / -1; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded :is(td.col-category, td.col-badge) select, body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown input { width: 100% !important; height: 40px; font-size: 15px !important; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded .seq-tags-btn { min-width: 40px; height: 40px; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions .seq-icon-btn { width: 44px; height: 40px; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-category::before { content: 'Category'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-badge::before { content: 'Label'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }

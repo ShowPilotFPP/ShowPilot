@@ -26,6 +26,17 @@ Scenario: Badges show in full in the corner of each song
   Then on phone 1, "Alpha" shows the badge "Fan Favorite" fully
   And on phone 1, "Bravo" shows the badge "New" fully
 
+Scenario: A song with several badges shows them side by side, also after a live change
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And "Alpha" has the badges "New" and "Funny"
+  And "Alpha" has a cover
+  And the viewer page uses the test template
+  And the mode is Jukebox
+  When phone 1 opens the viewer page
+  Then on phone 1, "Alpha" shows the badges "New" and "Funny" side by side
+  When "Alpha" has the badges "Fan Favorite", "Funny" and "Classic"
+  Then on phone 1, "Alpha" shows the badges "Fan Favorite", "Funny" and "Classic" side by side
+
 Scenario: Now Playing shows the artist and covers for the playing and next song
   Given the show has songs "Alpha", "Bravo", "Charlie" and "Delta"
   And "Alpha" has the artist "Sir Mix"

@@ -340,6 +340,67 @@ const STEPS = [
   { doc: '"A" has the badge "New"',
     re: new RegExp(`^${q} has the badge ${q}$`, 'i'),
     fn: async (ctx, name, badge) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { badge }); } },
+  { doc: '"A" has the badges "New" and "Funny"   (all of them, in order)',
+    re: new RegExp(`^${q} has the badges ${LIST}$`, 'i'),
+    fn: async (ctx, name, list) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { badges: names(list) }); } },
+  { doc: '"A" is in the categories "Classic" and "Movies"   (the first one is its main category)',
+    re: new RegExp(`^${q} is in the categories ${LIST}$`, 'i'),
+    fn: async (ctx, name, list) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { categories: names(list) }); } },
+  { doc: 'the saved badges of "A" are "New" and "Funny" | the saved categories of "A" are "Classic" and "Movies"   (on the Sequences page, in order)',
+    re: new RegExp(`^the saved (badges|categories) of ${q} are ${LIST}$`, 'i'),
+    fn: async (ctx, what, name, list) => eventually(async () => {
+      const row = (await adminOk(ctx, 'GET', '/sequences')).find(x => x.name === name);
+      const got = JSON.stringify(row[what.toLowerCase()]);
+      assert(got === JSON.stringify(names(list)), `the ${what} of "${name}" are ${got}`);
+    }) },
+  { doc: 'the admin adds the badge "Funny" to "A" and "B" at once | the admin also puts "A" and "B" in the category "Movies" at once   (the selection toolbar)',
+    re: new RegExp(`^the admin (?:adds the badge ${q} to ${LIST}|also puts ${LIST} in the category ${q}) at once$`, 'i'),
+    fn: async (ctx, badge, l1, l2, category) => {
+      const ids = names(l1 || l2).map(n => seqId(ctx, n));
+      await adminOk(ctx, 'POST', badge ? '/sequences/bulk-badge' : '/sequences/bulk-category', { ids, mode: 'add', ...(badge ? { badge } : { category }) });
+    } },
+  { doc: 'the admin renames the category "Movies" to "Films" | the admin deletes the category "Movies"',
+    re: new RegExp(`^the admin (?:renames the category ${q} to ${q}|deletes the category ${q})$`, 'i'),
+    fn: async (ctx, from, to, del) => { await adminOk(ctx, 'POST', del ? '/categories/delete' : '/categories/rename', del ? { name: del } : { name: from, new_name: to }); } },
+  { doc: 'the song list goes out as a CSV file, "A" loses its badges and categories, and the file is imported again | ... a snapshot, ..., and the snapshot is restored',
+    re: new RegExp(`^the song list goes out as a (CSV file|snapshot), ${q} loses its badges and categories, and the (?:file is imported again|snapshot is restored)$`, 'i'),
+    fn: async (ctx, how, name) => {
+      const wipe = async () => {
+        await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { badges: [], categories: [] });
+        const row = (await adminOk(ctx, 'GET', '/sequences')).find(x => x.name === name);
+        assert(!row.badge && !row.category && !row.badges.length && !row.categories.length, `"${name}" still has some`);
+      };
+      if (/csv/i.test(how)) {
+        const csv = await adminOk(ctx, 'GET', '/sequences/export?format=showpilot');
+        await wipe();
+        await adminOk(ctx, 'POST', '/sequences/import', { csv });
+      } else {
+        await adminOk(ctx, 'POST', '/snapshots', { name: 'Test' });
+        const id = ctx.sp.db.prepare('SELECT MAX(id) AS id FROM sequence_snapshots').get().id;
+        await wipe();
+        await adminOk(ctx, 'POST', '/snapshots/' + id + '/restore', {});
+      }
+    } },
+  { doc: 'the badge and category menus on the Sequences page are wide enough to read',
+    re: /^the badge and category menus on the Sequences page are wide enough to read$/i,
+    fn: async (ctx) => eventually(async () => {
+      const w = await pageOf(ctx, 'admin').$$eval('#sequencesBody :is(.seq-badge-select, .seq-category-select)', els => els.map(e => Math.round(e.getBoundingClientRect().width)));
+      assert(w.length && w.every(x => x >= 78), `menu widths: ${w.join(', ')}px`);
+    }) },
+  { doc: 'the admin clicks + on the badge of "A", picks "Funny" and "Classic", types the badge "2026 Debut", adds the category "Movies" and saves',
+    re: new RegExp(`^the admin clicks \\+ on the badge of ${q}, picks ${LIST}, (?:types the badge ${q}, )?adds the category ${q} and saves$`, 'i'),
+    fn: async (ctx, name, picks, own, cat) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator(`#sequencesBody tr[data-seq-name="${name}"] td.col-badge .seq-tags-btn`).click();
+      const m = p.locator('#songTagsModal');
+      for (const n of names(picks)) await m.locator(`[data-tags="badges"] button[data-tag="${n}"]`).click();
+      if (own) { await m.getByLabel('Your own badge').fill(own); await m.getByLabel('Your own badge').press('Enter'); }
+      await m.getByLabel('New category').fill(cat); // left typed: Save takes it
+      if (process.env.SP_SHOT) await p.screenshot({ path: process.env.SP_SHOT + '-modal.png' });
+      await m.locator('.tag-save').click();
+      await m.waitFor({ state: 'detached' });
+      if (process.env.SP_SHOT) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.SP_SHOT + '-list.png' }); }
+    } },
   { doc: '"A" has a cover',
     re: new RegExp(`^${q} has a cover$`, 'i'),
     fn: async (ctx, name) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { image_url: '/favicons/favicon-monogram.svg#' + encodeURIComponent(name) }); } },
@@ -3721,6 +3782,22 @@ const STEPS = [
       assert(r, `"${name}" has no badge`);
       assert(r.text === badge, `"${name}" shows the badge "${r.text}"`);
       assert(r.shown && r.inside && r.whole, `the badge on "${name}" is hidden or cut off: ${JSON.stringify(r)}`);
+    }) },
+  { doc: 'on phone 1, "A" shows the badges "New" and "Funny" side by side   (all in full, none on top of another)',
+    re: new RegExp(`^on phone (\\w+), ${q} shows the badges ${LIST} side by side$`, 'i'),
+    fn: async (ctx, phone, name, list) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).$eval(tileSel(name), el => {
+        const t = el.getBoundingClientRect();
+        const bs = [...el.querySelectorAll('.sequence-badge')];
+        const rs = bs.map(b => b.getBoundingClientRect());
+        return { text: bs.map(b => b.textContent), first: el.getAttribute('data-badge'),
+          whole: bs.every((b, i) => rs[i].width > 0 && b.scrollWidth <= b.clientWidth + 1 && rs[i].left >= t.left - 1 && rs[i].right <= t.right + 1 && rs[i].top >= t.top - 1 && rs[i].bottom <= t.bottom + 1),
+          overlap: rs.some((a, i) => rs.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)) };
+      });
+      if (process.env.SP_SHOT) await pageOf(ctx, 'phone ' + phone).screenshot({ path: process.env.SP_SHOT + '-phone.png' });
+      const want = names(list);
+      assert(JSON.stringify(r.text) === JSON.stringify(want) && r.first === want[0], `"${name}" shows ${JSON.stringify(r)}`);
+      assert(r.whole && !r.overlap, `the badges on "${name}" are cut off or overlap: ${JSON.stringify(r)}`);
     }) },
   { doc: 'phone 1 shows the cover of "A" for Now Playing | Up Next',
     re: new RegExp(`^phone (\\w+) shows the cover of ${q} for (now playing|up next)$`, 'i'),

@@ -85,6 +85,14 @@ it and reports back. The scenario then stays in the suite.
   a PSA plays after every N songs
   "A" has the artist "Name"
   "A" has the badge "New"
+  "A" has the badges "New" and "Funny"   (all of them, in order)
+  "A" is in the categories "Classic" and "Movies"   (the first one is its main category)
+  the saved badges of "A" are "New" and "Funny" | the saved categories of "A" are "Classic" and "Movies"   (on the Sequences page, in order)
+  the admin adds the badge "Funny" to "A" and "B" at once | the admin also puts "A" and "B" in the category "Movies" at once   (the selection toolbar)
+  the admin renames the category "Movies" to "Films" | the admin deletes the category "Movies"
+  the song list goes out as a CSV file, "A" loses its badges and categories, and the file is imported again | ... a snapshot, ..., and the snapshot is restored
+  the badge and category menus on the Sequences page are wide enough to read
+  the admin clicks + on the badge of "A", picks "Funny" and "Classic", types the badge "2026 Debut", adds the category "Movies" and saves
   "A" has a cover
   "A" has a cooldown of N minutes
   the category "Kids" has "A" and "B"
@@ -135,10 +143,12 @@ it and reports back. The scenario then stays in the suite.
   the Stats page gives "Queue was full" as the reason for N request(s) | vote(s)
   the show is called "Name" at 36.1, -94.1 with its show player at "10.1.2.3"   (private details the support report must leave out)
   the show town is "Town", its listing spot is 36.09, -93.74 and its location code is "4821"
+  the Show Display and the Virtual Show have link keys "A" and "B"
   the support report is made   (Settings → Debug → See what will be sent)
   the support report has "text" | the support report has no "text" | the support report has no show token
   the mode is Voting | Jukebox | Race | Listen only | Off   (set by the show player, like an FPP command)
   the show player switches to Voting | Jukebox | Race | Listen only | Off | On
+  the show player gets Voting | Jukebox | Race ready without turning viewer control on   (Set Viewer Mode, "Keep it off")
   the show player plays "A"
   the song ends   (the show player plays whatever ShowPilot asks for, else the next song)
   the show player takes every waiting request   (into its own queue, like the FPP plugin near the end of a song)
@@ -205,6 +215,9 @@ it and reports back. The scenario then stays in the suite.
   the Visitors page doesn't show phone 1
   the Visitors page shows phone 1 with N votes [and blocked | auto-blocked]
   the show has a button "Fog" that runs the effect | command preset | script "Fog.eseq" [with a wait of N seconds]
+  the admin drags the "Snow" button above "Fog" [by touch]   (Settings → Show Buttons, by its dots; beta.18)
+  the admin moves the "Fog" button down with the keyboard   (Alt+↓ on its Edit button)
+  the show buttons are in the order "A", "B" and "C" with no up or down buttons
   show buttons are on [any time]   (Settings → Show Buttons)
   show buttons are off
   phone 1 presses the "Fog" button   (no browser)
@@ -251,6 +264,19 @@ it and reports back. The scenario then stays in the suite.
   the API answers "/api/x" with a JSON 404
   a missing picture "/x.png" gets a short 404
   the show player has a layout and sequences for "A" and "B"   (30 s songs: lights flash and sound beeps at every second)
+  the show player has a layout with a big garage matrix and a sequence for "A"   (160×160 lights, more than is sent per picture)
+  the show player gets a new version of "A" | a new layout   (FPP Connect uploaded again)
+  the Virtual Show page says "A" is out of date because it changed | the layout changed
+  adding "A" to the virtual show waits until the layout is got again
+  the admin menu has | has no dot on Virtual Show
+  the admin gets the virtual show's layout again
+  the admin updates the virtual show's out-of-date songs   (and waits for them)
+  the admin uploads "A.fseq" to the virtual show in pieces, picking up after a stop   (the full file from xLights; the show player doesn't have it)
+  the virtual show has "A" ready, uploaded
+  uploading "X.fseq" to the virtual show says "text"
+  the admin drops "A.fseq" on the Virtual Show page   (Choose files…, in the browser)
+  the virtual show draws "Garage Matrix" lighter, 3×3, with all its lights
+  every light of the virtual show lights up, the big matrix's too   (with the flashes)
   the show player has "A" in full, and only pieces of "B" and "C" are on the show's other FPPs
   those other FPPs can only be reached through the show player   (their own addresses go nowhere)
   ShowPilot can't reach the show player at "10.1.1.1", so the show player connects to it   (a rented server; uses the plugin's own showpilot_carry.js, a copy of which is plugin-carry.js)
@@ -263,6 +289,10 @@ it and reports back. The scenario then stays in the suite.
   the virtual show is off / private / public [and lets people pick songs]
   the owner adds a 3D house to the virtual show, and a broken one is refused
   the admin unticks "A" and "B" from the virtual show's props   (each counts right away, and the list and the page stay where they are)
+  the admin finds "Candy" in the virtual show's props and hides all listed   (search, then Hide all N listed)
+  the virtual show leaves out every prop with "Candy" in its name
+  the Virtual Show page lists only "A" under Out of date   (its song filter)
+  the admin presses + on the virtual show's Glow three times, and the page stays where it is   (a slider's number box)
   the virtual show's preview stays in sight all the way down the page
   the virtual show's preview stays in sight on a phone, also with something too wide on the page   (Chromium's phone mode, swiped with a finger)
   the admin gives the virtual show the xLights file with the moving head in it
@@ -300,6 +330,11 @@ it and reports back. The scenario then stays in the suite.
   the show display is on [without a key] [with panels "qr" and "board"] [showing each panel for N seconds]
   the show display shows "X" when the show is off, and the show starts at "17:30"
   the show display has a show every night that's on now and ends in N hours
+  the show display has a show every night starting in under a minute   (the next whole minute; waits if that's under 20 seconds away)
+  the countdown says "N seconds", not "0:N"
+  the show display counts the show as on "While songs play" | "During show times" | "Always on" | "Always off"   (saved)
+  the show player sets the show display mode to "Always off"   (the FPP command)
+  the show player turns the show display off | on   (the FPP command)
   the show display has a show only tomorrow, from "17:30" to "22:00"   (Show times: every other day off; the test server's time zone)
   the screen opens the show display [with its key | without the key]
   the screen shows "text"   (the panel showing now, or a message)
@@ -320,7 +355,8 @@ it and reports back. The scenario then stays in the suite.
   the screen shows the lyric line "text" with "next line" under it
   the show display uses its own layout "HTML"   (saved as the only layout and picked)
   the screen's layout has no scripts or on…= handlers
-  the show player switches the show display to "Layout name"   (the FPP command; "Built-in panels" for the panels)
+  the show player switches the show display to "Layout name" (on the "Garage" screen | on all screens)   (the FPP command; "Built-in panels" for the panels)
+  the show player's list of show display screens is "Main screen", "Garage", …
   the show display has a screen "Garage" showing "Built-in panels" | "Layout name" | the main screen's layout
   the "Garage" screen gets its own look on the Show Display page, turned for a portrait screen   (admin page: Its own look, then Portrait, turned right)
   the "Garage" screen is portrait | landscape   (the page as that screen sees it)
@@ -330,6 +366,16 @@ it and reports back. The scenario then stays in the suite.
   the display page may be framed by "http://localhost:PORT" only | may not be framed by other sites   (its response headers)
   the viewer page still may not be framed by other sites
   a page on localhost shows the display in a frame | can't show the display in a frame   (a real browser, http://localhost framing http://127.0.0.1)
+  the screen's fitted text fits its box, at N px or more   (data-sp-fit-text)
+  the screen's fitted text got smaller   (than the last check)
+  the show display's QR code goes to "https://…" and the address says "text"   (Show Display settings, saved)
+  the QR code is saved as "https://…", and the screen's QR code goes there   (state the display page gets)
+  the screen loses ShowPilot | gets ShowPilot back   (the display page's requests fail, then work again)
+  the screen still shows its last picture with "Reconnecting…" on top
+  after a minute the screen says "text" with the QR code, not old numbers
+  the screen is back to normal
+  the admin turns on status messages for the framing page   (Show Display → Show it inside another page)
+  a page on localhost frames the display and hears "initialized", "connected" (and nothing with a key)   (postMessage status)
   the admin adds a screen on the Show Display page and it gets its own link
   the show player's list of show display layouts is "A", "B"   (what the FPP command offers)
   the admin picks the show display design "sections" | "code"   (Settings → Show Display → Layout)
@@ -347,6 +393,7 @@ it and reports back. The scenario then stays in the suite.
   the admin scrolls to "#sdScreens"   (a CSS selector; for photos)
   a photo of phone 1 is saved as "name"   (tests/out/phone-name.png, to look at)
   the admin points at the menu   (opens the sidebar that opens on hover; for photos)
+  the admin opens the Virtual Show page at 1800 by 1000
   a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)
   a full-length photo of the admin page is saved as "name"   (the whole page, scrolled)
   a photo of the screen is saved as "name"   (tests/out/screen-name.png, to look at)
@@ -458,7 +505,14 @@ it and reports back. The scenario then stays in the suite.
   the admin opens the old Show Display link   (Settings → Show Display, from before it had its own page)
   the Show Display page is showing   (its own page in the menu)
   the admin opens the show display's Layout editor
+  the admin opens the show display's Settings | Screens tab
   the show display uses the layout "Name"   (its own layout, picked)
+  the layout can't be deleted, because the main screen shows it
+  the admin saves the CSS to a file, and it holds ".x"   (Layout editor, CSS tab)
+  the admin types N characters of HTML into the layout, and it isn't saved: the editor and the server say why
+  the show display uses the built-in panels
+  the admin shows the layout on the main screen   (Layout editor: Show it on the main screen)
+  the show display has N layout(s)
   the admin saves the layout to a file   (Save to file…; the file is kept for the next steps)
   the layout file is named like "Test …html" and holds "text"
   the admin loads the layout file "name.html" holding "text"   (Load from file…; without "holding", the file saved before)
@@ -498,6 +552,7 @@ it and reports back. The scenario then stays in the suite.
   phone 1 taps Remove on "A"   (the Remove button in the queue list)
   on phone 1, "A" is marked as queued [#N] | is not marked as queued
   on phone 1, "A" shows the badge "New" fully
+  on phone 1, "A" shows the badges "New" and "Funny" side by side   (all in full, none on top of another)
   phone 1 shows the cover of "A" for Now Playing | Up Next
   phone 1 shows no cover for Up Next | Now Playing
   phone 1 shows "Name" as the Now Playing | Up Next artist | shows no Now Playing | Up Next artist

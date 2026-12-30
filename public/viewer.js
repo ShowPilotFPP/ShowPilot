@@ -142,8 +142,9 @@
 
   // Song badge (New, Fan Favorite, ...) set on the Sequences page (v0.33.249+).
   function badgeHtml(seq) {
-    const b = seq.badge ? String(seq.badge).trim() : '';
-    return b ? ' <span class="sequence-badge">' + escapeHtml(b) + '</span>' : '';
+    const list = (Array.isArray(seq.badges) ? seq.badges : [seq.badge]).filter(Boolean);
+    const html = list.map(b => '<span class="sequence-badge">' + escapeHtml(b) + '</span>').join('');
+    return !html ? '' : ' ' + (list.length > 1 ? '<span class="sequence-badges">' + html + '</span>' : html);
   }
 
   function renderVoteList() {

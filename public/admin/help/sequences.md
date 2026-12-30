@@ -24,8 +24,8 @@ The count next to the title shows how many are active and inactive.
 | **Sequence Name** | The name on your show player. Read-only. |
 | **Playlist #** | Position in the playlist from the last sync. Hidden by default. If the wrong song plays, check this matches your playlist and sync again. |
 | **Artist** | Click and type to edit. |
-| **Category** | Groups the song on the viewer page. Pick **+ New category…** to create one on the spot. The funnel button next to it filters the list to that category. |
-| **Badge** | A short label such as New or Fan Favorite. Pick **Custom…** for your own text (up to 24 characters). Badges only show if you turn them on (see Categories below). |
+| **Category** | Groups the song on the viewer page. Pick **+ New category…** to create one on the spot. The funnel button next to it filters the list to that category; **+** puts the song in more categories (see below). |
+| **Badge** | A short label such as New or Fan Favorite. Pick **Custom…** for your own text (up to 24 characters). **+** gives the song more badges, up to 3. Badges only show if you turn them on (see Categories below). |
 | **Visible** | Listed on the viewer page. |
 | **Vote** | Can be voted for in Voting mode. |
 | **Jukebox** | Can be requested in Jukebox mode. |
@@ -33,6 +33,15 @@ The count next to the title shows how many are active and inactive.
 | **Cooldown** | How long after this song plays before viewers can pick it again (minutes, or songs, depending on [Settings › Jukebox](help:settings-jukebox)). Leave it empty to use the category's or the show's cooldown; the faded number shows what applies. **0** means it never cools down. |
 
 Drag the **⋮⋮** handle to change the order songs appear in here and on the viewer page. This never changes what your show player plays: picks are always matched to the playlist by name.
+
+### More than one badge or category
+
+The **+** next to a song's badge or category opens all of them for that song. When a song has more, the button shows how many (**+2**); hover it to see which.
+
+- **Badges:** pick up to 3, for example New and Funny. They show in the order you pick them.
+- **Categories:** the **Main** category sets the song's heading on the viewer page, whether it's hidden when a category is off or outside its schedule, and its category cooldown. The ones under **Also in** count when a trigger or show player command plays a random song from that category, and in the category filter on this page. Each song is still listed once for viewers, under its main category.
+
+If you clear a song's first badge or main category, its next one takes that place.
 
 ### Row buttons
 
@@ -47,7 +56,7 @@ Clicking the art opens a cover picker. It searches automatically using the title
 
 ## Search, filters and view options
 
-- **Search sequences…** matches display name, sequence name, artist and category.
+- **Search sequences…** matches display name, sequence name, artist, categories and badges.
 - **All**, **Active**, **Inactive** and **Hidden** (Visible switched off) filter the list, with counts.
 - A row of category pills appears once songs have categories. Categories that are off, or outside their schedule right now, are marked; hover a pill to see why.
 - **Compact rows** fits more songs on screen. **Icon switches** shows Visible, Vote, Jukebox and PSA as small icons (lit = on).
@@ -57,7 +66,10 @@ These view choices are remembered in your browser.
 
 ## Changing many songs at once
 
-Tick the boxes on the left (the header box selects every row the current filter shows). A toolbar appears with **Show**, **Hide**, **Set category…**, **Set badge…**, **Cooldown…**, **Re-scrape titles**, **Delete selected** and **Clear** (deselect).
+Tick the boxes on the left (the header box selects every row the current filter shows). A toolbar appears with **Show**, **Hide**, **Category…**, **Badge…**, **Cooldown…**, **Re-scrape titles**, **Delete selected** and **Clear** (deselect).
+
+- **Category…**: **Also put in** adds a category to what each song has, **Set main category** changes the main one, and **Remove all categories** clears them.
+- **Badge…**: **Add badge** adds one to what each song has (songs that already have 3 are left alone), **Set as the only badge** replaces them, and **Remove all badges** clears them.
 
 ## Buttons at the top
 
@@ -73,7 +85,7 @@ Tick the boxes on the left (the header box selects every row the current filter 
 
 > **Careful:** **Auto-Fill Song Info** and **Re-scrape titles** overwrite display names and artists you typed yourself. For one song, use the row's **Search** button instead.
 
-**Importing:** rows are matched to your songs by sequence name. ShowPilot first tells you how many match. Blank cells in the file never overwrite anything. If the file has songs you don't have yet, you can choose to add them as Inactive; they become active, with the imported details, once your playlist includes them.
+**Importing:** rows are matched to your songs by sequence name. ShowPilot first tells you how many match. Blank cells in the file never overwrite anything. In the ShowPilot format, a song's other categories and badges are in the **moreCategories** and **moreBadges** columns, separated by `|`. If the file has songs you don't have yet, you can choose to add them as Inactive; they become active, with the imported details, once your playlist includes them.
 
 Below the table, **Add Sequence** adds a song by hand. The sequence name must match the name on your show player exactly.
 
@@ -84,7 +96,7 @@ Categories group songs under headings on the viewer page. Each category row has:
 - an on/off switch: off hides all its songs from viewers and blocks votes and requests for them (your show player's own schedule is not affected),
 - a **Cooldown** for its songs (empty = the show's cooldown; a song's own cooldown wins),
 - **Add schedule** / **Schedule**: show the category only on chosen days and times, in the show's time zone. Outside the schedule it behaves as if switched off. A time range can run past midnight,
-- **Rename** and **Delete** (its songs become uncategorized, not deleted),
+- **Rename** and **Delete** (its songs aren't deleted: they become uncategorized, or move to their next category if they have one),
 - a drag handle to set the order of headings on the viewer page.
 
 Songs with no category are always shown. Display options:

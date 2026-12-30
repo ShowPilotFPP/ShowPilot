@@ -2670,7 +2670,7 @@
         (s.artist || '') + '|' +
         (s.image_url || '') + '|' +
         (s.category || '') + '|' +
-        badgeList(s).join(',') + '|' +
+        badgeList(s).join(',') + '|' + (s.badgeLook ? s.badgeLook.cls + s.badgeLook.layer + s.badgeLook.name : '') + '|' +
         (s.cooldown ? s.cooldown.text : '')
         // vote counts excluded — managed by the direct DOM update in applyStateUpdate
       );
@@ -2784,20 +2784,22 @@
       // Badge: same markup as the server (queued state is applied after by markQueued).
       const badges = badgeList(seq);
       const badge = badges[0] || '';
+      const look = badge ? seq.badgeLook : null; // badge designer
       // Cooldown marks (v0.33.258), same as the server's cooldownMarkup.
       const cd = seq.cooldown && typeof seq.cooldown === 'object' ? seq.cooldown : null;
       const cdText = cd ? String(cd.text || '') : '';
       const cdCls = cd ? ' showpilot-cooldown' : '';
-      const extraCls = (badge ? ' showpilot-badge' + badges.map(b => ` showpilot-badge-${badgeSlug(b)}`).join('') : '') + cdCls;
+      const extraCls = (badge ? ' showpilot-badge' + badges.map(b => ` showpilot-badge-${badgeSlug(b)}`).join('') : '') + (look ? ' ' + look.cls : '') + cdCls;
       const extraAttr = (badge ? ` data-badge="${escapeHtml(badge)}"` : '') + (badges.length > 1 ? ` data-badges="${escapeHtml(badges.join('|'))}"` : '') +
         (cd ? ` data-cooldown="${escapeHtml(cdText)}" data-cooldown-left="${Number(cd.left) || 0}" data-cooldown-unit="${cd.unit === 'songs' ? 'songs' : 'minutes'}" aria-disabled="true"` : '');
-      const badgeEl = badgeLabels(badges);
+      const badgeEl = look ? '' : badgeLabels(badges);
+      const nameEl = safeDisplay + (look ? look.name : '');
       // Inside the artist line, like the server render.
       const artistHtml = safeArtist + (cd ? `<span class="sequence-cooldown">Available again ${escapeHtml(cdText)}</span>` : '');
       if (mode === 'VOTING') {
-        return `<div class="cell-vote-playlist sequence-item${extraCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${safeDisplay}</span>${badgeEl}<div class="cell-vote-playlist-artist sequence-artist">${artistHtml}</div><span class="sequence-votes" data-seq-votes="${safeNameAttr}">${count}</span></div></div><div class="cell-vote${cdCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq-count="${safeNameAttr}">${count}</div>`;
+        return `<div class="cell-vote-playlist sequence-item${extraCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${nameEl}</span>${badgeEl}<div class="cell-vote-playlist-artist sequence-artist">${artistHtml}</div><span class="sequence-votes" data-seq-votes="${safeNameAttr}">${count}</span></div>${look ? look.layer : ''}</div><div class="cell-vote${cdCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq-count="${safeNameAttr}">${count}</div>`;
       } else {
-        return `<div class="jukebox-list sequence-item${extraCls}" onclick="ShowPilotRequest('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${safeDisplay}</span>${badgeEl}<div class="jukebox-list-artist sequence-artist">${artistHtml}</div><span class="sequence-requests" data-seq-requests="${safeNameAttr}"></span></div></div>`;
+        return `<div class="jukebox-list sequence-item${extraCls}" onclick="ShowPilotRequest('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${nameEl}</span>${badgeEl}<div class="jukebox-list-artist sequence-artist">${artistHtml}</div><span class="sequence-requests" data-seq-requests="${safeNameAttr}"></span></div>${look ? look.layer : ''}</div>`;
       }
     }).join('');
   }
@@ -2820,7 +2822,27 @@
   // WeakMap so detached wrappers GC normally.
   const _gridSigCache = new WeakMap();
 
+  // The badge designer's CSS and layout script, kept current on open pages.
+  function applyBadgeDesign(rev) {
+    if (rev === undefined) return;
+    let link = document.getElementById('showpilot-badge-design');
+    if (!rev) { if (link) link.remove(); return; }
+    const href = '/viewer-badges.css?v=' + rev;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'stylesheet'; link.id = 'showpilot-badge-design';
+      document.head.appendChild(link);
+    }
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    if (!document.querySelector('script[src^="/badge-design.js"]')) {
+      const s = document.createElement('script');
+      s.src = '/badge-design.js?v=1';
+      document.head.appendChild(s);
+    }
+  }
+
   function rebuildPlaylistGridIfNeeded(data) {
+    applyBadgeDesign(data.badgeRev);
     const sequences = data.sequences || [];
     const mode = data.listDisplayMode || data.viewerControlMode || 'OFF';
     // Only meaningful in JUKEBOX or VOTING; in OFF the mode containers

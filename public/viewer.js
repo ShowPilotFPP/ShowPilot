@@ -142,9 +142,19 @@
 
   // Song badge (New, Fan Favorite, ...) set on the Sequences page (v0.33.249+).
   function badgeHtml(seq) {
+    if (seq.badgeLook) return seq.badgeLook.name; // badge designer: the rest is in badgeLayer
     const list = (Array.isArray(seq.badges) ? seq.badges : [seq.badge]).filter(Boolean);
     const html = list.map(b => '<span class="sequence-badge">' + escapeHtml(b) + '</span>').join('');
     return !html ? '' : ' ' + (list.length > 1 ? '<span class="sequence-badges">' + html + '</span>' : html);
+  }
+
+  // Badge designer: its labels in a layer over the song's button.
+  function badgeLayer(btn, seq) {
+    if (!seq.badgeLook) return;
+    btn.classList.add(...seq.badgeLook.cls.split(' '));
+    btn.children[0].classList.add('showpilot-badge-text');
+    btn.children[1].classList.add('showpilot-badge-keep'); // the vote count or +
+    btn.insertAdjacentHTML('beforeend', seq.badgeLook.layer);
   }
 
   function renderVoteList() {
@@ -167,6 +177,7 @@
         <span>${escapeHtml(seq.display_name)}${badgeHtml(seq)}${seq.artist ? ' — ' + escapeHtml(seq.artist) : ''}</span>
         <span class="vote-count">${count}</span>
       `;
+      badgeLayer(btn, seq);
       btn.onclick = () => vote(seq.name);
       li.appendChild(btn);
       list.appendChild(li);
@@ -189,6 +200,7 @@
       btn.innerHTML = `<span>${escapeHtml(seq.display_name)}${badgeHtml(seq)}${seq.artist ? ' — ' + escapeHtml(seq.artist) : ''}</span><span>${queuedPos[seq.name] ? 'Queued' : '+'}</span>`;
       // Already in the request queue (v0.33.249+).
       if (queuedPos[seq.name]) { btn.classList.add('queued'); li.classList.add('showpilot-queued'); }
+      badgeLayer(btn, seq);
       btn.onclick = () => addToQueue(seq.name);
       li.appendChild(btn);
       list.appendChild(li);

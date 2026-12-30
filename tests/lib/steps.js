@@ -3799,6 +3799,75 @@ const STEPS = [
       assert(JSON.stringify(r.text) === JSON.stringify(want) && r.first === want[0], `"${name}" shows ${JSON.stringify(r)}`);
       assert(r.whole && !r.overlap, `the badges on "${name}" are cut off or overlap: ${JSON.stringify(r)}`);
     }) },
+  { doc: 'the badge designer is on, with "New" as a flag top right and "Funny" as a sticker on the cover with a glow   (style: pill | flag | tag | outline | sticker | no label; place: top right | top left | bottom right | bottom left | after the title | on the cover)',
+    re: new RegExp(`^the badge designer is on, with (${q} as (?:a |an )?.+)$`, 'i'),
+    fn: async (ctx, all) => {
+      const B = require('../../public/badge-design.js');
+      const PL = { 'top right': 'tr', 'top left': 'tl', 'bottom right': 'br', 'bottom left': 'bl', 'after the title': 'name', 'on the cover': 'cover' };
+      const design = { on: 1, mode: 'name', names: {}, css: ctx.badgeCss || '' };
+      for (const m of all.matchAll(/"([^"]+)" as (?:an? )?(pill|flag|tag|outline|sticker|no label)(?: (top right|top left|bottom right|bottom left|after the title|on the cover))?( with a glow)?/gi)) {
+        const style = /no label/i.test(m[2]) ? 'none' : m[2].toLowerCase();
+        design.names[m[1]] = { style, pos: m[3] ? { [style]: { place: PL[m[3].toLowerCase()] } } : {}, bg: '#d92626', fg: '#ffffff', size: 11, glow: m[4] ? 1 : 0, glowColor: '#f2b705' };
+      }
+      const r = await adminOk(ctx, 'PUT', '/badge-design', { design });
+      assert(Object.keys(r.design.names).length === [...all.matchAll(/" as /g)].length && B.rev(r.design), 'the design was not saved: ' + JSON.stringify(r.design));
+    } },
+  { doc: 'the badge designer is off | the badge designer\'s own CSS is "css"',
+    re: new RegExp(`^the badge designer(?: is off|'s own CSS is ${q})$`, 'i'),
+    fn: async (ctx, css) => {
+      const { design } = await adminOk(ctx, 'GET', '/badge-design');
+      await adminOk(ctx, 'PUT', '/badge-design', { design: css === undefined ? { ...design, on: 0 } : { ...design, css } });
+    } },
+  { doc: 'on phone 1, "A" shows the designed badges "New" and "Funny", clear of its title and artist | on phone 1, "A" glows without a label | on phone 1, no song has a designed badge',
+    re: new RegExp(`^on phone (\\w+), (?:${q} (?:shows the designed badges? ${LIST}, clear of its title and artist|(glows without a label))|(no song has a designed badge))$`, 'i'),
+    fn: async (ctx, phone, name, list, glows, none) => eventually(async () => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      if (none) { assert(await p.locator('.showpilot-designed, .showpilot-chip').count() === 0, 'designed badges are still there'); return; }
+      const r = await p.$eval(tileSel(name), el => {
+        const T = el.getBoundingClientRect();
+        const text = [...el.querySelectorAll('.sequence-name, .sequence-artist')].flatMap(e => { const g = document.createRange(); g.selectNodeContents(e); const b = e.getBoundingClientRect(); return [...g.getClientRects()].filter(x => x.width > 1 && x.top < b.bottom - 2); });
+        const chips = [...el.querySelectorAll('.showpilot-chip')];
+        const layer = chips.filter(c => c.closest('.showpilot-badge-layer'));
+        const covers = layer.filter(c => { const r = c.getBoundingClientRect(); return text.some(t => c.dataset.edge ? t.right > T.right - (c.dataset.edge - (t.top - T.top)) + 1 && c.className.includes('flag-tr') && t.top - T.top < c.dataset.edge : t.left < r.right - 1 && t.right > r.left + 1 && t.top < r.bottom - 3 && t.bottom > r.top + 3); });
+        return { text: chips.map(c => c.textContent).sort(), covers: covers.map(c => c.textContent), bg: chips.length ? getComputedStyle(chips[0]).backgroundColor : '', shadow: getComputedStyle(el).boxShadow, old: el.querySelectorAll('.sequence-badge').length };
+      });
+      if (glows) { assert(!r.text.length && !r.old && /242, 183, 5/.test(r.shadow), `"${name}" shows ${JSON.stringify(r)}`); return; }
+      assert(JSON.stringify(r.text) === JSON.stringify(names(list).sort()) && !r.old, `"${name}" shows ${JSON.stringify(r)}`);
+      assert(!r.covers.length, `on "${name}", ${r.covers.join(', ')} covers the title or artist`);
+    }) },
+  { doc: 'on phone 1, the badge "Funny" is on the cover of "A" | on phone 1, the badge "Funny" has the color "rgb(1, 2, 3)"',
+    re: new RegExp(`^on phone (\\w+), the badge ${q} (?:is on the cover of ${q}|has the color ${q})$`, 'i'),
+    fn: async (ctx, phone, badge, name, color) => eventually(async () => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      if (color) { const c = await p.$eval('.showpilot-chip-' + require('../../public/badge-design.js').slug(badge), e => getComputedStyle(e).backgroundColor); assert(c === color, `it is ${c}`); return; }
+      const r = await p.$eval(tileSel(name), (el, b) => { const c = [...el.querySelectorAll('.showpilot-chip')].find(x => x.textContent === b).getBoundingClientRect(), i = el.querySelector('.sequence-image').getBoundingClientRect(); return { over: c.left < i.right && c.right > i.left && c.top < i.bottom && c.bottom > i.top, low: c.bottom > i.top + i.height / 2 }; }, badge);
+      assert(r.over && r.low, `"${badge}" is not on the cover: ${JSON.stringify(r)}`);
+    }) },
+  { doc: 'the admin turns on the badge designer, puts "Funny" on the cover as a sticker, tries it as a flag and goes back to a sticker',
+    re: new RegExp(`^the admin turns on the badge designer, puts ${q} on the cover as a sticker, tries it as a flag and goes back to a sticker$`, 'i'),
+    fn: async (ctx, badge) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('.sps-pagetabs').getByText('Categories & labels').click();
+      await p.locator('#cfgBadgeDesigner').check();
+      await p.locator(`#badgeDesigner [data-badge="${badge}"]`).click();
+      await p.locator('#badgeDesigner [data-place="cover"]').click();
+      await p.locator('#badgeDesigner [data-style="flag"]').click();
+      await p.locator('#badgeDesigner [data-style="sticker"]').click();
+    } },
+  { doc: 'the saved design of "Funny" is a sticker on the cover',
+    re: new RegExp(`^the saved design of ${q} is a sticker on the cover$`, 'i'),
+    fn: async (ctx, badge) => eventually(async () => {
+      const { design } = await adminOk(ctx, 'GET', '/badge-design');
+      const c = design.names[badge.toLowerCase()];
+      assert(design.on && c && c.style === 'sticker' && c.pos.sticker.place === 'cover', JSON.stringify(c));
+    }) },
+  { doc: 'the admin page has no badge designer, only a note that the badges are designed   (phone width)',
+    re: /^the admin page has no badge designer, only a note that the badges are designed$/i,
+    fn: async (ctx) => eventually(async () => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(() => ({ built: document.querySelectorAll('#badgeDesigner *').length, sw: document.querySelector('.badge-designer-switch').getClientRects().length, note: document.getElementById('badgeDesignerNote').style.display !== 'none' }));
+      assert(!r.built && !r.sw && r.note, JSON.stringify(r));
+    }) },
   { doc: 'phone 1 shows the cover of "A" for Now Playing | Up Next',
     re: new RegExp(`^phone (\\w+) shows the cover of ${q} for (now playing|up next)$`, 'i'),
     fn: async (ctx, phone, name, which) => eventually(async () => {

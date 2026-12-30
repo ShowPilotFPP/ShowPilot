@@ -1,6 +1,6 @@
 # ShowPilot help (every page in one file)
 
-All of ShowPilot's in-app help, for version 0.33.291-beta.25. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
+All of ShowPilot's in-app help, for version 0.33.291-beta.26. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
 
 ## Contents
 
@@ -456,7 +456,7 @@ The count next to the title shows how many are active and inactive.
 | **Playlist #** | Position in the playlist from the last sync. Hidden by default. If the wrong song plays, check this matches your playlist and sync again. |
 | **Artist** | Click and type to edit. |
 | **Category** | Groups the song on the viewer page. Pick **+ New category…** to create one on the spot. The funnel button next to it filters the list to that category; **+** puts the song in more categories (see below). |
-| **Badge** | A short label such as New or Fan Favorite. Pick **Custom…** for your own text (up to 24 characters). **+** gives the song more badges, up to 3. Badges only show if you turn them on (see Categories below). |
+| **Badge** | A short label such as New or Fan Favorite. Pick **Custom…** for your own text (up to 24 characters). **+** gives the song more badges, up to 3. Badges only show if you turn them on (see Song badges below). |
 | **Visible** | Listed on the viewer page. |
 | **Vote** | Can be voted for in Voting mode. |
 | **Jukebox** | Can be requested in Jukebox mode. |
@@ -534,7 +534,27 @@ Songs with no category are always shown. Display options:
 
 - **Show category headings on the viewer page**. With headings off, categories still control visibility but the list keeps its normal order.
 - **Heading for uncategorized sequences** is the heading those songs get.
-- **Show badges on the viewer page**, **Badge position**, **Badge color** and **Text color** control how badges look; the preview updates as you change them.
+- **Dim songs that are already in the request queue** makes requested songs stand back in the list.
+
+### Song badges
+
+- **Show badges on the viewer page** switches them all on or off.
+- Without the designer, **Badge position**, **Badge color** and **Text color** give every badge the same look; the preview updates as you change them.
+
+#### Badge designer
+
+Tick **Use the badge designer** to give each badge its own style, placement and colors. It's only on computer-sized screens. Your designs show on every phone, and your template's own badge styling (if it has any) isn't used while the designer is on. Changes save by themselves.
+
+- **Ready-made looks** set all your badges at once: Holiday mix, Flags, Glow only, Side tags, Stickers or Matching pills. **Undo look** brings back what you had.
+- **By badge name** (the default): each badge looks the same on every song. **All others** is for badges you haven't designed. **By order**: a song's first badge gets the 1st design, its second the 2nd, and its third the 3rd.
+- **Style:** Pill, Angled flag, Side tag, Outline, Sticker or None (no label).
+- **Placement:** click a spot on the small song. **Left / right** and **Up / down** nudge the badge from there. Each style remembers its own placement. **On the cover** uses the top right corner for songs, or pages, without a cover.
+- **Glow:** a glowing outline around the whole song, with any style. With the style **None**, the glow is all that marks the song. If two of a song's badges glow, the first one's glow is used.
+- **Preview:** sample songs as a list or as cards, at phone or wide size, on a light or dark page.
+
+On your viewer page, badges measure your template's layout and fit themselves to it, and titles and artists make room so a badge doesn't cover them.
+
+The **CSS** tab is for finer changes. **Generated CSS** shows what the designer made. **Your CSS** is yours to write, and always wins over the generated CSS. **Copy to my CSS** puts the current badge's rules there as a start. A badge's label is `.showpilot-chip-<name>`, for example `.showpilot-chip-fan-favorite`, and its glow is `.showpilot-glow-<name>`.
 - **Dim songs that are already in the request queue** helps viewers spot what's already coming up.
 
 ### Sequence Snapshots

@@ -496,6 +496,19 @@ app.get('/viewer-global.css', (req, res) => {
   res.send(cfg.viewer_global_css || '');
 });
 
+// The badge designer's CSS (v0.33.291-beta.26, lib/badge-look.js), linked with
+// ?v=<rev> like the global CSS.
+app.get('/viewer-badges.css', (req, res) => {
+  const cfg = require('./lib/db').getConfig();
+  const look = require('./lib/badge-look');
+  res.type('text/css');
+  res.set('X-Content-Type-Options', 'nosniff');
+  // Only the current version may be kept: a page asking for one that was just
+  // replaced must not store the new one under the old address.
+  res.set('Cache-Control', req.query.v && req.query.v === look.rev(cfg) ? 'public, max-age=31536000, immutable' : 'no-cache');
+  res.send(look.css(cfg));
+});
+
 app.get('/viewer-manifest.json', (req, res) => {
   const { getConfig } = require('./lib/db');
   const cfg = getConfig();
@@ -604,13 +617,14 @@ async function serveViewerPage(req, res) {
     `).all();
 
     const { bustSequenceCovers } = require('./lib/cover-art');
+    const songBadges = require('./lib/song-tags').badgeFields(cfg);
     // Category view: drop disabled categories, group into category order.
     // Cooldown (v0.33.258): cooling-down songs are left out, or kept and
     // marked when the show keeps them on the page (same as /api/state).
     const sequencesBusted = bustSequenceCovers(
       require('./lib/cooldown').applyToList(require('./lib/categories').applyCategoryView(sequences, cfg), cfg)
         .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, ...rest }) => ({
-          ...rest, badges: require('./lib/song-tags').badgesOf({ badge: rest.badge, extra_badges }),
+          ...rest, ...songBadges({ badge: rest.badge, extra_badges }, rest.image_url),
           ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
         })));
 

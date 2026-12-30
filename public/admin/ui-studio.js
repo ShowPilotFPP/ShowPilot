@@ -419,7 +419,7 @@
       }
       pageTabs(sq, sq, [
         { label: 'Sequences', match: ['sequences', 'add a sequence'] },
-        { label: 'Categories & labels', match: ['categories'] },
+        { label: 'Categories & labels', match: ['categories', 'song badges'] },
         { label: 'Snapshots', match: ['sequence snapshots', 'snapshots'] },
       ]);
     }

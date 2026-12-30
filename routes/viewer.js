@@ -336,6 +336,7 @@ function sharedState() {
   `).all();
 
   const { bustSequenceCovers } = require('../lib/cover-art');
+  const songBadges = require('../lib/song-tags').badgeFields(cfg);
   // Filter sequences the viewer shouldn't see right now:
   //   1. count-based hide rule (hide_sequence_after_played) — pre-existing
   //   2. per-sequence cooldown (v0.29.2+) — sequence in cooldown drops out
@@ -360,7 +361,7 @@ function sharedState() {
     require('../lib/cooldown').applyToList(
       categories.applyCategoryView(allSequences, cfg).filter(s => !isSequenceHidden(s, cfg)), cfg)
       .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, ...rest }) => ({
-          ...rest, badges: require('../lib/song-tags').badgesOf({ badge: rest.badge, extra_badges }),
+          ...rest, ...songBadges({ badge: rest.badge, extra_badges }, rest.image_url),
           ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
         }))
   );
@@ -442,6 +443,7 @@ function sharedState() {
     // `category` changes between consecutive sequences (list arrives pre-grouped).
     categoryHeaders: categories.headersEnabled(cfg),
     uncategorizedLabel: categories.uncategorizedLabel(cfg),
+    badgeRev: require('../lib/badge-look').rev(cfg), // badge designer: its CSS version, '' = off
     voteCounts,
     requiresLocationCode: cfg.location_code_enabled === 1,
     // Vote shifting (v0.32.6+): mirror of bootstrap allowVoteChange so an

@@ -780,6 +780,18 @@ function updateSequence(req, res) {
   res.json({ ok: true });
 }
 
+// ---- Badge designer (v0.33.291-beta.26, lib/badge-look.js) ----
+router.get('/badge-design', requireAdmin, (req, res) => {
+  res.json({ design: require('../lib/badge-look').design(getConfig()) });
+});
+router.put('/badge-design', requireAdmin, (req, res) => {
+  const design = require('../lib/badge-look').clean((req.body || {}).design);
+  updateConfig({ badge_design: JSON.stringify(design) });
+  const io = req.app.get('io');
+  if (io) io.emit('queueUpdated'); // open viewer pages fetch their state again
+  res.json({ ok: true, design });
+});
+
 // ---- Sequence categories (see lib/categories.js) ----
 // Category is addressed by NAME in the JSON body (names may contain
 // characters that are awkward in a URL path).

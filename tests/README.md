@@ -553,6 +553,13 @@ it and reports back. The scenario then stays in the suite.
   on phone 1, "A" is marked as queued [#N] | is not marked as queued
   on phone 1, "A" shows the badge "New" fully
   on phone 1, "A" shows the badges "New" and "Funny" side by side   (all in full, none on top of another)
+  the badge designer is on, with "New" as a flag top right and "Funny" as a sticker on the cover with a glow   (style: pill | flag | tag | outline | sticker | no label; place: top right | top left | bottom right | bottom left | after the title | on the cover)
+  the badge designer is off | the badge designer's own CSS is "css"
+  on phone 1, "A" shows the designed badges "New" and "Funny", clear of its title and artist | on phone 1, "A" glows without a label | on phone 1, no song has a designed badge
+  on phone 1, the badge "Funny" is on the cover of "A" | on phone 1, the badge "Funny" has the color "rgb(1, 2, 3)"
+  the admin turns on the badge designer, puts "Funny" on the cover as a sticker, tries it as a flag and goes back to a sticker
+  the saved design of "Funny" is a sticker on the cover
+  the admin page has no badge designer, only a note that the badges are designed   (phone width)
   phone 1 shows the cover of "A" for Now Playing | Up Next
   phone 1 shows no cover for Up Next | Now Playing
   phone 1 shows "Name" as the Now Playing | Up Next artist | shows no Now Playing | Up Next artist

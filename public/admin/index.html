@@ -18,7 +18,10 @@
   <script src="/admin/ui-new.js?v=272"></script>
   <link rel="stylesheet" href="/admin/ui-studio.css?v=18">
   <script src="/admin/menu-editor.js?v=2"></script>
-  <script src="/admin/ui-studio.js?v=17"></script>
+  <script src="/admin/ui-studio.js?v=18"></script>
+  <script>window.__SP_BADGE_NO_AUTO = true;</script>
+  <script src="/badge-design.js?v=1"></script>
+  <script src="/admin/badge-designer.js?v=1"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
   <script src="/admin/live-announce.js?v=4"></script>
@@ -1673,6 +1676,9 @@
     .tag-pills button:disabled { opacity: 0.4; cursor: not-allowed; }
     .tag-add { display: flex; gap: 0.5rem; margin-bottom: 1.1rem; }
     .tag-add input { flex: 1; min-width: 0; }
+    /* The badge designer is for computers only. */
+    .badge-designer-switch { display: none; }
+    @media (min-width: 1024px) { .badge-designer-switch { display: flex; } }
     /* Row buttons are right-aligned, and the header reserves room for the
        wider "■ 0:42" preview button, so playing a preview never moves the
        other buttons or columns. Each hidden button takes its share out. */
@@ -2235,7 +2241,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.25</span>
+        <span class="app-version">v0.33.291-beta.26</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2567,7 +2573,10 @@
             With headings off, categories still control visibility but the viewer list keeps its normal order.
             Templates can restyle headings with the <code>.sequence-category-header</code> CSS class.
           </p>
-          <h3 style="margin: 1.25rem 0 0.5rem; font-size: 1rem;">Song labels on the viewer page</h3>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-top: 0;">Song badges</h2>
           <div class="row" style="gap: 1.5rem; align-items: center; flex-wrap: wrap;">
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               <input type="checkbox" id="cfgViewerShowBadges" onchange="saveCategoryDisplayOptions()" style="width:auto;" />
@@ -2578,7 +2587,12 @@
               Dim songs that are already in the request queue
             </label>
           </div>
-          <div class="row" style="gap: 1rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem;">
+          <label class="badge-designer-switch" style="align-items:center; gap:0.5rem; margin:0.6rem 0 0;">
+            <input type="checkbox" id="cfgBadgeDesigner" onchange="SPBadgeDesigner.toggle(this.checked)" style="width:auto;" />
+            Use the badge designer: a style, placement and color for each badge
+          </label>
+          <p id="badgeDesignerNote" class="muted" style="display:none; font-size:0.85rem; margin:0.6rem 0 0;">Your badges use your own designs. Open this page on a computer to change them.</p>
+          <div class="row badge-simple" style="gap: 1rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem;">
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               Badge position
               <select id="cfgBadgePosition" onchange="saveCategoryDisplayOptions()" style="width:auto;">
@@ -2593,16 +2607,18 @@
               Text color <input type="color" id="cfgBadgeColor" value="#ffffff" onchange="saveCategoryDisplayOptions()" style="width:44px; height:30px; padding:0;" />
             </label>
           </div>
-          <div id="badgePreview" aria-label="Badge preview" style="position: relative; max-width: 340px; margin: 0.75rem 0 0.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-input);">
+          <div id="badgePreview" class="badge-simple" aria-label="Badge preview" style="position: relative; max-width: 340px; margin: 0.75rem 0 0.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-input);">
             <span id="badgePreviewChip" style="padding: 0.15em 0.55em; border-radius: 999px; font-size: 0.7rem; font-weight: 700; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;">Fan Favorite</span>
             <div id="badgePreviewName" style="font-weight: 700;">Song title</div>
             <div class="muted" style="font-size: 0.85rem;">Artist</div>
           </div>
+          <div id="badgeDesigner" class="sbd"></div>
           <p class="muted" style="font-size: 0.8rem;">
             For template authors: a song tile with a badge has <code>data-badge</code>, the class <code>showpilot-badge-&lt;name&gt;</code>
             (for example <code>showpilot-badge-fan-favorite</code>) and a <code>.sequence-badge</code> label. With more than one badge it has a class for each,
             <code>data-badges</code> with all of them, and the labels inside <code>.sequence-badges</code>. A song in the request queue has
             the class <code>showpilot-queued</code> and <code>data-queue-position</code> (1 = next). Both update live.
+            With the badge designer on, the labels are <code>.showpilot-chip</code> instead of <code>.sequence-badge</code>, so rules a template has for its own badges don't apply to them.
           </p>
         </div>
 
@@ -10012,6 +10028,7 @@
       const bc = document.getElementById('cfgBadgeColor');
       if (bc && /^#[0-9a-f]{6}$/i.test(r.data.viewer_badge_color || '')) bc.value = r.data.viewer_badge_color;
       paintBadgePreview();
+      SPBadgeDesigner.load();
     }
 
     // Badge preview (v0.33.249+): mirrors the viewer page's badge look.
@@ -10213,6 +10230,7 @@
       applySeqFilter();
       renderSeqDuplicatesNote();
       refreshBulkBadgeSelect();
+      SPBadgeDesigner.refresh();
       // Drop selection entries for sequences that no longer exist (deleted
       // out from under us) so the toolbar count reflects reality.
       const liveIds = new Set(r.data.map(s => s.id));

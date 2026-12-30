@@ -71,9 +71,22 @@ While a beta is running, a notice says so. To leave, use **Return to stable …*
 
 ## Update source
 
-Normally updates come from ShowPilot's own GitHub project. If you keep your own copy of ShowPilot on GitHub (a fork), open **Update source**, enter it as `owner/repo` or paste its github.com address, and press **Use this repo**. It must be a public copy of ShowPilot.
+Normally updates come from ShowPilot's own GitHub project. If you keep your own copy of ShowPilot on GitHub (a fork), open **Update source**, enter it as `account/repo` or paste its github.com address, and press **Use this repo**. It must be a copy of ShowPilot.
 
-While a custom source is set, the page shows a warning, and the server follows that copy's main branch; there's no Stable or Master choice. Press **Back to ShowPilot** to return to normal updates; your saved channel comes back.
+**Branch** is the branch to follow. Leave it blank for `main`.
+
+If the repo is private, ShowPilot needs a **GitHub token** to read it, even if it's your own repo:
+
+1. On GitHub, open **Settings > Developer settings > Personal access tokens > Fine-grained tokens** and press **Generate new token**.
+2. Under **Repository access**, choose **Only select repositories** and pick the repo.
+3. Under **Permissions**, add **Contents** and leave it on read-only.
+4. Copy the token, paste it into **GitHub token** in ShowPilot, and press **Use this repo**.
+
+If the repo belongs to someone else's personal account, use a classic token with the `repo` scope instead. That kind of token can also change your repos, so take extra care of it.
+
+The token stays on this server. It's never shown again, and it isn't in ShowPilot backups. **Remove token** deletes it. When a token expires, the page says so; paste a new one and press **Use this repo**.
+
+While a custom source is set, the page shows a warning, and the server follows that copy's branch; there's no Stable, Master or beta choice. Press **Back to ShowPilot** to return to normal updates; your saved channel comes back, and the saved branch and token are removed.
 
 > **Warning:** Only use a copy you trust. An update runs its code on your server.
 

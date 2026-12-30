@@ -1,6 +1,6 @@
 # ShowPilot help (every page in one file)
 
-All of ShowPilot's in-app help, for version 0.33.291-beta.28. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
+All of ShowPilot's in-app help, for version 0.33.291-beta.29. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
 
 ## Contents
 
@@ -2900,6 +2900,8 @@ If it says **don't restart**, the old version could not be put back completely. 
 After an update, **Roll back to …** takes you back to the version you had before. It also puts your data back as it was just before that update.
 
 > **Careful:** Rolling back restores the data copy taken before the update. Any changes you made since updating (settings, sequences, templates) are lost. Only one copy is kept: the one from the most recent update.
+
+The copy leaves out big things ShowPilot can get again, so updates stay quick: the audio cache, the announcement voices, the lyric timing engine and its models, and the Virtual Show's songs. A roll back leaves those as they are, so the Virtual Show keeps its songs.
 
 The copy doesn't include the cached song audio, which your show player uploads again on its next sync.
 

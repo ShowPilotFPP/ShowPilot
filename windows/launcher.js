@@ -102,7 +102,7 @@ function emptyTrash() {
 // ShowPilot sends its own list with each update; the snapshot remembers the
 // list it was made with, so putting it back leaves the same things alone.
 const DEFAULT_SKIP = ['.snapshots', 'logs', 'audio-cache', 'tts/engine', 'tts/models',
-  'auto-lyrics/engine', 'auto-lyrics/models', 'auto-lyrics/cache', 'auto-lyrics/tmp'];
+  'auto-lyrics/engine', 'auto-lyrics/models', 'auto-lyrics/cache', 'auto-lyrics/tmp', 'virtual-show/songs', 'virtual-show/uploads'];
 let SKIP = new Set(DEFAULT_SKIP);
 const useSkip = (list) => { SKIP = new Set(['.snapshots', 'logs', ...(Array.isArray(list) && list.length ? list : DEFAULT_SKIP)]); };
 const skipped = (rel) => SKIP.has(rel);

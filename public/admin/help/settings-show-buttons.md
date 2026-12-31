@@ -25,7 +25,7 @@ The buttons are always hidden while viewer control is **Off** on the [Dashboard]
 
 ## Buttons
 
-Each button in the list shows how it looks, what it runs and how long it waits after a press. Use the arrows to change the order on the page, **Edit** to change it, and **Delete** to remove it.
+Each button in the list shows how it looks, what it runs and how long it waits after a press. Drag a button by its dots to change the order on the page (or click in its row and press Alt+↑ / Alt+↓), **Edit** to change it, and **Delete** to remove it.
 
 **Test** runs the button on your show straight away, ignoring its wait, so you can check your prop works. Buttons must be turned on for the plugin to pick it up.
 

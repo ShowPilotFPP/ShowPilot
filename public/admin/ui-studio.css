@@ -31,11 +31,12 @@ body.ui-studio .spn-foot .spn-item { min-height: 30px; font-size: 13px; color: v
 body.ui-studio .spn-status { min-height: 34px; padding: 6px 10px; border-radius: 8px; }
 body.ui-studio .sps-back { justify-content: center; }
 /* Shorter windows: the rows close up so the whole menu fits without scrolling
-   (18 items; 284px is everything but the rows). Below about 730px it scrolls.
+   (18 items or however many yours has; 316px is everything but the rows). Below about 730px it scrolls.
    Not in the slide-out menu, which needs finger-sized rows. */
 @media (max-height: 900px) {
   body.ui-studio:not(.spn-drawer) .spn-nav { gap: 1px; }
-  body.ui-studio:not(.spn-drawer) .spn-nav .spn-item { min-height: clamp(24px, calc((100vh - 292px) / 18), 32px); }
+  body.ui-studio:not(.spn-drawer) .spn-nav .spn-item { min-height: clamp(21px, calc((100vh - 324px) / var(--spm-rows, 18)), 32px); }
+  body.ui-studio:not(.spn-drawer) .spn-foot .spn-item, body.ui-studio:not(.spn-drawer) .spn-foot .spn-status { min-height: 26px; }
   body.ui-studio:not(.spn-drawer) .sps-group { padding: 8px 10px 2px; }
 }
 /* The bottom of the menu: plugin status, then the account menu. */
@@ -210,6 +211,7 @@ body.ui-studio .sps-modepick, body.ui-studio .sps-break, body.ui-studio .sps-hel
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown { display: block; grid-row: 4; grid-column: 1 / span 4; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions { display: flex; gap: 6px; justify-content: flex-end; grid-row: 4; grid-column: 5 / -1; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded :is(td.col-category, td.col-badge) select, body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-cooldown input { width: 100% !important; height: 40px; font-size: 15px !important; }
+  body.ui-studio #sequencesTable tbody tr.sps-expanded .seq-tags-btn { min-width: 40px; height: 40px; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-actions .seq-icon-btn { width: 44px; height: 40px; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-category::before { content: 'Category'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
   body.ui-studio #sequencesTable tbody tr.sps-expanded td.col-badge::before { content: 'Label'; display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
@@ -398,3 +400,79 @@ body.ui-studio main:has(#sdViewEditor:not(.sd-hide)) { max-width: none; }
 body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) { grid-template-columns: minmax(0, 1fr); }
 body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) > .sub-tabs { display: none !important; }
 body.ui-studio .tab-pane[data-pane="settings"] > .card:first-child:has(#sdViewEditor:not(.sd-hide)) > :not(h2):not(.sub-tabs) { grid-column: 1; }
+
+/* ---------- Customize menu (menu-editor.js, v0.33.291-beta.7) ---------- */
+body.ui-studio .spn-nav .spn-item .spn-label, body.ui-studio .spm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.ui-studio .spn-nav > .spn-item { flex: 0 0 auto; text-decoration: none; }
+body.ui-studio .spm-renamed > .spn-label { display: none; }
+body.ui-studio .spm-gap { height: 8px; flex: 0 0 8px; }
+body.ui-studio .spm-out, body.ui-studio .spm-state { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+body.spm-editing #spmOpen { display: none !important; }
+body.ui-studio.spm-editing main, body.ui-studio.spm-editing .spn-top, body.ui-studio.spm-editing .sps-notice, body.ui-studio.spm-editing .spn-notice { display: none !important; }
+body.ui-studio.spm-editing:not(.spn-drawer) { --sps-rail: 290px; }
+body.spm-dragging, body.spm-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+#spmList { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+#spmList .spm-g { position: relative; display: flex; flex-direction: column; gap: 1px; }
+#spmList .spm-g.spm-moving { opacity: .4; }
+#spmList .spm-gh { cursor: grab; }
+#spmList .spm-gh { display: flex; align-items: center; gap: 1px; padding-bottom: 2px; }
+#spmList input { flex: 1 1 0; width: auto; min-width: 0; box-sizing: border-box; height: 30px; min-height: 0; margin: 0; padding: 0 8px; border-radius: 7px; color: var(--text); font: 500 14px/1.2 var(--font-body); }
+#spmList .spm-gn { border: 1px dashed var(--border-hover); background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+#spmList .spm-in { border: 1px solid var(--border-hover); background: var(--bg-input); }
+#spmList .spm-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 34px; padding-left: 4px; border-radius: 8px; cursor: grab; }
+#spmList .spm-row:hover { background: var(--bg-tertiary); }
+#spmList .spm-row.spm-moving { opacity: .4; }
+#spmList .spm-new { animation: spmNew 1.6s ease-out; }
+@keyframes spmNew { from { background: var(--accent-soft); } }
+#spmList .spm-before::before, #spmList .spm-after::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; border-radius: 2px; background: var(--accent); }
+#spmList .spm-before::before { top: -1px; }
+#spmList .spm-after::after { bottom: -1px; }
+#spmList .spm-grip { flex: 0 0 auto; display: grid; place-items: center; width: 16px; align-self: stretch; color: var(--text-muted); touch-action: none; }
+#spmList .spm-i, #spmPanel .spm-i { display: grid; place-items: center; flex: 0 0 16px; color: var(--text-muted); }
+#spmList .spm-i svg, #spmPanel .spm-i svg { width: 16px; height: 16px; }
+#spmList .spm-n { flex: 1 1 0; min-width: 0; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text); font: 500 14px/1.2 var(--font-body); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: inherit; }
+#spmList .spm-b, #spmPanel .spm-b { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 30px; min-height: 0; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 7px; background: transparent; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+#spmList .spm-b:hover, #spmPanel .spm-b:hover { background: var(--border); color: var(--text); }
+#spmList .spm-empty { position: relative; padding: 9px; border: 1px dashed var(--border-hover); border-radius: 8px; color: var(--text-muted); font-size: 13px; }
+#spmList .spm-addg { height: 36px; min-height: 0; margin: 0; border: 1px dashed var(--border-hover); background: transparent; box-shadow: none; color: var(--text-muted); font: 500 13.5px/1 var(--font-body); }
+#spmList .spm-addg:hover { color: var(--text); background: var(--bg-tertiary); }
+.spm-ghost { position: fixed; left: 0; top: 0; z-index: 1200; pointer-events: none; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--bg-elevated); color: var(--text); font: 500 14px/1.2 var(--font-body); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+#spmPanel { max-width: 960px; padding: 24px 28px 64px; display: flex; flex-direction: column; gap: 18px; color: var(--text); font: 400 14px/1.5 var(--font-body); }
+#spmPanel .spm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#spmPanel .spm-headt { flex: 1 1 320px; }
+#spmPanel h1 { margin: 0 0 4px; font: 600 21px/1.25 var(--font-display); letter-spacing: 0; outline: none; }
+#spmPanel h2 { margin: 0 0 10px; font: 600 15px/1.3 var(--font-display); letter-spacing: 0; }
+#spmPanel .spm-p { margin: 0; color: var(--text-muted); }
+#spmPanel #spmSaid:empty, #spmPanel #spmHere:empty { display: none; }
+#spmPanel #spmSaid.bad, #spmPanel #spmLinkNote { color: var(--status-warning); }
+#spmPanel .spm-btn { height: 38px; min-height: 0; margin: 0; padding: 0 15px; border: 1px solid var(--border-hover); background: transparent; box-shadow: none; color: var(--text); font: 500 14px/1 var(--font-body); }
+#spmPanel .spm-btn:hover { background: var(--bg-tertiary); }
+#spmPanel .spm-btn:disabled { opacity: .5; }
+#spmPanel .spm-go, #spmPanel .spm-go:hover { border-color: var(--accent); background: var(--accent); color: var(--accent-text); font-weight: 600; }
+#spmPanel .spm-l { display: flex; flex-direction: column; gap: 6px; margin: 0; color: var(--text); font-weight: 500; }
+#spmPanel .spm-l input { width: 100%; box-sizing: border-box; height: 42px; margin: 0; padding: 0 13px; border: 1px solid var(--border-hover); border-radius: 8px; background: var(--bg-input); color: var(--text); font: 400 14px/1.2 var(--font-body); }
+#spmPanel #spmLib { display: flex; flex-direction: column; gap: 20px; }
+#spmPanel .spm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+#spmPanel .spm-cardwrap { display: flex; align-items: center; gap: 2px; min-width: 0; }
+#spmPanel .spm-card { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; height: auto; margin: 0; padding: 6px 12px; border: 1px solid var(--border); background: var(--bg-elevated); box-shadow: none; color: var(--text); font: 500 14px/1.25 var(--font-body); text-align: left; cursor: pointer; }
+#spmPanel .spm-card:hover { border-color: var(--border-hover); }
+#spmPanel .spm-card.used { background: transparent; }
+#spmPanel .spm-t { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+#spmPanel .spm-t small { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+#spmPanel .spm-tag { flex: 0 0 auto; font-size: 12.5px; }
+#spmPanel .used .spm-tag { color: var(--text-muted); }
+#spmPanel .spm-link { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+#spmPanel .spm-link .spm-l { flex: 1 1 160px; }
+#spmPanel .spm-link .spm-wide { flex: 2 1 240px; }
+#spmPanel .spm-link .spm-btn { height: 42px; }
+#spmPanel #spmLinkNote { min-height: 21px; margin-top: 6px; }
+/* Phones and touch screens: the list is on the page, with finger-sized rows. */
+body.spn-drawer #spmPanel { padding: 16px 16px 72px; }
+body.spn-drawer #spmList { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elevated); }
+body.spn-drawer #spmList .spm-row { min-height: 46px; }
+body.spn-drawer #spmList .spm-n { height: 44px; }
+body.spn-drawer #spmList .spm-grip { width: 30px; }
+body.spn-drawer #spmList .spm-b { flex-basis: 38px; width: 38px; height: 42px; }
+body.spn-drawer #spmList input { height: 40px; font-size: 16px; }
+body.spn-drawer #spmPanel .spm-l input { font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { #spmList .spm-new { animation: none; } }

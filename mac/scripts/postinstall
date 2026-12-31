@@ -1,0 +1,48 @@
+#!/bin/bash
+set -e
+SP=/Library/ShowPilot DATA="/Library/Application Support/ShowPilot"
+# Its own limited account, not root: it faces the internet. It may only
+# change its versions folder (to update) and its data.
+if ! dscl . -read /Users/_showpilot >/dev/null 2>&1; then
+  used=$(dscl . -list /Users UniqueID; dscl . -list /Groups PrimaryGroupID)
+  id=350
+  while awk '{print $2}' <<<"$used" | grep -qx $id; do id=$((id + 1)); done
+  dscl . -create /Groups/_showpilot PrimaryGroupID $id
+  dscl . -create /Groups/_showpilot RealName ShowPilot
+  dscl . -create /Users/_showpilot UniqueID $id
+  dscl . -create /Users/_showpilot PrimaryGroupID $id
+  dscl . -create /Users/_showpilot RealName ShowPilot
+  dscl . -create /Users/_showpilot UserShell /usr/bin/false
+  dscl . -create /Users/_showpilot NFSHomeDirectory "$DATA"
+  dscl . -create /Users/_showpilot Password '*'
+  dscl . -create /Users/_showpilot IsHidden 1
+fi
+mkdir -p "$DATA/data" "$DATA/logs"
+chown -R _showpilot:_showpilot "$SP/versions" "$DATA"
+# The data holds passwords and keys: administrators (sudo) and ShowPilot only.
+chmod 700 "$DATA"
+# macOS's firewall is off unless someone turned it on; then it would block
+# phones and the show player without asking.
+FW=/usr/libexec/ApplicationFirewall/socketfilterfw
+"$FW" --add "$SP/runtime/bin/node" >/dev/null 2>&1 || true
+"$FW" --unblockapp "$SP/runtime/bin/node" >/dev/null 2>&1 || true
+# The menu bar icon may start and stop ShowPilot without a password, for this
+# Mac's administrators, and only through this one file, which only root can
+# change. Checked before it's put in place: a mistake there would break sudo.
+chown -R root:wheel "$SP/manager"; chmod 755 "$SP/manager" "$SP/manager/service"
+S=$SP/manager/service; R=$(mktemp)
+echo "%admin ALL=(root) NOPASSWD: $S start, $S stop, $S restart, $S auto-on, $S auto-off, $S log" > "$R"
+if visudo -cqf "$R"; then mkdir -p /etc/sudoers.d; install -o root -g wheel -m 0440 "$R" /etc/sudoers.d/showpilot; fi
+rm -f "$R"
+A=/Library/LaunchAgents/dev.showpilot.manager.plist
+chown root:wheel "$A"; chmod 644 "$A"
+P=/Library/LaunchDaemons/dev.showpilot.server.plist
+chown root:wheel "$P"; chmod 644 "$P"
+launchctl enable system/dev.showpilot.server
+launchctl bootstrap system "$P"
+for _ in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:3100/admin/ && break; sleep 1; done
+# The icon, and the admin page, for whoever is at the Mac.
+who=$(stat -f %Su /dev/console)
+if [ "$who" != root ] && [ "$who" != loginwindow ]; then launchctl bootstrap "gui/$(id -u "$who")" "$A" || true; fi
+if [ -z "$COMMAND_LINE_INSTALL" ] && [ "$who" != root ]; then launchctl asuser "$(id -u "$who")" sudo -u "$who" open http://localhost:3100/admin/ || true; fi
+exit 0

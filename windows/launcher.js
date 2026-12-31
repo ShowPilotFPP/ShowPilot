@@ -1,7 +1,7 @@
 // ============================================================
-// ShowPilot — Windows launcher
+// ShowPilot — launcher for the Windows and Mac installs
 // ============================================================
-// The Windows service runs this file; it runs ShowPilot (server.js) and
+// The Windows service (or, on a Mac, launchd) runs this file; it runs ShowPilot (server.js) and
 // starts it again whenever it stops. It also finishes updates and rollbacks,
 // because Windows won't replace files a running program has open: ShowPilot
 // prepares the new version next to the old one, writes update/state.json and
@@ -35,6 +35,7 @@ const STAGING = path.join(ROOT, 'app-staging');
 const UPDATE = path.join(ROOT, 'update');
 const STATE = path.join(UPDATE, 'state.json');
 const RESULT = path.join(UPDATE, 'result.json');
+const LOG = arg('log');   // Mac: launchd writes our output here and never tidies it
 const PROBLEM = path.join(UPDATE, 'problem.json');
 const SNAPSHOT = path.join(DATA, '.snapshots', 'previous');
 const READY_MS = Number(process.env.SHOWPILOT_READY_MS) || 120000;   // time a new version gets to start (database changes included)
@@ -101,7 +102,7 @@ function emptyTrash() {
 // ShowPilot sends its own list with each update; the snapshot remembers the
 // list it was made with, so putting it back leaves the same things alone.
 const DEFAULT_SKIP = ['.snapshots', 'logs', 'audio-cache', 'tts/engine', 'tts/models',
-  'auto-lyrics/engine', 'auto-lyrics/models', 'auto-lyrics/cache', 'auto-lyrics/tmp'];
+  'auto-lyrics/engine', 'auto-lyrics/models', 'auto-lyrics/cache', 'auto-lyrics/tmp', 'virtual-show/songs', 'virtual-show/uploads'];
 let SKIP = new Set(DEFAULT_SKIP);
 const useSkip = (list) => { SKIP = new Set(['.snapshots', 'logs', ...(Array.isArray(list) && list.length ? list : DEFAULT_SKIP)]); };
 const skipped = (rel) => SKIP.has(rel);
@@ -124,9 +125,32 @@ function clearTree(dir, rel = '') {
     else remove(p);
   }
 }
-function takeSnapshot(version, skip) {
-  useSkip(skip);
+// Since beta.30 ShowPilot sends `keep` instead: the backup holds only those
+// (its data and settings, lib/backup-list.js) and nothing else. The same
+// matching as there: a name is the whole file or folder, '*' within a name.
+const keepRules = (keep) => keep.map((p) => ({ p, re: new RegExp('^' + p.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$') }));
+function keptIn(dir, keep) {
+  const rules = keepRules(keep), out = [];
+  const walk = (abs, rel) => {
+    let names; try { names = fs.readdirSync(abs); } catch (_) { return; }
+    for (const n of names) {
+      const r = rel ? rel + '/' + n : n;
+      if (rules.some((x) => x.re.test(r))) { out.push(r); continue; }
+      if (rules.some((x) => x.p.startsWith(r + '/')) && fs.statSync(path.join(abs, n)).isDirectory()) walk(path.join(abs, n), r);
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+const copyOne = (a, b) => { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.cpSync(a, b, { recursive: true, force: true }); };
+function takeSnapshot(version, skip, keep) {
   remove(SNAPSHOT);
+  if (Array.isArray(keep) && keep.length) {
+    for (const r of keptIn(DATA, keep)) copyOne(path.join(DATA, r), path.join(SNAPSHOT, r));
+    writeJson(path.join(SNAPSHOT, '.snapshot-meta.json'), { version, createdAt: new Date().toISOString(), keep });
+    return;
+  }
+  useSkip(skip);
   copyTree(DATA, SNAPSHOT);
   // Written last: a snapshot without it is incomplete and never restored.
   writeJson(path.join(SNAPSHOT, '.snapshot-meta.json'), { version, createdAt: new Date().toISOString(), skip: [...SKIP] });
@@ -134,11 +158,18 @@ function takeSnapshot(version, skip) {
 function restoreSnapshot() {
   const meta = readJson(path.join(SNAPSHOT, '.snapshot-meta.json'));
   if (!meta) { log('no complete data snapshot; keeping the data as it is'); return; }
+  if (Array.isArray(meta.keep)) {
+    for (const r of keptIn(DATA, meta.keep)) remove(path.join(DATA, r));
+    for (const r of keptIn(SNAPSHOT, meta.keep)) copyOne(path.join(SNAPSHOT, r), path.join(DATA, r));
+    return;
+  }
   useSkip(meta.skip);
   clearTree(DATA);
   copyTree(SNAPSHOT, DATA);
   remove(path.join(DATA, '.snapshot-meta.json'));
 }
+// An older, bigger backup is trimmed by ShowPilot itself at start-up
+// (trimOldSnapshot in lib/updater.js): data/ here is the same folder.
 
 // ---- Running ShowPilot --------------------------------------------
 let child = null, stopping = false;
@@ -188,7 +219,7 @@ async function finishState(s) {
     try {
       if (s.phase === 'requested') {
         if (!exists(STAGING) || !exists(APP)) throw new Error('the new version was not ready to install');
-        takeSnapshot(s.fromVersion, s.skip);
+        takeSnapshot(s.fromVersion, s.skip, s.keep);
         phase('swapping');
       }
       if (exists(STAGING)) {
@@ -262,8 +293,27 @@ function refreshLauncher() {
   } catch (e) { log('launcher not updated:', e.message); }
 }
 
+// Mac only: keep the computer awake while it's plugged in (a sleeping Mac takes
+// the show's page down; ends by itself when the launcher does), and keep the
+// log from growing forever.
+function macChores() {
+  if (process.platform !== 'darwin') return;
+  spawn('/usr/bin/caffeinate', ['-s', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', (e) => log('could not keep the Mac awake:', e.message));
+  if (!LOG) return;
+  const tidy = () => {
+    try {
+      if (fs.statSync(LOG).size < 5 * 1024 * 1024) return;
+      fs.copyFileSync(LOG, LOG + '.1');
+      fs.truncateSync(LOG);
+    } catch (e) { log('log not tidied:', e.message); }
+  };
+  tidy();
+  setInterval(tidy, 10 * 60 * 1000).unref();
+}
+
 async function main() {
   process.chdir(ROOT);
+  macChores();
   fs.mkdirSync(UPDATE, { recursive: true });
   emptyTrash();
   let wait = 1000;

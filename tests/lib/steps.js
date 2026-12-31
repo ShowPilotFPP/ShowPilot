@@ -204,6 +204,13 @@ async function openAdmin(ctx, section) {
   return page;
 }
 
+// The show player's side of connecting (lib/pairing.js).
+async function pairCall(ctx, what, body) {
+  const r = await fetch(`${ctx.sp.base}/api/pair/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+const plain = (t) => String(t).replace(/[‘’]/g, "'");
+
 // ---- The sentences -------------------------------------------------------
 const STEPS = [
   // ===== Show setup =====
@@ -282,6 +289,35 @@ const STEPS = [
       const got = ctx.sp.db.prepare(`SELECT name FROM sequences WHERE audio_only = 0 ORDER BY display_order, display_name`).all().map((r) => r.name);
       assert(JSON.stringify(got) === JSON.stringify(want), `expected the list ${JSON.stringify(want)}, it is ${JSON.stringify(got)}`);
     } },
+  { doc: 'songs are listed under every category they are in | songs are listed under their main category only',
+    re: /^songs are listed under (every category they are in|their main category only)$/i,
+    fn: async (ctx, how) => { await adminOk(ctx, 'PUT', '/config', { viewer_multi_category: /^every/i.test(how) ? 1 : 0 }); } },
+  { doc: 'on phone 1, the heading "Movies" has "A" and "B" | on phone 1, there is no heading "Movies"',
+    re: new RegExp(`^on phone (\\w+), (?:the heading ${q} has ${LIST}|there is no heading ${q})$`, 'i'),
+    fn: async (ctx, phone, head, list, none) => eventually(async () => {
+      const got = await pageOf(ctx, 'phone ' + phone).evaluate(() => {
+        const out = {}; let h = '';
+        document.querySelectorAll('.sequence-category-header, .sequence-item[data-seq], .race-row').forEach(e => {
+          if (!e.getClientRects().length) return;
+          if (e.classList.contains('sequence-category-header')) { h = e.getAttribute('data-showpilot-category'); out[h] = out[h] || []; }
+          else (out[h] = out[h] || []).push(e.getAttribute('data-seq') || e.getAttribute('data-race-seq'));
+        });
+        return out;
+      });
+      if (none) { assert(!got[none], `it lists ${JSON.stringify(got)}`); return; }
+      assert(JSON.stringify(got[head]) === JSON.stringify(names(list)), `the page lists ${JSON.stringify(got)}`);
+    }) },
+  { doc: 'on phone 1, all 2 copies of "A" show 1 vote | are marked as in the queue | show 3 taps',
+    re: new RegExp(`^on phone (\\w+), all (\\d+) copies of ${q} (?:show (\\d+) (votes?|taps?)|(are marked as in the queue))$`, 'i'),
+    fn: async (ctx, phone, n, name, count, what, queued) => eventually(async () => {
+      const got = await pageOf(ctx, 'phone ' + phone).evaluate(([nm, w]) => {
+        const all = (sel) => [...document.querySelectorAll(sel)].filter(e => [...e.attributes].some(a => a.value === nm) && e.getClientRects().length);
+        return w === 'queued' ? all('.sequence-item[data-seq]').map(e => e.classList.contains('showpilot-queued') ? 1 : 0)
+          : all(w === 'tap' ? '[data-race-count]' : '[data-seq-count]').map(e => parseInt(e.textContent, 10));
+      }, [name, queued ? 'queued' : /tap/i.test(what) ? 'tap' : 'vote']);
+      const want = Array(Number(n)).fill(queued ? 1 : Number(count));
+      assert(JSON.stringify(got) === JSON.stringify(want), `the copies show ${JSON.stringify(got)}`);
+    }) },
   { doc: '"A" is offered to viewers | "A" is not offered to viewers   (the viewer page\'s song list)',
     re: new RegExp(`^${q} is (not )?offered to viewers$`, 'i'),
     fn: async (ctx, name, not) => eventually(async () => {
@@ -333,9 +369,92 @@ const STEPS = [
   { doc: '"A" has the badge "New"',
     re: new RegExp(`^${q} has the badge ${q}$`, 'i'),
     fn: async (ctx, name, badge) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { badge }); } },
+  { doc: '"A" has the badges "New" and "Funny"   (all of them, in order)',
+    re: new RegExp(`^${q} has the badges ${LIST}$`, 'i'),
+    fn: async (ctx, name, list) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { badges: names(list) }); } },
+  { doc: '"A" is in the categories "Classic" and "Movies"   (the first one is its main category)',
+    re: new RegExp(`^${q} is in the categories ${LIST}$`, 'i'),
+    fn: async (ctx, name, list) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { categories: names(list) }); } },
+  { doc: 'the saved badges of "A" are "New" and "Funny" | the saved categories of "A" are "Classic" and "Movies"   (on the Sequences page, in order)',
+    re: new RegExp(`^the saved (badges|categories) of ${q} are ${LIST}$`, 'i'),
+    fn: async (ctx, what, name, list) => eventually(async () => {
+      const row = (await adminOk(ctx, 'GET', '/sequences')).find(x => x.name === name);
+      const got = JSON.stringify(row[what.toLowerCase()]);
+      assert(got === JSON.stringify(names(list)), `the ${what} of "${name}" are ${got}`);
+    }) },
+  { doc: 'the admin adds the badge "Funny" to "A" and "B" at once | the admin also puts "A" and "B" in the category "Movies" at once   (the selection toolbar)',
+    re: new RegExp(`^the admin (?:adds the badge ${q} to ${LIST}|also puts ${LIST} in the category ${q}) at once$`, 'i'),
+    fn: async (ctx, badge, l1, l2, category) => {
+      const ids = names(l1 || l2).map(n => seqId(ctx, n));
+      await adminOk(ctx, 'POST', badge ? '/sequences/bulk-badge' : '/sequences/bulk-category', { ids, mode: 'add', ...(badge ? { badge } : { category }) });
+    } },
+  { doc: 'the admin renames the category "Movies" to "Films" | the admin deletes the category "Movies"',
+    re: new RegExp(`^the admin (?:renames the category ${q} to ${q}|deletes the category ${q})$`, 'i'),
+    fn: async (ctx, from, to, del) => { await adminOk(ctx, 'POST', del ? '/categories/delete' : '/categories/rename', del ? { name: del } : { name: from, new_name: to }); } },
+  { doc: 'the song list goes out as a CSV file, "A" loses its badges and categories, and the file is imported again | ... a snapshot, ..., and the snapshot is restored',
+    re: new RegExp(`^the song list goes out as a (CSV file|snapshot), ${q} loses its badges and categories, and the (?:file is imported again|snapshot is restored)$`, 'i'),
+    fn: async (ctx, how, name) => {
+      const wipe = async () => {
+        await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { badges: [], categories: [] });
+        const row = (await adminOk(ctx, 'GET', '/sequences')).find(x => x.name === name);
+        assert(!row.badge && !row.category && !row.badges.length && !row.categories.length, `"${name}" still has some`);
+      };
+      if (/csv/i.test(how)) {
+        const csv = await adminOk(ctx, 'GET', '/sequences/export?format=showpilot');
+        await wipe();
+        await adminOk(ctx, 'POST', '/sequences/import', { csv });
+      } else {
+        await adminOk(ctx, 'POST', '/snapshots', { name: 'Test' });
+        const id = ctx.sp.db.prepare('SELECT MAX(id) AS id FROM sequence_snapshots').get().id;
+        await wipe();
+        await adminOk(ctx, 'POST', '/snapshots/' + id + '/restore', {});
+      }
+    } },
+  { doc: 'the badge and category menus on the Sequences page are wide enough to read',
+    re: /^the badge and category menus on the Sequences page are wide enough to read$/i,
+    fn: async (ctx) => eventually(async () => {
+      const w = await pageOf(ctx, 'admin').$$eval('#sequencesBody :is(.seq-badge-select, .seq-category-select)', els => els.map(e => Math.round(e.getBoundingClientRect().width)));
+      assert(w.length && w.every(x => x >= 78), `menu widths: ${w.join(', ')}px`);
+    }) },
+  { doc: 'the admin clicks + on the badge of "A", picks "Funny" and "Classic", types the badge "2026 Debut", adds the category "Movies" and saves',
+    re: new RegExp(`^the admin clicks \\+ on the badge of ${q}, picks ${LIST}, (?:types the badge ${q}, )?adds the category ${q} and saves$`, 'i'),
+    fn: async (ctx, name, picks, own, cat) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator(`#sequencesBody tr[data-seq-name="${name}"] td.col-badge .seq-tags-btn`).click();
+      const m = p.locator('#songTagsModal');
+      for (const n of names(picks)) await m.locator(`[data-tags="badges"] button[data-tag="${n}"]`).click();
+      if (own) { await m.getByLabel('Your own badge').fill(own); await m.getByLabel('Your own badge').press('Enter'); }
+      await m.getByLabel('New category').fill(cat); // left typed: Save takes it
+      if (process.env.SP_SHOT) await p.screenshot({ path: process.env.SP_SHOT + '-modal.png' });
+      await m.locator('.tag-save').click();
+      await m.waitFor({ state: 'detached' });
+      if (process.env.SP_SHOT) { await p.waitForTimeout(800); await p.screenshot({ path: process.env.SP_SHOT + '-list.png' }); }
+    } },
   { doc: '"A" has a cover',
     re: new RegExp(`^${q} has a cover$`, 'i'),
     fn: async (ctx, name) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { image_url: '/favicons/favicon-monogram.svg#' + encodeURIComponent(name) }); } },
+  { doc: '"A" has a real 600 pixel cover   (a photo-like JPEG, made with ffmpeg)',
+    re: new RegExp(`^${q} has a real 600 pixel cover$`, 'i'),
+    fn: async (ctx, name) => {
+      const id = seqId(ctx, name), dir = require('path').join(ctx.sp.dir, 'app', 'data', 'covers'); require('fs').mkdirSync(dir, { recursive: true });
+      require('child_process').execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=600x600,noise=alls=12', '-frames:v', '1', '-q:v', '2', require('path').join(dir, id + '.jpg')]);
+      await adminOk(ctx, 'PATCH', '/sequences/' + id, { image_url: '/covers/' + id + '.jpg' });
+    } },
+  { doc: 'phone 1 has a cover N pixels wide for "A" in the list   (0 = none; the one the browser really got)',
+    re: new RegExp(`^phone (\\w+) has a cover (\\d+) pixels wide for ${q} in the list$`, 'i'), browser: true,
+    fn: async (ctx, phone, width, name) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await eventually(async () => { const w = await p.evaluate((n) => { const i = [...document.querySelectorAll('img.sequence-image')].find((x) => x.dataset.seqName === n && x.offsetParent); if (i) i.scrollIntoView(); return i && i.complete ? i.naturalWidth : 0; }, name); assert(w === Number(width), 'it got ' + w); }, { timeout: 8000 });
+    } },
+  { doc: 'the list on phone 1 shows its covers N pixels wide   (like a template with big cards)', re: /^the list on phone (\w+) shows its covers (\d+) pixels wide$/i, browser: true,
+    fn: async (ctx, phone, px) => { const p = pageOf(ctx, 'phone ' + phone); await p.addStyleTag({ content: 'img.sequence-image{width:' + px + 'px!important;height:' + px + 'px!important;max-width:none!important}' }); await p.evaluate(() => window.dispatchEvent(new Event('resize'))); } },
+  { doc: 'phone 1 never saw the loading dot, and the page source hides the songs', re: /^phone (\w+) never saw the loading dot, and the page source hides the songs$/i, browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone), r = await p.request.get(ctx.sp.base + '/'), t = await r.text();
+      assert(/of-stub-loading/.test(t), 'not the protected page'); assert(!/sequence-image|rf-compat|data-seq-name/.test(t.replace(/<link rel="preload"[^>]*>/g, '')), 'the source is readable');
+      assert(/<link rel="preload" as="script" href="\/rf-compat\.js/.test(t), 'no hint for the player script');
+      assert(!(await p.$('.of-stub-loading')), 'still on the loading screen');
+    } },
   { doc: '"A" has a cooldown of N minutes',
     re: new RegExp(`^${q} has a cooldown of (\\d+) minutes?$`, 'i'),
     fn: async (ctx, name, n) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { cooldown_minutes: Number(n) }); } },
@@ -452,6 +571,13 @@ const STEPS = [
     re: new RegExp(`^the setting ${q} is (on|off|${q})$`, 'i'),
     fn: async (ctx, key, onoff, val) => { await adminOk(ctx, 'PUT', '/config', { [key]: val !== undefined ? val : (onoff.toLowerCase() === 'on' ? 1 : 0) }); } },
 
+  { doc: 'typing "150" in the settings box "max_listeners" saves it   (the settings page must be open)',
+    re: new RegExp(`^typing ${q} in the settings box ${q} saves it$`, 'i'),
+    fn: async (ctx, val, key) => {
+      await pageOf(ctx, 'admin').evaluate(([k, v]) => { const el = document.getElementById('cfg_' + k); el.value = v; el.dispatchEvent(new Event('change')); }, [key, val]);
+      await eventually(async () => { const c = await adminOk(ctx, 'GET', '/config'); assert(String(c[key]) === val, `${key} is ${c[key]}`); });
+    } },
+
   // ===== Viewer problems (master.19) =====
   { doc: 'phone 1 on Android Firefox reports "audio-stopped" during "A"   (what rf-compat.js sends when the phone stops the audio)',
     re: new RegExp(`^phone (\\w+) on (Android Firefox|iPhone Safari|the iOS app) reports ${q} during ${q}$`, 'i'),
@@ -515,6 +641,13 @@ const STEPS = [
   { doc: 'phone 1 opens the player and gets no sound   (no browser)',
     re: /^phone (\w+) opens the player and gets no sound$/i,
     fn: async (ctx, phone) => { await http(ctx, 'GET', '/api/now-playing-audio', { cookie: phoneCookie(ctx, phone) }); } },
+  { doc: 'phone 1 asks for the music and gets it | is told it\'s full   (no browser)',
+    re: /^phone (\w+) asks for the music and (gets it|is told it's full)$/i,
+    fn: async (ctx, phone, what) => {
+      const r = await fetch(ctx.sp.base + '/api/now-playing-audio', { headers: { cookie: phoneCookie(ctx, phone) } }).then(x => x.json());
+      const full = what !== 'gets it';
+      assert(!!r.listenersFull === full && r.playing === !full && !!r.streamUrl === !full, JSON.stringify(r).slice(0, 200));
+    } },
   { doc: 'the show player plays "A" with a real tone   (30 seconds a browser can really play)',
     re: new RegExp(`^the show player plays ${q} with a real tone$`, 'i'),
     fn: async (ctx, name) => {
@@ -529,6 +662,210 @@ const STEPS = [
         method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'application/octet-stream' }, body: wav });
       assert(up.status < 400, `audio upload → HTTP ${up.status}`);
       await ctx.player.play(name);
+    } },
+  { doc: 'the show player plays "A" live, with "B" after it   (60 s tones, and the live position phones follow)',
+    re: new RegExp(`^the show player plays ${q} live, with ${q} after it$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const tone = (hz) => {
+        const rate = 11025; const n = rate * 60; const wav = Buffer.alloc(44 + n * 2);
+        wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+        wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
+        for (let i = 0; i < n; i++) wav.writeInt16LE(Math.round(Math.sin(i / rate * hz * 2 * Math.PI) * 4000), 44 + i * 2);
+        return wav;
+      };
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: ctx.player.playlist.map((x, i) => ({ name: x, mediaName: x === a || x === b ? x + '.wav' : undefined, playlistIndex: i + 1, durationSeconds: 60 })) });
+      for (const [name, hz] of [[a, 440], [b, 660]]) {
+        const wav = tone(hz);
+        const hash = require('crypto').createHash('sha256').update(wav).digest('hex');
+        const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(name + '.wav')}`, { method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'audio/wav' }, body: wav });
+        assert(up.ok, `audio upload → HTTP ${up.status}`);
+      }
+      const { Server } = require('ws');
+      const wss = new Server({ port: 0, host: '127.0.0.1' });
+      await new Promise(r => wss.once('listening', r));
+      wss._server.unref();
+      ctx.live = { wss, song: a, at: Date.now() };
+      setInterval(() => {
+        const l = ctx.live; const now = Date.now();
+        for (const c of l.wss.clients) if (l.song) c.send(JSON.stringify({ type: 'position', playing: true, filename: l.song + (l.ext || '.wav'), positionSec: (now - l.at) / 1000, serverTimestamp: now }));
+      }, 500).unref();
+      // The plugin's own report, once a second; it notices a new song a little later.
+      ctx.live.reported = a;
+      setInterval(() => { const l = ctx.live; ctx.player.call('POST', '/position', { sequence: l.reported, position: (Date.now() - l.at) / 1000 }).catch(() => {}); }, 1000).unref();
+      ctx.sp.db.prepare("UPDATE config SET plugin_fpp_host = '127.0.0.1', audio_daemon_port = ? WHERE id = 1").run(wss.address().port);
+      await ctx.player.play(a);
+      ctx.live.at = Date.now();
+      await eventually(async () => assert(wss.clients.size > 0, 'ShowPilot has not connected to the live position'), { timeout: 40000 });
+    } },
+  // ---- Faster music on phones (lib/small-audio.js, loadQuick in rf-compat.js) ----
+  { doc: 'the show player is N s into the MP3 "A" live, with "B" after it   (120 s tones, made with ffmpeg)',
+    re: new RegExp(`^the show player is (\\d+) s into the MP3 ${q} live, with ${q} after it$`, 'i'),
+    fn: async (ctx, sec, a, b) => {
+      const { execFileSync } = require('child_process'), path = require('path'), fs = require('fs');
+      await STEPS.find((x) => x.re.test(`the show player plays "${a}" live, with "${b}" after it`)).fn(ctx, a, b);
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: ctx.player.playlist.map((x, i) => ({ name: x, mediaName: x === a || x === b ? x + '.mp3' : undefined, playlistIndex: i + 1, durationSeconds: 120 })) });
+      ctx.mp3s = {};
+      for (const [name, hz] of [[a, 440], [b, 660]]) {
+        const out = path.join(ctx.sp.dir, name + '.mp3');
+        execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc=0.25*sin(2*PI*${hz}*t)|0.25*sin(2*PI*${hz}*t):s=44100:d=120`, '-b:a', '192k', out]);
+        const mp3 = fs.readFileSync(out), hash = require('crypto').createHash('sha256').update(mp3).digest('hex'); ctx.mp3s[name] = { mp3, hash };
+        const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(name + '.mp3')}`, { method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'audio/mpeg' }, body: mp3 });
+        assert(up.ok, `audio upload → HTTP ${up.status}`);
+      }
+      ctx.live.ext = '.mp3'; ctx.live.at = Date.now() - Number(sec) * 1000;
+      await ctx.player.play(a); ctx.live.at = Date.now() - Number(sec) * 1000;
+    } },
+  { doc: 'quick start | smaller songs is on | off   (the switch on Settings, Audio)', re: /^(quick start|smaller songs) is (on|off)$/i,
+    fn: async (ctx, what, how) => { await adminOk(ctx, 'PUT', '/config', { [/quick/i.test(what) ? 'audio_quick_start' : 'audio_small']: how.toLowerCase() === 'on' ? 1 : 0 }); } },
+  { doc: 'phones can\'t play Ogg [and leave in the start of WebM files]   (like Safari before 18.4; before the page is opened)', re: /^phones can't play Ogg( and leave in the start of WebM files)?$/i,
+    fn: async (ctx, leave) => { ctx.oldSafari = leave ? 2 : 1; } },
+  { doc: 'phones are on a cell connection: N ms away, N megabits   (before the page is opened)', re: /^phones are on a cell connection: (\d+) ms away, (\d+) megabits$/i,
+    fn: async (ctx, ms, mbps) => { ctx.cell = { ms: Number(ms), mbps: Number(mbps) }; } },
+  { doc: 'the first piece of music a phone asks for gets stuck   (never answered; before the page is opened)', re: /^the first piece of music a phone asks for gets stuck$/i,
+    fn: async (ctx) => { ctx.stuckPiece = true; } },
+  { doc: 'the live connection of phones takes N ms to come up   (before the page is opened)', re: /^the live connection of phones takes (\d+) ms to come up$/i,
+    fn: async (ctx, ms) => { ctx.liveLate = Number(ms); } },
+  { doc: 'phone 1 taps the play button N times while the music loads, and it isn\'t started over   (then Pause and Play still work)', re: /^phone (\w+) taps the play button (\d+) times while the music loads, and it isn't started over$/i,
+    browser: true,
+    fn: async (ctx, phone, times) => {
+      const p = pageOf(ctx, 'phone ' + phone), b = p.locator('#of-listen-playpause'), busy = () => b.getAttribute('aria-busy');
+      const shows = async (what) => { const h = await b.innerHTML(); return what === 'pause' ? h.includes('M6 5h4v14') : h.includes('M8 5v14'); };
+      for (let i = 0; i < Number(times); i++) { assert(await busy() === 'true', 'not loading any more at tap ' + (i + 1)); await b.click(); await p.waitForTimeout(150); }
+      if (process.env.SP_SHOT) await p.screenshot({ path: process.env.SP_SHOT });
+      await eventually(async () => assert(await busy() === 'false', 'still loading'), { timeout: 15000 });
+      const starts = ctx.phoneLogs[phone].filter((x) => /audio source: CACHE/.test(x)).length;
+      assert(starts === 1, 'it was started ' + starts + ' times'); assert(await shows('pause'), 'no pause icon');
+      await b.click(); assert(/Paused/.test(await p.innerText('#of-listen-status')), 'not paused'); assert(await shows('play'), 'no play icon');
+      await b.click(); await eventually(async () => assert(await shows('pause'), 'Play did not work'), { timeout: 15000 });
+    } },
+  { doc: 'the live connection\'s script reaches phone 1 late, and the page still connects   (reloads the page)', re: /^the live connection's script reaches phone (\w+) late, and the page still connects$/i, browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      // Which scripts open a connection: the player's own is the one that counts.
+      await p.addInitScript(() => { let io; window.__ioBy = []; Object.defineProperty(window, 'io', { configurable: true, get: () => io, set: (v) => { io = Object.assign(function (...a) { window.__ioBy.push(new Error().stack); return v.apply(this, a); }, v); } }); });
+      await p.route('**/socket.io/socket.io.js', async (r) => { await new Promise((ok) => setTimeout(ok, 800)); r.continue(); });
+      await p.reload(); await p.waitForTimeout(2500);
+      assert(await p.evaluate(() => window.__ioBy.some((x) => x.includes('/rf-compat.js'))), 'the player has no live connection');
+    } },
+  { doc: 'phones play through an audio element, like Firefox on Android   (?ffout=1; before the page is opened)', re: /^phones play through an audio element, like Firefox on Android$/i,
+    fn: async (ctx) => { ctx.audioElement = true; } },
+  { doc: 'phones report a speaker delay of N ms, whatever it really is   (before the page is opened)', re: /^phones report a speaker delay of (\d+) ms, whatever it really is$/i,
+    fn: async (ctx, ms) => { ctx.saysDelay = Number(ms); } },
+  { doc: 'phone 1 made its first sound within N ms of the tap, and is in time with the show N s later   (what the player logs; 30 ms counts as in time, 45 through an audio element, which is left alone up to there)', re: /^phone (\w+) made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
+    fn: async (ctx, phone, ms, sec) => {
+      const p = pageOf(ctx, 'phone ' + phone), log = () => ctx.phoneLogs[phone].join('\n');
+      const took = await eventually(async () => { const m = log().match(/from the tap to the first sound: (\d+) ms/); assert(m, 'no first sound yet'); return Number(m[1]); }, { timeout: 8000 });
+      assert(took <= Number(ms), `it took ${took} ms`); await p.waitForTimeout(Number(sec) * 1000);
+      const drift = await p.evaluate(async () => { const v = []; for (let i = 0; i < 8; i++) { const m = document.body.innerText.match(/drift: +([+-]?\d+)ms/); if (m) v.push(Number(m[1])); await new Promise((ok) => setTimeout(ok, 250)); } return v.sort((x, y) => x - y)[v.length >> 1]; });
+      assert(drift !== undefined && Math.abs(drift) <= (ctx.audioElement ? 45 : 30), `off by ${drift} ms\n` + log().slice(-900));
+    } },
+  { doc: 'phone 1 opens the viewer page, recording what it plays   (every later piece of a song comes 3 s late, so the joins are heard while it plays)', re: /^phone (\w+) opens the viewer page, recording what it plays$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      await openPhone(ctx, phone, ''); const p = pageOf(ctx, 'phone ' + phone); ctx.asked = [];
+      await p.addInitScript(() => {
+        const rec = window.__rec = { data: [], rate: 0 }, connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (to, ...x) {
+          if (to === this.context.destination && !(this instanceof AudioWorkletNode) && !(this.context instanceof OfflineAudioContext)) {
+            const c = this.context, from = this;     // in the audio thread, so a busy page can't lose a block
+            c.__tap = c.__tap || c.audioWorklet.addModule(URL.createObjectURL(new Blob(["registerProcessor('rec', class extends AudioWorkletProcessor { constructor() { super(); this.b = new Float32Array(4096); this.n = 0; } process(i) { const x = i[0][0]; for (let k = 0; k < 128; k++) this.b[this.n++] = x ? x[k] : 0; if (this.n === 4096) { this.port.postMessage(this.b); this.n = 0; } return true; } });"], { type: 'text/javascript' }))).then(() => { const t = new AudioWorkletNode(c, 'rec'); rec.rate = c.sampleRate; rec.data = []; t.port.onmessage = (e) => rec.data.push(e.data); connect.call(t, c.destination); return t; });
+            c.__tap.then((t) => connect.call(from, t));
+          }
+          return connect.call(this, to, ...x);
+        };
+      });
+      if (ctx.saysDelay) await p.addInitScript((ms) => { Object.defineProperty(AudioContext.prototype, 'outputLatency', { get: () => ms / 1000 }); }, ctx.saysDelay);
+      if (ctx.oldSafari) await p.addInitScript((mode) => {
+        const real = BaseAudioContext.prototype.decodeAudioData;
+        BaseAudioContext.prototype.decodeAudioData = function (buf, ok, no) {
+          const u = new Uint8Array(buf), is = (...b) => b.every((v, i) => u[i] === v);
+          if (is(0x4f, 0x67, 0x67, 0x53)) { const e = new DOMException('Unable to decode audio data', 'EncodingError'); if (no) no(e); return Promise.reject(e); }
+          if (mode === 2 && is(0x1a, 0x45, 0xdf, 0xa3)) {      // no delay in the file: Chrome then leaves the start in, too
+            for (let i = 0; i < 400; i++) {
+              if (u[i] === 0x56 && u[i + 1] === 0xaa && u[i + 2] === 0x84) u.fill(0, i + 3, i + 7);
+              if (u[i] === 0x4f && u[i + 1] === 0x70 && u[i + 2] === 0x75 && u[i + 3] === 0x73 && u[i + 4] === 0x48) u.fill(0, i + 10, i + 12);
+            }
+          }
+          return real.call(this, buf, ok, no);
+        };
+      }, ctx.oldSafari);
+      await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); const had = ctx.hadPiece = ctx.hadPiece || new Set(), nm = u.pathname; if (u.searchParams.get('for') && had.has(nm) && !ctx.cell && !u.searchParams.get('again')) await new Promise((ok) => setTimeout(ok, 3000)); had.add(nm); if (ctx.stuckPiece && !u.searchParams.get('again')) { ctx.stuckPiece = false; ctx.pieceStuck = true; return; } await route.continue().catch(() => {}); });
+      p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()), type: r.headers()['content-type'] || '', at: Date.now() }); });
+      if (ctx.cell) await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: ctx.cell.ms, downloadThroughput: ctx.cell.mbps * 125000, uploadThroughput: 250000 });
+      if (ctx.liveLate) await p.addInitScript((ms) => { let io; const late = (...a) => { const s = io(...a, { autoConnect: false }); setTimeout(() => s.connect(), ms); return s; }; Object.defineProperty(window, 'io', { get: () => io && late, set: (v) => { io = v; } }); }, ctx.liveLate);
+      if (ctx.audioElement) await p.goto(ctx.sp.base + '/?ffout=1'); else await p.reload();
+    } },
+  { doc: 'phone 1 plays "A" without a gap, bump or click for N s   (the recording, from 4 s after its first sound)', re: new RegExp(`^phone (\\w+) plays ${q} without a gap, bump or click for (\\d+) s$`, 'i'),
+    fn: async (ctx, phone, name, sec) => {
+      const p = pageOf(ctx, 'phone ' + phone); await p.waitForTimeout((Number(sec) + 6) * 1000);
+      const r = await p.evaluate(([hz, sec]) => {
+        const { data, rate } = window.__rec, n = data.length * 4096, x = new Float32Array(n); data.forEach((d, i) => x.set(d, i * 4096));
+        const a = x.findIndex((v) => Math.abs(v) > 0.1); if (a < 0) return { silent: true, n };
+        const from = a + 4 * rate, to = Math.min(n, from + sec * rate), win = Math.round(rate / 40), w = 2 * Math.cos(2 * Math.PI * hz / rate); let lo = 9, hi = 0, click = 0, where = 0;
+        for (let i = from; i + win < to; i += win) { let e = 0; for (let k = 0; k < win; k++) e += x[i + k] ** 2; const v = Math.sqrt(2 * e / win); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+        for (let i = from + 1; i < to - 1; i++) { const c = Math.abs(x[i + 1] + x[i - 1] - w * x[i]); if (c > click) { click = c; where = (i - a) / rate; } }
+        return { heard: (to - from) / rate, lo, hi, click, where };
+      }, [name === 'Alpha' ? 440 : 660, Number(sec)]);
+      ctx.recorded = r;
+      assert(!r.silent && r.heard >= Number(sec) - 1, 'not enough sound: ' + JSON.stringify(r) + ' ' + ctx.phoneLogs[phone].slice(-15).join(' / '));
+      assert(r.lo > r.hi * 0.96, 'a gap or a bump: ' + JSON.stringify(r)); assert(r.click < r.hi * 0.01, 'a click: ' + JSON.stringify(r));
+    } },
+  { doc: 'phone 1 got "A" in pieces | whole, as MP3 | Opus', re: new RegExp(`^phone (\\w+) got ${q} (in pieces|whole|as before), as (mp3|opus)$`, 'i'),
+    fn: async (ctx, phone, name, how, type) => {
+      const got = ctx.asked.filter((x) => x.name === name); assert(got.length, 'it never asked: ' + JSON.stringify(ctx.asked));
+      assert(how === 'in pieces' ? got.filter((x) => /for=/.test(x.q)).length >= 2 : got.every((x) => !/for=/.test(x.q)), JSON.stringify(got));
+      assert(got.every((x) => x.type.includes(/opus/i.test(type) ? 'opus' : 'mpeg')), JSON.stringify(got));
+      if (how === 'as before') assert(got.every((x) => !/fmt=|for=/.test(x.q)), JSON.stringify(got));
+    } },
+  { doc: 'phone 1\'s debug overlay says "text"   (?debug=1, or the switch on Settings, Debug)', re: new RegExp(`^phone (\\w+)'s debug overlay says ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => { const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => document.body.innerText); assert(t.includes(text), (t.match(/song file:.*/) || ['no song file line'])[0]); }, { timeout: 15000 }) },
+  { doc: 'every song has a smaller copy, and the songs are unchanged', re: /^every song has a smaller copy, and the songs are unchanged$/i,
+    fn: async (ctx) => {
+      await admin(ctx, 'POST', '/audio-small/check');
+      const s = await eventually(async () => { const d = await adminOk(ctx, 'GET', '/audio-small'); assert(d.on && d.ready >= 2 && d.ready === d.songs, JSON.stringify(d)); return d; }, { timeout: 40000 });
+      void s; for (const m of Object.values(ctx.mp3s)) assert(require('fs').readFileSync(require('path').join(ctx.sp.dir, 'app', 'data', 'audio-cache', m.hash + '.bin')).equals(m.mp3), 'a song changed');
+    } },
+  { doc: 'the admin turns off smaller songs and deletes the copies   (the button on Settings, Audio)', re: /^the admin turns off smaller songs and deletes the copies$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'settings'); await p.evaluate(() => { const b = document.getElementById('spSmallAudioDelete'); for (let e = b; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') e.style.display = 'block'; window.spSmallAudio.show(); });
+      await p.locator('#spSmallAudioDelete').waitFor(); await eventually(async () => assert(/songs/.test(await p.innerText('#spSmallAudioStatus')), 'no status'));
+      await p.locator('#spSmallAudioDelete').click(); await p.locator('#spSmallAudioDelete').waitFor({ state: 'hidden' });
+      const d = await adminOk(ctx, 'GET', '/audio-small'); assert(!d.on && d.ready === 0, JSON.stringify(d)); assert(!await p.isChecked('#cfg_audio_small'), 'the switch is still on');
+      assert(!require('fs').readdirSync(require('path').join(ctx.sp.dir, 'app', 'data', 'audio-small')).length, 'copies left');
+    } },
+  { doc: 'the show player moves on to "B" live   (phones only hear it from the live position at first)',
+    re: new RegExp(`^the show player moves on to ${q} live$`, 'i'),
+    fn: async (ctx, name) => { ctx.live.song = name; ctx.live.at = Date.now(); setTimeout(() => { ctx.live.reported = name; ctx.player.play(name).catch(() => {}); }, 1000); } },
+  { doc: 'the live position stops coming   (the connection to the show player is lost)',
+    re: /^the live position stops coming$/i,
+    fn: async (ctx) => { ctx.live.song = null; } },
+  { doc: 'phone 1 asks what\'s playing between N and M times in 12 seconds',
+    re: /^phone (\w+) asks what's playing between (\d+) and (\d+) times in 12 seconds$/i,
+    fn: async (ctx, phone, lo, hi) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      let n = 0; const count = (r) => { if (r.url().includes('/api/now-playing-audio')) n++; };
+      p.on('request', count); await p.waitForTimeout(12000); p.off('request', count);
+      assert(n >= Number(lo) && n <= Number(hi), `it asked ${n} times`);
+    } },
+  { doc: 'phone 1 gets the song list again at most N time(s) in 10 seconds   (the rest of the answers are short)',
+    re: /^phone (\w+) gets the song list again at most (\d+) times? in 10 seconds$/i,
+    fn: async (ctx, phone, max) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const got = []; const see = (r) => { if (r.url().includes('/api/state')) got.push(r.text().catch(() => '')); };
+      p.on('response', see); await p.waitForTimeout(10000); p.off('response', see);
+      const all = (await Promise.all(got)).filter(Boolean).map(t => JSON.parse(t));
+      assert(all.length >= 3, `only ${all.length} answers`);
+      const full = all.filter(d => d.sequences).length;
+      assert(full <= Number(max), `${full} of ${all.length} answers had the song list`);
+    } },
+  { doc: 'phone 1 is hearing "B" within N seconds   (its sound, not just the title)',
+    re: new RegExp(`^phone (\\w+) is hearing ${q} within (\\d+) seconds$`, 'i'),
+    fn: async (ctx, phone, name, sec) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await eventually(async () => {
+        const got = await p.evaluate(() => ({ title: document.getElementById('of-listen-title').textContent, pos: window.__spListenPos ? window.__spListenPos() : null }));
+        assert(got.title === name && got.pos, JSON.stringify(got));
+      }, { timeout: Number(sec) * 1000 });
     } },
   { doc: 'on the night 364 night(s) ago, N phones listened from "19:00" to "19:30"   (already over)',
     re: new RegExp(`^on the night (\\d+) nights? ago, (\\d+) phones listened from ${q} to ${q}$`, 'i'),
@@ -622,6 +959,12 @@ const STEPS = [
       ctx.sp.db.prepare('UPDATE config SET app_listing_town = ?, show_country_coords = ?, location_code = ? WHERE id = 1')
         .run(town, `${lat},${lng}`, code);
     } },
+  { doc: 'the Show Display and the Virtual Show have link keys "A" and "B"', re: new RegExp(`^the Show Display and the Virtual Show have link keys ${q} and ${q}$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const row = ctx.sp.db.prepare('SELECT display_settings, virtual_settings FROM config WHERE id = 1').get() || {};
+      const d = JSON.parse(row.display_settings || '{}'), v = JSON.parse(row.virtual_settings || '{}');
+      ctx.sp.db.prepare('UPDATE config SET display_settings = ?, virtual_settings = ? WHERE id = 1').run(JSON.stringify({ ...d, key: a }), JSON.stringify({ ...v, key: b }));
+    } },
   { doc: 'the support report is made   (Settings → Debug → See what will be sent)',
     re: /^the support report is made$/i,
     fn: async (ctx) => {
@@ -645,6 +988,9 @@ const STEPS = [
   { doc: 'the show player switches to Voting | Jukebox | Race | Listen only | Off | On',
     re: /^the show player switches (?:to |viewer control )?(voting|jukebox|race|listen only|off|on)(?: mode)?$/i,
     fn: async (ctx, m) => { await ctx.player.setMode(mode(m)); } },
+  { doc: 'the show player gets Voting | Jukebox | Race ready without turning viewer control on   (Set Viewer Mode, "Keep it off")',
+    re: /^the show player gets (voting|jukebox|race) ready without turning viewer control on$/i,
+    fn: async (ctx, m) => { const r = await ctx.player.call('POST', '/viewer-mode', { mode: mode(m), keepOff: true }); assert(r && r.ok, JSON.stringify(r)); } },
   { doc: 'the show player plays "A"',
     re: new RegExp(`^the show player (?:plays|starts) ${q}$`, 'i'),
     fn: async (ctx, name) => { await ctx.player.play(name); } },
@@ -838,6 +1184,20 @@ const STEPS = [
   { doc: 'the show player is the FPP plugin version "0.14.18"   (its heartbeat)',
     re: new RegExp(`^the show player is the FPP plugin version ${q}$`, 'i'),
     fn: async (ctx, v) => { ctx.last.heartbeat = await ctx.player.heartbeat({ pluginVersion: v }); } },
+  { doc: 'FPP checks in through a proxy and says it is at "10.9.9.9"   (a show player answers at 10.9.9.9 only; "through a proxy": not from its own address)',
+    re: new RegExp(`^FPP checks in through a proxy and says it is at ${q}$`, 'i'),
+    fn: async (ctx, ip) => {
+      ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      await ctx.player.heartbeat({ pluginVersion: '0.14.50', ...(ip.includes(',') ? { lanAddresses: ip.split(', ') } : { lanAddress: ip }) });
+    } },
+  { doc: 'ShowPilot reaches the show player at "10.9.9.9" | doesn\'t know where the show player is',
+    re: new RegExp(`^ShowPilot (?:reaches the show player at ${q}|doesn't know where the show player is)$`, 'i'),
+    fn: async (ctx, ip) => {
+      const at = () => ctx.sp.db.prepare('SELECT plugin_fpp_host AS h FROM config').get().h || '';
+      if (ip) return eventually(async () => assert(at() === ip, `it has "${at()}"`));
+      await new Promise(r => setTimeout(r, 1500));
+      assert(at() === '', `it has "${at()}"`);
+    } },
   { doc: 'the show player is version "player-0.13.6" and says "0.13.7" is the newest   (a non-FPP show player\'s heartbeat)',
     re: new RegExp(`^the show player is version ${q} and says ${q} is the newest$`, 'i'),
     fn: async (ctx, v, latest) => { ctx.last.heartbeat = await ctx.player.heartbeat({ pluginVersion: v, latestVersion: latest }); } },
@@ -1070,6 +1430,33 @@ const STEPS = [
     fn: async (ctx, label, kind, target, wait) => {
       const action = { effect: 'effect', 'command preset': 'preset', script: 'script' }[kind.toLowerCase()];
       await adminOk(ctx, 'POST', '/show-buttons', { label, action, target, cooldownSeconds: wait === undefined ? 30 : Number(wait) });
+    } },
+  { doc: 'the admin drags the "Snow" button above "Fog" [by touch]   (Settings → Show Buttons, by its dots; beta.18)', re: new RegExp(`^the admin drags the ${q} button above ${q}( by touch)?$`, 'i'),
+    fn: async (ctx, from, to, touch) => {
+      const p = await openAdmin(ctx, 'settings');
+      await p.evaluate(() => window.switchTab('show-buttons'));
+      const row = (n) => p.locator('#sbList .sb-row', { hasText: n });
+      await row(to).waitFor({ timeout: 8000 });
+      const a = await row(from).locator('.sp-grip').boundingBox(), b = await row(to).boundingBox();
+      const x = a.x + a.width / 2, y = a.y + a.height / 2, ey = b.y + 4;
+      if (touch) {
+        const c = await p.context().newCDPSession(p), send = (type, py) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: py }] });
+        await send('touchStart', y); for (let i = 1; i <= 10; i++) await send('touchMove', y + (ey - y) * i / 10); await send('touchEnd');
+      } else { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, ey, { steps: 10 }); await p.mouse.up(); }
+      await p.waitForTimeout(400);
+    } },
+  { doc: 'the admin moves the "Fog" button down with the keyboard   (Alt+↓ on its Edit button)', re: new RegExp(`^the admin moves the ${q} button (up|down) with the keyboard$`, 'i'),
+    fn: async (ctx, n, dir) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sbList .sb-row', { hasText: n }).locator('button', { hasText: 'Edit' }).focus();
+      await p.keyboard.press(dir.toLowerCase() === 'up' ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
+      await p.waitForTimeout(400);
+    } },
+  { doc: 'the show buttons are in the order "A", "B" and "C" with no up or down buttons', re: new RegExp(`^the show buttons are in the order ${LIST} with no up or down buttons$`, 'i'),
+    fn: async (ctx, list) => {
+      await eventually(async () => { const rows = ctx.sp.db.prepare('SELECT label FROM show_buttons ORDER BY sort_order, id').all().map((r) => r.label); assert(rows.join() === names(list).join(), 'order: ' + rows.join(', ')); });
+      const p = pageOf(ctx, 'admin');
+      assert(await p.locator('#sbList button', { hasText: /^[↑↓]$/ }).count() === 0, 'there are still arrow buttons');
     } },
   { doc: 'show buttons are on [any time]   (Settings → Show Buttons)',
     re: /^show buttons are on( any time)?$/i,
@@ -1411,6 +1798,103 @@ const STEPS = [
       });
       files['/api/files/Sequences'] = JSON.stringify({ files: all.map((n) => ({ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 })) });
     } },
+  { doc: 'the show player has a layout with a big garage matrix and a sequence for "A"   (160×160 lights, more than is sent per picture)',
+    re: new RegExp(`^the show player has a layout with a big garage matrix and a sequence for ${q}$`, 'i'),
+    fn: async (ctx, n) => {
+      const F = require('./virtualfixture'), map = F.buildMap({ garage: true }), files = ctx.sp.playerFiles;
+      files['/api/configfile/virtualdisplaymap'] = map.text;
+      files[`/api/file/Sequences/${n}.fseq`] = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: 2, paint: F.flash });
+      files[`/api/file/Music/${n}.wav`] = F.buildWav(30);
+      ctx.sp.db.prepare('UPDATE sequences SET media_name = ?, duration_seconds = 30 WHERE name = ?').run(n + '.wav', n);
+      files['/api/files/Sequences'] = JSON.stringify({ files: [{ name: n + '.fseq', sizeBytes: files[`/api/file/Sequences/${n}.fseq`].length, playtimeSeconds: 30 }] });
+      ctx.layoutNodes = 2732 + 54 * 54;   // the matrix sends one color per 3×3 block
+    } },
+  { doc: 'the show player gets a new version of "A" | a new layout   (FPP Connect uploaded again)', re: new RegExp(`^the show player gets (a new version of ${q}|a new layout)$`, 'i'),
+    fn: async (ctx, what, n) => {
+      const files = ctx.sp.playerFiles;
+      if (n) {
+        const k = `/api/file/Sequences/${n}.fseq`, b = Buffer.concat([files[k], Buffer.alloc(64)]);
+        files[k] = b;
+        const list = JSON.parse(files['/api/files/Sequences']); list.files.find((f) => f.name === n + '.fseq').sizeBytes = b.length; files['/api/files/Sequences'] = JSON.stringify(list);
+      } else files['/api/configfile/virtualdisplaymap'] = files['/api/configfile/virtualdisplaymap'] + '# changed\n';
+    } },
+  { doc: 'the Virtual Show page says "A" is out of date because it changed | the layout changed', re: new RegExp(`^the Virtual Show page says (?:${q} is out of date because it changed|(the layout changed))$`, 'i'),
+    fn: async (ctx, n, lay) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/virtual');
+      if (lay) return assert(d.layoutNews && d.layoutNews.at, 'no news of a new layout');
+      const q = d.songs.find((x) => x.title === n);
+      assert(q && q.state === 'old' && q.why === 'changed', JSON.stringify(q));
+    }, { timeout: 15000 }) },
+  { doc: 'adding "A" to the virtual show waits until the layout is got again', re: new RegExp(`^adding ${q} to the virtual show waits until the layout is got again$`, 'i'),
+    fn: async (ctx, n) => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.find((x) => x.title === n);
+      const r = await http(ctx, 'POST', '/api/admin/virtual/songs/' + q.id, { cookie: ctx.sp.adminCookie });
+      assert(r.status === 400 && /Get the layout again first/.test(JSON.stringify(r.body)), `HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    } },
+  { doc: 'the admin menu has | has no dot on Virtual Show', re: /^the admin menu has (no )?a dot on Virtual Show$|^the admin menu has (no) dot on Virtual Show$/i,
+    fn: async (ctx, no1, no2) => {
+      const no = !!(no1 || no2), p = await openAdmin(ctx, 'dashboard');
+      await eventually(async () => { const on = await p.locator('.spn-item[data-tab="virtual"][data-dot], .tab-btn[data-tab="virtual"][data-dot]').count(); assert(no ? on === 0 : on > 0, no ? 'there is a dot' : 'no dot'); }, { timeout: 12000 });
+    } },
+  { doc: 'the admin gets the virtual show\'s layout again', re: /^the admin gets the virtual show's layout again$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'POST', '/virtual/layout'); } },
+  { doc: 'the admin updates the virtual show\'s out-of-date songs   (and waits for them)', re: /^the admin updates the virtual show's out-of-date songs$/i,
+    fn: async (ctx) => {
+      await adminOk(ctx, 'POST', '/virtual/songs?old=1');
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); const o = d.songs.filter((q) => q.state === 'old' || q.state === 'waiting' || q.state === 'working'); assert(!o.length, 'still: ' + o.map((q) => q.title + ' ' + q.state)); }, { timeout: 60000 });
+    } },
+  { doc: 'the admin uploads "A.fseq" to the virtual show in pieces, picking up after a stop   (the full file from xLights; the show player doesn\'t have it)', re: new RegExp(`^the admin uploads ${q} to the virtual show in pieces, picking up after a stop$`, 'i'),
+    fn: async (ctx, name) => {
+      const F = require('./virtualfixture'), map = F.buildMap();
+      const b = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: 2, paint: F.flash });
+      delete ctx.sp.playerFiles['/api/file/Sequences/' + name];
+      const start = async () => adminOk(ctx, 'POST', '/virtual/upload', { name, size: b.length });
+      const put = async (id, at, part) => { const r = await fetch(`${ctx.sp.base}/api/admin/virtual/upload/${id}?at=${at}`, { method: 'PUT', headers: { cookie: ctx.sp.adminCookie, 'content-type': 'application/octet-stream' }, body: part }); return { status: r.status, body: await r.json() }; };
+      const s1 = await start(); assert(s1.at === 0, JSON.stringify(s1));
+      const third = Math.floor(b.length / 3);
+      assert((await put(s1.id, 0, b.subarray(0, third))).body.at === third, 'the first piece');
+      const wrong = await put(s1.id, 0, b.subarray(0, 10)); assert(wrong.status === 409 && wrong.body.at === third, 'a piece out of step: ' + JSON.stringify(wrong));
+      const s2 = await start(); assert(s2.id === s1.id && s2.at === third, 'it did not pick up where it stopped: ' + JSON.stringify(s2));
+      assert((await put(s2.id, third, b.subarray(third))).body.at === b.length, 'the rest');
+      await adminOk(ctx, 'POST', `/virtual/upload/${s2.id}/done`);
+      ctx.uploadedSize = b.length;
+    } },
+  { doc: 'the virtual show has "A" ready, uploaded', re: new RegExp(`^the virtual show has ${q} ready, uploaded$`, 'i'),
+    fn: async (ctx, n) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), q = d.songs.find((x) => x.title === n);
+      assert(q && q.state === 'ready' && q.uploaded && !q.missing.length, JSON.stringify(q));
+    }, { timeout: 30000 }) },
+  { doc: 'uploading "X.fseq" to the virtual show says "text"', re: new RegExp(`^uploading ${q} to the virtual show says ${q}$`, 'i'),
+    fn: async (ctx, name, text) => {
+      const r = await http(ctx, 'POST', '/api/admin/virtual/upload', { cookie: ctx.sp.adminCookie, body: { name, size: 1000 } });
+      assert(r.status === 400 && JSON.stringify(r.body).includes(text), `HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    } },
+  { doc: 'the admin drops "A.fseq" on the Virtual Show page   (Choose files…, in the browser)', re: new RegExp(`^the admin drops ${q} on the Virtual Show page$`, 'i'),
+    fn: async (ctx, name) => {
+      const F = require('./virtualfixture'), map = F.buildMap();
+      const b = F.buildFseq({ channels: map.channels, frames: 1200, stepMs: 25, comp: 0, paint: F.flash });   // uncompressed: over 8 MB, so more than one piece
+      delete ctx.sp.playerFiles['/api/file/Sequences/' + name];
+      const p = await openAdmin(ctx, 'virtual show');
+      await p.waitForSelector('#vsRoot input[type=file][accept=".fseq"]', { state: 'attached', timeout: 10000 });
+      await p.setInputFiles('#vsRoot input[type=file][accept=".fseq"]', { name, mimeType: 'application/octet-stream', buffer: b });
+      // Each file has a row that follows it to the end (beta.22): uploading, adding, ready.
+      await eventually(async () => { const t = await p.innerText('#vsUps'); assert(new RegExp(name.replace('.', '\\.') + '[\\s\\S]*Ready ✓').test(t), 'its row says: ' + t); }, { timeout: 40000 });
+      assert(/1 of 1 done/.test(await p.innerText('#vsUpsHead')), 'the heading: ' + await p.innerText('#vsUpsHead'));
+    } },
+  { doc: 'the virtual show draws "Garage Matrix" lighter, 3×3, with all its lights', re: new RegExp(`^the virtual show draws ${q} lighter, (\\d)×\\d, with all its lights$`, 'i'),
+    fn: async (ctx, name, b) => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), m = d.layout.models.find((x) => x.name === name);
+      assert(m && !m.big && m.thin === Number(b) && m.count === 25600, JSON.stringify(m));
+    } },
+  { doc: 'every light of the virtual show lights up, the big matrix\'s too   (with the flashes)', re: /^every light of the virtual show lights up, the big matrix's too$/i,
+    fn: async (ctx) => {
+      const p = ctx.pages.get('virtual show');
+      const n = await p.evaluate(() => window.__virtual().count);
+      assert(n === 2732 + 25600, 'lights drawn: ' + n);
+      let best = 0;
+      for (let i = 0; i < 120 && best < 0.97; i++) { best = Math.max(best, await p.evaluate(() => window.__virtual().litShare)); await p.waitForTimeout(40); }
+      assert(best >= 0.97, `only ${Math.round(best * 100)}% of the lights lit up together`);
+    } },
   { doc: 'the show player has "A" in full, and only pieces of "B" and "C" are on the show\'s other FPPs', re: new RegExp(`^the show player has ${q} in full, and only pieces of ${q} and ${q} are on the show's other FPPs$`, 'i'),
     fn: async (ctx, whole, split, part) => {
       const F = require('./virtualfixture'), files = ctx.sp.playerFiles, map = F.buildMap(), N = map.channels, t = { frames: 240, stepMs: 25 };
@@ -1432,6 +1916,59 @@ const STEPS = [
       files['/api/files/Sequences'] = JSON.stringify({ files: [whole, split, part].map((n) => ({ name: n + '.fseq', sizeBytes: files[at(n)].length, playtimeSeconds: 6 })) });
       ctx.otherFpps = fpps;
     } },
+  { doc: 'those other FPPs can only be reached through the show player   (their own addresses go nowhere)', re: /^those other FPPs can only be reached through the show player$/i,
+    fn: async (ctx) => {
+      const files = ctx.sp.playerFiles, j = JSON.parse(files['/api/fppd/multiSyncSystems']); let i = 0;
+      for (const x of j.systems) { if (x.local) continue; x.address = '10.2.0.' + (++i); for (const [k, v] of Object.entries(ctx.otherFpps[i - 1].files)) files[`/proxy/${x.address}${k}`] = v; }
+      files['/api/fppd/multiSyncSystems'] = JSON.stringify(j);
+    } },
+  { doc: 'ShowPilot can\'t reach the show player at "10.1.1.1", so the show player connects to it   (a rented server; uses the plugin\'s own showpilot_carry.js, a copy of which is plugin-carry.js)',
+    re: new RegExp(`^ShowPilot can't reach the show player at ${q}, so the show player connects to it$`, 'i'),
+    fn: async (ctx, ip) => {
+      const WebSocket = require('ws'), hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: ip.split(', '), features: ['files'] });
+      await eventually(async () => assert((await hb()).link === true, 'it never asked the show player to connect'));
+      const token = ctx.sp.showToken;
+      ctx.carrier = require('./plugin-carry').createCarrier({ WebSocket, base: ctx.sp.playerUrl, target: () => ({ url: ctx.sp.base, token }), busy: () => false, log() {} });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.away && d.player, `away ${d.away}, player ${d.player}, why ${d.playerWhy}`); });
+      ctx.live = new WebSocket(ctx.sp.base.replace('http', 'ws') + '/api/plugin/link', { headers: { authorization: 'Bearer ' + token } });
+      await new Promise((ok, no) => { ctx.live.on('open', ok); ctx.live.on('error', no); });
+    } },
+  { doc: 'that connection drops, and comes back', re: /^that connection drops, and comes back$/i,
+    fn: async (ctx) => {
+      const was = () => (ctx.sp.log().match(/sends its files itself/g) || []).length, n = was();
+      // A second one with the same token takes its place, which ends the first.
+      const w = new (require('ws'))(ctx.sp.base.replace('http', 'ws') + '/api/plugin/files', { headers: { authorization: 'Bearer ' + ctx.sp.showToken } });
+      await new Promise((ok, no) => { w.on('open', ok); w.on('error', no); });
+      await eventually(async () => assert(!ctx.carrier.connected() || was() > n + 1, 'the first one is still there')); w.terminate();
+      await eventually(async () => assert(ctx.carrier.connected(), 'it did not come back'), { timeout: 10000 });
+    } },
+  { doc: 'ShowPilot reaches the show player at "10.9.9.9" only on its audio port, so the show player connects to it   (a firewall that lets through 8090 but not FPP\'s web server)',
+    re: new RegExp(`^ShowPilot reaches the show player at ${q} only on its audio port( by choice)?, so the show player connects to it$`, 'i'),
+    fn: async (ctx, ip, choice) => {
+      ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      if (choice) { ctx.sp.playerFiles['/api/system/status'] = JSON.stringify({ fppd: 'running', mode_name: 'player' }); await adminOk(ctx, 'PUT', '/config', { fpp_web_off: 1 }); }
+      else delete ctx.sp.playerFiles['/api/system/status'];
+      const hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: [ip], features: ['files'] });
+      await eventually(async () => assert((await hb()).link === true, 'it never asked the show player to connect'));
+      if (!choice) assert(/on its audio port, but not FPP's web server/.test(ctx.sp.log()), 'the server log does not say why');
+      // Only the plugin's connection from here on: nothing at the address serves the files.
+      const files = { ...ctx.sp.playerFiles }, token = ctx.sp.showToken;
+      for (const k of Object.keys(ctx.sp.playerFiles)) if (k !== '/health') delete ctx.sp.playerFiles[k];
+      const srv = require('http').createServer((q, r) => { const f = files[q.url.split('?')[0]]; if (f == null) { r.statusCode = 404; return r.end(); } r.end(f); });
+      await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+      srv.unref();
+      ctx.carrier = require('./plugin-carry').createCarrier({ WebSocket: require('ws'), base: `http://127.0.0.1:${srv.address().port}`, target: () => ({ url: ctx.sp.base, token }), busy: () => false, log() {} });
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.away && d.player, `away ${d.away}, player ${d.player}, why ${d.playerWhy}`); });
+    } },
+  { doc: 'a show player that ShowPilot reaches at "10.9.9.9" isn\'t asked to connect, and can\'t', re: new RegExp(`^a show player that ShowPilot reaches at ${q} isn't asked to connect, and can't$`, 'i'),
+    fn: async (ctx, ip) => {
+      ctx.sp.playerFiles['/health'] = JSON.stringify({ ok: true, wsClients: 0 });
+      ctx.sp.playerFiles['/api/system/status'] = JSON.stringify({ fppd: 'running', mode_name: 'player' });
+      const hb = () => ctx.player.heartbeat({ pluginVersion: '0.14.51', lanAddresses: [ip], features: ['files'] });
+      for (let i = 0; i < 4; i++) { assert((await hb()).link === false, 'it was asked to connect'); await new Promise((r) => setTimeout(r, 400)); }
+      const code = (path, auth) => new Promise((ok) => { const w = new (require('ws'))(ctx.sp.base.replace('http', 'ws') + path, { headers: { authorization: 'Bearer ' + auth } }); w.on('open', () => { w.terminate(); ok(101); }); w.on('unexpected-response', (q, r) => ok(r.statusCode)); w.on('error', () => {}); });
+      for (const p of ['/api/plugin/files', '/api/plugin/link']) { assert(await code(p, ctx.sp.showToken) === 403, p + ' let it in'); assert(await code(p, 'wrong') === 401, p + ' took a wrong token'); }
+    } },
   { doc: 'the virtual show has the same lights for "A" as for "B"', re: new RegExp(`^the virtual show has the same lights for ${q} as for ${q}$`, 'i'),
     fn: async (ctx, a, b) => {
       const { songs } = await adminOk(ctx, 'GET', '/virtual');
@@ -1449,7 +1986,7 @@ const STEPS = [
     re: new RegExp(`^the virtual show has the layout and the songs? ${LIST}$`, 'i'),
     fn: async (ctx, list) => {
       let d = await adminOk(ctx, 'POST', '/virtual/layout');
-      assert(d.layout && d.layout.nodes === 2732, `pixels in the layout: ${d.layout && d.layout.nodes}`);
+      assert(d.layout && d.layout.nodes === (ctx.layoutNodes || 2732), `pixels in the layout: ${d.layout && d.layout.nodes}`);
       for (const n of names(list)) await adminOk(ctx, 'POST', '/virtual/songs/' + d.songs.find((x) => x.title === n).id);
       await eventually(async () => {
         d = await adminOk(ctx, 'GET', '/virtual');
@@ -1478,29 +2015,64 @@ const STEPS = [
   { doc: 'the admin unticks "A" and "B" from the virtual show\'s props   (each counts right away, and the list and the page stay where they are)', re: new RegExp(`^the admin unticks ${LIST} from the virtual show's props$`, 'i'),
     fn: async (ctx, list) => {
       const p = await openAdmin(ctx, 'virtual show'), all = names(list);
-      await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.click('#vsProps summary');
+      await p.waitForSelector('#vsProps', { timeout: 10000 });
       const at = () => p.evaluate(() => { const e = document.querySelector('.vs-props'); return { list: e.scrollTop, page: document.scrollingElement.scrollTop, same: !!e.sameOne }; });
       await p.evaluate(() => { document.scrollingElement.scrollTop = 120; const e = document.querySelector('.vs-props'); e.scrollTop = 60; e.sameOne = true; });
       const from = await at(); assert(from.list > 0 && from.page > 0, 'nothing to scroll: ' + JSON.stringify(from));
       const stays = async (when) => { const now = await at(); assert(JSON.stringify(now) === JSON.stringify(from), `${when}: ${JSON.stringify(from)} became ${JSON.stringify(now)}`); };
       // Clicked in the page, so that the browser itself doesn't scroll the list.
-      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.textContent.startsWith(name + ' (')).querySelector('input').click(), n);
+      const click = (n) => p.evaluate((name) => [...document.querySelectorAll('.vs-props label')].find((l) => l.querySelector('.vs-pn span').textContent === name).querySelector('input').click(), n);
       const saved = (want) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(d.settings.hidden.sort().join() === want.slice().sort().join(), 'left out: ' + d.settings.hidden); }, { timeout: 5000 });
       await click(all[0]); await stays('after a tick'); await saved(all.slice(0, 1)); await p.waitForTimeout(400); await stays('after saving');
       for (const n of all.slice(1)) await click(n);
       await saved(all); await p.waitForTimeout(6500); await stays('after a refresh');
-      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.textContent.replace(/ \(\d+\)$/, '')));
+      const off = await p.evaluate(() => [...document.querySelectorAll('.vs-props label')].filter((l) => !l.querySelector('input').checked).map((l) => l.querySelector('.vs-pn span').textContent));
       assert(off.sort().join() === all.slice().sort().join(), 'unticked: ' + off);
+    } },
+  { doc: 'the admin finds "Candy" in the virtual show\'s props and hides all listed   (search, then Hide all N listed)', re: new RegExp(`^the admin finds ${q} in the virtual show's props and hides all listed$`, 'i'),
+    fn: async (ctx, text) => {
+      const p = await openAdmin(ctx, 'virtual show');
+      await p.waitForSelector('#vsProps', { timeout: 10000 });
+      const chips = await p.locator('#vsProps .vs-chips').innerText();
+      assert(!/null|undefined/.test(chips), 'the filters say: ' + chips);
+      await p.fill('#vsProps input[type=search]', text);
+      await p.locator('#vsProps button', { hasText: /^Hide all \d+ listed$/ }).click();
+    } },
+  { doc: 'the virtual show leaves out every prop with "Candy" in its name', re: new RegExp(`^the virtual show leaves out every prop with ${q} in its name$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const d = await adminOk(ctx, 'GET', '/virtual'), want = d.layout.models.filter((m) => !m.big && m.name.includes(text)).map((m) => m.name).sort();
+      assert(want.length > 1 && want.every((n) => d.settings.hidden.includes(n)), 'left out: ' + d.settings.hidden);
+    }, { timeout: 5000 }) },
+  { doc: 'the Virtual Show page lists only "A" under Out of date   (its song filter)', re: new RegExp(`^the Virtual Show page lists only ${q} under Out of date$`, 'i'),
+    fn: async (ctx, n) => {
+      const p = await openAdmin(ctx, 'virtual show');
+      await p.locator('#vsRoot .vs-chip', { hasText: /^Out of date \d+$/ }).click();
+      await eventually(async () => { const t = await p.$$eval('#vsRoot .vs-song .vs-title', (e) => e.map((x) => x.textContent)); assert(t.join() === n, 'listed: ' + t.join(', ')); });
+      assert(await p.locator('#vsRoot .vs-song .vs-note-warn').first().textContent().then((t) => /changed since it was added/.test(t)), 'it does not say why');
+    } },
+  { doc: 'the admin presses + on the virtual show\'s Glow three times, and the page stays where it is   (a slider\'s number box)', re: /^the admin presses \+ on the virtual show's Glow three times, and the page stays where it is$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'virtual show');
+      const plus = p.locator('#vsRoot button[aria-label="More Glow"]');
+      await plus.scrollIntoViewIfNeeded();
+      const y0 = await p.evaluate(() => document.scrollingElement.scrollTop);
+      assert(y0 > 100, 'the page did not scroll down to it: ' + y0);
+      for (let i = 0; i < 3; i++) { await plus.click(); await p.waitForTimeout(900); }   // each one saves, and the page is drawn again
+      await p.waitForTimeout(1500);
+      const y1 = await p.evaluate(() => document.scrollingElement.scrollTop);
+      assert(Math.abs(y1 - y0) < 5, `the page moved from ${y0} to ${y1}`);
+      await eventually(async () => { const d = await adminOk(ctx, 'GET', '/virtual'); assert(Math.abs(d.settings.glow - 1.03) < 0.001, 'glow: ' + d.settings.glow); });
     } },
   { doc: 'the virtual show\'s preview stays in sight all the way down the page', re: /^the virtual show's preview stays in sight all the way down the page$/i,
     fn: async (ctx) => {
       const p = ctx.pages.get('admin') || await openAdmin(ctx, 'virtual show');
-      for (const [width, height] of [[1400, 900], [390, 844]]) {
+      for (const [width, height] of [[1400, 900], [2000, 1100], [1280, 720], [390, 844]]) {
         await p.setViewportSize({ width, height }); await p.waitForTimeout(600);
         // The whole way, short of the end of the page itself.
         for (const part of [0.3, 0.6, 0.9]) {
-          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { y: e.scrollTop, top: b.top, bottom: b.bottom, h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
-          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front, `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
+          const r = await p.evaluate(async (q) => { const e = document.scrollingElement; e.scrollTop = (e.scrollHeight - innerHeight) * q; await new Promise((ok) => setTimeout(ok, 150)); const b = document.querySelector('#vsRoot iframe').getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); const c = document.querySelector('#vsRoot .vs-stage .card').getBoundingClientRect(); return { y: e.scrollTop, top: b.top, bottom: b.bottom, card: Math.round(c.bottom), h: innerHeight, front: !!hit && hit.tagName === 'IFRAME' }; }, part);
+          // Beside the panels, the whole preview card stays on the screen too (beta.18).
+          assert(r.y > 50 && r.top >= 0 && r.bottom <= r.h && r.front && (width <= 1000 || r.card <= r.h), `at ${width}×${height}, ${part * 100}% down: ${JSON.stringify(r)}`);
         }
       }
       await p.setViewportSize({ width: 1400, height: 900 });
@@ -1701,6 +2273,36 @@ const STEPS = [
       const start = hm(Date.now() - 3600000), end = hm(Date.now() + Number(n) * 3600000 + 60000);
       await adminOk(ctx, 'PUT', '/display', { week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ on: true, start, end })), dates: [] });
     } },
+  { doc: 'the show display has a show every night starting in under a minute   (the next whole minute; waits if that\'s under 20 seconds away)',
+    re: /^the show display has a show every night starting in under a minute$/i,
+    fn: async (ctx) => {
+      while (new Date().getSeconds() > 40) await new Promise(r => setTimeout(r, 1000));
+      const d = new Date(Date.now() + 60000);
+      const start = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      const e = new Date(Date.now() + 3 * 3600000);
+      const end = String(e.getHours()).padStart(2, '0') + ':' + String(e.getMinutes()).padStart(2, '0');
+      await adminOk(ctx, 'PUT', '/display', { offAction: 'countdown', week: [0, 1, 2, 3, 4, 5, 6].map(() => ({ on: true, start, end })), dates: [] });
+    } },
+  { doc: 'the countdown says "N seconds", not "0:N"',
+    re: /^the countdown says "N seconds", not "0:N"$/i,
+    fn: async (ctx) => eventually(async () => {
+      const t = await pageOf(ctx, 'screen').evaluate(() => { const c = document.querySelector('[data-countdown]'); return c ? c.textContent : null; });
+      assert(/^\d{1,2} seconds?$/.test(t || ''), `the countdown says ${JSON.stringify(t)}`);
+    }, { timeout: 15000 }) },
+  { doc: 'the show display counts the show as on "While songs play" | "During show times" | "Always on" | "Always off"   (saved)',
+    re: new RegExp(`^the show display counts the show as on ${q}$`, 'i'),
+    fn: async (ctx, w) => { const v = { 'while songs play': 'playing', 'during show times': 'times', 'always on': 'on', 'always off': 'off' }[w.toLowerCase()]; assert(v, 'no such choice'); await adminOk(ctx, 'PUT', '/display', { onWhen: v }); } },
+  { doc: 'the show player sets the show display mode to "Always off"   (the FPP command)',
+    re: new RegExp(`^the show player sets the show display mode to ${q}$`, 'i'),
+    fn: async (ctx, w) => { const r = await ctx.player.call('POST', '/display-state', { onWhen: w }); assert(r && r.ok, JSON.stringify(r)); } },
+  { doc: 'the show player turns the show display off | on   (the FPP command)',
+    re: /^the show player turns the show display (off|on)$/i,
+    fn: async (ctx, w) => {
+      const r = await ctx.player.call('POST', '/display-state', { enabled: w.toLowerCase() });
+      assert(r && r.ok && r.enabled === (w.toLowerCase() === 'on' ? 1 : 0), JSON.stringify(r));
+      const g = await ctx.player.call('GET', '/display-state');
+      assert(g.enabled === r.enabled, JSON.stringify(g));
+    } },
   { doc: 'the show display has a show only tomorrow, from "17:30" to "22:00"   (Show times: every other day off; the test server\'s time zone)',
     re: new RegExp(`^the show display has a show only tomorrow, from ${q} to ${q}$`, 'i'),
     fn: async (ctx, start, end) => {
@@ -1762,6 +2364,7 @@ const STEPS = [
     re: new RegExp(`^the admin drags the ${q} (?:part|panel) (above|below) ${q} in (Sections|Panels)$`, 'i'),
     fn: async (ctx, a, where, b, card) => {
       const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdPanels');
       const row = (t) => p.locator((/panels/i.test(card) ? '#sdPanels' : '#sdSections') + ' .sd-panel', { has: p.locator('b', { hasText: new RegExp('^' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }) }).first();
       await row(b).scrollIntoViewIfNeeded(); await row(a).scrollIntoViewIfNeeded();
       const g = await row(a).locator('.sd-grip').boundingBox();
@@ -1900,9 +2503,12 @@ const STEPS = [
       assert(r, 'no layout on the screen');
       assert(!r.scripts && !r.on && !r.hacked, `left in: ${JSON.stringify(r)}`);
     } },
-  { doc: 'the show player switches the show display to "Layout name"   (the FPP command; "Built-in panels" for the panels)',
-    re: new RegExp(`^the show player switches the show display to ${q}$`, 'i'),
-    fn: async (ctx, name) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', { name }); } },
+  { doc: 'the show player switches the show display to "Layout name" (on the "Garage" screen | on all screens)   (the FPP command; "Built-in panels" for the panels)',
+    re: new RegExp(`^the show player switches the show display to ${q}(?: on (?:the ${q} screen|(all screens)))?$`, 'i'),
+    fn: async (ctx, name, screen, all) => { ctx.lastResponse = await ctx.player.call('POST', '/display-layout', Object.assign({ name }, screen ? { screen } : all ? { screen: 'All screens' } : {})); } },
+  { doc: 'the show player\'s list of show display screens is "Main screen", "Garage", …',
+    re: new RegExp(`^the show player's list of show display screens is ${LIST}$`, 'i'),
+    fn: async (ctx, list) => { const r = await ctx.player.call('GET', '/display-screens'); assert(JSON.stringify(r.screens) === JSON.stringify(names(list)), `the list is ${JSON.stringify(r.screens)}`); } },
   // More screens (v0.33.290-beta.35+)
   { doc: 'the show display has a screen "Garage" showing "Built-in panels" | "Layout name" | the main screen\'s layout',
     re: new RegExp(`^the show display has a screen ${q} showing (?:${q}|the main screen's layout)$`, 'i'),
@@ -1921,9 +2527,10 @@ const STEPS = [
     re: new RegExp(`^the ${q} screen gets its own look on the Show Display page, turned for a portrait screen$`, 'i'),
     fn: async (ctx, name) => {
       const p = pageOf(ctx, 'admin');
-      const box = p.locator(`#sdScreens .sd-screen[data-screen="${name}"]`);
-      await box.locator(`select[aria-label="Look for ${name}"]`).selectOption('own');
-      await p.locator(`#sdScreens select[aria-label="Screen shape for ${name}"]`).selectOption('portrait');
+      await sdTab(p, '#sdScrBar');
+      await p.locator('#sdScreenPick').selectOption({ label: name });
+      await p.locator(`#sdLook select[aria-label="Look for ${name}"]`).selectOption('own');
+      await p.locator(`#sdScrBar [aria-label="Screen shape for ${name}"] [data-shape="portrait"]`).click();
       await p.waitForTimeout(1500);
     } },
   { doc: 'the "Garage" screen is portrait | landscape   (the page as that screen sees it)',
@@ -1961,6 +2568,7 @@ const STEPS = [
     fn: async (ctx, list) => {
       const port = new URL(ctx.sp.base).port;
       const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdEmbedOn');
       const on = p.locator('#sdEmbedOn');
       await on.scrollIntoViewIfNeeded();
       if (!(await on.isChecked())) await on.check();
@@ -2006,12 +2614,97 @@ const STEPS = [
         else assert(!loaded, 'the frame shows the display');
       } finally { await c.close(); }
     } },
+  // Layout helpers (beta.22, Kevin's notes)
+  { doc: 'the screen\'s fitted text fits its box, at N px or more   (data-sp-fit-text)',
+    re: /^the screen's fitted text fits its box, at (\d+) px or more$/i,
+    fn: async (ctx, min) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('.sp-custom [data-sp-fit-text]'); return e ? { px: parseFloat(e.style.fontSize), fits: e.scrollWidth <= e.clientWidth + 1, text: e.textContent } : null; });
+      assert(r, 'no fitted text on the screen');
+      assert(r.fits && r.px >= +min, `"${r.text}" is ${r.px}px and ${r.fits ? 'fits' : 'runs over'}`);
+      ctx.fitPx = r.px;
+    }, { timeout: 15000 }) },
+  { doc: 'the screen\'s fitted text got smaller   (than the last check)',
+    re: /^the screen's fitted text got smaller$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const e = document.querySelector('.sp-custom [data-sp-fit-text]'); return e ? { px: parseFloat(e.style.fontSize), fits: e.scrollWidth <= e.clientWidth + 1 } : null; });
+      assert(r && r.fits && r.px < ctx.fitPx, `it is ${r && r.px}px (was ${ctx.fitPx}px), ${r && r.fits ? 'fits' : 'runs over'}`);
+    }, { timeout: 15000 }) },
+  { doc: 'the show display\'s QR code goes to "https://…" and the address says "text"   (Show Display settings, saved)',
+    re: new RegExp(`^the show display's QR code goes to ${q} and the address says ${q}$`, 'i'),
+    fn: async (ctx, url, text) => {
+      const d = await adminOk(ctx, 'PUT', '/display', { qrUrl: url, linkText: text });
+      ctx.qrSaved = d.settings.qrUrl;
+    } },
+  { doc: 'the QR code is saved as "https://…", and the screen\'s QR code goes there   (state the display page gets)',
+    re: new RegExp(`^the QR code is saved as ${q}, and the screen's QR code goes there$`, 'i'),
+    fn: async (ctx, url) => {
+      assert(ctx.qrSaved === url, `saved as ${JSON.stringify(ctx.qrSaved)}`);
+      const st = await (await fetch(ctx.sp.base + '/api/display/state')).json();
+      assert(st.qrUrl === url, `the display's QR code goes to ${st.qrUrl}`);
+      const svg = await (await fetch(ctx.sp.base + '/api/display/qr.svg')).text();
+      assert(/^<svg/.test(svg.trim()), 'no QR picture');
+    } },
+  { doc: 'the screen loses ShowPilot | gets ShowPilot back   (the display page\'s requests fail, then work again)',
+    re: /^the screen (loses ShowPilot|gets ShowPilot back)$/i,
+    fn: async (ctx, what) => {
+      const page = pageOf(ctx, 'screen');
+      if (/loses/i.test(what)) await page.route('**/api/display/state*', (r) => r.abort('connectionrefused'));
+      else await page.unroute('**/api/display/state*');
+    } },
+  { doc: 'the screen still shows its last picture with "Reconnecting…" on top',
+    re: /^the screen still shows its last picture with "Reconnecting…" on top$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => ({ tag: !!document.querySelector('#sp-conn.on'), text: (document.querySelector('#sp-conn') || {}).textContent, msg: !!document.querySelector('.msg'), custom: !!document.querySelector('.sp-custom, .panel.on') }));
+      assert(r.tag && r.text === 'Reconnecting…' && !r.msg && r.custom, JSON.stringify(r));
+    }, { timeout: 20000 }) },
+  { doc: 'after a minute the screen says "text" with the QR code, not old numbers',
+    re: new RegExp(`^after a minute the screen says ${q} with the QR code, not old numbers$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => { const o = document.querySelector('#sp-offline.on'); return o ? { text: o.innerText, qr: !!o.querySelector('img'), w: o.getBoundingClientRect().width } : null; });
+      assert(r && r.text.replace(/’/g, "'").includes(text.replace(/’/g, "'")) && r.qr && r.w > 100, JSON.stringify(r));
+    }, { timeout: 90000 }) },
+  { doc: 'the screen is back to normal',
+    re: /^the screen is back to normal$/i,
+    fn: async (ctx) => eventually(async () => {
+      const r = await pageOf(ctx, 'screen').evaluate(() => ({ tag: !!document.querySelector('#sp-conn.on'), off: !!document.querySelector('#sp-offline.on') }));
+      assert(!r.tag && !r.off, JSON.stringify(r));
+    }, { timeout: 20000 }) },
+  { doc: 'the admin turns on status messages for the framing page   (Show Display → Show it inside another page)',
+    re: /^the admin turns on status messages for the framing page$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdEmbedStatus');
+      const on = p.locator('#sdEmbedStatus');
+      await on.scrollIntoViewIfNeeded();
+      if (!(await on.isChecked())) await on.check();
+      await p.waitForTimeout(1500);
+      const d = await adminOk(ctx, 'GET', '/display');
+      assert(d.settings.embedStatus, 'not saved');
+    } },
+  { doc: 'a page on localhost frames the display and hears "initialized", "connected" (and nothing with a key)   (postMessage status)',
+    re: new RegExp(`^a page on localhost frames the display and hears ${q}, ${q}(?: and nothing with a key)?$`, 'i'),
+    fn: async (ctx, a, b) => {
+      const port = new URL(ctx.sp.base).port;
+      const c = await (await ctx.browser()).newContext();
+      try {
+        const page = await c.newPage();
+        await page.goto('http://localhost:' + port + '/robots.txt').catch(() => {});
+        await page.evaluate((src) => { window.__got = []; addEventListener('message', (e) => window.__got.push({ origin: e.origin, data: e.data })); document.body.innerHTML = ''; const f = document.createElement('iframe'); f.src = src; f.style.width = '960px'; f.style.height = '540px'; document.body.appendChild(f); }, 'http://127.0.0.1:' + port + '/display');
+        await eventually(async () => {
+          const got = await page.evaluate(() => window.__got);
+          const types = got.map(g => g.data && g.data.type);
+          assert(types.includes(a) && types.includes(b), `heard ${JSON.stringify(types)}`);
+          assert(got.every(g => g.data.source === 'showpilot-display' && !/key/i.test(JSON.stringify(g.data))), JSON.stringify(got));
+        }, { timeout: 15000 });
+      } finally { await c.close(); }
+    } },
   { doc: 'the admin adds a screen on the Show Display page and it gets its own link',
     re: /^the admin adds a screen on the Show Display page and it gets its own link$/i,
     fn: async (ctx) => {
       const p = pageOf(ctx, 'admin');
+      await sdTab(p, '#sdScrBar');
       await p.locator('#sdAddScreen').click();
-      await p.locator('#sdScreens .sd-mono', { hasText: '/display?key=' }).first().waitFor({ timeout: 10000 });
+      await p.locator('#sdWhat .sd-mono', { hasText: '/display?key=' }).first().waitFor({ timeout: 10000 });
       const d = await adminOk(ctx, 'GET', '/display');
       assert((d.settings.screens || []).length === 1 && d.settings.screens[0].key && d.settings.screens[0].key !== d.settings.key, 'no screen with its own key was saved');
     } },
@@ -2026,8 +2719,12 @@ const STEPS = [
     re: new RegExp(`^the admin picks the show display design ${q}$`, 'i'),
     fn: async (ctx, d) => {
       const p = pageOf(ctx, 'admin');
-      const ok = await p.evaluate((d) => { const b = document.querySelector('#sdLayout [data-design="' + d + '"]'); if (!b) return false; b.click(); return true; }, d);
-      assert(ok, 'no "' + d + '" choice under Layout');
+      await sdTab(p, '#sdWhat');
+      await p.locator('#sdScreenPick').selectOption('main');
+      const sel = p.locator('#sdWhat select[aria-label="Layout for Main screen"]');
+      // My own layout: the first one, or a new one (which opens the editor).
+      const v = d === 'sections' ? 'sections' : await sel.evaluate((s) => { const o = [...s.options].find(x => x.value !== 'sections' && x.value !== 'new'); return o ? o.value : 'new'; });
+      await sel.selectOption(v);
       await p.waitForTimeout(1200);
     } },
   { doc: 'the screen has a QR code in the layout',
@@ -2095,11 +2792,14 @@ const STEPS = [
     re: /^the show display preview doesn't cover the cards under it when the page scrolls$/i,
     fn: async (ctx) => {
       const p = pageOf(ctx, 'admin');
-      for (const sel of ['#sdScreens', '#sdOff', '#sdTimes']) {
+      await sdTab(p, '#sdWhat');
+      // beta.22: the preview has its own column and stays in view beside the cards.
+      for (const sel of ['#sdWhat', '#sdSections', '#sdLook']) {
         await p.locator(sel).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
-        const r = await p.evaluate(() => { const pv = document.getElementById('sdPvCard'); const next = pv && pv.nextElementSibling; if (!pv || !next) return null; return { pv: pv.getBoundingClientRect().bottom, next: next.getBoundingClientRect().top }; });
+        const r = await p.evaluate((sel) => { const pv = document.getElementById('sdPvCard'), c = document.querySelector(sel); if (!pv || !c) return null; const a = pv.getBoundingClientRect(), b = c.getBoundingClientRect(); return { right: a.right, left: b.left, top: a.top, bottom: a.bottom, vh: innerHeight }; }, sel);
         assert(r, 'no preview card');
-        assert(r.pv <= r.next + 1, `the preview reaches ${Math.round(r.pv - r.next)}px over the card under it`);
+        assert(r.right <= r.left + 1, `the preview reaches ${Math.round(r.right - r.left)}px over the cards beside it`);
+        assert(r.bottom > 0 && r.top < r.vh, `the preview is out of view (${Math.round(r.top)}–${Math.round(r.bottom)})`);
       }
     } },
   { doc: 'the Settings side list stays in view when the page scrolls down   (the new look)',
@@ -2128,6 +2828,8 @@ const STEPS = [
   { doc: 'the admin points at the menu   (opens the sidebar that opens on hover; for photos)',
     re: /^the admin points at the menu$/i,
     fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.mouse.move(30, 450); await p.waitForTimeout(700); } },
+  { doc: 'the admin opens the Virtual Show page at 1800 by 1000', re: /^the admin opens the Virtual Show page at (\d+) by (\d+)$/i,
+    fn: async (ctx, w, h) => { const p = await openAdmin(ctx, 'virtual show'); await p.setViewportSize({ width: Number(w), height: Number(h) }); await p.waitForSelector('#vsProps', { timeout: 10000 }); await p.waitForTimeout(1500); } },
   { doc: 'a photo of the admin page is saved as "name"   (tests/out/admin-name.png, to look at)',
     re: new RegExp(`^a photo of the admin page is saved as ${q}$`, 'i'),
     fn: async (ctx, name) => { await pageOf(ctx, 'admin').screenshot({ path: require('path').join(__dirname, '..', 'out', 'admin-' + name.replace(/[^a-z0-9-]/gi, '') + '.png') }); } },
@@ -2435,25 +3137,6 @@ const STEPS = [
     re: /^phone (\w+) opens the viewer page(?: (as an iphone(?: with \?calibrate=1)?|in facebook's browser|with \?calibrate=1))?$/i,
     browser: true,
     fn: async (ctx, phone, how) => { await openPhone(ctx, phone, how || ''); } },
-  { doc: 'phone 1 opens the viewer page on a slow connection   (300 ms away, 10 megabits)', re: /^phone (\w+) opens the viewer page on a slow connection$/i,
-    browser: true,
-    fn: async (ctx, phone) => {
-      await openPhone(ctx, phone, ''); const p = pageOf(ctx, 'phone ' + phone);
-      await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 1250000, uploadThroughput: 250000 });
-    } },
-  { doc: 'phone 1 taps the play button N times while the music loads, and it isn\'t started over   (then Pause and Play still work)', re: /^phone (\w+) taps the play button (\d+) times while the music loads, and it isn't started over$/i,
-    browser: true,
-    fn: async (ctx, phone, times) => {
-      const p = pageOf(ctx, 'phone ' + phone), b = p.locator('#of-listen-playpause'), busy = () => b.getAttribute('aria-busy');
-      const shows = async (what) => { const h = await b.innerHTML(); return what === 'pause' ? h.includes('M6 5h4v14') : h.includes('M8 5v14'); };
-      for (let i = 0; i < Number(times); i++) { assert(await busy() === 'true', 'not loading any more at tap ' + (i + 1)); await b.click(); await p.waitForTimeout(150); }
-      if (process.env.SP_SHOT) await p.screenshot({ path: process.env.SP_SHOT });
-      await eventually(async () => assert(await busy() === 'false', 'still loading'), { timeout: 15000 });
-      const starts = ctx.phoneLogs[phone].filter((x) => /audio source: CACHE/.test(x)).length;
-      assert(starts === 1, 'it was started ' + starts + ' times'); assert(await shows('pause'), 'no pause icon');
-      await b.click(); assert(/Paused/.test(await p.innerText('#of-listen-status')), 'not paused'); assert(await shows('play'), 'no play icon');
-      await b.click(); await eventually(async () => assert(await shows('pause'), 'Play did not work'), { timeout: 15000 });
-    } },
   { doc: 'phone 1 opens Listen on Phone   (taps the headphones button)',
     re: /^phone (\w+) opens listen on phone$/i,
     fn: async (ctx, phone) => {
@@ -2461,6 +3144,12 @@ const STEPS = [
       await p.click('#of-listen-btn');
       await p.waitForTimeout(2500);
     } },
+  { doc: 'phone 1\'s player says "Title"   (the title line)',
+    re: new RegExp(`^phone (\\w+)'s player says ${q}$`, 'i'),
+    fn: async (ctx, phone, title) => eventually(async () => {
+      const got = await pageOf(ctx, 'phone ' + phone).evaluate(() => document.getElementById('of-listen-title').textContent);
+      assert(got === title, `the player's title is "${got}"`);
+    }, { timeout: 15000 }) },
   { doc: 'phone 1\'s player shows "Title" with the cover of "A" | with the no-cover picture',
     re: new RegExp(`^phone (\\w+)'s player shows ${q} with (?:the cover of ${q}|the no-cover picture)$`, 'i'),
     fn: async (ctx, phone, title, coverOf) => eventually(async () => {
@@ -2790,6 +3479,163 @@ const STEPS = [
       const want = names(list);
       assert(JSON.stringify(got) === JSON.stringify(want), `tabs: ${got.join(', ')}`);
     }) },
+  // The status for the icon on Windows and Mac installs (lib/local-status.js)
+  { doc: 'the ShowPilot icon sees "Alpha" playing | nothing playing, and only programs on this computer can ask', re: new RegExp(`^the ShowPilot icon sees (?:${q}|nothing) playing, and only programs on this computer can ask$`, 'i'),
+    fn: async (ctx, song) => {
+      const http = require('http'), u = new URL(ctx.sp.base);
+      const ask = (headers) => new Promise((ok, no) => http.get({ host: '127.0.0.1', port: u.port, path: '/api/local-status', headers }, (r) => { let b = ''; r.on('data', d => { b += d; }).on('end', () => ok({ status: r.statusCode, body: JSON.parse(b) })); }).on('error', no));
+      const host = '127.0.0.1:' + u.port;
+      await eventually(async () => { const r = await ask({ host }); assert(r.status === 200 && r.body.playing === (song || '') && r.body.version === require('../../package.json').version && r.body.tunnel === 'off' && Array.isArray(r.body.addresses), JSON.stringify(r)); });
+      for (const h of [{ host, 'cf-connecting-ip': '8.8.8.8' }, { host, 'x-forwarded-for': '8.8.8.8' }, { host, origin: 'https://example.com' }, { host, 'sec-fetch-site': 'cross-site' }, { host: 'lights.example.com' }]) assert((await ask(h)).status === 404, 'answered ' + JSON.stringify(h));
+    } },
+  // Customize menu (v0.33.291-beta.7+)
+  { doc: 'the admin customizes the menu   (opens the menu editor)',
+    re: /^the admin customizes the menu$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      if (await p.evaluate(() => document.body.classList.contains('spn-drawer'))) await p.click('#spnMenuBtn');
+      await p.click('#spmOpen'); await p.waitForSelector('#spmPanel');
+    } },
+  { doc: 'the admin finishes the menu   (Done)', re: /^the admin finishes the menu$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#spmDone'); await p.waitForSelector('#spmPanel', { state: 'detached' }); await p.waitForTimeout(900); } },
+  { doc: 'the admin takes "PSAs" out of the menu | adds "Voting" to the menu   (the X | the card)',
+    re: new RegExp(`^the admin (takes|adds) ${q} (?:out of|to) the menu$`, 'i'),
+    fn: async (ctx, what, name) => {
+      const p = pageOf(ctx, 'admin');
+      if (/takes/i.test(what)) await p.locator('#spmList .spm-row', { has: p.locator(`.spm-n:text-is("${name}")`) }).locator('.spm-b').last().click();
+      else await p.locator('#spmLib .spm-card', { has: p.locator(`.spm-t:text-matches("^${name}")`) }).first().click();
+    } },
+  { doc: 'the admin drags "Users" onto "FPP Monitor" in the menu | by touch   (a real drag; lands above it)',
+    re: new RegExp(`^the admin drags ${q} onto ${q} in the menu( by touch)?$`, 'i'),
+    fn: async (ctx, from, to, touch) => {
+      const p = pageOf(ctx, 'admin');
+      const row = (n) => p.locator('#spmList .spm-row', { has: p.locator(`.spm-n:text-is("${n}")`) });
+      const src = await row(from).count() ? row(from) : p.locator('#spmLib .spm-card', { has: p.locator(`.spm-t:text-matches("^${from}")`) }).first();
+      const box = async (l) => { const b = await l.boundingBox(); return b; };
+      await row(to).scrollIntoViewIfNeeded(); await src.scrollIntoViewIfNeeded();
+      const a = await box(src), b = await box(row(to));
+      const x = a.x + 12, y = a.y + a.height / 2, ex = b.x + 30, ey = b.y + 5;
+      if (touch) {
+        const c = await p.context().newCDPSession(p);
+        const send = (type, px, py) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+        await send('touchStart', x, y);
+        for (let i = 1; i <= 8; i++) await send('touchMove', x + (ex - x) * i / 8, y + (ey - y) * i / 8);
+        await send('touchEnd');
+      } else {
+        await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(ex, ey, { steps: 8 }); await p.mouse.up();
+      }
+      await p.waitForTimeout(150);
+    } },
+  { doc: 'the admin drags the menu group "System" above "Show" | by touch   (by its heading; beta.14)',
+    re: new RegExp(`^the admin drags the menu group ${q} above ${q}( by touch)?$`, 'i'),
+    fn: async (ctx, from, to, touch) => {
+      const p = pageOf(ctx, 'admin');
+      const head = async (n) => { const i = await p.locator('#spmList .spm-gn').evaluateAll((l, v) => l.findIndex(x => x.value === v), n); assert(i >= 0, 'no group ' + n); return p.locator('#spmList .spm-g').nth(i); };
+      const src = (await head(from)).locator('.spm-gh .spm-grip'), dst = await head(to);
+      await dst.scrollIntoViewIfNeeded();
+      const a = await src.boundingBox(), b = await dst.boundingBox();
+      const x = a.x + a.width / 2, y = a.y + a.height / 2, ex = b.x + 30, ey = b.y + 6;
+      if (touch) {
+        const c = await p.context().newCDPSession(p);
+        const send = (type, px, py) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] });
+        await send('touchStart', x, y);
+        for (let i = 1; i <= 10; i++) await send('touchMove', x + (ex - x) * i / 10, y + (ey - y) * i / 10);
+        await send('touchEnd');
+      } else {
+        await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(ex, ey, { steps: 10 }); await p.mouse.up();
+      }
+      await p.waitForTimeout(150);
+    } },
+  { doc: 'the admin moves "Queue" down with the keyboard in the menu   (Alt+↓ on its name)',
+    re: new RegExp(`^the admin moves ${q} (up|down) with the keyboard in the menu$`, 'i'),
+    fn: async (ctx, n, dir) => {
+      const p = pageOf(ctx, 'admin'), b = p.locator(`#spmList .spm-n:text-is("${n}")`);
+      await b.focus(); await p.keyboard.press(dir.toLowerCase() === 'up' ? 'Alt+ArrowUp' : 'Alt+ArrowDown');
+      await eventually(async () => assert(await p.evaluate((t) => document.activeElement && document.activeElement.textContent.trim() === t, n), 'the focus did not stay on ' + n));
+    } },
+  { doc: 'the menu editor has no up or down buttons', re: /^the menu editor has no up or down buttons$/i,
+    fn: async (ctx) => {
+      const n = await pageOf(ctx, 'admin').locator('#spmList button[title*="Move"], #spmList button[aria-label*=" up"], #spmList button[aria-label*=" down"]').count();
+      assert(n === 0, n + ' up/down buttons');
+    } },
+  { doc: 'the menu groups are "Show", "Audience" and "System"   (in order)', re: new RegExp(`^the menu groups are ${LIST}$`, 'i'),
+    fn: async (ctx, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate(() => [...document.querySelectorAll('.spn-nav .sps-group')].map(n => n.textContent.trim()));
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `they are: ${got.join(', ')}`);
+    }) },
+  { doc: 'the admin renames "Queue" to "Requests" in the menu',
+    re: new RegExp(`^the admin renames ${q} to ${q} in the menu$`, 'i'),
+    fn: async (ctx, from, to) => {
+      const p = pageOf(ctx, 'admin');
+      const group = p.locator(`#spmList .spm-gn`), n = await group.evaluateAll((l, v) => l.findIndex(i => i.value === v), from);
+      if (n >= 0) { await group.nth(n).fill(to); await group.nth(n).press('Enter'); return; }
+      await p.locator(`#spmList .spm-n:text-is("${from}")`).click();
+      await p.locator('#spmList .spm-in').fill(to); await p.locator('#spmList .spm-in').press('Enter');
+    } },
+  { doc: 'the admin adds a menu link "My FPP" to "http://fpp.local"',
+    re: new RegExp(`^the admin adds a menu link ${q} to ${q}$`, 'i'),
+    fn: async (ctx, name, url) => { const p = pageOf(ctx, 'admin'); await p.fill('#spmLinkName', name); await p.fill('#spmLinkUrl', url); await p.click('#spmLinkAdd'); } },
+  { doc: 'the menu editor says "text"', re: new RegExp(`^the menu editor says ${q}$`, 'i'),
+    fn: async (ctx, t) => eventually(async () => { const got = plain(await pageOf(ctx, 'admin').locator('#spmPanel').innerText()); assert(got.includes(t), 'it says: ' + got.slice(0, 300)); }) },
+  { doc: 'the admin presses "Undo" | "Standard menu" in the menu editor', re: new RegExp(`^the admin presses ${q} in the menu editor$`, 'i'),
+    fn: async (ctx, t) => { await pageOf(ctx, 'admin').locator(`#spmPanel .spm-btn:text-is("${t}")`).click(); } },
+  { doc: 'the menu group "Show" is "Dashboard", "Queue" and "Lyrics"   (exactly, in order)',
+    re: new RegExp(`^the menu group ${q} is ${LIST}$`, 'i'),
+    fn: async (ctx, group, list) => eventually(async () => {
+      const got = await pageOf(ctx, 'admin').evaluate((g) => {
+        const out = []; let on = false;
+        const shown = (n) => [...n.children].filter(c => /spn-label|spm-name/.test(c.className) && getComputedStyle(c).display !== 'none').map(c => c.textContent.trim()).join('');
+        for (const n of document.querySelector('.spn-nav').children) { if (n.classList.contains('sps-group')) on = n.textContent.trim() === g; else if (on && n.classList.contains('spn-item')) out.push(shown(n)); }
+        return out;
+      }, group);
+      assert(JSON.stringify(got) === JSON.stringify(names(list)), `it is: ${got.join(', ')}`);
+    }) },
+  { doc: 'the admin clicks "Voting" in the menu, and "Voting" is marked and open on the "settings" page',
+    re: new RegExp(`^the admin clicks ${q} in the menu, and it is marked and open on the ${q} page$`, 'i'),
+    fn: async (ctx, name, pane) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('.spn-nav .spn-item', { hasText: name }).first().click();
+      await eventually(async () => {
+        const r = await p.evaluate(() => ({ pane: document.querySelector('.tab-pane.active').dataset.pane, sub: (document.querySelector('.tab-pane.active .sub-tab.active') || {}).textContent, marked: [...document.querySelectorAll('.spn-nav [aria-current="page"]')].map(n => n.textContent.trim()) }));
+        assert(r.pane === pane && r.sub === name && r.marked.join() === name, JSON.stringify(r));
+      });
+    } },
+  { doc: 'the menu link "My FPP" goes to "http://fpp.local/" in a new tab', re: new RegExp(`^the menu link ${q} goes to ${q} in a new tab$`, 'i'),
+    fn: async (ctx, name, url) => { const l = pageOf(ctx, 'admin').locator('.spn-nav a.spn-item', { hasText: name }); assert(await l.getAttribute('href') === url && await l.getAttribute('target') === '_blank', 'it goes to ' + await l.getAttribute('href')); } },
+  { doc: 'the admin clicks "Purge queue" in the menu, and ShowPilot asks first', re: new RegExp(`^the admin clicks ${q} in the menu, and ShowPilot asks first$`, 'i'),
+    fn: async (ctx, name) => { const p = pageOf(ctx, 'admin'); await p.locator('.spn-nav .spn-item', { hasText: name }).click(); await p.getByText('Delete all pending jukebox requests?').waitFor({ timeout: 5000 }); await p.getByRole('button', { name: 'Cancel' }).last().click(); } },
+  { doc: 'the menu’s viewer control turns "On" | "Off" when clicked', re: new RegExp(`^the menu's viewer control turns ${q} when clicked$`, 'i'),
+    fn: async (ctx, want) => { const p = pageOf(ctx, 'admin'); await p.locator('.spn-nav [data-menu="do:control"]').click(); await eventually(async () => { const g = await p.locator('.spn-nav .spm-state').innerText(); assert(g === want, 'it says ' + g); }); } },
+  { doc: 'someone else signing in here has the standard menu   (same browser, another account)', re: /^someone else signing in here has the standard menu$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(() => { SPPrefs.load({}); return { menu: SPPrefs.get('sp_menu'), left: localStorage.getItem('sp_menu') }; });
+      assert(r.menu === null && r.left === null, 'the menu stayed in the browser');
+    } },
+  { doc: 'the saved menu is from before the "lyrics" page existed', re: new RegExp(`^the saved menu is from before the ${q} page existed$`, 'i'),
+    fn: async (ctx, id) => {
+      const me = await adminOk(ctx, 'GET', '/me'), m = JSON.parse((me.uiPrefs || me.data.uiPrefs).sp_menu);
+      m.g.forEach(g => { g[1] = g[1].filter(x => x !== id); }); m.off = m.off.filter(x => x !== id);
+      await adminOk(ctx, 'PUT', '/me/prefs', { prefs: { sp_menu: JSON.stringify(m) } });
+    } },
+  { doc: 'the menu editor says so when a change can\'t be saved, and saves it with the next one', re: /^the menu editor says so when a change can't be saved, and saves it with the next one$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin'), out = (n) => p.locator('#spmList .spm-row', { has: p.locator(`.spm-n:text-is("${n}")`) }).locator('.spm-b').last().click();
+      await p.evaluate(() => { window._f = window.fetch; window.fetch = (u, o) => (String(u).endsWith('/me/prefs') ? Promise.resolve(new Response('{}', { status: 500 })) : window._f(u, o)); });
+      await out('Stats');
+      await eventually(async () => { const t = plain(await p.locator('#spmSaid').innerText()); assert(t.includes("couldn't be saved"), 'it says: ' + t); });
+      await p.evaluate(() => { window.fetch = window._f; });
+      await out('Visitors');
+      await eventually(async () => { const me = await adminOk(ctx, 'GET', '/me'), off = JSON.parse((me.uiPrefs || me.data.uiPrefs).sp_menu || '{}').off || []; assert(off.includes('stats') && off.includes('visitors'), 'saved as out: ' + off); });
+    } },
+  { doc: 'the whole menu fits in a window 720 pixels high   (without scrolling)', re: /^the whole menu fits in a window (\d+) pixels high$/i,
+    fn: async (ctx, h) => { const p = pageOf(ctx, 'admin'); await p.setViewportSize({ width: 1280, height: Number(h) }); await p.waitForTimeout(300); const r = await p.evaluate(() => { const n = document.querySelector('.spn-nav'); return [n.scrollHeight, n.clientHeight]; }); assert(r[0] <= r[1], 'it is ' + r.join(' in ')); } },
+  { doc: 'the menu list is on the page   (editing on a phone)', re: /^the menu list is on the page$/i,
+    fn: async (ctx) => eventually(async () => { assert(await pageOf(ctx, 'admin').locator('#spmHere .spm-row').count() > 10, 'it isn\'t'); }) },
+  { doc: 'the saved menu is broken   (nonsense in the account)', re: /^the saved menu is broken$/i,
+    fn: async (ctx) => { await adminOk(ctx, 'PUT', '/me/prefs', { prefs: { sp_menu: JSON.stringify({ g: [['Show', ['dashboard', 'nope', 'dashboard', 5, 'link:a']], 7], l: { 'link:a': ['Bad', 'javascript:alert(1)'] }, n: 4, off: 'x' }) } }); } },
+  { doc: 'the menu has no "javascript" links', re: /^the menu has no script links$/i,
+    fn: async (ctx) => { assert(await pageOf(ctx, 'admin').locator('.spn-nav a[href^="javascript"]').count() === 0, 'it does'); } },
   // Show display layout files (v0.33.290-beta.45+)
   { doc: 'the admin opens the old Show Display link   (Settings → Show Display, from before it had its own page)',
     re: /^the admin opens the old show display link$/i,
@@ -2804,6 +3650,9 @@ const STEPS = [
   { doc: 'the admin opens the show display\'s Layout editor',
     re: /^the admin opens the show display's Layout editor$/i,
     fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="editor"]').click(); await p.waitForSelector('#sdCode button', { timeout: 10000 }); } },
+  { doc: 'the admin opens the show display\'s Settings | Screens tab',
+    re: /^the admin opens the show display's (Settings|Screens) tab$/i,
+    fn: async (ctx, t) => { const p = pageOf(ctx, 'admin'); await p.locator('.sd-tab[data-view="' + t.toLowerCase() + '"]').click(); await p.waitForTimeout(400); } },
   { doc: 'the show display uses the layout "Name"   (its own layout, picked)',
     re: new RegExp(`^the show display uses the layout ${q}$`, 'i'),
     fn: async (ctx, name) => eventually(async () => {
@@ -2811,6 +3660,39 @@ const STEPS = [
       const l = (d.settings.layouts || []).find(x => x.id === d.settings.activeLayout);
       assert(d.settings.design === 'code' && l && l.name === name, `design ${d.settings.design}, layout ${l && l.name}`);
     }) },
+  { doc: 'the layout can\'t be deleted, because the main screen shows it', re: /^the layout can't be deleted, because the main screen shows it$/i,
+    fn: async (ctx) => {
+      const b = pageOf(ctx, 'admin').locator('#sdCode button', { hasText: /^Delete$/ });
+      assert(await b.isDisabled(), 'Delete can be pressed');
+      assert(/main screen/.test(await b.getAttribute('title')), 'it does not say why: ' + await b.getAttribute('title'));
+    } },
+  { doc: 'the admin saves the CSS to a file, and it holds ".x"   (Layout editor, CSS tab)', re: new RegExp(`^the admin saves the CSS to a file, and it holds ${q}$`, 'i'),
+    fn: async (ctx, css) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('#sdCode .sd-codetab', { hasText: 'CSS' }).click();
+      const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), p.locator('#sdCode button', { hasText: 'Save the CSS to a file' }).click()]);
+      const text = require('fs').readFileSync(await dl.path(), 'utf8');
+      assert(/\.css$/.test(dl.suggestedFilename()) && text.includes(css), `${dl.suggestedFilename()}: ${text.slice(0, 200)}`);
+      await p.locator('#sdCode .sd-codetab', { hasText: 'HTML' }).click();
+    } },
+  { doc: 'the admin types N characters of HTML into the layout, and it isn\'t saved: the editor and the server say why', re: /^the admin types (\d+) characters of HTML into the layout, and it isn't saved: the editor and the server say why$/i,
+    fn: async (ctx, n) => {
+      const p = pageOf(ctx, 'admin'), before = await adminOk(ctx, 'GET', '/display');
+      const big = '<p>' + 'x'.repeat(Number(n) - 7) + '</p>';
+      await p.evaluate((v) => { const a = document.getElementById('sdCodeArea'); a.value = v; a.dispatchEvent(new Event('input')); }, big);
+      await p.waitForTimeout(1500);
+      assert(/too long, not saved/.test(await p.innerText('#sdCodeFoot')), 'the editor says: ' + await p.innerText('#sdCodeFoot'));
+      const after = await adminOk(ctx, 'GET', '/display');
+      assert(JSON.stringify(after.settings.layouts) === JSON.stringify(before.settings.layouts), 'it was saved anyway');
+      const r = await http(ctx, 'PUT', '/api/admin/display', { cookie: ctx.sp.adminCookie, body: { ...after.settings, layouts: after.settings.layouts.map((l) => ({ ...l, html: big })) } });
+      assert(r.status === 400 && /HTML is [\d,]+ characters/.test(r.body.error) && /Nothing was saved/.test(r.body.error), `HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    } },
+  { doc: 'the show display uses the built-in panels', re: /^the show display uses the built-in panels$/i,
+    fn: async (ctx) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/display'); assert(d.settings.design !== 'code', 'design ' + d.settings.design); }) },
+  { doc: 'the admin shows the layout on the main screen   (Layout editor: Show it on the main screen)', re: /^the admin shows the layout on the main screen$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').locator('#sdCode button', { hasText: 'Show it on the main screen' }).click(); await pageOf(ctx, 'admin').waitForTimeout(1200); } },
+  { doc: 'the show display has N layout(s)', re: /^the show display has (\d+) layouts?$/i,
+    fn: async (ctx, n) => eventually(async () => { const d = await adminOk(ctx, 'GET', '/display'); assert((d.settings.layouts || []).length === Number(n), 'layouts: ' + (d.settings.layouts || []).map((l) => l.name).join(', ')); }) },
   { doc: 'the admin saves the layout to a file   (Save to file…; the file is kept for the next steps)',
     re: /^the admin saves the layout to a file$/i,
     fn: async (ctx) => {
@@ -3087,6 +3969,91 @@ const STEPS = [
       assert(r, `"${name}" has no badge`);
       assert(r.text === badge, `"${name}" shows the badge "${r.text}"`);
       assert(r.shown && r.inside && r.whole, `the badge on "${name}" is hidden or cut off: ${JSON.stringify(r)}`);
+    }) },
+  { doc: 'on phone 1, "A" shows the badges "New" and "Funny" side by side   (all in full, none on top of another)',
+    re: new RegExp(`^on phone (\\w+), ${q} shows the badges ${LIST} side by side$`, 'i'),
+    fn: async (ctx, phone, name, list) => eventually(async () => {
+      const r = await pageOf(ctx, 'phone ' + phone).$eval(tileSel(name), el => {
+        const t = el.getBoundingClientRect();
+        const bs = [...el.querySelectorAll('.sequence-badge')];
+        const rs = bs.map(b => b.getBoundingClientRect());
+        return { text: bs.map(b => b.textContent), first: el.getAttribute('data-badge'),
+          whole: bs.every((b, i) => rs[i].width > 0 && b.scrollWidth <= b.clientWidth + 1 && rs[i].left >= t.left - 1 && rs[i].right <= t.right + 1 && rs[i].top >= t.top - 1 && rs[i].bottom <= t.bottom + 1),
+          overlap: rs.some((a, i) => rs.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)) };
+      });
+      if (process.env.SP_SHOT) await pageOf(ctx, 'phone ' + phone).screenshot({ path: process.env.SP_SHOT + '-phone.png' });
+      const want = names(list);
+      assert(JSON.stringify(r.text) === JSON.stringify(want) && r.first === want[0], `"${name}" shows ${JSON.stringify(r)}`);
+      assert(r.whole && !r.overlap, `the badges on "${name}" are cut off or overlap: ${JSON.stringify(r)}`);
+    }) },
+  { doc: 'the badge designer is on, with "New" as a flag top right and "Funny" as a sticker on the cover with a glow   (style: pill | flag | tag | outline | sticker | no label; place: top right | top left | bottom right | bottom left | after the title | on the cover)',
+    re: new RegExp(`^the badge designer is on, with (${q} as (?:a |an )?.+)$`, 'i'),
+    fn: async (ctx, all) => {
+      const B = require('../../public/badge-design.js');
+      const PL = { 'top right': 'tr', 'top left': 'tl', 'bottom right': 'br', 'bottom left': 'bl', 'after the title': 'name', 'on the cover': 'cover' };
+      const design = { on: 1, mode: 'name', names: {}, css: ctx.badgeCss || '' };
+      for (const m of all.matchAll(/"([^"]+)" as (?:an? )?(pill|flag|tag|outline|sticker|no label)(?: (top right|top left|bottom right|bottom left|after the title|on the cover))?( with a glow)?/gi)) {
+        const style = /no label/i.test(m[2]) ? 'none' : m[2].toLowerCase();
+        design.names[m[1]] = { style, pos: m[3] ? { [style]: { place: PL[m[3].toLowerCase()] } } : {}, bg: '#d92626', fg: '#ffffff', size: 11, glow: m[4] ? 1 : 0, glowColor: '#f2b705' };
+      }
+      const r = await adminOk(ctx, 'PUT', '/badge-design', { design });
+      assert(Object.keys(r.design.names).length === [...all.matchAll(/" as /g)].length && B.rev(r.design), 'the design was not saved: ' + JSON.stringify(r.design));
+    } },
+  { doc: 'the badge designer is off | the badge designer\'s own CSS is "css"',
+    re: new RegExp(`^the badge designer(?: is off|'s own CSS is ${q})$`, 'i'),
+    fn: async (ctx, css) => {
+      const { design } = await adminOk(ctx, 'GET', '/badge-design');
+      await adminOk(ctx, 'PUT', '/badge-design', { design: css === undefined ? { ...design, on: 0 } : { ...design, css } });
+    } },
+  { doc: 'on phone 1, "A" shows the designed badges "New" and "Funny", clear of its title and artist | on phone 1, "A" glows without a label | on phone 1, no song has a designed badge',
+    re: new RegExp(`^on phone (\\w+), (?:${q} (?:shows the designed badges? ${LIST}, clear of its title and artist|(glows without a label))|(no song has a designed badge))$`, 'i'),
+    fn: async (ctx, phone, name, list, glows, none) => eventually(async () => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      if (none) { assert(await p.locator('.showpilot-designed, .showpilot-chip').count() === 0, 'designed badges are still there'); return; }
+      const r = await p.$eval(tileSel(name), el => {
+        const T = el.getBoundingClientRect();
+        const text = [...el.querySelectorAll('.sequence-name, .sequence-artist')].flatMap(e => { const g = document.createRange(); g.selectNodeContents(e); const b = e.getBoundingClientRect(); return [...g.getClientRects()].filter(x => x.width > 1 && x.top < b.bottom - 2); });
+        const chips = [...el.querySelectorAll('.showpilot-chip')];
+        const layer = chips.filter(c => c.closest('.showpilot-badge-layer'));
+        const covers = layer.filter(c => { const r = c.getBoundingClientRect(); return text.some(t => c.dataset.edge ? t.right > T.right - (c.dataset.edge - (t.top - T.top)) + 1 && c.className.includes('flag-tr') && t.top - T.top < c.dataset.edge : t.left < r.right - 1 && t.right > r.left + 1 && t.top < r.bottom - 3 && t.bottom > r.top + 3); });
+        return { text: chips.map(c => c.textContent).sort(), covers: covers.map(c => c.textContent), bg: chips.length ? getComputedStyle(chips[0]).backgroundColor : '', shadow: getComputedStyle(el).boxShadow, old: el.querySelectorAll('.sequence-badge').length };
+      });
+      if (glows) { assert(!r.text.length && !r.old && /242, 183, 5/.test(r.shadow), `"${name}" shows ${JSON.stringify(r)}`); return; }
+      assert(JSON.stringify(r.text) === JSON.stringify(names(list).sort()) && !r.old, `"${name}" shows ${JSON.stringify(r)}`);
+      assert(!r.covers.length, `on "${name}", ${r.covers.join(', ')} covers the title or artist`);
+    }) },
+  { doc: 'on phone 1, the badge "Funny" is on the cover of "A" | on phone 1, the badge "Funny" has the color "rgb(1, 2, 3)"',
+    re: new RegExp(`^on phone (\\w+), the badge ${q} (?:is on the cover of ${q}|has the color ${q})$`, 'i'),
+    fn: async (ctx, phone, badge, name, color) => eventually(async () => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      if (color) { const c = await p.$eval('.showpilot-chip-' + require('../../public/badge-design.js').slug(badge), e => getComputedStyle(e).backgroundColor); assert(c === color, `it is ${c}`); return; }
+      const r = await p.$eval(tileSel(name), (el, b) => { const c = [...el.querySelectorAll('.showpilot-chip')].find(x => x.textContent === b).getBoundingClientRect(), i = el.querySelector('.sequence-image').getBoundingClientRect(); return { over: c.left < i.right && c.right > i.left && c.top < i.bottom && c.bottom > i.top, low: c.bottom > i.top + i.height / 2 }; }, badge);
+      assert(r.over && r.low, `"${badge}" is not on the cover: ${JSON.stringify(r)}`);
+    }) },
+  { doc: 'the admin turns on the badge designer, puts "Funny" on the cover as a sticker, tries it as a flag and goes back to a sticker',
+    re: new RegExp(`^the admin turns on the badge designer, puts ${q} on the cover as a sticker, tries it as a flag and goes back to a sticker$`, 'i'),
+    fn: async (ctx, badge) => {
+      const p = pageOf(ctx, 'admin');
+      await p.locator('.sps-pagetabs').getByText('Categories & labels').click();
+      await p.locator('#cfgBadgeDesigner').check();
+      await p.locator(`#badgeDesigner [data-badge="${badge}"]`).click();
+      await p.locator('#badgeDesigner [data-place="cover"]').click();
+      await p.locator('#badgeDesigner [data-style="flag"]').click();
+      await p.locator('#badgeDesigner [data-style="sticker"]').click();
+    } },
+  { doc: 'the saved design of "Funny" is a sticker on the cover',
+    re: new RegExp(`^the saved design of ${q} is a sticker on the cover$`, 'i'),
+    fn: async (ctx, badge) => eventually(async () => {
+      const { design } = await adminOk(ctx, 'GET', '/badge-design');
+      const c = design.names[badge.toLowerCase()];
+      assert(design.on && c && c.style === 'sticker' && c.pos.sticker.place === 'cover', JSON.stringify(c));
+    }) },
+  { doc: 'the admin page has no badge designer, only a note that the badges are designed   (phone width)',
+    re: /^the admin page has no badge designer, only a note that the badges are designed$/i,
+    fn: async (ctx) => eventually(async () => {
+      const p = pageOf(ctx, 'admin');
+      const r = await p.evaluate(() => ({ built: document.querySelectorAll('#badgeDesigner *').length, sw: document.querySelector('.badge-designer-switch').getClientRects().length, note: document.getElementById('badgeDesignerNote').style.display !== 'none' }));
+      assert(!r.built && !r.sw && r.note, JSON.stringify(r));
     }) },
   { doc: 'phone 1 shows the cover of "A" for Now Playing | Up Next',
     re: new RegExp(`^phone (\\w+) shows the cover of ${q} for (now playing|up next)$`, 'i'),
@@ -3472,6 +4439,135 @@ const STEPS = [
       assert(!r.draft_html, 'the draft is still there');
     }) },
 
+  // ===== Setup wizard and connecting a show player =====
+  { doc: 'a brand-new ShowPilot   (starter password, nothing set up)',
+    re: /^a brand-new ShowPilot$/i,
+    fn: async (ctx) => {
+      ctx.sp.db.prepare("UPDATE config SET setup_state = '', plugin_last_seen_at = NULL WHERE id = 1").run();
+      ctx.sp.db.prepare('UPDATE users SET must_change_password = 1').run();
+    } },
+  { doc: 'ShowPilot was updated from a version without the setup wizard',
+    re: /^ShowPilot was updated from a version without the setup wizard$/i,
+    fn: async (ctx) => { ctx.sp.db.prepare("UPDATE config SET setup_state = '' WHERE id = 1").run(); } },
+  { doc: 'the owner signs in with the starter password',
+    re: /^the owner signs in with the starter password$/i, browser: true,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'dashboard');
+      await p.context().clearCookies();
+      await p.goto(ctx.sp.base + '/admin/');
+      await p.fill('#loginUsername', 'admin'); await p.fill('#loginPassword', 'admin'); await p.press('#loginPassword', 'Enter');
+      await p.waitForSelector('#setupWizard', { timeout: 10000 });
+      assert(!(await p.isVisible('#changePasswordModal')), 'the old password box is in the way');
+    } },
+  { doc: 'the setup wizard shows "Connect FPP"   (the step\'s heading)',
+    re: new RegExp(`^the setup wizard shows ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => { const t = await pageOf(ctx, 'admin').textContent('#setupWizard h1'); assert(plain(t).startsWith(plain(text)) || /^No songs yet/.test(t) && text === 'Your songs', `it shows "${t}"`); }) },
+  { doc: 'the setup wizard says "X"   (what went wrong)',
+    re: new RegExp(`^the setup wizard says ${q}$`, 'i'),
+    fn: async (ctx, text) => eventually(async () => { const t = await pageOf(ctx, 'admin').textContent('.spw-note'); assert(t.includes(text), `it says "${t}"`); }) },
+  { doc: 'the owner picks the username "will" and the password "x"',
+    re: new RegExp(`^the owner picks the username ${q} and the password ${q}$`, 'i'),
+    fn: async (ctx, user, pw) => {
+      const p = pageOf(ctx, 'admin');
+      await p.fill('#spwUser', user); await p.fill('#spwPw', pw); await p.fill('#spwPw2', pw); await p.click('#spwNext');
+      if (pw.length >= 8) await p.waitForSelector('#spwName');
+    } },
+  { doc: 'the starter password no longer works',
+    re: /^the starter password no longer works$/i,
+    fn: async (ctx) => {
+      const r = await fetch(ctx.sp.base + '/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
+      assert(r.status === 401, `HTTP ${r.status}`);
+      assert(!(await (await fetch(ctx.sp.base + '/api/setup/first-boot-status')).json()).firstBoot, 'it still counts as a new install');
+    } },
+  { doc: 'the owner names the show "X"',
+    re: new RegExp(`^the owner names the show ${q}$`, 'i'),
+    fn: async (ctx, name) => {
+      const p = pageOf(ctx, 'admin'); await p.fill('#spwName', name); await p.click('#spwNext');
+      await eventually(async () => assert(ctx.sp.db.prepare('SELECT show_name FROM config WHERE id = 1').get().show_name === name, 'not saved'));
+    } },
+  { doc: 'an FPP called "X" is on the network, without the plugin   (FPP 10.6; also: ", with the plugin")',
+    re: new RegExp(`^an FPP called ${q} is on the network, (without|with) the plugin$`, 'i'),
+    fn: async (ctx, name, how) => {
+      const f = ctx.sp.playerFiles;
+      f['/api/system/info'] = JSON.stringify({ HostName: name, Version: '10.6-1-gabc', majorVersion: 10, minorVersion: 6, Mode: 'player' });
+      f['/api/plugin'] = JSON.stringify(how.toLowerCase() === 'with' ? ['other-plugin', 'showpilot-plugin'] : ['other-plugin']);
+    } },
+  { doc: 'the plugin is installed in FPP',
+    re: /^the plugin is installed in FPP$/i,
+    fn: async (ctx) => { ctx.sp.playerFiles['/api/plugin'] = JSON.stringify(['showpilot-plugin']); } },
+  { doc: 'the setup wizard offers "X" with a button to its plugin list   (straight to ShowPilot\'s card)',
+    re: new RegExp(`^the setup wizard offers ${q} with a button to its plugin list$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => {
+      const p = pageOf(ctx, 'admin'); assert((await p.textContent('.spw-fpp')).includes(name), 'not listed');
+      const a = p.locator('.spw-fpp a.spw-btn'), to = await a.getAttribute('href');
+      assert(to === 'http://10.9.9.9/plugins.php#row-showpilot-plugin:~:text=ShowPilot%20Blackbox', to);
+      assert(/noopener/.test(await a.getAttribute('rel')), 'the browser only highlights the plugin with rel=noopener');
+    }) },
+  { doc: 'the owner presses the button to FPP',
+    re: /^the owner presses the button to FPP$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.context().route('http://10.9.9.9/**', (r) => r.fulfill({ contentType: 'text/html', body: 'FPP' })); await p.click('.spw-fpp a.spw-btn'); } },
+  { doc: 'the setup wizard offers to open ShowPilot in FPP',
+    re: /^the setup wizard offers to open ShowPilot in FPP$/i,
+    fn: async (ctx) => eventually(async () => { const to = await pageOf(ctx, 'admin').getAttribute('.spw-fpp a.spw-btn', 'href'); assert(to === 'http://10.9.9.9/plugin.php?plugin=showpilot-plugin&page=showpilot_ui.html', to); }, { timeout: 15000 }) },
+  { doc: 'the setup wizard asks for FPP\'s address, and "192.168.1.60" gives a button to it',
+    re: new RegExp(`^the setup wizard asks for FPP's address, and ${q} gives a button to it$`, 'i'),
+    fn: async (ctx, at) => {
+      const p = pageOf(ctx, 'admin'); await p.waitForSelector('#spwMiss');   // a search that found nothing says so (beta.38)
+      assert(/didn’t find FPP on [\d.]+\.x/.test(await p.textContent('#spwMiss')), await p.textContent('#spwMiss'));
+      for (const [why, says] of [['docker', 'runs in Docker'], ['none', 'isn’t on a home network']]) {
+        await p.evaluate((w) => { const real = window.fetch; window.fetch = (u, o) => (/find-fpp/.test(u) ? (window.fetch = real, Promise.resolve(new Response(JSON.stringify({ found: [], looked: [], why: w }), { headers: { 'Content-Type': 'application/json' } }))) : real(u, o)); }, why);
+        await p.click('#spwFind'); await p.waitForSelector('#spwMiss:has-text("' + says + '")', { timeout: 8000 }).catch(async () => assert(false, why + ': ' + await p.textContent('.spw-find')));
+      }
+      await p.click('#spwFppGo'); assert(/Type FPP/.test(await p.textContent('.spw-hand .spw-note')), 'an empty address was taken');
+      await p.context().route('http://' + at + '/**', (r) => r.fulfill({ contentType: 'text/html', body: 'FPP' }));
+      await p.fill('#spwFppAt', 'http://' + at + '/index.php'); await p.click('#spwFppGo');
+      const to = await p.getAttribute('#spwFppGo', 'href'); assert(to.startsWith('http://' + at + '/plugins.php#row-showpilot-plugin'), to);
+    } },
+  { doc: 'a show player called "X" asks to connect',
+    re: new RegExp(`^a show player called ${q} asks to connect$`, 'i'),
+    fn: async (ctx, name) => { ctx.asked = await pairCall(ctx, 'request', { name, version: '0.14.48' }); assert(/^\d{4}$/.test(ctx.asked.number), JSON.stringify(ctx.asked)); } },
+  { doc: 'the setup wizard shows the show player\'s number',
+    re: /^the setup wizard shows the show player's number$/i,
+    fn: async (ctx) => eventually(async () => assert((await pageOf(ctx, 'admin').textContent('.spw-asking')).includes(ctx.asked.number), 'another number')) },
+  { doc: 'the owner approves the show player',
+    re: /^the owner approves the show player$/i,
+    fn: async (ctx) => { await pageOf(ctx, 'admin').click('#spwApprove'); } },
+  { doc: 'the show player receives the show token, once',
+    re: /^the show player receives the show token, once$/i,
+    fn: async (ctx) => {
+      await eventually(async () => { const r = await pairCall(ctx, 'status', ctx.asked); assert(r.showToken === ctx.sp.showToken, JSON.stringify(r)); });
+      const again = await pairCall(ctx, 'status', ctx.asked); assert(!again.showToken, 'it was handed out twice');
+    } },
+  { doc: 'the show player is refused',
+    re: /^the show player is refused$/i,
+    fn: async (ctx) => eventually(async () => { const r = await pairCall(ctx, 'status', ctx.asked); assert(r.state === 'denied' || r.state === 'gone', JSON.stringify(r)); assert(!r.showToken, 'it got the token'); }) },
+  { doc: 'a pop-up asks about "X" with its number',
+    re: new RegExp(`^a pop-up asks about ${q} with its number$`, 'i'),
+    fn: async (ctx, name) => eventually(async () => { const t = await pageOf(ctx, 'admin').textContent('.spw-ask'); assert(t.includes(name) && t.includes(ctx.asked.number), t); }, { timeout: 12000 }) },
+  { doc: 'the admin says it isn\'t theirs',
+    re: /^the admin says it isn't theirs$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('.spw-ask button.secondary'); await p.waitForSelector('.spw-ask', { state: 'detached' }); } },
+  { doc: 'the owner opens step 4 of the setup wizard',
+    re: /^the owner opens step (\d) of the setup wizard$/i,
+    fn: async (ctx, n) => { await pageOf(ctx, 'admin').click(`#spwSteps li:nth-child(${n}) button`); } },
+  { doc: 'the owner finishes the setup wizard',
+    re: /^the owner finishes the setup wizard$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#spwNext'); await p.waitForSelector('#setupWizard', { state: 'detached' }); } },
+  { doc: 'the owner leaves the setup wizard for later',
+    re: /^the owner leaves the setup wizard for later$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#spwLater'); await p.waitForSelector('#setupWizard', { state: 'detached' }); } },
+  { doc: 'the Dashboard offers to finish the setup',
+    re: /^the Dashboard offers to finish the setup$/i,
+    fn: async (ctx) => { const p = pageOf(ctx, 'admin'); await p.click('#setupBanner button:not(.secondary)'); await p.waitForSelector('#setupWizard'); } },
+  { doc: 'the admin is not in the setup wizard, now or after a reload',
+    re: /^the admin is not in the setup wizard, now or after a reload$/i,
+    fn: async (ctx) => {
+      const p = pageOf(ctx, 'admin');
+      assert(!(await p.isVisible('#setupWizard')), 'the wizard is open');
+      await p.reload(); await p.waitForTimeout(1500);
+      assert(!(await p.isVisible('#setupWizard')) && !(await p.isVisible('#setupBanner')), 'the wizard came back');
+    } },
+
   // ===== Timing =====
   { doc: 'N seconds pass',
     re: /^(\d+) seconds? pass(?:es)?$/i,
@@ -3497,6 +4593,12 @@ async function syncWithAudio(ctx) {
     assert(up.status < 400, `audio upload → HTTP ${up.status}`);
   }
   return r;
+}
+
+// The Show Display page has tabs (beta.22): open the one holding this element.
+async function sdTab(p, sel) {
+  await p.evaluate((sel) => { const e = document.querySelector(sel); const v = e && e.closest('[data-sd-view]'); if (v && v.classList.contains('sd-hide')) { const b = document.querySelector('#sdRoot .sd-tab[data-view="' + v.dataset.sdView + '"]'); if (b) b.click(); } }, sel);
+  await p.waitForTimeout(200);
 }
 
 module.exports = { STEPS };

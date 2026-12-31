@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Puts the ShowPilot icon in the menu bar when someone signs in. ShowPilot itself is dev.showpilot.server. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>dev.showpilot.manager</string>
+  <key>ProgramArguments</key><array>
+    <string>/Applications/ShowPilot.app/Contents/MacOS/ShowPilot</string>
+    <string>--signin</string>
+  </array>
+  <key>AssociatedBundleIdentifiers</key><string>dev.showpilot.open</string>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+</dict></plist>

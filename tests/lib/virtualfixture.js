@@ -7,7 +7,7 @@ const zlib = require('zlib');
 // A flat front-yard layout: candy canes in front, trees with stars, a roof
 // line, wall floods, a green-first prop, a moving head (one white dot per
 // channel, as xLights writes it), and a matrix far too big to draw.
-function buildMap() {
+function buildMap({ garage = false } = {}) {
   const out = ['# Preview Size', '5258,2616'];
   let ch = 0;
   const models = [];
@@ -27,8 +27,10 @@ function buildMap() {
   out.push("# Model: 'Head 1', 8 nodes"); models.push({ name: 'Head 1', start: ch, nodes: 8, colors: 'W' });
   for (let i = 0; i < 8; i++) out.push(`2600,1900,0,${ch++},1,White,2`);
   [551, 1486, 3655, 5041].forEach((x, i) => model(`Flood ${i + 1}`, [[x, 1362]], 'RGB', 100));
+  // A matrix too big to send in full, drawn lighter (beta.18): 160×160 on a grid.
+  if (garage) model('Garage Matrix', Array.from({ length: 25600 }, (_, i) => [3200 + (i % 160) * 4, 600 + Math.floor(i / 160) * 4]));
   const channels = ch;
-  model('Big Matrix', Array.from({ length: 25500 }, (_, i) => [731 + i % 200, 1982 + Math.floor(i / 200)]));
+  model('Big Matrix', Array.from({ length: 61000 }, (_, i) => [731 + i % 200, 1982 + Math.floor(i / 200)]));
   return { text: out.join('\n') + '\n', models, channels };
 }
 

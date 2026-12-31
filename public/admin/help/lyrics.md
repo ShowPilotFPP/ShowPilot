@@ -97,7 +97,7 @@ When it's done you see the lines with their times. Press ▶ to play the song an
 What it needs:
 
 - The song's audio in ShowPilot (as for Listen on Phone), or reachable on the show player.
-- **ffmpeg** on the ShowPilot server. The Windows installer and the Docker image include it.
+- **ffmpeg** on the ShowPilot server. The Windows and Mac installers and the Docker image include it.
 - **Memory:** at least 2 GB on the ShowPilot server (separating the vocals takes about 1.5 GB while it runs). With 3 GB or more it uses a more accurate speech model; with 2–3 GB a lighter one (rougher timing). For a Proxmox container, raise its Memory. On Docker Desktop, raise the limit in **Settings → Resources**; on Windows with WSL, put `memory=4GB` under `[wsl2]` in the `.wslconfig` file in your user folder, run `wsl --shutdown` and start Docker Desktop again. Each step runs on its own and hands its memory back when done, and if memory still runs out, the timing stops with a message; ShowPilot keeps running.
 - A regular 64-bit Linux, macOS or Windows install. ShowPilot's Docker image works too. An older Docker image, built on Alpine Linux, says it can't: pull the newest one.
 

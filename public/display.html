@@ -80,6 +80,14 @@
   .combined .row .l { font-size: calc(var(--f-big) * .55); }
   .combined .rows { gap: 22px; }
   .combined .row .bar { height: 12px; margin-top: 8px; }
+  .conn { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 10px 22px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fde68a; font-size: 26px; display: none; }
+  .conn.on { display: block; }
+  .offline { position: absolute; inset: 0; z-index: 40; display: none; flex-direction: column; gap: 40px; align-items: center; justify-content: center; text-align: center; background: #05070c; color: #eee; font-size: 64px; padding: 80px; }
+  .offline.on { display: flex; }
+  .offline img { width: 320px; height: 320px; background: #fff; border-radius: 16px; padding: 12px; }
+  .msg { flex-direction: column; gap: 28px; text-wrap: balance; }
+  .msg-main { max-width: 18em; }
+  .msg-sub { font-size: .6em; opacity: .7; }
   .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 48px; padding: 80px; color: #ddd; background: #05070c; }
   .portrait .panel { flex-direction: column; justify-content: center; text-align: center; gap: 60px; }
   .portrait .cover { width: 640px; height: 640px; }
@@ -119,6 +127,7 @@
   let offset = 0;           // server clock − ours
   let panelIdx = 0;
   let panelTimer = null;
+  let pvPaused = false, pvSaid = '';   // the admin preview's pause (beta.22)
   let pops = [];
   let popShowing = false;
   let lastEvent = 0;
@@ -162,14 +171,73 @@
     try {
       const r = await fetch('/api/display/state?since=' + lastEvent + (KEY ? '&key=' + encodeURIComponent(KEY) : ''), { cache: 'no-store' });
       const d = await r.json().catch(() => null);
-      if (!r.ok) { showError(d && d.error ? d.error + (d.off ? ' Turn it on in ShowPilot → Show Display.' : '') : 'Can’t reach the show right now.'); return setTimeout(poll, 10000); }
+      // A proxy's 502/504 while ShowPilot restarts is the same as no answer.
+      if (!r.ok && !(d && d.error) && r.status >= 500) return lost();
+      if (!r.ok) { if (d && d.error) showError(d.error, d.off ? 'Turn it on in ShowPilot → Show Display.' : ''); else showError(offlineWords(), 'Retrying…'); return setTimeout(poll, 10000); }
       take(d);
-    } catch (_) { showError('Can’t reach the show right now. Trying again…'); return setTimeout(poll, 10000); }
+    } catch (_) { return lost(); }
     setTimeout(poll, 2000);
   }
+  // Can't reach ShowPilot (beta.22): keep showing the last picture with a
+  // "Reconnecting…" tag, and after STALE_MS say so plainly (the owner's words,
+  // and the QR code if they want it) instead of numbers that are out of date.
+  const STALE_MS = 60000;
+  let lastOk = 0, conn = 'connecting';
+  function lost() {
+    if (!st) { showError(offlineWords(), 'Retrying…'); setConn('lost'); return setTimeout(poll, 5000); }
+    setConn(Date.now() - lastOk > STALE_MS ? 'stale' : 'lost');
+    setTimeout(poll, 5000);
+  }
+  function setConn(c) {
+    const was = conn; conn = c;
+    let tag = document.getElementById('sp-conn');
+    if (!tag) { tag = h('div', 'conn'); tag.id = 'sp-conn'; tag.setAttribute('role', 'status'); document.body.appendChild(tag); }
+    tag.textContent = 'Reconnecting…';
+    tag.classList.toggle('on', c === 'lost');
+    let off = document.getElementById('sp-offline');
+    if (c === 'stale') {
+      const s = S();
+      if (!off) { off = h('div', 'offline'); off.id = 'sp-offline'; stage.appendChild(off); }
+      off.textContent = '';
+      off.appendChild(h('div', '', s.offlineText || 'We’ll be right back.'));
+      if (s.offlineQr !== false) off.appendChild(qrImg(320));
+      off.classList.add('on');
+    } else if (off) off.classList.remove('on');
+    if (c !== was) {
+      if (c === 'lost') tell(was === 'connecting' ? 'error' : 'lost');
+      else if (c === 'stale') tell('stale');
+      else if (c === 'ok') tell(was === 'connecting' ? 'connected' : 'restored');
+    }
+  }
+  // Status messages to the page that shows this one in a frame (beta.22).
+  // Only when the owner turned it on, only to the sites they allowed, and no
+  // keys or show details: just how the display is doing.
+  function targets() {
+    const s = S();
+    if (!s.embed || !s.embedStatus || window.parent === window) return [];
+    let ref = ''; try { ref = document.referrer ? new URL(document.referrer).origin.toLowerCase() : ''; } catch (_) {}
+    const out = [];
+    for (const o of s.embedOrigins || []) {
+      if (o.includes('*.')) {
+        const [proto, rest] = o.split('://*.');
+        if (ref && ref.startsWith(proto + '://') && (ref.slice(proto.length + 3).endsWith('.' + rest))) out.push(ref);
+      } else out.push(o);
+    }
+    return [...new Set(out)];
+  }
+  function tell(type) {
+    const to = targets();
+    if (!to.length) return;
+    const msg = { source: 'showpilot-display', type, status: conn, playing: !!(st && st.nowPlaying), at: Date.now() };
+    for (const o of to) { try { window.parent.postMessage(msg, o); } catch (_) {} }
+  }
+  let told = false;
+  setInterval(() => tell('heartbeat'), 30000);
   let version = null;
   function take(d) {
     errorMsg = '';
+    lastOk = Date.now();
+    if (!DEMO) { try { const w = d.settings && d.settings.offlineText; if (w) localStorage.setItem('sp-display-offline', w); else localStorage.removeItem('sp-display-offline'); } catch (_) {} }
     offset = (d.serverNowMs || Date.now()) - Date.now();
     if (version && d.version && d.version !== version && !DEMO) return location.reload();
     version = d.version || version;
@@ -180,8 +248,17 @@
     lastEvent = Math.max(lastEvent, d.lastEventId || 0);
     if (prev) diff(prev, d);
     render();
+    if (!told) { told = true; tell('initialized'); }
+    setConn('ok');
   }
-  function showError(m) { errorMsg = m; render(); }
+  // The message, and a smaller line under it (beta.22: two lines, so a
+  // portrait screen doesn't break it awkwardly).
+  let errorSub = '';
+  function showError(m, sub) { errorMsg = m; errorSub = sub || ''; render(); }
+  // Before the page has heard from ShowPilot at all (a screen turned on while
+  // ShowPilot restarts), it uses the owner's offline words from the last time
+  // it did, kept on this screen.
+  function offlineWords() { try { return localStorage.getItem('sp-display-offline') || 'Can’t reach the show right now.'; } catch (_) { return 'Can’t reach the show right now.'; } }
 
   // ---- Pop-ups from what changed ----
   function diff(a, b) {
@@ -259,6 +336,9 @@
   const MODE_NAMES = { VOTING: 'Voting', JUKEBOX: 'Jukebox', RACE: 'Tap race', OFF: 'Off', LISTEN: 'Listen only', LISTEN_ONLY: 'Listen only' };
   function clockText(t) { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   function mmss(sec) { sec = Math.max(0, Math.round(sec)); const hh = Math.floor(sec / 3600); sec -= hh * 3600; const mm = Math.floor(sec / 60); const ss = sec % 60; return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0'); }
+  // Countdowns (beta.22, Kevin): 2:05:09, 45:09, and in the last minute
+  // "36 seconds" instead of 0:36.
+  function left(sec) { sec = Math.max(0, Math.round(sec)); return sec < 60 ? sec + (sec === 1 ? ' second' : ' seconds') : mmss(sec); }
   // The next show's start, worked out by the server from the week and special dates (beta.26+).
   function startText() { return (st && st.startText) || ''; }
   // ---- Live lyrics (beta.38) ----
@@ -344,16 +424,16 @@
       NEXT_PLAYLIST: nx ? nx.title || '' : '',
       NEXT_PLAYLIST_ARTIST: nx ? nx.artist || '' : '',
       MODE: MODE_NAMES[st && st.mode] || '',
-      VIEWER_LINK: st ? host() : '',
+      VIEWER_LINK: st ? (S().linkText || host()) : '',
       WATCHING: st ? String(st.watching || 0) : '',
       LISTENING: st ? String(st.listening || 0) : '',
       VOTES_TOTAL: b.kind === 'votes' ? String(b.total || 0) : b.kind === 'race' ? String(b.total || 0) : '',
       QUEUE_SIZE: b.kind === 'queue' ? String(b.total || 0) : '',
       SHOW_HOURS: (st && st.hours) || '',
       SHOW_START: startText(),
-      COUNTDOWN: st && st.nextStartMs ? mmss((st.nextStartMs - t) / 1000) : '',
+      COUNTDOWN: st && st.nextStartMs ? left((st.nextStartMs - t) / 1000) : '',
       SHOW_END: (st && st.endText) || '',
-      COUNTDOWN_END: st && st.endMs && st.endMs > t ? mmss((st.endMs - t) / 1000) : '',
+      COUNTDOWN_END: st && st.endMs && st.endMs > t ? left((st.endMs - t) / 1000) : '',
       CLOCK: clockText(t),
       LYRICS_LINE: lyricNow().line,
       LYRICS_NEXT: lyricNow().next,
@@ -602,6 +682,32 @@
       }
     });
   }
+  // 'empty' or 'populated' while the jukebox is taking requests, else 'none'.
+  function queueState() {
+    if (!st || !st.showOn || st.mode !== 'JUKEBOX') return 'none';
+    const b = st.board || {};
+    return b.kind === 'queue' && b.rows && b.rows.length ? 'populated' : 'empty';
+  }
+  // data-sp-fit-text (beta.22): the biggest font size, between data-sp-fit-min
+  // and data-sp-fit-max (px), at which the text fits its box. One line unless
+  // the value is "wrap", then it fits the box's height too. Measured again
+  // when the text or the box changes.
+  function fitText(el) {
+    const wrap = String(el.getAttribute('data-sp-fit-text') || '').toLowerCase() === 'wrap';
+    if (!wrap) el.style.whiteSpace = 'nowrap';
+    const w = el.clientWidth, hgt = el.clientHeight;
+    if (!w) return;   // not on the screen right now; done when it is
+    const key = el.textContent + '|' + w + '|' + hgt;
+    if (el.__fit === key) return;
+    let lo = Math.max(4, parseFloat(el.getAttribute('data-sp-fit-min')) || 12), hi = Math.max(lo, parseFloat(el.getAttribute('data-sp-fit-max')) || 200);
+    const fits = (px) => { el.style.fontSize = px + 'px'; return el.scrollWidth <= el.clientWidth + 1 && (!wrap || el.scrollHeight <= el.clientHeight + 1); };
+    if (fits(hi)) lo = hi;
+    else { for (let i = 0; i < 12 && hi - lo > 0.5; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; } }
+    el.style.fontSize = Math.floor(lo) + 'px';
+    el.__fit = el.textContent + '|' + el.clientWidth + '|' + el.clientHeight;
+  }
+  function fitAll() { frame.querySelectorAll('[data-sp-fit-text]').forEach(fitText); }
+  window.addEventListener('resize', () => { frame.querySelectorAll('[data-sp-fit-text]').forEach((e) => { e.__fit = ''; }); fitAll(); });
   // data-sp-when="playing,voting": shown only while one of these is true.
   function when(word) {
     const on = st && st.showOn, mode = st && st.mode;
@@ -617,6 +723,10 @@
       case 'jukebox': return !!on && mode === 'JUKEBOX';
       case 'race': return !!on && mode === 'RACE';
       case 'listen': return !!on && (mode === 'LISTEN' || mode === 'LISTEN_ONLY');
+      // The request queue (beta.22): a stable hook for an empty "pick the next
+      // song" screen, live as requests come and go.
+      case 'queue-empty': return queueState() === 'empty';
+      case 'queue-populated': return queueState() === 'populated';
       default: return true;
     }
   }
@@ -669,6 +779,7 @@
     });
     fillNodes(root);
     root.querySelectorAll('[data-sp-screen]').forEach(e => e.classList.add('sp-screen'));
+    root.setAttribute('data-sp-queue', queueState());   // for CSS: [data-sp-queue="empty"] …
     frame.appendChild(root);
   }
 
@@ -702,7 +813,7 @@
   function render() {
     // fit() first: before the first good answer the stage has no size, and a
     // message in a 0×0 stage is a black screen.
-    if (errorMsg) { fit(); frame.style.filter = 'none'; frame.textContent = ''; frame.appendChild(h('div', 'msg', errorMsg)); built = ''; return; }
+    if (errorMsg) { fit(); frame.style.filter = 'none'; frame.textContent = ''; const m = h('div', 'msg'); m.appendChild(h('div', 'msg-main', errorMsg)); if (errorSub) m.appendChild(h('div', 'msg-sub', errorSub)); frame.appendChild(m); built = ''; return; }
     if (!st) return;
     applyLook();
     const s = S();
@@ -757,16 +868,18 @@
   }
   function showPanel() {
     const panels = [...frame.querySelectorAll('.panel, .sp-screen')];
-    if (!panels.length) return;
-    const i = panelIdx % panels.length;
+    if (!panels.length) { fitAll(); tellAdmin(0, 0, ''); return; }
+    const i = ((panelIdx % panels.length) + panels.length) % panels.length;
+    tellAdmin(i, panels.length, panels[i].dataset.panel || '');
     panels.forEach((p, j) => p.classList.toggle('on', j === i));
+    requestAnimationFrame(fitAll);
     frame.querySelectorAll('.dots i').forEach((d, j) => d.classList.toggle('on', j === i));
     const c = frame.querySelector('.corner');
     if (c) c.style.opacity = panels[i].dataset.panel === 'qr' ? '0' : '1';
     // The countdown to the next panel keeps running through rebuilds: new
     // votes rebuild the page every few seconds, and restarting it each time
     // meant the panels never moved on (beta.32, reported by a user).
-    if (panels.length < 2) { clearTimeout(panelTimer); panelTimer = null; return; }
+    if (panels.length < 2 || pvPaused) { clearTimeout(panelTimer); panelTimer = null; return; }
     if (!panelTimer) panelTimer = setTimeout(() => { panelTimer = null; panelIdx++; showPanel(); }, (S().seconds || 10) * 1000);
   }
   // Clock, progress and countdown, every second.
@@ -785,11 +898,10 @@
       if (f === null || f === '') e.style.display = 'none';
       else { e.style.display = ''; if (e.textContent !== f) e.textContent = f; }
     });
+    fitAll();
     const cd = frame.querySelector('[data-countdown]');
     if (cd && st && st.nextStartMs) {
-      let s = Math.max(0, Math.round((st.nextStartMs - t) / 1000));
-      const hh = Math.floor(s / 3600); s -= hh * 3600; const mm = Math.floor(s / 60); const ss = s % 60;
-      cd.textContent = (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0');
+      cd.textContent = left((st.nextStartMs - t) / 1000);
     }
   }
   setInterval(tick, 1000);
@@ -798,7 +910,23 @@
   setInterval(() => { const d = new Date(); if (!DEMO && S().nightlyReload && d.getHours() === 4 && d.getMinutes() === 0) location.reload(); }, 50000);
 
   // ---- Demo (admin preview) ----
+  // The admin's preview can pause the turns and step through them (beta.22),
+  // and hears which panel is showing.
+  function tellAdmin(i, n, name) {
+    if (!DEMO || parent === window) return;
+    const k = i + '/' + n + '/' + name;
+    if (k === pvSaid) return;
+    pvSaid = k;
+    parent.postMessage({ type: 'sp-display-panel', i, n, name }, location.origin);
+  }
   if (DEMO) {
+    addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'sp-display-ctl') return;
+      if ('pause' in e.data) pvPaused = !!e.data.pause;
+      if (e.data.step) panelIdx += e.data.step;
+      clearTimeout(panelTimer); panelTimer = null;
+      showPanel();
+    });
     document.body.style.cursor = 'default';
     const songs = ['Wizards in Winter', 'Carol of the Bells', 'Jingle Bell Rock', 'Feliz Navidad'];
     const votes = { 'Wizards in Winter': 12, 'Carol of the Bells': 9, 'Jingle Bell Rock': 5, 'Feliz Navidad': 3 };

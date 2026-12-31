@@ -32,6 +32,22 @@ The admin header says **plugin offline** or **plugin never connected**, and the 
 
 Full steps: [Connecting your show player](help:fpp-plugin).
 
+## Start, stop or restart ShowPilot
+
+ShowPilot runs in the background, so closing the browser doesn't stop it. If you installed it with the Windows or Mac installer, use the **ShowPilot icon**: next to the clock on Windows (it may be behind the small **^** arrow), or in the menu bar at the top of the screen on a Mac.
+
+- It shows whether ShowPilot is **running**, **starting** or **stopped**, what's playing, and whether the Cloudflare tunnel is connected.
+- **Start**, **Stop** and **Restart** do what they say. If a song is playing it asks first, because visitors lose your page and the music on their phones while ShowPilot is off.
+- **Start with this computer**: turn this off if you only want ShowPilot running when you start it yourself.
+- **Address for other devices** is what to type on a phone or your show player at home.
+- **Show the log** helps when something goes wrong.
+
+Quitting the icon doesn't stop ShowPilot. To get the icon back, open **ShowPilot** from the Start menu or your Applications folder.
+
+> **Tip:** No icon? It comes with the installer, not with updates from the admin page. Run the newest installer over your copy; your show and settings stay.
+
+On Linux and Docker, restart ShowPilot the way you set it up (for example `systemctl restart showpilot` or `docker restart showpilot`).
+
 ## Songs are missing or out of date
 
 - **No songs at all:** the plugin hasn't synced yet. Check its **Remote Playlist** setting, then press **Sync Now** in the plugin. The **Plugin** tab's **Last sync** shows when it last synced and how many songs came across.
@@ -73,6 +89,8 @@ More in [Signing in](help:signing-in).
 **Audio Normalizer** or **Announcements** says ShowPilot doesn't know your show player's address yet, or doesn't list your FPP songs:
 
 - the plugin must have connected at least once, and
-- ShowPilot learns the address only when FPP is on a private home network it can reach.
+- FPP and ShowPilot must be on the same home network.
+
+If the plugin's **ShowPilot Server URL** is your public web address, ShowPilot only sees your tunnel or proxy. Update the plugin to 0.14.51 or newer and ShowPilot finds FPP by itself, or put ShowPilot's home network address there, like `http://192.168.1.50:3100`. The same goes for **Virtual Show** and the live song position for phone audio.
 
 You can still use **Files from this computer** or upload a song instead. If either tool says **ffmpeg is needed**, follow the install hint it shows, then restart ShowPilot. See [Audio Normalizer](help:tools-normalizer).

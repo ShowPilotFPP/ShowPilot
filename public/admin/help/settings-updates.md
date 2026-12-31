@@ -59,6 +59,8 @@ After an update, **Roll back to …** takes you back to the version you had befo
 
 > **Careful:** Rolling back restores the data copy taken before the update. Any changes you made since updating (settings, sequences, templates) are lost. Only one copy is kept: the one from the most recent update.
 
+The copy holds only ShowPilot's own data and settings: the database (songs, settings, stats, templates), its keys, the tunnel settings, the pictures you uploaded, and a few small settings files. Everything else, like the audio cache, the announcement voices, the lyric timing engine and its models, and the Virtual Show's songs and 3D house, isn't copied, so updates stay quick. A roll back leaves those as they are. A bigger copy left by an older version is trimmed down to the same things when ShowPilot starts.
+
 The copy doesn't include the cached song audio, which your show player uploads again on its next sync.
 
 ## Beta channel
@@ -71,9 +73,22 @@ While a beta is running, a notice says so. To leave, use **Return to stable …*
 
 ## Update source
 
-Normally updates come from ShowPilot's own GitHub project. If you keep your own copy of ShowPilot on GitHub (a fork), open **Update source**, enter it as `owner/repo` or paste its github.com address, and press **Use this repo**. It must be a public copy of ShowPilot.
+Normally updates come from ShowPilot's own GitHub project. If you keep your own copy of ShowPilot on GitHub (a fork), open **Update source**, enter it as `account/repo` or paste its github.com address, and press **Use this repo**. It must be a copy of ShowPilot.
 
-While a custom source is set, the page shows a warning, and the server follows that copy's main branch; there's no Stable or Master choice. Press **Back to ShowPilot** to return to normal updates; your saved channel comes back.
+**Branch** is the branch to follow. ShowPilot looks up the repo's branches and lists them in a dropdown. If it can't (a private repo without a token, for example), type the branch instead, or leave it blank for `main`.
+
+If the repo is private, ShowPilot needs a **GitHub token** to read it, even if it's your own repo:
+
+1. On GitHub, open **Settings > Developer settings > Personal access tokens > Fine-grained tokens** and press **Generate new token**.
+2. Under **Repository access**, choose **Only select repositories** and pick the repo.
+3. Under **Permissions**, add **Contents** and leave it on read-only.
+4. Copy the token, paste it into **GitHub token** in ShowPilot, and press **Use this repo**.
+
+If the repo belongs to someone else's personal account, use a classic token with the `repo` scope instead. That kind of token can also change your repos, so take extra care of it.
+
+The token stays on this server, along with the repo and branch, also after **Back to ShowPilot**. To switch to your repo again, open **Update source** and press **Use this repo**; it's all still filled in. ShowPilot remembers the last five repos that have a token. It's never shown again, and it isn't in ShowPilot backups. **Remove token** deletes it. When a token expires, the page says so; paste a new one and press **Use this repo**.
+
+While a custom source is set, the page shows a warning, and the server follows that copy's branch; there's no Stable, Master or beta choice. Press **Back to ShowPilot** to return to normal updates; your saved channel comes back, and the token and branch stay saved for next time.
 
 > **Warning:** Only use a copy you trust. An update runs its code on your server.
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>ShowPilot</title>
+  <welcome file="welcome.html"/>
+  <license file="LICENSE.txt"/>
+  <conclusion file="done.html"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <allowed-os-versions><os-version min="@MIN@"/></allowed-os-versions>
+  <choices-outline><line choice="main"/></choices-outline>
+  <choice id="main" title="ShowPilot"><pkg-ref id="dev.showpilot.server"/></choice>
+  <pkg-ref id="dev.showpilot.server" version="@VERSION@">ShowPilot-core.pkg</pkg-ref>
+</installer-gui-script>

@@ -13,6 +13,7 @@ const express = require('express');
 const router = express.Router();
 
 const updater = require('../lib/updater');
+const updateToken = require('../lib/update-token');
 const db = require('../lib/db');
 const supervisor = require('../lib/process-supervisor');
 const config = require('../lib/config-loader');
@@ -25,7 +26,7 @@ async function buildStatusResponse({ force }) {
   const current = updater.readPackageVersion();
   // On Master, releases aren't offered, so "Check now" doesn't re-ask
   // GitHub for them (v0.33.277-master.2: fewer requests toward its limit).
-  const masterChannel = updater.getChannel() === 'master' && !updater.isBetaVersion(current);
+  const masterChannel = updater.getChannel() === 'master' && !updater.onBetaBuild(current);
   const check = await updater.checkForUpdate({ force: force && !masterChannel });
   const updateState = db.getUpdateState();
   const snapshotMeta = updater.readSnapshotMeta();
@@ -34,15 +35,16 @@ async function buildStatusResponse({ force }) {
   // Update channel (v0.33.276+). Master installs follow main and aren't
   // offered releases (a release is already on main when it's tagged).
   const channel = updater.getChannel();
-  const onMaster = channel === 'master' && !updater.isBetaVersion(current);
+  const onMaster = channel === 'master' && !updater.onBetaBuild(current);
   const updateAvailable = (latestTag && !onMaster)
     ? updater.compareVersions(latestTag, current) > 0
     : false;
   // Beta channel (v0.33.219+). A beta build can be numerically newer than
   // the latest stable, so the normal check never offers stable again —
   // returnToStable does, whenever this install runs a prerelease.
-  const betaCheck = await updater.checkBeta({ force });
-  const onBeta = updater.isBetaVersion(current);
+  // With a branch picked on the owner's own repo there are no channels.
+  const betaCheck = updater.pickedBranch() ? { beta: null, error: null } : await updater.checkBeta({ force });
+  const onBeta = updater.onBetaBuild(current);
   const masterCheck = onMaster || updater.isMasterVersion(current) ? await updater.checkMaster({ force }) : { master: null, error: null };
   // The beta channel is only offered when a beta NEWER than this install
   // exists (v0.33.222+). Betas are published only when there's something to
@@ -119,6 +121,9 @@ async function buildStatusResponse({ force }) {
     onMaster,
     updateRepo: updater.repoSlug(),
     updateRepoIsDefault: updater.repoSlug() === updater.DEFAULT_REPO,
+    updateBranch: updater.pickedBranch(),        // '' = main
+    updateRepoHasToken: updater.hasToken(),      // the token itself is never sent
+    updateReposSaved: updateToken.saved(),       // [{ repo, branch }] with a saved token, latest first
     master: masterCheck.master,
     masterAvailable,
     masterCheckError: masterCheck.error || null,
@@ -278,35 +283,89 @@ router.post('/apply', async (req, res) => {
 // Update channel (v0.33.276+): { channel: 'stable' | 'master' }
 // ------------------------------------------------------------
 // ------------------------------------------------------------
-// Update source (v0.33.277): { repo: 'owner/repo' | GitHub URL | '' }
+// Update source (v0.33.277): { repo: 'owner/repo' | GitHub URL | '', branch?, token? }
 // ------------------------------------------------------------
-// '' (or ShowPilot's own) goes back to ShowPilot. Must be a public GitHub
-// repo with ShowPilot's history (a fork), checked here before saving.
+// '' (or ShowPilot's own) goes back to ShowPilot; the token and branch stay
+// saved for next time (lib/update-token.js). Otherwise it must be a copy of ShowPilot, checked here before
+// saving. branch: blank = main. token: a GitHub token that can read the repo,
+// for a private one; blank keeps the one already saved for this repo.
 router.post('/repo', async (req, res) => {
-  const raw = String((req.body && req.body.repo) || '').trim();
-  let slug = '';
+  const body = req.body || {};
+  const raw = String(body.repo || '').trim();
+  let slug = '', branch = '', token = null;
   if (raw) {
     slug = updater.normalizeRepo(raw);
-    if (!slug) return res.status(400).json({ error: 'Enter a GitHub repo as owner/repo or its github.com address.' });
+    if (!slug) return res.status(400).json({ error: 'Enter the repo as account/repo, like ShowPilotFPP/ShowPilot, or paste its github.com address (with nothing after the repo name).' });
     if (slug.toLowerCase() === updater.DEFAULT_REPO.toLowerCase()) slug = '';
   }
   if (slug) {
-    // Must exist and be readable, and look like ShowPilot.
-    const https = require('https');
-    const get = (u) => new Promise((resolve) => {
-      https.get(u, { headers: { 'User-Agent': 'ShowPilot-Updater', Accept: 'application/vnd.github+json' }, timeout: 10000 }, (r) => {
-        let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (_) {} resolve({ status: r.statusCode, body: j }); });
-      }).on('error', () => resolve({ status: 0, body: null })).on('timeout', function () { this.destroy(); });
-    });
-    const repo = await get('https://api.github.com/repos/' + slug);
-    if (repo.status === 404) return res.status(400).json({ error: 'GitHub has no public repo called ' + slug + '.' });
-    if (repo.status !== 200) return res.status(502).json({ error: 'Could not reach GitHub to check ' + slug + ' (HTTP ' + repo.status + '). Try again.' });
-    const pkg = await get('https://raw.githubusercontent.com/' + slug + '/' + ((repo.body && repo.body.default_branch) || 'main') + '/package.json');
+    branch = String(body.branch || '').trim();
+    if (branch && !updater.BRANCH_RE.test(branch)) return res.status(400).json({ error: "That isn't a valid branch name." });
+    if (String(body.token || '').trim()) {
+      token = updateToken.clean(body.token);
+      if (!token) return res.status(400).json({ error: "That doesn't look like a GitHub token. It starts with github_pat_ or ghp_." });
+    } else token = updateToken.get(slug);
+    const get = (p) => updater.ghGetJson('https://api.github.com/repos/' + slug + p, { auth: token }).catch(() => ({ status: 0, body: null }));
+    const cantReach = (r) => res.status(502).json({ error: r.rateLimited
+      ? "GitHub's hourly limit for this network is used up. Try again later."
+      : 'Could not reach GitHub to check ' + slug + ' (HTTP ' + r.status + '). Try again.' });
+
+    const repo = await get('');
+    if (repo.status === 401) return res.status(400).json({ error: "GitHub didn't accept that token. Check that all of it was copied and that it hasn't expired." });
+    if (repo.status === 404) {
+      return res.status(400).json({ error: token
+        ? "That token can't see " + slug + '. Check the name, and that the token was given access to that repo.'
+        : 'GitHub has no public repo called ' + slug + ". If it's private, add a GitHub token below." });
+    }
+    if (repo.status !== 200) return cantReach(repo);
+    const ref = branch || 'main';
+    const b = await get('/branches/' + encodeURIComponent(ref));
+    if (b.status === 404) return res.status(400).json({ error: slug + ' has no branch called ' + ref + '.' });
+    if (b.status === 403 && token && !b.rateLimited) return res.status(400).json({ error: "That token can't read the code in " + slug + '. Give it the Contents permission (read-only).' });
+    if (b.status !== 200) return cantReach(b);
+    const pkg = await updater.packageJson(slug, ref, token).catch(() => ({ status: 0 }));
     if (!(pkg.status === 200 && pkg.body && pkg.body.name === 'showpilot')) {
       return res.status(400).json({ error: slug + " doesn't look like a copy of ShowPilot (its package.json isn't ShowPilot's)." });
     }
   }
-  db.updateConfig({ update_repo: slug });
+  try { if (token) updateToken.save(slug, token, branch || 'main'); } catch (e) {
+    return res.status(500).json({ error: 'Could not save the token: ' + e.message });
+  }
+  // Always a named branch, so an install on a beta build follows it too.
+  db.updateConfig({ update_repo: slug, update_branch: slug ? (branch || 'main') : '' });
+  updater.resetChecks();
+  res.json(await buildStatusResponse({ force: true }));
+});
+
+// A repo's branches, for the dropdown: { repo, token? }. token: one that was
+// just typed; otherwise the saved one, if there is one. Nothing is saved.
+router.post('/repo/branches', async (req, res) => {
+  const body = req.body || {}, slug = updater.normalizeRepo(String(body.repo || '').trim());
+  if (!slug || slug.toLowerCase() === updater.DEFAULT_REPO.toLowerCase()) return res.json({ branches: [] });
+  const token = updateToken.clean(body.token) || updateToken.get(slug);
+  const names = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await updater.ghGetJson('https://api.github.com/repos/' + slug + '/branches?per_page=100&page=' + page, { auth: token }).catch(() => ({ status: 0, body: null }));
+    if (r.status !== 200 || !Array.isArray(r.body)) {
+      if (names.length) break;
+      return res.json({ branches: [], error: r.rateLimited ? "GitHub's hourly limit for this network is used up, so type the branch."
+        : r.status === 401 ? "GitHub didn't accept that token."
+        : r.status === 404 ? (token ? "That token can't see " + slug + '.' : 'No public repo called ' + slug + ". If it's private, add a GitHub token below.")
+        : r.status === 403 ? "That token can't read the code in " + slug + '. Give it the Contents permission (read-only).'
+        : "Couldn't get the branches from GitHub, so type the branch." });
+    }
+    names.push(...r.body.map((b) => String(b && b.name)).filter((n) => updater.BRANCH_RE.test(n)));
+    if (r.body.length < 100) break;
+  }
+  const first = (n) => (n === 'main' ? 0 : n === 'beta' ? 1 : 2);
+  res.json({ repo: slug, branches: names.sort((a, b) => first(a) - first(b) || a.localeCompare(b)) });
+});
+
+// Forget a repo's saved GitHub token: { repo } (without it, the update
+// source's). A private update source can't be read after this.
+router.delete('/repo/token', async (req, res) => {
+  const slug = updater.normalizeRepo(String((req.body && req.body.repo) || '').trim()) || updater.repoSlug();
+  try { updateToken.remove(slug); } catch (e) { return res.status(500).json({ error: 'Could not remove the token: ' + e.message }); }
   updater.resetChecks();
   res.json(await buildStatusResponse({ force: true }));
 });

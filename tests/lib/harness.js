@@ -56,7 +56,7 @@ async function startShowPilot() {
   const log = fs.openSync(logPath, 'a');
   const child = spawn(process.execPath, ['server.js'], {
     cwd: app,
-    env: { ...process.env, SHOWPILOT_TEST_PLAYER: player.url, SHOWPILOT_SHOW_TOKEN: SHOW_TOKEN, SHOWPILOT_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test',
+    env: { ...process.env, SHOWPILOT_TEST_PLAYER: player.url, SHOWPILOT_TEST_LAN: '10.9.9.9=' + new URL(player.url).port, SHOWPILOT_SHOW_TOKEN: SHOW_TOKEN, SHOWPILOT_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test',
       // Throwaway test servers never send the anonymous install count (and so never show its notice).
       SHOWPILOT_NO_INSTALL_COUNT: '1' },
     stdio: ['ignore', log, log],
@@ -80,6 +80,8 @@ async function startShowPilot() {
   // The fresh install's admin must change the password on first sign-in;
   // tests sign in with a token instead, so skip that prompt.
   db.prepare('UPDATE users SET must_change_password = 0').run();
+  // Nor the setup wizard, which would cover the page (setup.feature opens it).
+  db.prepare("UPDATE config SET setup_state = 'done' WHERE id = 1").run();
   const jwt = require(path.join(REPO, 'node_modules', 'jsonwebtoken'));
   const adminId = db.prepare('SELECT id FROM users ORDER BY id LIMIT 1').get().id;
   const adminToken = jwt.sign({ userId: adminId }, JWT_SECRET);

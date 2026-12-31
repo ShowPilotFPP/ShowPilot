@@ -12,15 +12,21 @@
        the classic layout. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/admin/ui-new.css?v=2584">
+  <link rel="stylesheet" href="/admin/ui-new.css?v=2585">
   <link rel="stylesheet" href="/admin/help/help.css?v=1">
-  <script src="/admin/user-prefs.js?v=1"></script>
-  <script src="/admin/ui-new.js?v=271"></script>
-  <link rel="stylesheet" href="/admin/ui-studio.css?v=15">
-  <script src="/admin/ui-studio.js?v=15"></script>
+  <script src="/admin/user-prefs.js?v=2"></script>
+  <script src="/admin/ui-new.js?v=272"></script>
+  <link rel="stylesheet" href="/admin/ui-studio.css?v=18">
+  <script src="/admin/menu-editor.js?v=2"></script>
+  <script src="/admin/ui-studio.js?v=18"></script>
+  <script>window.__SP_BADGE_NO_AUTO = true;</script>
+  <script src="/badge-design.js?v=1"></script>
+  <script src="/admin/badge-designer.js?v=1"></script>
   <script src="/admin/audio-normalizer.js?v=5"></script>
   <script src="/admin/announcer.js?v=5"></script>
-  <script src="/admin/live-announce.js?v=3"></script>
+  <script src="/admin/small-audio.js?v=1"></script>
+  <script src="/admin/live-announce.js?v=4"></script>
+  <script src="/admin/sp-drag.js?v=1"></script>
   <script src="/admin/fpp-monitor.js?v=4"></script>
   <script src="/admin/psas.js?v=1"></script>
   <script src="/admin/triggers.js?v=5"></script>
@@ -28,13 +34,16 @@
   <script src="/admin/home-assistant.js?v=1"></script>
   <script src="/admin/show-display.js?v=19"></script>
   <script src="/admin/virtual-model.js?v=2"></script>
-  <script src="/admin/virtual-show.js?v=15"></script>
+  <script src="/admin/virtual-show.js?v=21"></script>
   <script src="/admin/visitors.js?v=4"></script>
   <script src="/admin/listeners.js?v=2"></script>
   <script src="/admin/sections.js?v=3"></script>
   <script src="/admin/social-icons.js?v=2"></script>
-  <script src="/admin/block-editors.js?v=3"></script>
+  <script src="/admin/block-editors.js?v=4"></script>
   <script src="/admin/text-format-bar.js?v=2"></script>
+  <link rel="stylesheet" href="/admin/setup.css?v=2">
+  <script src="/admin/pairing.js?v=1"></script>
+  <script src="/admin/setup.js?v=2"></script>
   <script src="/admin/help/help.js?v=1"></script>
   <script>
     // Help (v0.33.278-master.9+): F1 or the ? button opens help for the page
@@ -972,6 +981,7 @@
     }
     .tab-btn:hover { color: var(--text); }
     /* Unread visitor messages (v0.33.250+) */
+    .tab-btn[data-dot]::after { content: ''; display: inline-block; margin-left: 0.4em; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--accent); vertical-align: 0.2em; }
     .tab-btn[data-unread]::after { content: attr(data-unread); display: inline-block; margin-left: 0.4em; min-width: 1.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--accent-text); font-size: 0.72em; font-weight: 700; line-height: 1.4em; text-align: center; vertical-align: middle; }
     .tab-btn.active {
       color: var(--text);
@@ -1630,8 +1640,8 @@
     #sequencesTable { width: 100%; min-width: 1400px; }
     /* Text columns: resizable by dragging their header's right edge
        (v0.33.258/259, see initSeqColResize); double-click the edge to reset.
-       Badge is narrower by default (labels are short). */
-    #sequencesTable { --w-display: 26%; --w-seqname: 19%; --w-artist: 17%; --w-category: 19%; --w-badge: 9%; }
+       Badge has room for its menu and the + button. */
+    #sequencesTable { --w-display: 21%; --w-seqname: 16%; --w-artist: 14%; --w-category: 23%; --w-badge: 16%; }
     #sequencesTable th.col-display, #sequencesTable td.col-display { width: var(--w-display); max-width: 0; }
     #sequencesTable th.col-seqname, #sequencesTable td.col-seqname { width: var(--w-seqname); max-width: 0; }
     #sequencesTable th.col-artist, #sequencesTable td.col-artist { width: var(--w-artist); max-width: 0; }
@@ -1646,7 +1656,9 @@
     #sequencesTable .col-resize { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
     #sequencesTable .col-resize::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: var(--border); }
     #sequencesTable th[data-resize]:hover .col-resize::after, #sequencesTable .col-resize.dragging::after { background: var(--accent, #dc2626); width: 2px; }
-    #sequencesTable .seq-badge-select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+    /* In a narrow column (a saved width) the + drops below the menu. */
+    #sequencesTable .col-badge .seq-cat-wrap { flex-wrap: wrap; }
+    #sequencesTable .seq-badge-select { flex: 1 1 5rem; width: 5rem; min-width: min(100%, 5rem); text-overflow: ellipsis; }
     #sequencesTable .col-seqname code { display: block; max-width: 100%; width: fit-content; overflow: hidden; text-overflow: ellipsis;
                                         white-space: nowrap; }
     #sequencesTable .seq-lyr { margin-left: 0.4rem; padding: 0 0.3rem; min-height: 0; height: auto; font: 700 0.68rem/1.45 system-ui, sans-serif; border-radius: 5px; border: 1px dashed var(--border); background: transparent; color: var(--text-muted); opacity: 0.55; vertical-align: middle; cursor: pointer; }
@@ -1656,6 +1668,18 @@
     #sequencesTable .seq-cat-wrap { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
     #sequencesTable .seq-category-select { flex: 1 1 auto; min-width: 0; width: 100%; text-overflow: ellipsis; }
     #sequencesTable .seq-cat-filter { flex: 0 0 auto; margin-left: 0; }
+    /* More badges / categories on one song (v0.33.291-beta.25). */
+    #sequencesTable .seq-tags-btn { flex: 0 0 auto; padding: 0 0.35rem !important; min-width: 1.7rem; height: 1.7rem; min-height: 0; margin: 0; font-size: 0.8rem; line-height: 1; }
+    #sequencesTable .seq-tags-btn.has-more { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+    .tag-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.5rem 0; }
+    .tag-pills button { margin: 0; padding: 0.35rem 0.75rem; min-height: 0; border-radius: 999px; font-size: 0.85rem; }
+    .tag-pills button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft, rgba(249,115,22,.15)); font-weight: 600; }
+    .tag-pills button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .tag-add { display: flex; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .tag-add input { flex: 1; min-width: 0; }
+    /* The badge designer is for computers only. */
+    .badge-designer-switch { display: none; }
+    @media (min-width: 1024px) { .badge-designer-switch { display: flex; } }
     /* Row buttons are right-aligned, and the header reserves room for the
        wider "■ 0:42" preview button, so playing a preview never moves the
        other buttons or columns. Each hidden button takes its share out. */
@@ -2218,7 +2242,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-master.4</span>
+        <span class="app-version">v0.33.291</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -2475,8 +2499,8 @@
             <span style="flex: 1;"></span>
             <button class="secondary" onclick="bulkSetField('visible', 1)">Show</button>
             <button class="secondary" onclick="bulkSetField('visible', 0)">Hide</button>
-            <select id="seqBulkCategory" onchange="bulkSetCategory(this)" title="Set the category of all selected sequences" style="width: auto; padding: 0.35rem 0.5rem;"></select>
-            <select id="seqBulkBadge" onchange="bulkSetBadge(this)" title="Set or clear the badge of all selected sequences" style="width: auto; padding: 0.35rem 0.5rem;"></select>
+            <select id="seqBulkCategory" onchange="bulkSetCategory(this)" title="Set the category of all selected sequences, or put them in one more category" style="width: auto; padding: 0.35rem 0.5rem;"></select>
+            <select id="seqBulkBadge" onchange="bulkSetBadge(this)" title="Add, set or clear the badges of all selected sequences" style="width: auto; padding: 0.35rem 0.5rem;"></select>
             <button class="secondary" onclick="bulkSetCooldown()" title="Set the cooldown of all selected sequences">⏳ Cooldown…</button>
             <button class="secondary" onclick="bulkScrapeSelected()">🪄 Re-scrape titles</button>
             <button class="danger" onclick="bulkDeleteSelected()">Delete selected</button>
@@ -2498,8 +2522,8 @@
                   <th data-resize="seqname" class="col-seqname">Sequence Name</th>
                   <th class="col-tight col-index" title="Position in your show player's playlist, from the last sync. If the wrong song plays, check this matches the playlist (and sync again).">Playlist #</th>
                   <th data-resize="artist" class="col-artist">Artist</th>
-                  <th data-resize="category" class="col-category" title="Group sequences on the viewer page. Manage categories in the Categories card below.">Category</th>
-                  <th data-resize="badge" class="col-badge" title="A short label shown after the song's name on the viewer page, like New or Fan Favorite.">Badge</th>
+                  <th data-resize="category" class="col-category" title="Group sequences on the viewer page. The + button puts a song in more than one category. Manage categories in the Categories card below.">Category</th>
+                  <th data-resize="badge" class="col-badge" title="A short label shown after the song's name on the viewer page, like New or Fan Favorite. The + button adds more, up to 3 per song.">Badge</th>
                   <th class="col-tight col-visible col-flag" title="Visible: shown on the viewer page" aria-label="Visible"><span class="flag-txt">Visible</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></th>
                   <th class="col-tight col-vote col-flag" title="Vote: can be voted for (Voting mode)" aria-label="Vote"><span class="flag-txt">Vote</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l3 3 5-6"/></svg></th>
                   <th class="col-tight col-jukebox col-flag" title="Jukebox: can be requested (Jukebox mode)" aria-label="Jukebox"><span class="flag-txt">Jukebox</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></th>
@@ -2528,6 +2552,9 @@
             Group sequences under headings on the viewer page. Turning a category <strong>off</strong> hides all of its
             sequences from viewers and blocks votes/requests for them — it does not change what your show player plays on its own schedule.
             Assign a category with the Category column above. Sequences with no category are always shown.
+            A song can be in more than one category (the <strong>+</strong> next to it): its main category decides the heading, on/off,
+            schedule and cooldown; the others count for “random song from a category” and the filter on this page.
+            With <strong>List songs under every category they're in</strong>, a song shows under each of its headings, and turning a category off only takes it off that one.
           </p>
           <div id="categoriesList"></div>
           <div class="row" style="margin-top: 0.75rem;">
@@ -2539,6 +2566,10 @@
               <input type="checkbox" id="cfgViewerShowCategories" onchange="saveCategoryDisplayOptions()" style="width:auto;" />
               Show category headings on the viewer page
             </label>
+            <label style="display:flex; align-items:center; gap:0.5rem; margin:0;" title="Needs category headings.">
+              <input type="checkbox" id="cfgViewerMultiCategory" onchange="saveCategoryDisplayOptions()" style="width:auto;" />
+              List songs under every category they're in
+            </label>
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               Heading for uncategorized sequences
               <input type="text" id="cfgUncategorizedLabel" maxlength="60" style="width: 160px;" onchange="saveCategoryDisplayOptions()" />
@@ -2548,7 +2579,10 @@
             With headings off, categories still control visibility but the viewer list keeps its normal order.
             Templates can restyle headings with the <code>.sequence-category-header</code> CSS class.
           </p>
-          <h3 style="margin: 1.25rem 0 0.5rem; font-size: 1rem;">Song labels on the viewer page</h3>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-top: 0;">Song badges</h2>
           <div class="row" style="gap: 1.5rem; align-items: center; flex-wrap: wrap;">
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               <input type="checkbox" id="cfgViewerShowBadges" onchange="saveCategoryDisplayOptions()" style="width:auto;" />
@@ -2559,7 +2593,12 @@
               Dim songs that are already in the request queue
             </label>
           </div>
-          <div class="row" style="gap: 1rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem;">
+          <label class="badge-designer-switch" style="align-items:center; gap:0.5rem; margin:0.6rem 0 0;">
+            <input type="checkbox" id="cfgBadgeDesigner" onchange="SPBadgeDesigner.toggle(this.checked)" style="width:auto;" />
+            Use the badge designer: a style, placement and color for each badge
+          </label>
+          <p id="badgeDesignerNote" class="muted" style="display:none; font-size:0.85rem; margin:0.6rem 0 0;">Your badges use your own designs. Open this page on a computer to change them.</p>
+          <div class="row badge-simple" style="gap: 1rem; align-items: center; flex-wrap: wrap; margin-top: 0.6rem;">
             <label style="display:flex; align-items:center; gap:0.5rem; margin:0;">
               Badge position
               <select id="cfgBadgePosition" onchange="saveCategoryDisplayOptions()" style="width:auto;">
@@ -2574,15 +2613,18 @@
               Text color <input type="color" id="cfgBadgeColor" value="#ffffff" onchange="saveCategoryDisplayOptions()" style="width:44px; height:30px; padding:0;" />
             </label>
           </div>
-          <div id="badgePreview" aria-label="Badge preview" style="position: relative; max-width: 340px; margin: 0.75rem 0 0.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-input);">
+          <div id="badgePreview" class="badge-simple" aria-label="Badge preview" style="position: relative; max-width: 340px; margin: 0.75rem 0 0.25rem; padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-input);">
             <span id="badgePreviewChip" style="padding: 0.15em 0.55em; border-radius: 999px; font-size: 0.7rem; font-weight: 700; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;">Fan Favorite</span>
             <div id="badgePreviewName" style="font-weight: 700;">Song title</div>
             <div class="muted" style="font-size: 0.85rem;">Artist</div>
           </div>
+          <div id="badgeDesigner" class="sbd"></div>
           <p class="muted" style="font-size: 0.8rem;">
             For template authors: a song tile with a badge has <code>data-badge</code>, the class <code>showpilot-badge-&lt;name&gt;</code>
-            (for example <code>showpilot-badge-fan-favorite</code>) and a <code>.sequence-badge</code> label. A song in the request queue has
+            (for example <code>showpilot-badge-fan-favorite</code>) and a <code>.sequence-badge</code> label. With more than one badge it has a class for each,
+            <code>data-badges</code> with all of them, and the labels inside <code>.sequence-badges</code>. A song in the request queue has
             the class <code>showpilot-queued</code> and <code>data-queue-position</code> (1 = next). Both update live.
+            With the badge designer on, the labels are <code>.showpilot-chip</code> instead of <code>.sequence-badge</code>, so rules a template has for its own badges don't apply to them.
           </p>
         </div>
 
@@ -4382,6 +4424,29 @@
               back to your page with the timing set. Your show needs to be listed in the ShowPilot app for the way back.
             </p>
 
+            <h3>Faster music on phones</h3>
+            <div class="row">
+              <input type="checkbox" id="cfg_audio_quick_start"
+                     onchange="saveSetting('audio_quick_start', this.checked ? 1 : 0)" />
+              <label for="cfg_audio_quick_start" style="margin: 0;">Quick start</label>
+            </div>
+            <p class="muted" style="font-size: 0.8rem; margin: 0.25rem 0 0.75rem 1.5rem;">
+              Someone who starts listening mid-song hears it as soon as the first few seconds of music are there.
+              The rest of the song downloads while it plays. The sound is the same.
+            </p>
+            <div class="row">
+              <input type="checkbox" id="cfg_audio_small"
+                     onchange="spSmallAudio.toggle(this.checked)" />
+              <label for="cfg_audio_small" style="margin: 0;">Smaller songs</label>
+            </div>
+            <p class="muted" style="font-size: 0.8rem; margin: 0.25rem 0 0.5rem 1.5rem;">
+              Makes a copy of each song that's about a third smaller, and sends that to phones that can play it.
+              A little detail is lost, which is usually hard to hear. Your songs aren't changed, and other phones still get them as they are.
+            </p>
+            <div id="spSmallAudioStatus" role="status" style="font-size: 0.85rem; margin: 0 0 0.5rem 1.5rem;"></div>
+            <div style="margin: 0 0 1.5rem 1.5rem;">
+              <button type="button" class="secondary" id="spSmallAudioDelete" hidden onclick="spSmallAudio.remove()">Turn off and delete the copies</button>
+            </div>
             <div id="cfg_audio_subsection" style="margin-top: 1.5rem;">
             <h3>Audio distance gate <span class="muted" style="font-size: 0.8rem; font-weight: normal;">(copyright safety)</span></h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
@@ -4405,6 +4470,20 @@
                      style="max-width: 120px;" />
               <span class="muted" style="font-size: 0.8rem;">— typically smaller than the interaction radius</span>
             </div>
+            </div>
+
+            <h3 style="margin-top: 1.5rem;">Most phones listening at once</h3>
+            <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
+              Keeps a busy night smooth for the people already listening. When it's full, new listeners see
+              "Lots of people are listening right now" and the music starts by itself as soon as there's room.
+              Leave it at 0 for no limit.
+            </p>
+            <div class="row" style="gap: 0.5rem; align-items: center;">
+              <label for="cfg_max_listeners" style="margin: 0;">Phones:</label>
+              <input type="number" id="cfg_max_listeners" step="1" min="0" max="100000"
+                     onchange="saveSetting('max_listeners', Math.max(0, parseInt(this.value) || 0))"
+                     style="max-width: 120px;" />
+              <span class="muted" style="font-size: 0.8rem;">0 = no limit</span>
             </div>
 
             <h3 style="margin-top: 1.5rem;">Audio sync offset</h3>
@@ -4436,6 +4515,15 @@
                      style="max-width: 120px;" />
               <span class="muted" style="font-size: 0.8rem;">— default 8090, must match ShowPilot plugin setting</span>
             </div>
+            <div class="row" style="margin-top: 0.75rem;">
+              <input type="checkbox" id="cfg_fpp_web_off" onchange="saveSetting('fpp_web_off', this.checked ? 1 : 0)" />
+              <label for="cfg_fpp_web_off" style="margin: 0;">Only use the audio port (never connect to the show player's web server on port 80)</label>
+            </div>
+            <p class="muted" style="font-size: 0.8rem; margin: 0.25rem 0 0;">
+              For a show player behind a firewall that only lets ShowPilot through on the audio port.
+              Music comes from the audio port, and the plugin sends the Virtual Show's files itself (plugin 0.14.51 or newer).
+              Tools that need the show player's web server, such as Normalize, are off while this is on.
+            </p>
 
             <h3 style="margin-top: 1.5rem;">External audio access</h3>
             <p class="muted" style="font-size: 0.85rem; margin: 0;">
@@ -4666,6 +4754,7 @@
               If someone bypasses those (e.g. by typing <code>view-source:</code> in the URL bar), the source they see is a friendly "nothing to see here" message instead of your real template.
               The real page still renders normally for visitors — they see the show as usual, just without easy access to the source.
               Useful if you've purchased a viewer template from a creator and don't want casual visitors copying it.
+              It makes the page a little slower to open: a phone has to download all of it before it can show anything. If that takes over a second, a "Loading show…" screen comes up.
               <br /><br />
               <strong>Important:</strong> this is a deterrent, not real protection. Determined users can still open DevTools
               through the browser menu (<em>⋮ → More tools → Developer tools</em>), where keyboard shortcut blocking has no effect.
@@ -4870,14 +4959,28 @@
               <div style="padding: 0.75rem 0 0;">
                 <p class="muted" style="font-size: 0.85rem; margin: 0 0 0.5rem;">
                   Updates come from ShowPilot's own GitHub repo. If you keep your own copy (a fork), you can update from it instead:
-                  this server then follows that repo's main branch (no Stable/Master choice). Only use a repo you trust: an update runs its code on this server.
+                  this server then follows one branch of that repo (no Stable/Master choice). Only use a repo you trust: an update runs its code on this server.
                 </p>
                 <div class="row" style="gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                  <input type="text" id="updateRepoInput" placeholder="ShowPilotFPP/ShowPilot" style="max-width: 320px;" />
+                  <input type="text" id="updateRepoInput" aria-label="GitHub repo" placeholder="ShowPilotFPP/ShowPilot" autocomplete="off" autocapitalize="none" spellcheck="false" style="max-width: 320px;" oninput="updateRepoTyped()" />
+                  <input type="text" id="updateBranchInput" aria-label="Branch" placeholder="Branch (main)" autocomplete="off" autocapitalize="none" spellcheck="false" style="max-width: 200px;" />
+                  <select id="updateBranchSelect" aria-label="Branch" style="display: none; width: auto; max-width: 100%;"></select>
                   <button type="button" class="secondary" onclick="saveUpdateRepo()">Use this repo</button>
                   <button type="button" class="secondary" id="updateRepoResetBtn" onclick="saveUpdateRepo('')">Back to ShowPilot</button>
                 </div>
-                <div class="muted" style="font-size: 0.8rem; margin-top: 0.3rem;">Type <code>owner/repo</code> or paste its github.com address. It must be a public GitHub repo.</div>
+                <div class="muted" style="font-size: 0.8rem; margin-top: 0.3rem;">Type it as <code>account/repo</code> or paste its github.com address, then pick the branch. <span id="updateBranchNote" role="status"></span></div>
+                <div style="margin-top: 0.75rem;">
+                  <label for="updateTokenInput" style="display: block; font-size: 0.85rem; font-weight: 600;">GitHub token <span class="muted" style="font-weight: normal;">(only for a private repo)</span></label>
+                  <div class="row" style="gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.3rem;">
+                    <input type="password" id="updateTokenInput" placeholder="github_pat_…" autocomplete="new-password" style="max-width: 320px;" oninput="updateRepoTyped()" />
+                    <button type="button" class="secondary" id="updateTokenRemoveBtn" style="display: none;" onclick="removeUpdateToken()">Remove token</button>
+                  </div>
+                  <div class="muted" style="font-size: 0.8rem; margin-top: 0.3rem;">
+                    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color: var(--accent);">Make one on GitHub</a>:
+                    pick <strong>Only select repositories</strong> and that repo, then give it the <strong>Contents</strong> permission, read-only. Paste it here and press <strong>Use this repo</strong>.
+                    It stays on this server, also when you go back to ShowPilot, and isn't in ShowPilot backups.
+                  </div>
+                </div>
                 <div id="updateRepoStatus" class="muted" style="font-size: 0.85rem; margin-top: 0.4rem;"></div>
               </div>
             </details>
@@ -5016,6 +5119,7 @@
       </div>
 
       <div class="tab-pane" data-pane="plugin">
+        <div class="card" id="pairingCard" data-hosted-hide style="display: none;"></div>
         <div class="card card-accent-blue">
           <h2>Plugin Status</h2>
           <div class="grid-2">
@@ -5040,7 +5144,7 @@
 
         <div class="card">
           <h2>Show Token (for ShowPilot Plugin)</h2>
-          <p class="muted">Paste this into the "Show Token" field of the ShowPilot plugin on your show player. Treat it like a password — anyone with it can control your show.</p>
+          <p class="muted">Only needed to connect FPP by hand. Paste this into the "Show Token" field of the ShowPilot plugin on your show player. Treat it like a password — anyone with it can control your show.</p>
           <div class="row">
             <code id="showToken" style="flex: 1; padding: 0.6rem; font-size: 0.85rem; word-break: break-all;">—</code>
             <button class="secondary" onclick="copyShowToken()">Copy</button>
@@ -6295,6 +6399,9 @@
 
         // Build the status header.
         let statusHtml = '';
+        // What a followed branch is called: Master, or the owner's own branch.
+        const chan = data.updateBranch ? escapeHtml(data.updateBranch) : 'Master';
+        const src = data.updateRepoIsDefault ? 'Master' : escapeHtml(data.updateRepo) + (data.updateBranch ? ' (' + chan + ')' : '');
         // GitHub's hourly limit for this network used up (v0.33.277-master.2).
         const limitMsg = data.githubLimitedUntil
           ? 'GitHub only answers 60 update checks an hour from one network without signing in, and this network has used them up. It resets at '
@@ -6307,14 +6414,14 @@
           // Master channel (v0.33.276+): compare with the tip of main.
           const m = data.master;
           if (m) {
-            statusHtml += `<div><strong>Latest on ${data.updateRepoIsDefault ? 'Master' : escapeHtml(data.updateRepo)}:</strong> ${m.version ? 'v' + escapeHtml(m.version) : ''} <span class="muted">(${escapeHtml(m.shortSha)})</span>`
+            statusHtml += `<div><strong>Latest on ${src}:</strong> ${m.version ? 'v' + escapeHtml(m.version) : ''} <span class="muted">(${escapeHtml(m.shortSha)})</span>`
               + (m.url ? ` &middot; <a href="${escapeAttr(m.url)}" target="_blank" rel="noopener" style="color: var(--accent);">on GitHub</a>` : '') + `</div>`;
-            if (data.masterAvailable) statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-warning">${m.behindBy > 0 ? m.behindBy + ' new update' + (m.behindBy === 1 ? '' : 's') : 'New update'} on Master</span></div>`
+            if (data.masterAvailable) statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-warning">${m.behindBy > 0 ? m.behindBy + ' new update' + (m.behindBy === 1 ? '' : 's') : 'New update'} on ${chan}</span></div>`
               + (m.behindBy > 0 || !limitMsg ? '' : `<div class="muted" style="font-size: 0.85rem; margin-top: 0.35rem;">The list of what changed will show after GitHub's limit resets; you can install now.</div>`);
-            else if (m.behindBy === 0) statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-success">Up to date with Master</span></div>`;
-            else statusHtml += `<div class="muted" style="font-size: 0.85rem; margin-top: 0.5rem;">Can't tell how far behind this install is (its version isn't on GitHub). Installing the latest Master update fixes that.</div>`;
+            else if (m.behindBy === 0) statusHtml += `<div style="margin-top: 0.5rem;"><span class="pill pill-success">Up to date with ${chan}</span></div>`;
+            else statusHtml += `<div class="muted" style="font-size: 0.85rem; margin-top: 0.5rem;">Can't tell how far behind this install is (its version isn't on GitHub). Installing the latest ${chan} update fixes that.</div>`;
           } else {
-            statusHtml += `<div class="muted" style="font-size: 0.85rem;">Latest on ${data.updateRepoIsDefault ? 'Master' : escapeHtml(data.updateRepo)}: unknown${data.masterCheckError ? ' (' + escapeHtml(checkErr(data.masterCheckError)) + ')' : ''}</div>`;
+            statusHtml += `<div class="muted" style="font-size: 0.85rem;">Latest on ${src}: unknown${data.masterCheckError ? ' (' + escapeHtml(checkErr(data.masterCheckError)) + ')' : ''}</div>`;
           }
         }
         if (data.onMaster) { /* releases aren't offered on Master */ }
@@ -6416,7 +6523,7 @@
         delete applyBtn.dataset.masterSha;
         if (data.masterAvailable && data.updaterAvailable && data.master) {
           applyBtn.style.display = '';
-          applyBtn.textContent = data.master.behindBy > 0 ? `Install ${data.master.behindBy} Master update${data.master.behindBy === 1 ? '' : 's'}` : `Install the latest Master update${data.master.version ? ' (v' + data.master.version + ')' : ''}`;
+          applyBtn.textContent = data.master.behindBy > 0 ? `Install ${data.master.behindBy} ${data.updateBranch || 'Master'} update${data.master.behindBy === 1 ? '' : 's'}` : `Install the latest ${data.updateBranch || 'Master'} update${data.master.version ? ' (v' + data.master.version + ')' : ''}`;
           applyBtn.dataset.masterSha = data.master.sha;
         } else if (data.updateAvailable && data.updaterAvailable) {
           applyBtn.style.display = '';
@@ -6479,7 +6586,7 @@
         box.innerHTML = `<div style="display: flex; gap: 0.6rem; align-items: flex-start;">
             <span style="font-size: 1.3rem; line-height: 1;">⚠</span>
             <div style="flex: 1;"><div style="font-weight: 600;">Custom update source: ${escapeHtml(data.updateRepo)}</div>
-            <div class="muted" style="font-size: 0.85rem; margin-top: 0.15rem;">This server updates from the main branch of <a href="https://github.com/${escapeAttr(data.updateRepo)}" target="_blank" rel="noopener" style="color: var(--accent);">${escapeHtml(data.updateRepo)}</a>, not from ShowPilot. Stable and Master come back when you switch back.</div>
+            <div class="muted" style="font-size: 0.85rem; margin-top: 0.15rem;">This server updates from the ${escapeHtml(data.updateBranch || 'main')} branch of <a href="https://github.com/${escapeAttr(data.updateRepo)}" target="_blank" rel="noopener" style="color: var(--accent);">${escapeHtml(data.updateRepo)}</a>, not from ShowPilot. Stable and Master come back when you switch back.</div>
             <button type="button" class="secondary" style="margin-top: 0.5rem;" onclick="saveUpdateRepo('')">Back to ShowPilot</button></div></div>`;
         box.style.border = '2px solid var(--warning, #e0a030)';
         box.style.display = '';
@@ -6509,23 +6616,96 @@
       if (data.isDemoMode || data.isDocker) { box.style.display = 'none'; return; }
       box.style.display = '';
       const now = document.getElementById('updateSourceNow');
-      if (now) now.textContent = data.updateRepoIsDefault ? '— ShowPilot (default)' : '— ' + data.updateRepo;
+      if (now) now.textContent = data.updateRepoIsDefault ? '— ShowPilot (default)' : '— ' + data.updateRepo + (data.updateBranch ? ' (' + data.updateBranch + ')' : '');
       const inp = document.getElementById('updateRepoInput');
-      if (inp && document.activeElement !== inp) inp.value = data.updateRepoIsDefault ? '' : data.updateRepo;
+      _spUpdSaved = data.updateReposSaved || [];
+      // What's in use, or on ShowPilot's own updates the repo used last, ready
+      // to go back to. Not over something being typed or picked.
+      const src = data.updateRepoIsDefault ? (_spUpdSaved[0] || { repo: '', branch: '' }) : { repo: data.updateRepo, branch: data.updateBranch };
+      const key = src.repo + '#' + src.branch;
+      if (inp && key !== _spUpdShown && !box.contains(document.activeElement)) {
+        _spUpdShown = key;
+        inp.value = src.repo;
+        const br = document.getElementById('updateBranchInput');
+        br.value = src.branch || ''; br.dataset.repo = src.repo;
+      }
+      updateTokenNote();
+      if (box.open || !data.updateRepoIsDefault) loadUpdateBranches();
+      if (!box.dataset.wired) { box.dataset.wired = '1'; box.addEventListener('toggle', () => { if (box.open) loadUpdateBranches(); }); }
       const reset = document.getElementById('updateRepoResetBtn');
       if (reset) reset.style.display = data.updateRepoIsDefault ? 'none' : '';
       if (!data.updateRepoIsDefault) box.open = true;
+    }
+    let _spUpdSaved = [], _spUpdShown = null, _spUpdAsked = '', _spUpdTimer = null;
+    const updateRepoName = () => document.getElementById('updateRepoInput').value.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/(\.git)?\/*$/i, '');
+    const updateRepoSaved = () => _spUpdSaved.find((s) => s.repo.toLowerCase() === updateRepoName().toLowerCase());
+    function updateTokenNote() {
+      const has = !!updateRepoSaved();
+      document.getElementById('updateTokenInput').placeholder = has ? 'Saved. Paste a new one to replace it' : 'github_pat_…';
+      document.getElementById('updateTokenRemoveBtn').style.display = has ? '' : 'none';
+    }
+    function updateRepoTyped() {
+      updateTokenNote();
+      clearTimeout(_spUpdTimer);
+      _spUpdTimer = setTimeout(loadUpdateBranches, 600);
+    }
+    // The repo's branches as a dropdown. While they can't be had (no token yet,
+    // no connection), the branch is typed as before.
+    async function loadUpdateBranches() {
+      const typed = document.getElementById('updateBranchInput'), pick = document.getElementById('updateBranchSelect'), note = document.getElementById('updateBranchNote');
+      const repo = updateRepoName(), token = document.getElementById('updateTokenInput').value.trim();
+      const ask = repo + '\n' + token + '\n' + !!updateRepoSaved();
+      if (ask === _spUpdAsked) return;
+      _spUpdAsked = ask;
+      // Another repo: the branch picked for the last one doesn't belong to it.
+      if (typed.dataset.repo !== repo) { if (typed.dataset.repo) typed.value = ''; typed.dataset.repo = repo; }
+      const byHand = (why) => {
+        if (pick.style.display !== 'none' && pick.dataset.repo === repo) typed.value = pick.value;
+        pick.style.display = 'none'; typed.style.display = ''; note.textContent = why || '';
+      };
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return byHand();
+      note.textContent = 'Looking up the branches…';
+      let d = {};
+      try {
+        const r = await fetch('/api/admin/updates/repo/branches', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, token }) });
+        d = await r.json();
+      } catch (_) { d = { error: "Couldn't get the branches, so type the branch." }; }
+      if (ask !== _spUpdAsked) return;   // something else was typed meanwhile
+      const list = d.branches || [];
+      if (!list.length) return byHand(d.error);
+      const known = updateRepoSaved();
+      const want = [pick.dataset.repo === repo && pick.style.display !== 'none' ? pick.value : typed.value.trim(), known && known.branch, 'main'].find((b) => b && list.includes(b)) || list[0];
+      pick.replaceChildren(...list.map((b) => new Option(b, b, false, b === want)));
+      pick.dataset.repo = repo;
+      typed.style.display = 'none'; pick.style.display = '';
+      note.textContent = list.length + (list.length === 1 ? ' branch.' : ' branches.');
     }
     async function saveUpdateRepo(value) {
       const inp = document.getElementById('updateRepoInput');
       const st = document.getElementById('updateRepoStatus');
       const repo = value === '' ? '' : (inp ? inp.value.trim() : '');
-      if (repo && !(await showConfirm('Update from ' + repo + '?\n\nThis server will follow the main branch of that repo instead of ShowPilot (Stable and Master come back if you switch back). Only use a repo you trust: an update runs its code on this server.'))) return;
+      const pick = document.getElementById('updateBranchSelect');
+      const branch = repo ? (pick.style.display !== 'none' ? pick.value : document.getElementById('updateBranchInput').value.trim()) : '';
+      const tok = document.getElementById('updateTokenInput');
+      const token = repo ? tok.value.trim() : '';
+      if (repo && !(await showConfirm('Update from ' + repo + '?\n\nThis server will follow the ' + (branch || 'main') + ' branch of that repo instead of ShowPilot (Stable and Master come back if you switch back). Only use a repo you trust: an update runs its code on this server.'))) return;
       if (st) st.textContent = 'Checking…';
-      const r = await fetch('/api/admin/updates/repo', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) });
+      const r = await fetch('/api/admin/updates/repo', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, branch, token }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { if (st) st.textContent = d.error || ('Could not save (HTTP ' + r.status + ').'); return; }
-      if (st) st.textContent = repo ? 'Updates now come from ' + d.updateRepo + '.' : 'Updates come from ShowPilot again.';
+      if (st) st.textContent = repo ? 'Updates now come from ' + d.updateRepo + ' (' + (d.updateBranch || 'main') + ').' : 'Updates come from ShowPilot again.';
+      tok.value = '';
+      _spUpdShown = null;
+      if (document.activeElement) document.activeElement.blur();
+      _spUpdAskedAt = 0;
+      await refreshUpdateStatus();
+    }
+    async function removeUpdateToken() {
+      const st = document.getElementById('updateRepoStatus');
+      if (!(await showConfirm('Remove the saved GitHub token?\n\nIf ' + updateRepoName() + ' is private, this server can\'t get updates from it until you add a token again.'))) return;
+      const r = await fetch('/api/admin/updates/repo/token', { method: 'DELETE', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: updateRepoName() }) });
+      const d = await r.json().catch(() => ({}));
+      if (st) st.textContent = r.ok ? 'Token removed.' : (d.error || ('Could not remove it (HTTP ' + r.status + ').'));
       _spUpdAskedAt = 0;
       await refreshUpdateStatus();
     }
@@ -6546,7 +6726,7 @@
       const sha = applyBtn && applyBtn.dataset.masterSha;
       if (!sha) return;
       if (!opts.force) {
-        const ok = await showConfirm('Install the latest Master update?\n\nThis will restart the server. Active viewers will reconnect automatically.');
+        const ok = await showConfirm('Install the latest update?\n\nThis will restart the server. Active viewers will reconnect automatically.');
         if (!ok) return;
       }
       applyBtn.disabled = true;
@@ -7311,7 +7491,9 @@
         // Reopen the section + sub-page named in the address, then keep the
         // address in step with navigation (v0.33.222+).
         restoreSectionFromUrl();
-        if (r.data?.mustChangePassword) showChangePasswordModal(true);
+        // A brand-new ShowPilot opens the setup wizard, which also replaces
+        // the starter password.
+        if (!(await window.SPSetup.start()) && r.data?.mustChangePassword) showChangePasswordModal(true);
       } else {
         show('loginView'); hide('appView');
         // Check if this is a fresh install — if so, show the
@@ -7409,7 +7591,9 @@
         hide('loginView'); show('appView');
         await loadAll();
         restoreSectionFromUrl();
-        if (r.data?.mustChangePassword) showChangePasswordModal(true);
+        // A brand-new ShowPilot opens the setup wizard, which also replaces
+        // the starter password.
+        if (!(await window.SPSetup.start()) && r.data?.mustChangePassword) showChangePasswordModal(true);
         // Clear sensitive fields
         document.getElementById('loginPassword').value = '';
       } else {
@@ -7524,10 +7708,12 @@
       setChk('cfg_location_code_enabled', c.location_code_enabled);
       setVal('cfg_location_code', c.location_code || '');
       setChk('cfg_audio_enabled', c.audio_enabled !== 0);
+      setChk('cfg_fpp_web_off', c.fpp_web_off === 1);
       document.documentElement.classList.toggle('sp-audio-locked', !!c.audio_locked);
       setChk('cfg_audio_gate_enabled', c.audio_gate_enabled);
       setVal('cfg_audio_gate_radius_miles', spToUnits(c.audio_gate_radius_miles || 0.5));
       setVal('cfg_audio_sync_offset_ms', c.audio_sync_offset_ms || 0);
+      setVal('cfg_max_listeners', c.max_listeners || 0);
       setVal('cfg_audio_daemon_port', c.audio_daemon_port || 8090);
       setChk('cfg_viewer_source_obfuscate', c.viewer_source_obfuscate);
       setChk('cfg_debug_overlay_enabled', c.debug_overlay_enabled);
@@ -7541,6 +7727,9 @@
       setVal('cfg_listener_timing_max_ms', c.listener_timing_max_ms ?? 1000);
       setChk('cfg_listener_timing_tip', c.listener_timing_tip !== 0);
       setChk('cfg_listener_beep_calibration', c.listener_beep_calibration === 1);
+      setChk('cfg_audio_quick_start', c.audio_quick_start === 1);
+      setChk('cfg_audio_small', c.audio_small === 1);
+      spSmallAudio.show();
       setChk('cfg_player_auto_shrink', c.player_auto_shrink !== 0);
 
       setChk('cfg_pwa_admin_enabled', c.pwa_admin_enabled);
@@ -8371,6 +8560,8 @@
       hfEntries.forEach((e, i) => {
         const row = document.createElement('div');
         row.className = 'hf-row' + (e.hidden ? ' hf-hidden' : '');
+        row.dataset.key = String(e.id);
+        if (window.SPDrag) row.appendChild(SPDrag.grip('this question'));   // drag, or Alt+↑ / Alt+↓ (beta.18)
         const text = document.createElement('div');
         text.className = 'hf-row-text';
         const q = document.createElement('div');
@@ -8382,13 +8573,12 @@
         text.appendChild(q); text.appendChild(meta);
         row.appendChild(text);
         const btn = (label, fn, cls, dis, title) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.disabled = !!dis; if (title) { x.title = title; x.setAttribute('aria-label', title); } x.onclick = fn; row.appendChild(x); };
-        btn('↑', () => hfMove(i, -1), 'secondary', i === 0, 'Move up');
-        btn('↓', () => hfMove(i, 1), 'secondary', i === hfEntries.length - 1, 'Move down');
         btn(e.hidden ? 'Show' : 'Hide', () => hfToggleHidden(e));
         btn('Edit', () => hfEdit(e));
         btn('Delete', () => hfDelete(e), 'danger');
         box.appendChild(row);
       });
+      if (window.SPDrag) SPDrag.attach(box, { rows: '.hf-row', onOrder: (ids) => hfOrder(ids) });
     }
     function hfSetImage(url) {
       document.getElementById('hf_image_url').value = url || '';
@@ -8485,11 +8675,8 @@
       hfSay('hfMsg', r.ok ? 'Deleted.' : 'Could not delete the question.', r.ok);
       loadHelpFaq();
     }
-    async function hfMove(i, d) {
-      const j = i + d;
-      if (j < 0 || j >= hfEntries.length) return;
-      const ids = hfEntries.map(e => e.id);
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+    async function hfOrder(keys) {
+      const ids = keys.map((k) => (hfEntries.find((e) => String(e.id) === k) || {}).id).filter((x) => x !== undefined);
       await hfFetch('/order', { ids });
       loadHelpFaq();
     }
@@ -8537,6 +8724,8 @@
       sbButtons.forEach((b, i) => {
         const row = document.createElement('div');
         row.className = 'sb-row';
+        row.dataset.key = String(b.id);
+        if (window.SPDrag) row.appendChild(SPDrag.grip('this button'));   // drag, or Alt+↑ / Alt+↓ (beta.18)
         row.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0.5rem 0.75rem;border:1px solid var(--border);border-radius:8px;' + (b.enabled ? '' : 'opacity:.6;');
         const chip = document.createElement('span');
         chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;font-weight:700;background:' + (b.color || '#dc2626') + ';color:' + sbTextOn(b.color || '#dc2626') + ';';
@@ -8548,13 +8737,12 @@
         row.appendChild(chip);
         row.appendChild(info);
         const btn = (label, fn, cls, dis) => { const x = document.createElement('button'); x.type = 'button'; x.className = cls || 'secondary'; x.textContent = label; x.style.fontSize = '0.85rem'; x.disabled = !!dis; x.onclick = fn; row.appendChild(x); };
-        btn('↑', () => sbMove(i, -1), 'secondary', i === 0);
-        btn('↓', () => sbMove(i, 1), 'secondary', i === sbButtons.length - 1);
         btn('Test', () => sbTest(b.id));
         btn('Edit', () => sbEdit(b));
         btn('Delete', () => sbDelete(b), 'danger');
         box.appendChild(row);
       });
+      if (window.SPDrag) SPDrag.attach(box, { rows: '.sb-row', onOrder: (ids) => sbOrder(ids) });
     }
     function sbTextOn(hex) {
       const n = parseInt(String(hex).slice(1), 16);
@@ -8609,11 +8797,8 @@
       sbSay('sbMsg', r.ok ? 'Deleted.' : 'Could not delete the button.', r.ok);
       loadShowButtons();
     }
-    async function sbMove(i, d) {
-      const j = i + d;
-      if (j < 0 || j >= sbButtons.length) return;
-      const ids = sbButtons.map(b => b.id);
-      [ids[i], ids[j]] = [ids[j], ids[i]];
+    async function sbOrder(keys) {
+      const ids = keys.map((k) => (sbButtons.find((b) => String(b.id) === k) || {}).id).filter((x) => x !== undefined);
       await sbFetch('/order', { ids });
       loadShowButtons();
     }
@@ -9511,6 +9696,21 @@
     let categoriesCache = [];
     const CATEGORY_NEW = '__sp_new_category__';
 
+    // Bulk menus: the same names twice, to add to what each song has or to set.
+    const TAG_CLEAR = '__clear__';
+    function fillBulkTagSelect(sel, label, addLabel, setLabel, names, extra, clearLabel) {
+      sel.innerHTML = '';
+      sel.add(new Option(label, ''));
+      [['add', addLabel], ['set', setLabel]].forEach(([mode, text]) => {
+        const g = document.createElement('optgroup');
+        g.label = text;
+        names.forEach(n => g.appendChild(new Option(n, mode + ':' + n)));
+        g.appendChild(new Option(extra[1], mode + ':' + extra[0]));
+        sel.appendChild(g);
+      });
+      sel.add(new Option(clearLabel, 'set:' + TAG_CLEAR));
+    }
+
     function fillCategorySelect(sel, current, noneLabel) {
       sel.innerHTML = '';
       const add = (value, text) => {
@@ -9536,7 +9736,7 @@
       categoriesCache = r.data || [];
       renderCategoriesList();
       const bulkSel = document.getElementById('seqBulkCategory');
-      if (bulkSel) fillCategorySelect(bulkSel, '', 'Set category…');
+      if (bulkSel) fillBulkTagSelect(bulkSel, 'Category…', 'Also put in', 'Set main category', categoriesCache.map(c => c.name), [CATEGORY_NEW, '+ New category…'], 'Remove all categories');
     }
 
     function renderCategoriesList() {
@@ -9583,7 +9783,8 @@
         const count = document.createElement('span');
         count.className = 'muted';
         count.style.fontSize = '0.85rem';
-        count.textContent = c.sequence_count + (c.sequence_count === 1 ? ' sequence' : ' sequences');
+        count.textContent = c.sequence_count + (c.sequence_count === 1 ? ' sequence' : ' sequences') + (c.extra_count ? ' + ' + c.extra_count + ' extra' : '');
+        if (c.extra_count) count.title = c.extra_count + ' more are in this category as an extra one; their main category is another.';
 
         const mkBtn = (text, title, fn, cls, disabled) => {
           const b = document.createElement('button');
@@ -9602,7 +9803,7 @@
           if (nn && nn.trim() && nn.trim() !== c.name) categoryAction('/categories/rename', { name: c.name, new_name: nn.trim() });
         });
         const del = mkBtn('Delete', 'Delete this category (its sequences become uncategorized)', async () => {
-          const ok = await showConfirm(`Delete category “${c.name}”?\n\nIts ${c.sequence_count} sequence(s) are NOT deleted — they just become uncategorized.`, { danger: true, okLabel: 'Delete' });
+          const ok = await showConfirm(`Delete category “${c.name}”?\n\nIts ${c.sequence_count} sequence(s) are NOT deleted — they just become uncategorized, or move to their next category if they have one.`, { danger: true, okLabel: 'Delete' });
           if (ok) categoryAction('/categories/delete', { name: c.name });
         }, 'danger');
 
@@ -9748,15 +9949,15 @@
 
     // Resolves a category <select> to a name; handles the "+ New category…" option.
     // Returns undefined if the user cancelled.
-    async function resolveCategoryChoice(sel) {
-      if (sel.value !== CATEGORY_NEW) return sel.value;
+    async function resolveCategoryChoice(value) {
+      if (value !== CATEGORY_NEW) return value;
       const nn = await showPrompt('New category name', '');
       if (!nn || !nn.trim()) return undefined;
       return nn.trim();
     }
 
     async function onSeqCategoryChange(id, sel) {
-      const value = await resolveCategoryChoice(sel);
+      const value = await resolveCategoryChoice(sel.value);
       if (value === undefined) { loadSequences(); return; }
       await updateSeqField(id, 'category', value);
       loadSequences(); // refresh counts + pick up canonical spelling / new category
@@ -9767,51 +9968,169 @@
     // offers common ones plus any already in use; "Custom…" asks for text.
     const BADGE_PRESETS = ['New', 'Fan Favorite', 'Classic', 'Kids\' Pick', 'Pretty', 'Funny', 'Spooky'];
     const BADGE_CUSTOM = '__custom__';
-    const BADGE_CLEAR = '__clear__';
-    function fillBadgeSelect(sel, current, noneLabel, bulk) {
+    const MAX_BADGES = 3; // same as lib/song-tags.js
+    // The presets plus every badge in use.
+    function badgeNames() {
+      const names = BADGE_PRESETS.slice();
+      (sequencesCache || []).forEach(x => (x.badges || []).forEach(b => { if (!names.some(n => n.toLowerCase() === b.toLowerCase())) names.push(b); }));
+      return names;
+    }
+    function fillBadgeSelect(sel, current, noneLabel) {
       sel.innerHTML = '';
       const add = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); return o; };
       add('', noneLabel);
-      if (bulk) add(BADGE_CLEAR, 'No badge');
-      const names = BADGE_PRESETS.slice();
-      (sequencesCache || []).forEach(x => { const b = String(x.badge || '').trim(); if (b && !names.some(n => n.toLowerCase() === b.toLowerCase())) names.push(b); });
       const cur = String(current || '').trim().toLowerCase();
-      names.forEach(n => { const o = add(n, n); if (cur && n.toLowerCase() === cur) o.selected = true; });
+      badgeNames().forEach(n => { const o = add(n, n); if (cur && n.toLowerCase() === cur) o.selected = true; });
       add(BADGE_CUSTOM, 'Custom…');
     }
-    async function resolveBadgeChoice(sel) {
-      if (sel.value === BADGE_CLEAR) return '';
-      if (sel.value !== BADGE_CUSTOM) return sel.value;
+    async function resolveBadgeChoice(value) {
+      if (value !== BADGE_CUSTOM) return value;
       const v = await showPrompt('Badge text (up to 24 characters), e.g. "New for 2026"', '', { title: 'Custom badge' });
       if (v === null || v === undefined || !String(v).trim()) return undefined;
       return String(v).trim().slice(0, 24);
     }
     async function onSeqBadgeChange(id, sel) {
-      const value = await resolveBadgeChoice(sel);
+      const value = await resolveBadgeChoice(sel.value);
       if (value === undefined) { loadSequences(); return; }
       await updateSeqField(id, 'badge', value);
       loadSequences();
     }
+    // "add:Funny" / "set:Funny" / "set:__clear__" -> { mode, value }, or null.
+    async function readBulkTag(sel, resolve) {
+      const raw = sel.value;
+      sel.value = '';
+      if (_seqSelection.size === 0 || !raw) return null;
+      const mode = raw.slice(0, 3), pick = raw.slice(4);
+      const value = pick === TAG_CLEAR ? '' : await resolve(pick);
+      return value === undefined ? null : { mode, value };
+    }
     async function bulkSetBadge(sel) {
-      if (_seqSelection.size === 0 || sel.value === '') { sel.value = ''; return; }
-      const value = await resolveBadgeChoice(sel);
-      if (value === undefined) { sel.value = ''; return; }
-      await api('/sequences/bulk-badge', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), badge: value }) });
+      const p = await readBulkTag(sel, resolveBadgeChoice);
+      if (!p) return;
+      const r = await api('/sequences/bulk-badge', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), badge: p.value, mode: p.mode }) });
+      if (r.ok && r.data.full) showAlert(`${r.data.full} song(s) already have ${MAX_BADGES} badges, so “${p.value}” wasn't added to them.`);
       clearSeqSelection();
       loadSequences();
     }
     function refreshBulkBadgeSelect() {
       const sel = document.getElementById('seqBulkBadge');
-      if (sel) fillBadgeSelect(sel, '', 'Set badge…', true);
+      if (sel) fillBulkTagSelect(sel, 'Badge…', 'Add badge', 'Set as the only badge', badgeNames(), [BADGE_CUSTOM, 'Custom…'], 'Remove all badges');
     }
 
     async function bulkSetCategory(sel) {
-      if (_seqSelection.size === 0) { sel.value = ''; return; }
-      const value = await resolveCategoryChoice(sel);
-      if (value === undefined) { sel.value = ''; return; }
-      await api('/sequences/bulk-category', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), category: value }) });
+      const p = await readBulkTag(sel, resolveCategoryChoice);
+      if (!p) return;
+      await api('/sequences/bulk-category', { method: 'POST', body: JSON.stringify({ ids: Array.from(_seqSelection), category: p.value, mode: p.mode }) });
       clearSeqSelection();
       loadSequences();
+    }
+
+    // The + next to a song's badge or category (v0.33.291-beta.25): all its
+    // badges and categories in one place. The first one picked is the first
+    // badge / main category; picking another adds it after.
+    function openSongTagsModal(seq) {
+      const old = document.getElementById('songTagsModal');
+      if (old) old.remove();
+      const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+      const has = (list, n) => list.some(x => same(x, n));
+      const badges = (seq.badges || []).slice(), cats = (seq.categories || []).slice();
+      const allBadges = badgeNames(), allCats = categoriesCache.map(c => c.name);
+      cats.forEach(c => { if (!has(allCats, c)) allCats.push(c); });
+      const bd = document.createElement('div');
+      bd.className = 'modal-backdrop'; bd.id = 'songTagsModal';
+      bd.innerHTML = `
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="songTagsTitle" style="max-width: 540px;">
+          <div class="modal-header"><h2 id="songTagsTitle" style="margin: 0; font-size: 1.05rem;"></h2>
+            <button class="modal-close" type="button" aria-label="Close">&times;</button></div>
+          <div class="modal-body">
+            <div style="font-weight: 600;">Badges <span class="muted" style="font-weight: 400; font-size: 0.85rem;">up to ${MAX_BADGES}, shown in the order you pick them</span></div>
+            <div class="tag-pills" data-tags="badges"></div>
+            <div class="tag-add"><input type="text" maxlength="24" placeholder="Your own badge" aria-label="Your own badge" /><button type="button" class="secondary">Add</button></div>
+            <div style="font-weight: 600;">Categories</div>
+            <p class="muted" style="font-size: 0.85rem; margin: 0.2rem 0 0;">The main category sets the heading, on/off, schedule and cooldown. The others count for “random song from a category” and the filter on this page.</p>
+            <label style="display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0 0;">Main <select class="tag-main" style="flex: 1; min-width: 0;"></select></label>
+            <div class="muted" style="font-size: 0.85rem; margin-top: 0.6rem;">Also in</div>
+            <div class="tag-pills" data-tags="cats"></div>
+            <div class="tag-add"><input type="text" maxlength="60" placeholder="New category" aria-label="New category" /><button type="button" class="secondary">Add</button></div>
+            <div class="row" style="justify-content: flex-end; gap: 0.5rem; margin: 0;">
+              <button type="button" class="secondary tag-cancel">Cancel</button><button type="button" class="tag-save">Save</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(bd);
+      const $ = (s) => bd.querySelector(s);
+      $('#songTagsTitle').textContent = seq.display_name || seq.name;
+      const toggle = (list, n) => { const i = list.findIndex(x => same(x, n)); if (i >= 0) list.splice(i, 1); else list.push(n); };
+      const pills = (host, names, on, full, pick, label) => {
+        host.innerHTML = '';
+        names.forEach(n => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'secondary';
+          b.textContent = label(n);
+          b.dataset.tag = n;
+          b.setAttribute('aria-pressed', on(n) ? 'true' : 'false');
+          b.disabled = !on(n) && full;
+          b.addEventListener('click', () => { pick(n); paint(); const again = [...host.children].find(x => x.dataset.tag === n); if (again) again.focus(); });
+          host.appendChild(b);
+        });
+      };
+      const paint = () => {
+        pills($('[data-tags="badges"]'), allBadges, n => has(badges, n), badges.length >= MAX_BADGES, n => toggle(badges, n),
+          n => { const i = badges.findIndex(x => same(x, n)); return i >= 0 && badges.length > 1 ? (i + 1) + '. ' + n : n; });
+        const main = $('.tag-main');
+        main.innerHTML = '';
+        main.add(new Option('— none —', ''));
+        allCats.forEach(n => main.add(new Option(n, n, false, !!cats[0] && same(cats[0], n))));
+        // With no main one yet, the first one picked becomes it.
+        pills($('[data-tags="cats"]'), allCats.filter(n => !cats[0] || !same(n, cats[0])), n => has(cats, n), cats.length >= 10, n => toggle(cats, n), n => n);
+      };
+      $('.tag-main').addEventListener('change', (e) => {
+        const v = e.target.value;
+        const rest = cats.slice(1).filter(c => !same(c, v));
+        cats.splice(0, cats.length, ...(v ? [v, ...rest] : rest));
+        paint();
+      });
+      const adders = bd.querySelectorAll('.tag-add');
+      const wireAdd = (box, names, list, max) => {
+        const input = box.querySelector('input');
+        const go = () => {
+          const v = input.value.replace(/\s+/g, ' ').trim();
+          if (!v) return;
+          const known = names.find(n => same(n, v)) || v;
+          if (!has(list, known)) {
+            if (list.length >= max) { showAlert('That\'s the most a song can have (' + max + '). Turn one off first.'); return; }
+            list.push(known);
+          }
+          if (!has(names, known)) names.push(known);
+          input.value = '';
+          paint();
+        };
+        box.querySelector('button').addEventListener('click', go);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        return go;
+      };
+      const addBadge = wireAdd(adders[0], allBadges, badges, MAX_BADGES), addCat = wireAdd(adders[1], allCats, cats, 10);
+      const close = () => { document.removeEventListener('keydown', onKey); bd.remove(); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      document.addEventListener('keydown', onKey);
+      bd.addEventListener('click', e => { if (e.target === bd) close(); });
+      $('.modal-close').addEventListener('click', close);
+      $('.tag-cancel').addEventListener('click', close);
+      $('.tag-save').addEventListener('click', async () => {
+        addBadge(); addCat(); // text typed but not added yet
+        if ([...adders].some(a => a.querySelector('input').value.trim())) return;
+        const r = await api('/sequences/' + seq.id, { method: 'PATCH', body: JSON.stringify({ badges, categories: cats }) });
+        if (!r.ok) { showAlert('Could not save. Please try again.'); return; }
+        close();
+        loadSequences();
+      });
+      paint();
+      $('[data-tags="badges"] button').focus();
+    }
+    function songTagsBtn(list, what) {
+      const more = list.slice(1);
+      const label = more.length ? 'Also: ' + more.join(', ') + '. Click to change' : (what === 'badge' ? 'More badges for this song' : 'Put this song in more categories');
+      return `<button type="button" class="secondary seq-tags-btn${more.length ? ' has-more' : ''}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">+${more.length || ''}</button>`;
     }
 
     async function loadCategoryDisplayOptions() {
@@ -9820,6 +10139,8 @@
       const cb = document.getElementById('cfgViewerShowCategories');
       const lbl = document.getElementById('cfgUncategorizedLabel');
       if (cb) cb.checked = r.data.viewer_show_categories !== 0;
+      document.getElementById('cfgViewerMultiCategory').checked = r.data.viewer_multi_category === 1;
+      document.getElementById('cfgViewerMultiCategory').disabled = !cb.checked;
       if (lbl) lbl.value = r.data.uncategorized_label || 'Other';
       const sb = document.getElementById('cfgViewerShowBadges');
       const dq = document.getElementById('cfgViewerDimQueued');
@@ -9832,6 +10153,7 @@
       const bc = document.getElementById('cfgBadgeColor');
       if (bc && /^#[0-9a-f]{6}$/i.test(r.data.viewer_badge_color || '')) bc.value = r.data.viewer_badge_color;
       paintBadgePreview();
+      SPBadgeDesigner.load();
     }
 
     // Badge preview (v0.33.249+): mirrors the viewer page's badge look.
@@ -9855,9 +10177,11 @@
 
     async function saveCategoryDisplayOptions() {
       paintBadgePreview();
+      document.getElementById('cfgViewerMultiCategory').disabled = !document.getElementById('cfgViewerShowCategories').checked;
       const label = document.getElementById('cfgUncategorizedLabel').value.trim() || 'Other';
       await api('/config', { method: 'PUT', body: JSON.stringify({
         viewer_show_categories: document.getElementById('cfgViewerShowCategories').checked ? 1 : 0,
+        viewer_multi_category: document.getElementById('cfgViewerMultiCategory').checked ? 1 : 0,
         uncategorized_label: label,
         viewer_show_badges: document.getElementById('cfgViewerShowBadges').checked ? 1 : 0,
         viewer_badge_position: document.getElementById('cfgBadgePosition').value,
@@ -10033,6 +10357,7 @@
       applySeqFilter();
       renderSeqDuplicatesNote();
       refreshBulkBadgeSelect();
+      SPBadgeDesigner.refresh();
       // Drop selection entries for sequences that no longer exist (deleted
       // out from under us) so the toolbar count reflects reality.
       const liveIds = new Set(r.data.map(s => s.id));
@@ -10100,8 +10425,8 @@
         <td class="col-tight col-index" title="${leadSong ? 'Lead-in or lead-out: not offered to viewers' : inactive ? 'Not in the current playlist' : 'Position in your show player\'s playlist'}">${!inactive && seq.sort_order ? seq.sort_order : '—'}</td>
         <td class="col-artist"><span class="editable" contenteditable="true" title="${escapeAttr(seq.artist || '')}"
                   onblur="updateSeqField(${seq.id}, 'artist', this.innerText)">${escapeHtml(seq.artist || '')}</span></td>
-        <td class="col-category"><div class="seq-cat-wrap"><select class="seq-category-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr(seq.category || '')}"></select>${seq.category ? '<button class="secondary seq-cat-filter" title="Show only this category" aria-label="Filter by this category">' + SEQ_ICONS.filter + '</button>' : ''}</div></td>
-        <td class="col-badge"><select class="seq-badge-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr(seq.badge || '')}"></select></td>
+        <td class="col-category"><div class="seq-cat-wrap"><select class="seq-category-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr(seq.category || '')}"></select>${seq.category ? '<button class="secondary seq-cat-filter" title="Show only this category" aria-label="Filter by this category">' + SEQ_ICONS.filter + '</button>' : ''}${songTagsBtn(seq.categories || [], 'category')}</div></td>
+        <td class="col-badge"><div class="seq-cat-wrap"><select class="seq-badge-select" style="padding: 0.3rem 0.4rem; font-size: 0.85rem;" title="${escapeAttr((seq.badges || []).join(', '))}"></select>${songTagsBtn(seq.badges || [], 'badge')}</div></td>
         <td class="col-tight col-visible col-flag"><label class="toggle seq-flag seq-flag-visible" title="Visible: ${seq.visible ? 'on' : 'off'}"><input type="checkbox" ${seq.visible ? 'checked' : ''} aria-label="Visible" onchange="this.parentNode.title='Visible: ' + (this.checked ? 'on' : 'off'); updateSeqField(${seq.id}, 'visible', this.checked ? 1 : 0)" /><span class="slider"></span><span class="seq-flag-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flag-svg"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span></label></td>
         <td class="col-tight col-vote col-flag"><label class="toggle seq-flag seq-flag-vote" title="Vote: ${seq.votable ? 'on' : 'off'}"><input type="checkbox" ${seq.votable ? 'checked' : ''} aria-label="Vote" onchange="this.parentNode.title='Vote: ' + (this.checked ? 'on' : 'off'); updateSeqField(${seq.id}, 'votable', this.checked ? 1 : 0)" /><span class="slider"></span><span class="seq-flag-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5l3 3 5-6"/></svg></span></label></td>
         <td class="col-tight col-jukebox col-flag"><label class="toggle seq-flag seq-flag-jukebox" title="Jukebox: ${seq.jukeboxable ? 'on' : 'off'}"><input type="checkbox" ${seq.jukeboxable ? 'checked' : ''} aria-label="Jukebox" onchange="this.parentNode.title='Jukebox: ' + (this.checked ? 'on' : 'off'); updateSeqField(${seq.id}, 'jukeboxable', this.checked ? 1 : 0)" /><span class="slider"></span><span class="seq-flag-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span></label></td>
@@ -10127,6 +10452,7 @@
         fillBadgeSelect(badgeSel, seq.badge || '', '—');
         badgeSel.addEventListener('change', () => onSeqBadgeChange(seq.id, badgeSel));
       }
+      tr.querySelectorAll('.seq-tags-btn').forEach(b => b.addEventListener('click', () => openSongTagsModal(seq)));
       orderSeqCells(tr);
       const catFilterBtn = tr.querySelector('.seq-cat-filter');
       if (catFilterBtn) catFilterBtn.addEventListener('click', () => setSeqCategoryFilter(seq.category));
@@ -10403,7 +10729,7 @@
       const all = sequencesCache || [];
       const count = (pred) => all.filter(pred).length;
       const key = (v) => String(v || '').trim().toLowerCase();
-      const cats = (categoriesCache || []).filter(c => count(s => key(s.category) === key(c.name)) > 0);
+      const cats = (categoriesCache || []).filter(c => count(s => seqInCategory(s, c.name)) > 0);
       const uncat = count(s => !key(s.category));
       if (!cats.length) { host.style.display = 'none'; host.innerHTML = ''; return; }
       host.style.display = 'flex';
@@ -10427,19 +10753,23 @@
         const off = c.enabled === 0 || c.available_now === false;
         const why = c.enabled === 0 ? 'Switched off — hidden from viewers'
           : (c.available_now === false ? 'Outside its schedule right now — hidden from viewers' : '');
-        pill(c.name, c.name, count(s => key(s.category) === key(c.name)), why, off);
+        pill(c.name, c.name, count(s => seqInCategory(s, c.name)), why, off);
       });
       if (uncat) pill('Uncategorized', SEQ_UNCATEGORIZED, uncat);
     }
 
+    // In its main category or any extra one.
+    function seqInCategory(seq, name) {
+      return (seq.categories || []).some(c => c.trim().toLowerCase() === String(name).trim().toLowerCase());
+    }
     function seqMatchesFilter(seq, q) {
       if (_seqFilter === 'active' && seq.active === 0) return false;
       if (_seqFilter === 'inactive' && (seq.active !== 0 || seq.audio_only)) return false;
       if (_seqFilter === 'hidden' && seq.visible) return false;
       if (_seqCategoryFilter === SEQ_UNCATEGORIZED) { if (String(seq.category || '').trim()) return false; }
-      else if (_seqCategoryFilter && String(seq.category || '').trim().toLowerCase() !== _seqCategoryFilter.trim().toLowerCase()) return false;
+      else if (_seqCategoryFilter && !seqInCategory(seq, _seqCategoryFilter)) return false;
       if (q) {
-        const hay = [seq.display_name, seq.name, seq.artist, seq.category].join(' ').toLowerCase();
+        const hay = [seq.display_name, seq.name, seq.artist, ...(seq.categories || []), ...(seq.badges || [])].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -12475,30 +12805,19 @@
       saveDraftSoon();
     }
     function secEditable(i) { const x = secModel.sections[i]; return x && !x.fixed; }
-    // Neighbouring section in the list as shown (skips fixed ones unless shown).
-    function secNeighbour(i, dir) {
-      const showFixed = document.getElementById('secShowFixed')?.checked;
-      for (let k = i + dir; k >= 0 && k < secModel.sections.length; k += dir) {
-        if (showFixed || !secModel.sections[k].fixed) return k;
-      }
-      return -1;
-    }
     function secLocked() {
       if (_isLocked) { showAlert('This template is locked. Unlock it first.'); return true; }
       return false;
     }
-    function secMove(i, dir) {
-      if (secLocked()) return;
-      const j = secNeighbour(i, dir);
-      if (j < 0) return;
+    // The shown sections in a new order (dragged). Each place keeps its own
+    // leading whitespace and comments, so the page's formatting stays tidy.
+    function secReorder(keys) {
+      if (secLocked()) { secRender(); return; }
       secSnapshot();
-      const a = secModel.sections;
-      // Swap the elements but keep each slot's leading whitespace/comments
-      // where it was, so the page's formatting stays tidy.
-      const ai = a[i], aj = a[j];
-      [ai.lead, aj.lead] = [aj.lead, ai.lead];
-      a[i] = aj; a[j] = ai;
-      if (secOpen === i) secOpen = j; else if (secOpen === j) secOpen = i;
+      const A = secModel.sections, slots = keys.map(Number).slice().sort((a, b) => a - b);
+      const moved = keys.map((k) => A[Number(k)]), leads = slots.map((i) => A[i].lead), open = secOpen >= 0 ? A[secOpen] : null;
+      slots.forEach((pos, n) => { A[pos] = moved[n]; A[pos].lead = leads[n]; });
+      secOpen = open ? A.indexOf(open) : -1;
       secRuns = null;
       secApply(); secRender();
     }
@@ -12639,13 +12958,11 @@
         } else if (/\{[A-Z_]+\}/.test(x.src)) tags.push('<span class="sec-tag live">Live info</span>');
         const open = secOpen === i && !x.fixed;
         const btn = (label, title, fn, dis) => '<button class="secondary" title="' + title + '" onclick="' + fn + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
-        html += '<div class="sec-card' + (x.hidden ? ' hidden-sec' : '') + (x.fixed ? ' fixed-sec' : '') + (open ? ' open' : '') + '" data-i="' + i + '">' +
-          '<div class="sec-head">' +
+        html += '<div class="sec-card' + (x.hidden ? ' hidden-sec' : '') + (x.fixed ? ' fixed-sec' : '') + (open ? ' open' : '') + '" data-i="' + i + '" data-key="' + i + '">' +
+          '<div class="sec-head">' + (window.SPDrag ? SPDrag.grip('this section').outerHTML : '') +
             '<span class="sec-num">' + (x.fixed ? '·' : num) + '</span>' +
             '<span class="sec-name"' + (x.fixed ? '' : ' onclick="secToggleOpen(' + i + ')" title="Edit this section"') + '>' + escapeHtml(name) + tags.join('') + '</span>' +
             '<span class="sec-btns">' +
-              btn('↑', 'Move up', 'secMove(' + i + ',-1)', secNeighbour(i, -1) < 0) +
-              btn('↓', 'Move down', 'secMove(' + i + ',1)', secNeighbour(i, 1) < 0) +
               (x.fixed ? '' :
                 btn(x.hidden ? '🙈' : '👁', x.hidden ? 'Hidden from visitors. Click to show it again' : 'Hide from visitors (kept in the page so you can show it again)', 'secToggleHidden(' + i + ')') +
                 btn('✎', 'Edit text', 'secToggleOpen(' + i + ')') +
@@ -12659,6 +12976,8 @@
       });
       if (!shownAny) html = picker(A.length);
       list.innerHTML = html;
+      // Sections move by dragging their dots, or Alt+↑ / Alt+↓ (beta.18).
+      if (window.SPDrag) SPDrag.attach(list, { rows: '.sec-card', onOrder: secReorder });
       // List settings of an open block section (v0.33.268+).
       list.querySelectorAll('.sp-list-editor').forEach((el) => {
         const i = Number(String(el.dataset.ctx).slice(4)), key = el.dataset.key;
@@ -13313,7 +13632,7 @@
       el.style.background = danger ? 'var(--status-danger-soft)' : 'var(--status-warning-soft)';
       let html;
       if (u.kind === 'fpp') {
-        const fpp = u.fppHost ? '<a href="http://' + esc(u.fppHost) + '/plugins.php" target="_blank" rel="noopener">FPP → Content Setup → Plugin Manager</a>' : 'FPP → Content Setup → Plugin Manager';
+        const fpp = u.fppHost ? '<a href="http://' + esc(u.fppHost) + '/plugins.php?tab=updates" target="_blank" rel="noopener">FPP → Content Setup → Plugin Manager</a>' : 'FPP → Content Setup → Plugin Manager';
         html = '<b>' + (danger ? '⚠ Your ShowPilot plugin in FPP needs updating.' : '⬆ An update for the ShowPilot plugin in FPP is available.') + '</b> '
           + 'Installed: v' + esc(u.installed) + ' · Newest: v' + esc(u.latest) + '.'
           + (danger && u.why ? ' This version of ShowPilot needs v' + esc(u.required) + ' or newer: ' + esc(u.why) + '.' : '')
@@ -13348,7 +13667,7 @@
       else if (n.isDocker) how = ' <button type="button" class="secondary" style="margin-left: 0.5rem; padding: 0.15rem 0.6rem; font-size: 0.8rem;" onclick="openShowPilotUpdates()">What\'s new</button><br>Pull the new image and recreate the container to update.';
       else how = '';
       el.innerHTML = '<b>⬆ ' + (n.kind === 'master'
-          ? (n.behindBy > 0 ? esc(n.behindBy) + ' new ShowPilot update' + (n.behindBy === 1 ? '' : 's') : 'A new ShowPilot update') + ' on Master (latest v' + esc(n.latest) + ')'
+          ? (n.behindBy > 0 ? esc(n.behindBy) + ' new ShowPilot update' + (n.behindBy === 1 ? '' : 's') : 'A new ShowPilot update') + ' on ' + esc(n.branch || 'Master') + ' (latest v' + esc(n.latest) + ')'
           : (n.kind === 'beta' ? 'A newer ShowPilot beta is available: v' : 'ShowPilot v') + esc(n.latest) + (n.kind === 'beta' ? '' : ' is available')) + '.</b> '
         + 'You have v' + esc(n.current) + '.' + how
         + ' <button type="button" class="secondary" style="margin-left: 0.5rem; padding: 0.15rem 0.6rem; font-size: 0.8rem;" onclick="dismissShowPilotUpdate(\'' + esc(n.kind + ':' + n.latest) + '\')">Dismiss</button>';
@@ -13521,6 +13840,10 @@
       document.getElementById('statPlayed').textContent = d.totalPlays ?? 0;
 
       updateMessageBadge(d); // visitor messages (v0.33.250+)
+      // A dot on Virtual Show when its layout or songs are out of date (beta.18).
+      document.querySelectorAll('.tab-btn[data-tab="virtual"], .spn-item[data-tab="virtual"]').forEach((b) => {
+        if (d.virtualNews > 0) { b.setAttribute('data-dot', ''); b.title = 'Virtual Show: the layout or some songs are out of date'; } else if (b.hasAttribute('data-dot')) { b.removeAttribute('data-dot'); b.removeAttribute('title'); }
+      });
       if (window.SPFpp) window.SPFpp.dashboard(d.fpp); // FPP Monitor strip (v0.33.278-master.13+)
 
       // Header count

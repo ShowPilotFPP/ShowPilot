@@ -1,8 +1,9 @@
-// Checks, on the installed Windows version, that everything the features need
+// Checks, on the installed Windows or Mac version, that everything the features need
 // really runs: ffmpeg, cloudflared, the voices and the lyrics engine.
 //   "C:\Program Files\ShowPilot\runtime\node.exe" tests\windows-tools.js "C:\Program Files\ShowPilot\versions\app"
+//   sudo -u _showpilot /Library/ShowPilot/runtime/bin/node tests/windows-tools.js /Library/ShowPilot/versions/app
 // Run with the installed Node (ffmpeg is found next to it). Downloads the
-// real engines, about 1 GB. Used by .github/workflows/windows.yml.
+// real engines, about 1 GB. Used by .github/workflows/windows.yml and mac.yml.
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -13,6 +14,7 @@ process.env.SHOWPILOT_LAUNCHER = '1';
 process.env.SHOWPILOT_ROOT = path.dirname(app);
 const lib = (n) => require(path.join(app, 'lib', n));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAC = process.platform === 'darwin';
 let failed = 0;
 async function check(name, fn) {
   const t = Date.now();
@@ -34,7 +36,20 @@ async function installed(status, start) {
     const none = Object.keys(t.encoders).filter((e) => !t.encoders[e]);
     return t.version + ', limiter ' + t.alimiter + ', speakers ' + t.speakers + (none.length ? ', CAN\'T WRITE ' + none.join(' ') : ', writes every format');
   });
-  await check('cloudflared from its installer', async () => {
+  // Setup may only offer the admin page once it opens (the workflow keeps the setup logs).
+  if (!MAC && process.env.RUNNER_TEMP) await check('setup waited until ShowPilot answered', async () => {
+    const said = ['setup1.log', 'setup2.log'].map((f) => {
+      const log = fs.readFileSync(path.join(process.env.RUNNER_TEMP, f), 'utf8').split(/\r?\n/);
+      const at = (re) => log.find((l) => re.test(l)) || '';
+      const started = at(/ShowPilotService\.exe start -> 0/), ready = at(/--wait \d+ -> /);
+      must(/-> 0$/.test(ready.trim()), f + ': ' + (ready || 'did not wait'));
+      return started.slice(11, 19) + ' started, ' + ready.slice(11, 19) + ' ready';
+    });
+    return said.join('; ');
+  });
+  // The Mac installer doesn't bring cloudflared: the page's Install button does.
+  if (MAC) await check('cloudflared from the Install button', async () => { const r = await lib('cloudflared').install(); must(r.ok, r.error); return (await lib('cloudflared').getStatus()).version; });
+  else await check('cloudflared from its installer', async () => {
     const s = await lib('cloudflared').getStatus();
     must(s.installed && s.supported && s.version, JSON.stringify(s));
     return s.version;
@@ -48,7 +63,7 @@ async function installed(status, start) {
     await cf.uninstall();
     must(/token is not valid/i.test(log), log);
   });
-  await check('cloudflared downloaded by the Install button\'s code', async () => {
+  if (!MAC) await check('cloudflared downloaded by the Install button\'s code', async () => {
     const cf = lib('cloudflared');
     const exe = path.join(app, 'data', 'bin', 'cloudflared.exe');
     const src = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].map((d) => path.join(d, 'cloudflared')).find((d) => fs.existsSync(d));

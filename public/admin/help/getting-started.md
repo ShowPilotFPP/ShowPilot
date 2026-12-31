@@ -4,9 +4,11 @@ This page takes you from your first sign-in to a live viewer page that people ca
 
 > **Tip:** Press **F1** (or the **?** button) on any admin page to open help for that page.
 
+A brand-new ShowPilot opens a **setup wizard** that does all of this with you, one step at a time. Everything saves as you go, and **Finish later** leaves a reminder on the Dashboard. To open it again, go to **Plugin** and press **Open the setup wizard**. The steps below are the same thing by hand.
+
 ## 1. Sign in
 
-Open the admin in your browser and sign in. A brand-new ShowPilot has one account: username **admin**, password **admin**. Right after you sign in, a **Change Password Required** box asks you to pick a new password before you can carry on.
+Open the admin in your browser and sign in. A brand-new ShowPilot has one account: username **admin**, password **admin**. The setup wizard starts by having you pick your own username and password.
 
 Moving from another ShowPilot? On a brand-new install the sign-in page also offers to restore a previous backup, so you don't have to set everything up again. See [Signing in](help:signing-in).
 
@@ -18,9 +20,9 @@ Go to **Settings › General** and fill in **Show name**. It becomes the browser
 
 ShowPilot doesn't play anything itself. Your show player (Falcon Player, FPP) runs the show, and the ShowPilot plugin on it talks to ShowPilot.
 
-1. Open **Plugin** and click **Copy** next to the **Show Token**.
-2. Install the ShowPilot plugin in FPP and paste the token into its **Show Token** field, along with your ShowPilot address.
-3. Back in ShowPilot, the plugin status at the bottom of the menu changes to **plugin online**.
+1. Install the ShowPilot plugin in FPP (**Content Setup › Plugin Manager**, search for **ShowPilot**), open **Content Setup › ShowPilot** there and press **Find ShowPilot**, then **Connect**.
+2. ShowPilot shows the same 4-digit number as FPP. Press **Approve**.
+3. Back in FPP, pick your playlist and press **Send songs to ShowPilot**. In ShowPilot, the plugin status at the bottom of the menu changes to **plugin online**.
 
 Treat the show token like a password: anyone who has it can control your show. Full steps are in [Connecting your show player](help:fpp-plugin).
 

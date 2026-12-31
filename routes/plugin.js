@@ -121,21 +121,7 @@ router.use(requireBearerToken);
 //   - Public IPv4 ranges
 //   - 169.254.169.254 specifically (cloud metadata service — common SSRF target)
 //   - IPv6 except loopback (no LAN IPv6 use case for FPP today)
-function isPrivateLanIp(ip) {
-  if (!ip || typeof ip !== 'string') return false;
-  // Cloud metadata endpoint — explicitly blocked even though it falls in 169.254.0.0/16
-  if (ip === '169.254.169.254') return false;
-  // Match RFC1918 + link-local
-  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) return true;
-  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(ip)) return true;
-  if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(ip)) return true;
-  const m172 = ip.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-  if (m172) {
-    const n = Number(m172[1]);
-    return n >= 16 && n <= 31;
-  }
-  return false;
-}
+const { isPrivateLanIp, addressFor } = require('../lib/player-address');
 
 // ---- PSA counter handling (patched) ----
 // The PSA counter is zeroed when a PSA actually STARTS playing (see /playing),
@@ -1121,6 +1107,13 @@ router.post('/next', (req, res) => {
 // ============================================================
 // POST /api/plugin/heartbeat
 // ============================================================
+function savePlayerAddress(ip) {
+  if (getConfig().plugin_fpp_host !== ip) {
+    console.log(`[plugin] The show player is at ${ip} on this network`);
+    updateConfig({ plugin_fpp_host: ip });
+  }
+  pluginStatus.fppHost = ip;
+}
 // The last public address a heartbeat came from (warned about once).
 let lastRejectedFppHost = null;
 router.post('/heartbeat', (req, res) => {
@@ -1137,17 +1130,19 @@ router.post('/heartbeat', (req, res) => {
   // upstream — if an attacker had a compromised showToken AND could spoof
   // their source IP, an unvalidated value here would allow them to redirect
   // every audio-stream request to any internet host (SSRF). FPP only ever
-  // runs on a LAN, so a private-IP-only check is correct.
-  if (fppHost && !isPrivateLanIp(fppHost)) {
+  // runs on a LAN, so a private-IP-only check is correct. When heartbeats come
+  // through a tunnel or proxy, the address the plugin gives (0.14.49+) is used
+  // once a show player has answered there (lib/player-address.js, beta.5).
+  const source = fppHost;
+  const claimed = config.hosted ? [] : [].concat(Array.isArray(req.body?.lanAddresses) ? req.body.lanAddresses : [], req.body?.lanAddress || []);
+  fppHost = config.hosted ? null : addressFor({ source, claimed, daemonPort: getConfig().audio_daemon_port }, savePlayerAddress);
+  if (!fppHost && source && !isPrivateLanIp(source) && !claimed.some(isPrivateLanIp) && source !== lastRejectedFppHost) {
     // Usually the show player reaches ShowPilot through its public web
     // address (a tunnel or proxy), so every heartbeat comes from a public
     // IP. Say so once per address, not every heartbeat (master.17).
-    if (fppHost !== lastRejectedFppHost) {
-      lastRejectedFppHost = fppHost;
-      console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${fppHost}), so it probably reaches ShowPilot through its public web address.`
-        + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
-    }
-    fppHost = null;
+    lastRejectedFppHost = source;
+    console.warn(`[plugin] Not saving the show player's address: heartbeats come from a public address (${source}), so it probably reaches ShowPilot through its public web address.`
+      + ` ShowPilot keeps the last address on your network it had${getConfig().plugin_fpp_host ? '' : ' (none yet)'}; to have it picked up automatically, update the plugin to 0.14.51 or newer, or point the show player at ShowPilot's address on your network. Shown once until the address changes.`);
   }
 
   // Persist so server restarts don't lose state. We only update plugin_fpp_host
@@ -1179,8 +1174,13 @@ router.post('/heartbeat', (req, res) => {
   // GET /announcements every tick. Players that don't send it never get it.
   const live = require('../lib/live-announce');
   live.noteHeartbeat(req.body || {});
+  // A show player that can connect out to us says features: ['files']. While
+  // we can't reach it, ask it to: link: true (lib/player-files.js, beta.10).
+  const playerFiles = require('../lib/player-files');
+  playerFiles.noteHeartbeat(req.body || {});
+  const link = playerFiles.wanted();
   const announce = live.pluginWanted();
-  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, announce, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor, announce });
+  res.json(isFppPlugin ? { ok: true, showButtons, fppMonitor, announce, link, ...require('../lib/show-player-update').forPlugin() } : { ok: true, showButtons, fppMonitor, announce, link });
 });
 
 // ============================================================
@@ -1516,6 +1516,10 @@ router.post('/sync-sequences', (req, res) => {
 //                  (useful for "Turn On" FPP commands that shouldn't
 //                  hardcode a voting vs jukebox choice)
 //   mode = "OFF" — also stashes the current mode so ON can restore it
+//   keepOff: true (beta.24) — with VOTING, JUKEBOX or RACE while viewer
+//                  control is Off or Listen Only: get that mode ready for
+//                  the next "ON" without turning anything on (a pre-show
+//                  intro keeps playing without requests jumping in)
 //
 // RACE mode activates tap-as-fast-as-you-can competitive voting.
 // The race timer and settings are configured in the ShowPilot admin UI;
@@ -1553,6 +1557,11 @@ router.post('/viewer-mode', (req, res) => {
     }
     updateConfig(updates);
     newMode = requested;
+  } else if (req.body && req.body.keepOff && (cfg.viewer_control_mode === 'OFF' || cfg.viewer_control_mode === 'LISTEN')) {
+    // Ready for later: the next ON brings this mode back; nothing changes now.
+    updateConfig({ last_active_mode: requested });
+    newMode = cfg.viewer_control_mode;
+    return res.json({ ok: true, mode: newMode, requested, ready: requested });
   } else {
     // Explicit VOTING, JUKEBOX, or RACE — also update last_active_mode
     updateConfig({ viewer_control_mode: requested, last_active_mode: requested });
@@ -1684,8 +1693,10 @@ router.post('/viewer-page', (req, res) => {
 // Show display layout switch by command (v0.33.290-beta.25+)
 // GET  /api/plugin/display-layouts       -> { layouts: [{ name, active }] }
 //                                           ("Built-in panels" first)
-// POST /api/plugin/display-layout {name} -> shows that layout on the show
-//                                           display ("Built-in panels" for the panels)
+// POST /api/plugin/display-layout {name, screen?} -> shows that layout on the show
+//                                           display ("Built-in panels" for the panels;
+//                                           screen: a screen's name or "All screens", beta.23)
+// GET  /api/plugin/display-screens      -> { screens: ["Main screen", …, "All screens"] }
 // Used by the FPP plugin's "ShowPilot - Set Show Display Layout" command and
 // other show players. Screens pick it up on their next poll (2 s). Names
 // match without regard to capitals.
@@ -1696,23 +1707,82 @@ router.get('/display-layouts', (req, res) => {
   const code = s.design === 'code';
   res.json({ layouts: [{ name: BUILT_IN_PANELS, active: code ? 0 : 1 }].concat((s.layouts || []).map((l) => ({ name: l.name, active: code && l.id === s.activeLayout ? 1 : 0 }))) });
 });
+// Which screen (beta.23): blank or "Main screen" is the main screen (and every
+// screen set to "Same as the main screen"), "All screens" is every screen,
+// or one screen by its name.
+const MAIN_SCREEN = 'Main screen', ALL_SCREENS = 'All screens';
+router.get('/display-screens', (req, res) => {
+  const s = require('../lib/show-display').settings();
+  res.json({ screens: [MAIN_SCREEN].concat((s.screens || []).map((x) => x.name), (s.screens || []).length ? [ALL_SCREENS] : []) });
+});
 router.post('/display-layout', (req, res) => {
   const sd = require('../lib/show-display');
   const clean = String((req.body && req.body.name) || '').trim();
+  const scr = String((req.body && req.body.screen) || '').trim();
   if (!clean) return res.status(400).json({ error: 'name is required' });
   const s = sd.settings();
   const names = [BUILT_IN_PANELS].concat((s.layouts || []).map((l) => l.name));
-  if (clean.toLowerCase() === BUILT_IN_PANELS.toLowerCase() || /^(panels|built-?in)$/i.test(clean)) {
-    const changed = s.design !== 'sections';
-    if (changed) sd.save({ design: 'sections' });
-    return res.json({ ok: true, name: BUILT_IN_PANELS, changed });
-  }
   const list = s.layouts || [];
-  const hit = list.find((l) => l.name === clean) || list.find((l) => l.name.toLowerCase() === clean.toLowerCase());
-  if (!hit) return res.status(404).json({ error: `No show display layout named "${clean}"`, layouts: names });
-  const changed = !(s.design === 'code' && s.activeLayout === hit.id);
-  if (changed) { sd.save({ design: 'code', activeLayout: hit.id }); console.log(`[show-display] switched to "${hit.name}" by the show player`); }
-  res.json({ ok: true, name: hit.name, changed });
+  const builtIn = clean.toLowerCase() === BUILT_IN_PANELS.toLowerCase() || /^(panels|built-?in)$/i.test(clean);
+  const hit = builtIn ? null : (list.find((l) => l.name === clean) || list.find((l) => l.name.toLowerCase() === clean.toLowerCase()));
+  if (!builtIn && !hit) return res.status(404).json({ error: `No show display layout named "${clean}"`, layouts: names });
+  const screens = s.screens || [];
+  const all = scr.toLowerCase() === ALL_SCREENS.toLowerCase();
+  const main = !scr || all || scr.toLowerCase() === MAIN_SCREEN.toLowerCase() || /^main$/i.test(scr);
+  const one = main && !all ? null : screens.find((x) => x.name === scr) || screens.find((x) => x.name.toLowerCase() === scr.toLowerCase());
+  if (!main && !one) return res.status(404).json({ error: `No show display screen named "${scr}"`, screens: [MAIN_SCREEN].concat(screens.map((x) => x.name), screens.length ? [ALL_SCREENS] : []) });
+  const put = {};
+  if (main) {
+    if (builtIn ? s.design !== 'sections' : !(s.design === 'code' && s.activeLayout === hit.id)) Object.assign(put, builtIn ? { design: 'sections' } : { design: 'code', activeLayout: hit.id });
+  }
+  const want = builtIn ? 'sections' : hit.id;
+  const touch = all ? screens : one ? [one] : [];
+  // "All screens": every screen shows it (a screen following the main one
+  // keeps following it, which shows it too).
+  if (touch.some((x) => (x.layout || 'main') !== want && !(all && (x.layout || 'main') === 'main'))) {
+    put.screens = screens.map((x) => touch.includes(x) && !(all && (x.layout || 'main') === 'main') ? { ...x, layout: want } : x);
+  }
+  const changed = Object.keys(put).length > 0;
+  const name = builtIn ? BUILT_IN_PANELS : hit.name;
+  if (changed) { sd.save(put); console.log(`[show-display] ${all ? 'all screens' : one ? '"' + one.name + '"' : 'the main screen'} switched to "${name}" by the show player`); }
+  res.json({ ok: true, name, screen: all ? ALL_SCREENS : one ? one.name : MAIN_SCREEN, changed });
+});
+
+// ============================================================
+// Show display on/off and when the show counts as on, by command (beta.22)
+// GET  /api/plugin/display-state  -> { enabled, onWhen, onWhenChoices }
+// POST /api/plugin/display-state {enabled?: bool, onWhen?: 'playing'|'times'|'on'|'off'}
+// Used by the FPP plugin's "ShowPilot - Show Display On/Off" and "ShowPilot -
+// Set Show Display Mode" commands. Words FPP users type are accepted too:
+// "While songs play", "During show times", "Always on", "Always off".
+// ============================================================
+const ON_WHEN_WORDS = { 'while songs play': 'playing', 'during show times': 'times', 'show times': 'times', 'always on': 'on', 'always off': 'off' };
+router.get('/display-state', (req, res) => {
+  const sd = require('../lib/show-display');
+  const s = sd.settings();
+  res.json({ enabled: s.enabled ? 1 : 0, onWhen: s.onWhen || 'playing', onWhenChoices: ['While songs play', 'During show times', 'Always on', 'Always off'] });
+});
+router.post('/display-state', (req, res) => {
+  const sd = require('../lib/show-display');
+  const b = req.body || {};
+  const put = {};
+  if (b.enabled !== undefined) {
+    const v = String(b.enabled).trim().toLowerCase();
+    if (!['1', '0', 'true', 'false', 'on', 'off', 'yes', 'no'].includes(v)) return res.status(400).json({ error: 'enabled must be on or off' });
+    put.enabled = ['1', 'true', 'on', 'yes'].includes(v);
+  }
+  if (b.onWhen !== undefined) {
+    const v = String(b.onWhen).trim().toLowerCase();
+    const w = sd.ON_WHEN.includes(v) ? v : ON_WHEN_WORDS[v];
+    if (!w) return res.status(400).json({ error: 'onWhen must be one of: While songs play, During show times, Always on, Always off' });
+    put.onWhen = w;
+  }
+  if (!Object.keys(put).length) return res.status(400).json({ error: 'nothing to change: send enabled and/or onWhen' });
+  const was = sd.settings();
+  const changed = Object.keys(put).some(k => !!was[k] !== !!put[k] || (k === 'onWhen' && (was.onWhen || 'playing') !== put.onWhen));
+  if (changed) { sd.save(put); console.log('[show-display] ' + JSON.stringify(put) + ' by the show player'); }
+  const s = sd.settings();
+  res.json({ ok: true, enabled: s.enabled ? 1 : 0, onWhen: s.onWhen, changed });
 });
 
 // ============================================================

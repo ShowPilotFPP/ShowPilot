@@ -6,15 +6,27 @@ It's a page of its own. Nothing is added to your viewer page; link to it from th
 
 ## Setting it up
 
-1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Under **Which props to draw**, untick what visitors shouldn't see, such as lights inside the house. Each tick shows in the preview right away.
-2. **Add songs.** Add one song to try it, or **Add all songs**. All songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add all songs**.
+1. **Get the layout.** ShowPilot asks the show player for the positions of your pixels. The show player has them if you've uploaded from xLights with FPP Connect and **Models** ticked. Under **Which props to draw**, untick what visitors shouldn't see, such as lights inside the house. Each tick shows in the preview right away. To clean up a long list, type part of a name in **Find a prop** or pick a group (props are grouped by their name, such as all the "Candy Cane" ones), then press **Show all listed** or **Hide all listed**. The filters show only the shown, the hidden, or the props drawn lighter.
+2. **Add songs.** Add one song to try it, or **Add the rest**. Songs are only added while nothing is playing. Sequences over 20 minutes are left out of **Add the rest**. The buttons above the list show how many songs are ready, not added yet, missing props, out of date or in error; press one to list only those.
 3. **Choose who can watch.** Off (only you, while signed in), people with the private link, or anyone.
 
-The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. Under a song you see which props no FPP has. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the full sequence to the show player.
+**Faster: upload your sequences.** Drop .fseq files from your xLights show folder on the Songs card, or press **Choose files**. They're full files, so no props go missing, and they go as fast as your network allows; render a batch in xLights and drop them all at once. Each file is matched to a song by its name (Alpha.fseq is the song Alpha). Big files go up in pieces, so a tunnel doesn't refuse them, and an upload that stops picks up where it stopped when you try again. An uploaded song says **uploaded**; it isn't compared with the show player's copy, so upload it again after you change it. Each file gets a row under the drop zone that says where it is: waiting, uploading (with how far), waiting its turn, being added to the Virtual Show, then **Ready ✓**, or what went wrong. The heading counts how many are done, so a big batch never looks stuck. **Clear the list** tidies it once they're done.
 
-Press **Get the layout again** when you move or add props. If channels changed, the songs need adding again. Also add a song again after you change its sequence. **Add all songs again** does every song in one go: it copies them again one after the other, while nothing is playing, and the copies you have keep working until the new ones are in.
+**Copying from the show player** goes as fast as your network allows while nothing plays, and slows to 1 MB a second as soon as a song starts, even halfway through a copy, so the show always comes first.
 
-The preview stays in sight while you scroll, so you can see what a setting does as you change it.
+The show player doesn't need every light in its sequence files. If your FPPs each have only their own lights (one of the **sparse** types in FPP Connect), ShowPilot takes what's missing from the show's other FPPs. Upload a changed sequence to all of them, because an older version isn't used. A song whose props have no lights in any of the files says **Missing props**, and the page tells you how many there are. Controllers that play from their own SD card, such as Falcons, can't give their part back; for those, upload the sequence to the show player as a **full** file (FSEQ v2, not sparse) in FPP Connect, then press **Add again**.
+
+**Big matrices are drawn lighter.** The virtual show sends at most 80,000 colors a picture so phones keep up. When your props have more lights than that, the biggest ones (usually video matrices) are **drawn lighter**: every light is still drawn, but each block of 2×2 or 3×3 lights shares one color, blended between blocks. They're marked **Drawn lighter** in the prop list. Only a single prop with more than 60,000 lights is left out.
+
+**Only the audio port?** If a firewall lets ShowPilot reach your show player only on the plugin's audio port (8090), ShowPilot notices and has the plugin send the files itself. To keep ShowPilot off the show player's web server (port 80) altogether, turn on **Only use the audio port** under **Settings → Audio**. Tools that need that web server, such as Normalize, are off while it's on.
+
+**ShowPilot on a rented server, or anywhere else that isn't your home?** It can't reach your show player there, so your show player connects to it and sends the files itself. You don't have to set anything up: update the ShowPilot plugin to 0.14.51 or newer, and within a minute or two the page says so and **Get the layout** works. It sends slowly on purpose (about 1 MB a second, and a quarter of that while a song plays), so a long song can take a few minutes. A small server needs room for it: keep at least 1 GB of disk space free.
+
+Press **Get the layout again** when you move or add props. ShowPilot also checks the show player every few minutes: when the layout there changed, the page says so, and when a song's sequence changed there, that song says **Out of date**. **Update out of date** adds all of those again. **Add all songs again** does every song in one go: it copies them again one after the other, while nothing is playing, and the copies you have keep working until the new ones are in.
+
+The preview stays in sight while you scroll, so you can see what a setting does as you change it. On a wide screen the page uses the whole width, with a bigger preview.
+
+**Copy link** copies the link to the virtual show. It also works when you opened the admin page over http:// at a network address.
 
 ## What people see
 
@@ -76,7 +88,9 @@ Neither is there with **My photo**: the photo is the whole scene.
 
 ### Lining it up
 
-The house in the model is made as wide as your roof lights and stood on the ground. A yard or driveway that comes with it is left out of the measuring. If it faces the wrong way, use **Turn a quarter**, then the sliders for the rest. If it's lying on its back, there's a button for that.
+The house in the model is made as wide as your lights and stood on the ground. A yard or driveway that comes with it is left out of the measuring. If it faces the wrong way, use **Turn a quarter**, then the controls for the rest. If it's lying on its back, there's a button for that.
+
+**Size** has **Overall** and, on top of that, **Width**, **Height** and **Depth**, for a house that comes out the right width but too tall, say. Every control has a number box: type a value, use − and +, or click the control and use the arrow keys or the mouse wheel. Hold Shift for steps ten times as big. **Fit to my lights** puts the size and position back to the automatic fit; **Start over** also undoes the turn and the props you placed.
 
 Roof and wall lights are moved to the edge of the model's roof and onto its walls by themselves. A roof line drawn straight in xLights bends with the roof: along the eave, out around a porch or a garage that sticks out, and back.
 

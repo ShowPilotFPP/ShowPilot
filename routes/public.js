@@ -20,6 +20,16 @@ const config = require('../lib/config-loader');
 const NEXT_RESET_PATH = path.join(__dirname, '..', 'data', 'demo-next-reset.json');
 
 // ============================================================
+// GET /api/public/setup-check
+// ============================================================
+// The setup wizard asks its own public address for this, to see that the
+// address leads here. A random value made at start; it identifies nothing.
+router.get('/setup-check', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ showpilot: require('../lib/setup').PROOF });
+});
+
+// ============================================================
 // GET /api/public/demo-status
 // ============================================================
 // Returns:

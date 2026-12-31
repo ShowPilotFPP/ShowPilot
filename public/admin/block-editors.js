@@ -63,25 +63,19 @@
     let pickerAt = -1;   // which link's logo picker is open
     const emit = () => onChange(list.map((r) => ({ ...r })));
 
-    function move(i, d) {
-      const j = i + d;
-      if (j < 0 || j >= list.length) return;
-      [list[i], list[j]] = [list[j], list[i]];
-      pickerAt = -1; draw(); emit();
-    }
     function remove(i) { list.splice(i, 1); pickerAt = -1; draw(); emit(); }
 
+    // Rows move by dragging their dots, or Alt+↑ / Alt+↓ (beta.18: no ↑ ↓ buttons).
+    const grip = () => (root.SPDrag ? root.SPDrag.grip().outerHTML : '');
     function controls(i) {
       return '<span class="spbe-ctl">' +
-        '<button type="button" class="secondary" data-act="up" data-i="' + i + '" title="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-        '<button type="button" class="secondary" data-act="down" data-i="' + i + '" title="Move down"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
         '<button type="button" class="secondary spbe-del" data-act="del" data-i="' + i + '" title="Remove">✕</button></span>';
     }
 
     function drawRows() {
       let h = '';
       list.forEach((row, i) => {
-        h += '<div class="spbe-row"><div class="spbe-row-head"><span class="spbe-num">' + (i + 1) + '</span>' + controls(i) + '</div>';
+        h += '<div class="spbe-row" data-key="' + i + '"><div class="spbe-row-head">' + grip() + '<span class="spbe-num">' + (i + 1) + '</span>' + controls(i) + '</div>';
         for (const f of fields) {
           h += '<label class="spbe-lbl">' + esc(f.label) + '</label>';
           // Formatting buttons for text (v0.33.278-master.1+), not for links or pictures.
@@ -112,8 +106,8 @@
         const plat = iconById(l.platform);
         const icon = l.icon === 'none' ? null : iconById(l.icon || l.platform);
         const isCustom = l.platform === 'custom' || !plat;
-        h += '<div class="spbe-row spbe-link">' +
-          '<div class="spbe-row-head">' +
+        h += '<div class="spbe-row spbe-link" data-key="' + i + '">' +
+          '<div class="spbe-row-head">' + grip() +
             '<button type="button" class="spbe-iconbtn" data-act="pick" data-i="' + i + '" title="Choose the logo">' + iconSvg(icon, 34) + '<small>Logo ▾</small></button>' +
             '<select data-i="' + i + '" data-f="platform">' + platformOptions(isCustom ? 'custom' : l.platform) + '</select>' +
             controls(i) +
@@ -138,6 +132,7 @@
 
     function draw() {
       el.innerHTML = '<div class="spbe">' + (kind === 'socialLinks' ? drawLinks() : drawRows()) + '</div>';
+      if (root.SPDrag) root.SPDrag.attach(el.firstChild, { rows: '.spbe-row', onOrder: (keys) => { list = keys.map((k) => list[Number(k)]); pickerAt = -1; draw(); emit(); } });
     }
 
     el.addEventListener('click', (e) => {
@@ -146,9 +141,7 @@
       e.preventDefault(); e.stopPropagation();
       const i = Number(b.dataset.i);
       const act = b.dataset.act;
-      if (act === 'up') move(i, -1);
-      else if (act === 'down') move(i, 1);
-      else if (act === 'del') remove(i);
+      if (act === 'del') remove(i);
       else if (act === 'add') {
         if (kind === 'socialLinks') {
           const used = new Set(list.map((l) => l.platform));

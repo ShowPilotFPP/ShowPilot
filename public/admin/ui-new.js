@@ -298,6 +298,7 @@
     }
     // (The address bar is kept in step by index.html's writeAdminUrl(), v0.33.222+.)
     if (currentTab === 'dashboard') refreshDash();
+    document.dispatchEvent(new CustomEvent('sp-nav', { detail: { tab: currentTab, sub: currentSub || '' } }));   // menu-editor.js
   }
   function wrapNavigation() {
     const origMain = window.switchMainTab;

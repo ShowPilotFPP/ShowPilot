@@ -105,6 +105,23 @@
   // sample of the last few polls wins (least network asymmetry).
   let viewerClockOffsetMs = 0;
   let clockSamples = [];           // [{ rtt, offset }]
+  let pageSock = null;             // the page's live connection (see warmTiming in the player)
+
+  // ---- Small covers (lib/cover-small.js) ----
+  // The song list asks for covers 240 pixels wide. A template that shows them
+  // bigger than that looks sharp on gets the full ones: before they load
+  // where that's known already, or else as soon as a small one is in.
+  function smallCover(url) { return /^\/covers\/[\w-]+\.jpe?g\?v=\d+$/i.test(url || '') ? url + '&w=240' : url; }
+  function sharpCover(img) {
+    const src = img.getAttribute && img.getAttribute('src');
+    if (!src || !/^\/covers\/.*&w=240$/.test(src)) return;
+    const fit = Math.max(img.clientWidth, img.clientHeight) * Math.min(3, window.devicePixelRatio || 1);
+    if (fit > 280) img.setAttribute('src', src.slice(0, -6));
+  }
+  const sharpCovers = () => document.querySelectorAll('img[src$="&w=240"]').forEach(sharpCover);
+  document.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG') sharpCover(e.target); }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sharpCovers); else sharpCovers();
+  { let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(sharpCovers, 300); }); }
   function serverNowMs() { return Date.now() + viewerClockOffsetMs; }
   // Rough seed from the page's bootstrap (off by however long the page took
   // to arrive); the first /api/state poll replaces it with a timed sample.
@@ -1791,14 +1808,25 @@
     try { document.querySelectorAll('audio,video').forEach(m => { try { m.pause(); } catch (_) {} }); } catch (_) {}
     location.reload();
   }
+  // The last complete answer, as text. Its `rev` goes along with the next
+  // question, and when nothing has changed since, the server sends only the
+  // caller's own bits instead of the whole song list again.
+  let lastState = null; // { rev, text }
   async function refreshState() {
     try {
       const sentAt = Date.now();
-      const res = await fetch('/api/state', { credentials: 'include' });
+      const res = await fetch('/api/state' + (lastState ? '?rev=' + encodeURIComponent(lastState.rev) : ''), { credentials: 'include' });
       const receivedAt = Date.now(); // headers in; before parsing the body
       if (res.status === 403) { const d = await res.json().catch(() => null); if (d && d.blocked) spGoDark(); return; }
       if (!res.ok) return;
-      const data = await res.json();
+      const text = await res.text();
+      let data = JSON.parse(text);
+      if (data.unchanged) {
+        if (!lastState || lastState.rev !== data.rev) { lastState = null; return; } // answered out of order; the next one is complete
+        data = Object.assign(JSON.parse(lastState.text), data);
+      } else {
+        lastState = data.rev ? { rev: data.rev, text } : null;
+      }
       noteServerTime(data.serverNowMs, sentAt, receivedAt);
       applyStateUpdate(data);
     } catch {}
@@ -2094,8 +2122,9 @@
       if (!seq.image_url) return;
       const imgs = document.querySelectorAll(`img[data-seq-name="${CSS.escape(seq.name)}"]`);
       imgs.forEach(img => {
-        if (img.getAttribute('src') !== seq.image_url) {
-          img.setAttribute('src', seq.image_url);
+        // (the small one and the full one are the same picture)
+        if ((img.getAttribute('src') || '').replace(/&w=240$/, '') !== seq.image_url) {
+          img.setAttribute('src', smallCover(seq.image_url));
         }
       });
     });
@@ -2223,8 +2252,8 @@
     const { counts, bars, leadingSequence } = data;
     if (!counts) return;
     counts.forEach(r => {
-      const countEl = document.querySelector('[data-race-count="' + CSS.escape(r.sequence_name) + '"]');
-      if (countEl) {
+      // All of them: a song can be listed under more than one category.
+      document.querySelectorAll('[data-race-count="' + CSS.escape(r.sequence_name) + '"]').forEach(countEl => {
         const old = parseInt(countEl.textContent, 10) || 0;
         countEl.textContent = String(r.count);
         if (r.count > old) {
@@ -2233,10 +2262,9 @@
           countEl.classList.add('race-bump');
           setTimeout(() => countEl.classList.remove('race-bump'), 300);
         }
-      }
+      });
       if (bars) {
-        const barEl = document.querySelector('[data-race-bar="' + CSS.escape(r.sequence_name) + '"]');
-        if (barEl) barEl.style.width = (bars[r.sequence_name] || 0) + '%';
+        document.querySelectorAll('[data-race-bar="' + CSS.escape(r.sequence_name) + '"]').forEach(barEl => { barEl.style.width = (bars[r.sequence_name] || 0) + '%'; });
       }
     });
     document.querySelectorAll('.race-row').forEach(row => {
@@ -2659,7 +2687,7 @@
         (s.artist || '') + '|' +
         (s.image_url || '') + '|' +
         (s.category || '') + '|' +
-        (s.badge || '') + '|' +
+        badgeList(s).join(',') + '|' + (s.badgeLook ? s.badgeLook.cls + s.badgeLook.layer + s.badgeLook.name : '') + '|' +
         (s.cooldown ? s.cooldown.text : '')
         // vote counts excluded — managed by the direct DOM update in applyStateUpdate
       );
@@ -2698,7 +2726,15 @@
     return out;
   }
 
-  // Mirror of lib/viewer-renderer.js#badgeSlug.
+  // Mirrors of lib/viewer-renderer.js#badgeList, badgeLabels and badgeSlug.
+  function badgeList(seq) {
+    const list = Array.isArray(seq.badges) ? seq.badges : [seq.badge];
+    return list.map(b => String(b == null ? '' : b).trim()).filter(Boolean);
+  }
+  function badgeLabels(badges) {
+    const html = badges.map(b => `<span class="sequence-badge">${escapeHtml(b)}</span>`).join('');
+    return badges.length > 1 ? `<span class="sequence-badges">${html}</span>` : html;
+  }
   function badgeSlug(b) {
     return String(b).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'badge';
   }
@@ -2760,24 +2796,27 @@
       // Mirror the server-side defaults here so live rebuilds (mode flip,
       // sequence list change) don't reintroduce native-resolution images.
       const artImg = seq.image_url
-        ? `<img class="sequence-image" data-seq-name="${safeNameAttr}" src="${escapeHtml(seq.image_url)}" alt="" width="40" loading="lazy" />`
+        ? `<img class="sequence-image" data-seq-name="${safeNameAttr}" src="${escapeHtml(smallCover(seq.image_url))}" alt="" width="40" loading="lazy" />`
         : '';
       // Badge: same markup as the server (queued state is applied after by markQueued).
-      const badge = seq.badge ? String(seq.badge).trim() : '';
+      const badges = badgeList(seq);
+      const badge = badges[0] || '';
+      const look = badge ? seq.badgeLook : null; // badge designer
       // Cooldown marks (v0.33.258), same as the server's cooldownMarkup.
       const cd = seq.cooldown && typeof seq.cooldown === 'object' ? seq.cooldown : null;
       const cdText = cd ? String(cd.text || '') : '';
       const cdCls = cd ? ' showpilot-cooldown' : '';
-      const extraCls = (badge ? ` showpilot-badge showpilot-badge-${badgeSlug(badge)}` : '') + cdCls;
-      const extraAttr = (badge ? ` data-badge="${escapeHtml(badge)}"` : '') +
+      const extraCls = (badge ? ' showpilot-badge' + badges.map(b => ` showpilot-badge-${badgeSlug(b)}`).join('') : '') + (look ? ' ' + look.cls : '') + cdCls;
+      const extraAttr = (badge ? ` data-badge="${escapeHtml(badge)}"` : '') + (badges.length > 1 ? ` data-badges="${escapeHtml(badges.join('|'))}"` : '') +
         (cd ? ` data-cooldown="${escapeHtml(cdText)}" data-cooldown-left="${Number(cd.left) || 0}" data-cooldown-unit="${cd.unit === 'songs' ? 'songs' : 'minutes'}" aria-disabled="true"` : '');
-      const badgeEl = badge ? `<span class="sequence-badge">${escapeHtml(badge)}</span>` : '';
+      const badgeEl = look ? '' : badgeLabels(badges);
+      const nameEl = safeDisplay + (look ? look.name : '');
       // Inside the artist line, like the server render.
       const artistHtml = safeArtist + (cd ? `<span class="sequence-cooldown">Available again ${escapeHtml(cdText)}</span>` : '');
       if (mode === 'VOTING') {
-        return `<div class="cell-vote-playlist sequence-item${extraCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${safeDisplay}</span>${badgeEl}<div class="cell-vote-playlist-artist sequence-artist">${artistHtml}</div><span class="sequence-votes" data-seq-votes="${safeNameAttr}">${count}</span></div></div><div class="cell-vote${cdCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq-count="${safeNameAttr}">${count}</div>`;
+        return `<div class="cell-vote-playlist sequence-item${extraCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${nameEl}</span>${badgeEl}<div class="cell-vote-playlist-artist sequence-artist">${artistHtml}</div><span class="sequence-votes" data-seq-votes="${safeNameAttr}">${count}</span></div>${look ? look.layer : ''}</div><div class="cell-vote${cdCls}" onclick="ShowPilotVote('${safeNameJs}')" data-seq-count="${safeNameAttr}">${count}</div>`;
       } else {
-        return `<div class="jukebox-list sequence-item${extraCls}" onclick="ShowPilotRequest('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${safeDisplay}</span>${badgeEl}<div class="jukebox-list-artist sequence-artist">${artistHtml}</div><span class="sequence-requests" data-seq-requests="${safeNameAttr}"></span></div></div>`;
+        return `<div class="jukebox-list sequence-item${extraCls}" onclick="ShowPilotRequest('${safeNameJs}')" data-seq="${safeNameAttr}"${extraAttr}><div>${artImg}<span class="sequence-name">${nameEl}</span>${badgeEl}<div class="jukebox-list-artist sequence-artist">${artistHtml}</div><span class="sequence-requests" data-seq-requests="${safeNameAttr}"></span></div>${look ? look.layer : ''}</div>`;
       }
     }).join('');
   }
@@ -2800,7 +2839,27 @@
   // WeakMap so detached wrappers GC normally.
   const _gridSigCache = new WeakMap();
 
+  // The badge designer's CSS and layout script, kept current on open pages.
+  function applyBadgeDesign(rev) {
+    if (rev === undefined) return;
+    let link = document.getElementById('showpilot-badge-design');
+    if (!rev) { if (link) link.remove(); return; }
+    const href = '/viewer-badges.css?v=' + rev;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'stylesheet'; link.id = 'showpilot-badge-design';
+      document.head.appendChild(link);
+    }
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    if (!document.querySelector('script[src^="/badge-design.js"]')) {
+      const s = document.createElement('script');
+      s.src = '/badge-design.js?v=1';
+      document.head.appendChild(s);
+    }
+  }
+
   function rebuildPlaylistGridIfNeeded(data) {
+    applyBadgeDesign(data.badgeRev);
     const sequences = data.sequences || [];
     const mode = data.listDisplayMode || data.viewerControlMode || 'OFF';
     // Only meaningful in JUKEBOX or VOTING; in OFF the mode containers
@@ -2850,6 +2909,7 @@
   try {
     if (window.io) {
       const socket = window.io();
+      pageSock = socket;
       socket.on('spBlocked', () => spGoDark());
       socket.on('voteUpdate', () => refreshState());
       socket.on('queueUpdated', () => refreshState());
@@ -6394,15 +6454,35 @@
       document.addEventListener('pointerdown', onTap, true);
     }
 
+    // What the phone got for each song, for the debug overlay (?debug=1).
+    const songFiles = new Map();  // song address without from/for/fmt -> { type, bytes, parts, firstMs }
+    const songFileKey = (url) => String(url).replace(window.location.origin, '').replace(/([?&])(?:from|for|fmt|made)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/&{2,}/g, '&');
+    function noteSongFile(url, resp, buf, t0) {
+      try {
+        buf.spSkip = parseFloat(resp.headers.get('X-Audio-Skip-Sec')) || 0;
+        const k = songFileKey(url), type = (resp.headers.get('Content-Type') || '').toLowerCase(), from = /[?&]for=/.test(url);
+        let f = songFiles.get(k);
+        if (!f || !from || f.whole) { f = { type: '', bytes: 0, parts: 0, firstMs: Math.round(performance.now() - t0), whole: !from }; songFiles.set(k, f); if (songFiles.size > 6) songFiles.delete(songFiles.keys().next().value); }
+        f.type = /opus|ogg/.test(type) ? (/webm/.test(type) ? 'Opus (smaller, WebM)' : 'Opus (smaller)') : /mpeg|mp3/.test(type) ? 'MP3' : type || 'unknown'; f.bytes += buf.byteLength; f.parts++;
+      } catch (_) { /* only for show */ }
+      return buf;
+    }
+    function songFileText() {
+      const f = currentStreamKey && songFiles.get(songFileKey(currentStreamKey));
+      if (!f) return 'none yet';
+      return `${f.type}, ${(f.bytes / 1048576).toFixed(1)} MB` + (f.whole ? `, all at once in ${(f.firstMs / 1000).toFixed(1)}s` : `, quick start: first piece in ${(f.firstMs / 1000).toFixed(1)}s, ${f.parts} so far${fillingUp ? ', more coming' : ', complete'}`);
+    }
+
     // fetch() + arrayBuffer() with a hard timeout, so a stalled request
     // fails (and gets retried) instead of hanging the track forever.
     async function fetchAudioWithTimeout(url, ms) {
       const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+      const t0 = performance.now();
       try {
         const resp = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        return await resp.arrayBuffer();
+        return noteSongFile(url, resp, await resp.arrayBuffer(), t0);
       } catch (e) {
         if (e && e.name === 'AbortError') throw new Error('audio download timed out');
         throw e;
@@ -6418,12 +6498,13 @@
     async function fetchAudioTail(url, fromSec, ms) {
       const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+      const t0 = performance.now();
       try {
         const u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'from=' + fromSec.toFixed(3);
         const resp = await fetch(u, ctl ? { signal: ctl.signal } : undefined);
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const startSec = parseFloat(resp.headers.get('X-Audio-Start-Sec') || '0') || 0;
-        return { buf: await resp.arrayBuffer(), startSec: startSec > 0 ? startSec : 0 };
+        return { buf: noteSongFile(u, resp, await resp.arrayBuffer(), t0), startSec: startSec > 0 ? startSec : 0 };
       } catch (e) {
         if (e && e.name === 'AbortError') throw new Error('audio download timed out');
         throw e;
@@ -6440,6 +6521,179 @@
       const out = ctx.createBuffer(slice.numberOfChannels, off + slice.length, slice.sampleRate);
       for (let ch = 0; ch < slice.numberOfChannels; ch++) out.getChannelData(ch).set(slice.getChannelData(ch), off);
       return out;
+    }
+
+    // ---- Quicker and smaller music (test; both off unless the show turned them on) ----
+    // smallAudio: ask for the smaller Opus copy (lib/small-audio.js). Only on
+    // a phone that proves it plays one exactly in time: a tiny file with a
+    // beep 0.1 s in, cut the way the server cuts songs. Ogg first, then WebM
+    // (Safari before 18.4). A browser that plays the bit it should have
+    // dropped at the beginning (OPUS_SKIP) is fine too: decodeSong drops it.
+    // Anything else, or a song without a copy, gets the MP3.
+    let quickStartOn = boot.audioQuickStart === true, smallAudioOn = false, opusWay = null, opusSaid = 'not tried';
+    let fillingUp = false;        // the rest of the playing song is still coming in
+    const OPUS_PROBES = [
+      ['opus', 'T2dnUwACAAAAAAAAAABUTFBTAAAAAExLxngBE09wdXNIZWFkAQI4H4C7AAAAAABPZ2dTAAAAAAAAAAAAAFRMUFMBAAAAjhi+0AEZT3B1c1RhZ3MJAAAAU2hvd1BpbG90AAAAAE9nZ1MABABaAAAAAAAAVExQUwIAAADFW2d4GAMDAwMDAwMDAwMDAwNrRzIlJiMkJScpJfz//vz//vz//vz//vz//vz//vz//vz//vz//vz//vz//vz//vz//nyH/PGPhyqMRAnreOK6ldOdOxMCS8qebcl9+rkVvIkjNfanFxeQugqxhysZ5bmYyxPlvKyX980cOzm1UNXk0y9+YpfOdsP/fon+wB4bOrDP7ysdcZjwT/yFKAo2F+RoVKGkxhKl5Q6ZGg/zfIgAZUWh2xtghBAol8Dhf7GPfuthuH+Ohdo0/Dc95jVX8/eGy57Up+GsTEBCdJaEbl6+XSNWEtRsRdPGZSNyoycujzn8WAp8CAHiqCVSosZToh465i1J0ci4oAVHaoxDr85VINH599E0JSfoV9/FPM17nxeIX2DD/3wIA0sS+MH10YqJTYfSvHYnHwD77i3ZRvAs2bbcFEbDGsSsQAB8CAKVzYyVhWJJdYlIzLrCysYUu8eVRNQ+KFpfiluRhsMaxKxDr3wIAfFNkvBE6/y+ectyz4JXLGMhflPVsnad9X/ZhmrErEBffAgB7DxK7vCwix3FP2dRWxGeBYnbtxYuJ6Rats3RhmrErEP1fAgB7DxK7vCuXlbT/fPOqL7XC6lcgfsuLepsPRYBwYZqxKxMD3wIAew8Su7wsBM6CCGCctM/+Libuz6JYPW2muAlItBYGwxrErECQHwIAevVbCJZTU22gfb575NvBJbl3cTb5GRp/Zr61yOklZEGwxrErEP6fAgB7DxK8CXJFwjlXRCxDb1RQcAlkjcGrfV4kHLb8YZqxKxMUA==', 0.1665],
+      ['webm', 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZxAAA1MVSalmqirXsYMPQkBEiYhAfgAAAAAAAE2AiVNob3dQaWxvdFdBiVNob3dQaWxvdBZUrmvKrsjXgQFzxYEBnIEAg4EChoZBX09QVVNjopNPcHVzSGVhZAECUB+AuwAAAAAAVqqECfQ3wFa7hATEtADhjbWIQOdwAAAAAACfgQIfQ7Z1EAACzeeEAAAAAKOHgQAAgPz//qOHgQAUgPz//qOHgQAogPz//qOHgQA8gPz//qOHgQBQgPz//qOHgQBkgPz//qOHgQB4gPz//qOHgQCMgPz//qOHgQCggPz//qOHgQC0gPz//qOHgQDIgPz//qOHgQDcgPz//qOHgQDwgPz//qPvgQEEgHyH/PGPhyqMRAnreOK6ldOdOxMCS8qebcl9+rkVvIkjNfanFxeQugqxhysZ5bmYyxPlvKyX980cOzm1UNXk0y9+YpfOdsP/fon+wB4bOrDP7ysdcZjwT/yFKAo2F+RoVKGkxhKl5Q6ZGg/zo8uBARiAfIgAZUWh2xtghBAol8Dhf7GPfuthuH+Ohdo0/Dc95jVX8/eGy57Up+GsTEBCdJaEbl6+XSNWEtRsRdPGZSNyoycujzn8WAqjtoEBLIB8CAHiqCVSosZToh465i1J0ci4oAVHaoxDr85VINH599E0JSfoV9/FPM17nxeIX2DD/6OpgQFAgHwIA0sS+MH10YqJTYfSvHYnHwD77i3ZRvAs2bbcFEbDGsSsQACjqoEBVIB8CAKVzYyVhWJJdYlIzLrCysYUu8eVRNQ+KFpfiluRhsMaxKxDr6OngQFogHwIAfFNkvBE6/y+ectyz4JXLGMhflPVsnad9X/ZhmrErEBfo6iBAXyAfAgB7DxK7vCwix3FP2dRWxGeBYnbtxYuJ6Rats3RhmrErEP1o6mBAZCAfAgB7DxK7vCuXlbT/fPOqL7XC6lcgfsuLepsPRYBwYZqxKxMD6OrgQGkgHwIAew8Su7wsBM6CCGCctM/+Libuz6JYPW2muAlItBYGwxrErECQKOtgQG4gHwIAevVbCJZTU22gfb575NvBJbl3cTb5GRp/Zr61yOklZEGwxrErEP6o6mBAcyAfAgB7DxK8CXJFwjlXRCxDb1RQcAlkjcGrfV4kHLb8YZqxKxMUA==', 0.167],
+    ];
+    const rawDecode = (ctx, buf) => new Promise((ok, no) => { const p = ctx.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); });
+    // → { fmt, drop } or null
+    function opusFormat() {
+      if (!opusWay) opusWay = (async () => {
+        // Before the tap there's no sound output yet; decoding works without.
+        const ctx = audioCtx || new OfflineAudioContext(1, 1, 44100), said = [], tapped = !!audioCtx;
+        for (const [fmt, b64, skip] of OPUS_PROBES) {
+          let what;
+          try {
+            const raw = atob(b64), u = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+            const b = await Promise.race([rawDecode(ctx, u.buffer), new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 3000))]);
+            const d = b.getChannelData(0); let from = -1, to = -1;
+            for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.3) { if (from < 0) from = i; to = i; }
+            const off = from / b.sampleRate - (fmt === 'webm' ? 0.0995 : 0.1), long = (to - from) / b.sampleRate;
+            const fits = (by) => Math.abs(off - by) < 0.003 && Math.abs(long - 0.04) < 0.004;
+            if (from >= 0 && (fits(0) || fits(skip))) { opusSaid = said.concat(fmt + ' yes' + (fits(0) ? '' : ' (start dropped here)')).join(', '); console.info('[ShowPilot] smaller songs: ' + opusSaid); return { fmt, drop: !fits(0) }; }
+            what = from < 0 ? 'silent' : Math.round(off * 1000) + ' ms off, beep ' + Math.round(long * 1000) + ' ms';
+          } catch (e) { what = /no answer/.test(e && e.message) ? 'no answer' : 'can\'t play it'; }
+          said.push(fmt + ' ' + what);
+        }
+        opusSaid = said.join(', '); console.info('[ShowPilot] smaller songs: ' + opusSaid);
+        if (!tapped) opusWay = null;   // ask again with the real output
+        return null;
+      })();
+      return opusWay;
+    }
+    const OPUS_MADE = 'made=2';   // goes with VERSION in lib/small-audio.js
+    const withParam = (url, p) => url + (url.indexOf('?') >= 0 ? '&' : '?') + p;
+    async function songUrl(url) { const w = smallAudioOn ? await opusFormat().catch(() => { opusWay = null; return null; }) : null; return w ? withParam(url, 'fmt=' + w.fmt + '&' + OPUS_MADE) : url; }
+    // Decodes a downloaded song or piece. spSkip (noteSongFile): what an Opus
+    // file wants dropped from its beginning, for a browser that didn't.
+    async function decodeSong(ctx, buf) {
+      const skip = buf.spSkip || 0, b = await rawDecode(ctx, buf), w = skip ? await opusFormat() : null;
+      if (!w || !w.drop) return b;
+      const off = Math.round(skip * b.sampleRate), out = ctx.createBuffer(b.numberOfChannels, Math.max(1, b.length - off), b.sampleRate);
+      for (let ch = 0; ch < b.numberOfChannels; ch++) out.getChannelData(ch).set(b.getChannelData(ch).subarray(off));
+      return out;
+    }
+
+    // quickStart: play from the first piece of the song and get the rest
+    // meanwhile. The buffer has the whole song's length from the start, so
+    // everything else keeps working in song time. The server cuts pieces so
+    // that they lie exactly on each other, sample for sample; they overlap
+    // by a second or more and are joined inside that, where both are the same.
+    // The first piece is small, so little stands between the tap and the first
+    // sound on a cell connection; the next ones are as long as the connection
+    // manages in good time. A browser that needs a crossfade to notice added
+    // pieces starts with more, and so does the <audio> element (spElOut),
+    // which changes over just once.
+    const FIRST_PIECE_SEC = 6, FIRST_PIECE_RENEW_SEC = 25, FIRST_PIECE_EL_SEC = 15;
+    const firstPieceSec = () => elActive() ? FIRST_PIECE_EL_SEC : bufferLiveSure ? FIRST_PIECE_SEC : FIRST_PIECE_RENEW_SEC;
+    let pieceAhead = null;            // { url, from, at, p } asked for as the finger went down
+    const pieceFrom = (joinAt) => Math.floor(Math.max(0, joinAt + 1));
+    const askPiece = (url, joinAt) => { const from = pieceFrom(joinAt); return { url, from, at: performance.now(), p: fetchPiece(url, from, firstPieceSec(), 20000) }; };
+    async function fetchPiece(url, fromSec, forSec, ms) {
+      const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(withParam(url, 'from=' + fromSec.toFixed(3) + '&for=' + forSec), ctl ? { signal: ctl.signal } : undefined);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const h = (n) => { const v = parseFloat(resp.headers.get(n)); return v >= 0 ? v : null; };
+        return { buf: noteSongFile(resp.url || url, resp, await resp.arrayBuffer(), t0), start: h('X-Audio-Start-Sec') || 0, end: h('X-Audio-End-Sec'), total: h('X-Audio-Total-Sec') };
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw new Error('audio download timed out');
+        throw e;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    // Does a song that's already playing notice what's written into its buffer
+    // further on? Then filling it in is all it takes, and nothing can be
+    // heard. Tried once, silently: a source plays an empty buffer, and the
+    // rest of that is filled halfway.
+    let bufferLive = null, bufferLiveSure = false;
+    function playsWhatIsAdded() {
+      if (!bufferLive) bufferLive = (async () => {
+        try {
+          const c = new OfflineAudioContext(1, 4096, 44100), b = c.createBuffer(1, 4096, 44100), n = c.createBufferSource();
+          n.buffer = b; n.connect(c.destination); n.start(0);
+          const at = c.suspend(1024 / 44100).then(() => { b.getChannelData(0).fill(0.5, 2048); return c.resume(); });
+          const out = await Promise.race([c.startRendering(), new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 3000))]);
+          await at;
+          return (bufferLiveSure = out.getChannelData(0)[3000] > 0.4);
+        } catch (_) { return false; }
+      })();
+      return bufferLive;
+    }
+    // Puts a piece in its place. joinSec: from where on it's used (the song
+    // before that is already there).
+    function layPiece(song, piece, startSec, joinSec) {
+      const rate = song.sampleRate, off = Math.round(startSec * rate), skip = Math.max(0, Math.round(joinSec * rate) - off);
+      const n = Math.min(piece.length, song.length - off) - skip, blend = joinSec > startSec ? Math.min(256, n) : 0;
+      if (n <= 0) return;
+      for (let ch = 0; ch < song.numberOfChannels; ch++) {
+        const to = song.getChannelData(ch), from = piece.getChannelData(Math.min(ch, piece.numberOfChannels - 1));
+        const at = off + skip;
+        for (let i = 0; i < blend; i++) to[at + i] += (from[skip + i] - to[at + i]) * (i / blend);
+        to.set(from.subarray(skip + blend, skip + n), at + blend);
+      }
+    }
+    // → { buffer, rest } (rest: call it to get the remaining pieces), or
+    // { buffer } when the server sent the whole song.
+    async function loadQuick(url, streamKey, joinAt, mine) {
+      const ctx = audioCtx, el = elActive(), t0 = performance.now();
+      const had = pieceAhead; pieceAhead = null;
+      const mineAlready = had && had.url === url && performance.now() - had.at < 3000 && had.from <= joinAt + 1.5 && had.from > joinAt - 4;
+      const asked = mineAlready ? had.p.catch(() => askPiece(url, joinAt).p) : askPiece(url, joinAt).p;
+      // Nothing after 2.5 s: a request can get stuck. Ask once more under
+      // another address, and take whichever comes first.
+      const p = await new Promise((ok, no) => {
+        let left = 1;
+        const lost = (e) => { if (--left === 0) no(e); };
+        const t = setTimeout(() => { left++; step('asked again'); askPiece(withParam(url, 'again=1'), joinAt).p.then(ok, lost); }, 2500);
+        asked.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); lost(e); });
+      });
+      step(mineAlready ? 'piece (early)' : 'piece');
+      const tookSec = Math.max(0.05, (performance.now() - (mineAlready ? had.at : t0)) / 1000);
+      if (audioCtx !== ctx) return {};
+      const first = applyStreamGain(await decodeSong(ctx, p.buf), streamKey);
+      if (p.end === null || !p.total) return { buffer: p.start > 0 ? placeAtSongTime(ctx, first, p.start) : first };
+      const song = ctx.createBuffer(first.numberOfChannels, Math.max(1, Math.round(p.total * first.sampleRate)), first.sampleRate);
+      layPiece(song, first, p.start, p.start);
+      if (el) elFromPiece(song, first, p.start);
+      const rest = async () => {
+        let have = p.end, cap = p.end - p.start > 10 ? 40 : 20, wait = 1000, whole = true;
+        let speed = (p.end - p.start) / tookSec;   // seconds of music per second
+        const still = () => mine() && audioCtx === ctx;
+        while (have !== null && still()) {
+          try {
+            // Fallen behind the music on a bad connection: go on from there.
+            const pos = currentBuffer === song && currentSource ? renderedPosAt(ctx.currentTime) : 0;
+            const ask = pos > have ? pos : have - 1;
+            if (pos > have) whole = false;
+            // What should arrive in half of the time that's left to play.
+            const size = el ? 3600 : Math.min(cap, Math.max(6, Math.round(speed * Math.max(1, have - pos) / 2)));
+            const askedAt = performance.now();
+            const q = await fetchPiece(url, ask, size, 60000);
+            speed = ((q.end === null ? p.total : q.end) - q.start) / Math.max(0.05, (performance.now() - askedAt) / 1000);
+            if (!still()) return;
+            const d = applyStreamGain(await decodeSong(ctx, q.buf), streamKey);
+            if (!still()) return;
+            layPiece(song, d, q.start, pos > have ? q.start : q.start + 0.3);
+            have = q.end; cap = cap < 80 ? 80 : 3600; wait = 1000;
+            // A browser that plays a copy it made when the song started gets
+            // the filled buffer, as soon as the start has settled.
+            if (el) { if (have === null) await elWholeSong(song, still); }
+            else if (!await playsWhatIsAdded()) for (let i = 0; i < 100 && still() && !(currentBuffer === song && renewSource()); i++) await new Promise((ok) => setTimeout(ok, 100));
+          } catch (e) {
+            console.warn('[ShowPilot] next piece of the song failed, trying again:', e && e.message);
+            await new Promise((ok) => setTimeout(ok, wait)); wait = Math.min(8000, wait * 2);
+          }
+        }
+        if (still() && whole && streamKey && streamKey === currentStreamKey) decodedBufferCache.set(streamKey, song);
+        vlog('whole song here', { whole });
+      };
+      return { buffer: song, rest };
     }
 
     // Drop decoded songs that are neither playing nor next.
@@ -6488,8 +6742,8 @@
       if (prefetchInFlight.has(key)) return prefetchInFlight.get(key);
       if (Date.now() < (prefetchRetryAt.get(key) || 0)) return Promise.resolve(null);
       const ctx = audioCtx;
-      const p = fetchAudioWithTimeout(window.location.origin + key, 60000)
-        .then(buf => new Promise((resolve, reject) => ctx.decodeAudioData(buf, resolve, reject)))
+      const p = songUrl(window.location.origin + key).then((u) => fetchAudioWithTimeout(u, 60000))
+        .then(buf => decodeSong(ctx, buf))
         .then(decoded => {
           if (audioCtx !== ctx) return null; // player closed meanwhile
           applyStreamGain(decoded, key);
@@ -6984,6 +7238,30 @@
     let fastSyncTimer = null;
     let fastSyncInFlight = false;
 
+    // ---- The regular check (v0.33.291-beta.4) ----
+    // Song changes and stops arrive over the live connection (above), so
+    // asking the server every second is only a safety net. While live messages
+    // keep coming and the song they name is the one playing here, ask every
+    // ROUTINE_MS. Anything else (no live connection, loading, paused, stopped,
+    // the last seconds of a song, when the next one is settled) asks every
+    // second as before. Must stay well under the server's 15 s for counting a
+    // phone as listening (lib/listeners.js WINDOW_MS).
+    const ROUTINE_MS = 5000;
+    let lastLiveAt = 0;
+    let lastRoutineAt = 0;
+    function allIsWell(now) {
+      const live = lastLiveFpp;
+      return !!live && live.playing && now - lastLiveAt < 3000 && !!currentSource && !userPaused
+        && live.filename === currentTrackMediaName
+        && !(trackDuration > 0 && live.positionSec > trackDuration - 15);
+    }
+    function routineSync() {
+      const now = Date.now();
+      if (allIsWell(now) && now - lastRoutineAt < ROUTINE_MS - 100 && now >= lastRoutineAt) return;
+      lastRoutineAt = now;
+      syncOnce();
+    }
+
     function fastSyncDone() {
       const live = lastLiveFpp;
       if (!live) return true;
@@ -7081,6 +7359,7 @@
       if (!msg || typeof msg.playing !== 'boolean') return;
       const prev = lastLiveFpp;
       lastLiveFpp = msg;
+      lastLiveAt = Date.now();
       if (!pollTimer) return; // player not open
       // Only a CHANGE (stop/start or a different file) triggers fast syncing.
       // Repeats — e.g. the daemon's fallback re-sending "stopped" 4x/second
@@ -7164,6 +7443,11 @@
         console.log('[ShowPilot] speaker delay now', outDelayMs === null ? 'unknown (using reported)' : outDelayMs + ' ms',
           '(was ' + (outDelayLoggedMs === null ? 'unknown' : outDelayLoggedMs + ' ms') + ')');
         outDelayLoggedMs = outDelayMs;
+        if (outDelayMs !== null) {
+          rememberOutDelay(outDelayMs);
+          if (guessedDelaySec !== null && Math.abs(outDelayMs - guessedDelaySec * 1000) >= SETTLE_THRESHOLD_MS) requestQuickResync('speaker delay guessed ' + Math.round(guessedDelaySec * 1000) + ', is ' + outDelayMs + ' ms');
+          guessedDelaySec = null;
+        }
       }
     }
     // Faster while there are few readings (right after the context starts),
@@ -7194,6 +7478,48 @@
     // Before a song starts: wait (at most maxMs) until the clock is locked
     // and the output readings have settled. Only the first start after the
     // player opens ever waits; both are ready long before later songs.
+    //
+    // Quick start doesn't wait for that: the song is here in a few tenths of
+    // a second, and the wait was over a second of the time from the tap to
+    // the first sound. It starts with a quick clock reading and the speaker
+    // delay this device had last time (or reports; it can't be measured before
+    // the tap, browsers give a page no sound until then), fades in, and once the
+    // real measurement is there the quick resync slides it into place, if
+    // it's 30 ms or more off.
+    const OUT_DELAY_KEY = 'sp_out_delay';
+    let tapAt = 0, tapToSoundMs = null;   // for the debug overlay
+    let tapSteps = [];                // what happened when, after the tap
+    function step(what) { if (tapAt) tapSteps.push(what + ' ' + Math.round(performance.now() - tapAt)); }
+    function noteFirstSound(inMs) {
+      if (!tapAt) return;
+      step('go');
+      tapToSoundMs = performance.now() - tapAt + inMs; tapAt = 0;
+      console.log('[ShowPilot] from the tap to the first sound: ' + Math.round(tapToSoundMs) + ' ms (' + tapSteps.join(', ') + ')');
+      if (tapToSoundMs > 4000) spReportProblem('audio-slow-start', currentSequence, (tapToSoundMs / 1000).toFixed(1) + ' s: ' + tapSteps.join(', '));
+    }
+    const QUICK_CLOCK_PINGS = 5, QUICK_WAIT_MS = 400;
+    let guessedDelaySec = null;       // in use until the delay is measured
+    const reportedDelaySec = () => { const l = (audioCtx && (audioCtx.outputLatency || audioCtx.baseLatency)) || 0; return l > 0 && l < 0.8 ? l : 0; };
+    function rememberOutDelay(ms) { try { localStorage.setItem(OUT_DELAY_KEY, JSON.stringify({ ms, reported: Math.round(reportedDelaySec() * 1000) })); } catch (_) {} }
+    // Last time's measurement, if the device seems to play through the same
+    // thing now (it reports about the same delay, or none at all).
+    function guessOutDelay() {
+      const now = reportedDelaySec();
+      try {
+        const m = JSON.parse(localStorage.getItem(OUT_DELAY_KEY) || 'null');
+        if (m && m.ms >= 0 && m.ms <= 800 && Math.abs(m.reported / 1000 - now) < 0.03) return m.ms / 1000;
+      } catch (_) {}
+      return now;
+    }
+    // → true when the song starts before everything is measured
+    async function quickTiming() {
+      const until = tapAt ? Math.max(performance.now(), tapAt + QUICK_WAIT_MS) : performance.now() + QUICK_WAIT_MS;
+      while (!clockLocked && clockSamples.length < QUICK_CLOCK_PINGS && performance.now() < until) await new Promise(r => setTimeout(r, 10));
+      if (elActive()) return false;
+      if (outTimingForcedReported || outTimingK() !== null) return !clockLocked;
+      guessedDelaySec = guessOutDelay();
+      return true;
+    }
     async function waitForTimingReady(maxMs) {
       const until = performance.now() + maxMs;
       const outputReady = () => elActive() || outTimingForcedReported || !audioCtx ||
@@ -7214,6 +7540,7 @@
       if (!outTimingForcedReported) {
         const m = measuredOutputDelaySec();
         if (m !== null) base = m;
+        else if (guessedDelaySec !== null) base = guessedDelaySec;
       }
       // + the listener's own timing offset (v0.33.213+), which covers the
       // Bluetooth / car delay the browser can't see.
@@ -7349,6 +7676,30 @@
       try { localStorage.setItem(EL_STORE, JSON.stringify(v)); } catch (_) {}
     }
     const elWavs = new Map();        // AudioBuffer -> Promise<blob URL>
+    const elBase = new WeakMap();    // AudioBuffer -> where in the song its WAV begins (0 when absent)
+    // Quick start: the first player gets a WAV of only the first piece, and
+    // once the song is complete a second one takes over with a short crossfade.
+    function elFromPiece(song, piece, startSec) {
+      elWavs.set(song, elWav(piece)); elWavs.delete(piece); elBase.set(song, startSec);
+    }
+    const elTarget = () => {
+      const e = estimateFppPosNow();
+      return e ? e.pos - (audioSyncOffsetMs / 1000) + (deviceOffset / 1000) + listenerOffsetSec : null;
+    };
+    async function elWholeSong(song, still) {
+      const part = elWavs.get(song);
+      elWavs.delete(song); elBase.delete(song);
+      await elWav(song);
+      for (let i = 0; i < 200 && still() && elActive(); i++) {
+        if (currentBuffer === song && elNow && elNow.buffer === song) {
+          if (!elNow.base) break;
+          const to = elTarget();
+          if (to !== null && !elNext) elJump(to);
+        }
+        await new Promise((ok) => setTimeout(ok, 150));
+      }
+      if (part) part.then((u) => setTimeout(() => URL.revokeObjectURL(u), 5000)).catch(() => {});
+    }
 
     function elActive() { return spElOut && !elFailed; }
     function elSettled() {
@@ -7428,7 +7779,7 @@
       const t = performance.now();
       const el = p.el;
       if (el.paused || el.seeking || el.ended) { p.readings.length = 0; p.movingSince = 0; return; }
-      const c = el.currentTime;
+      const c = el.currentTime + p.base;
       if (!p.movingSince) {
         if (c < p.startedAt + 0.03) return;   // play() called, sound not moving yet
         p.movingSince = t;
@@ -7513,11 +7864,11 @@
     // start at once.
     let elReady = null;
     async function elMake(buffer) {
-      const url = await elWav(buffer);
+      const base = elBase.get(buffer) || 0, url = await elWav(buffer);
       const el = new Audio();
       el.preload = 'auto';
       el.volume = 0;
-      const p = { el, buffer, fade: 0, madeAt: performance.now(), readings: [], movingSince: 0, startedAt: 0, landedMs: 0, biasDone: false };
+      const p = { el, buffer, base, fade: 0, madeAt: performance.now(), readings: [], movingSince: 0, startedAt: 0, landedMs: 0, biasDone: false };
       const loaded = elWait(el, 'loadedmetadata', 8000);
       el.src = url;
       await loaded;
@@ -7552,6 +7903,7 @@
       const gen = elGen;
       const p = await elTake(buffer);
       if (gen !== elGen) { elDrop(p); return null; }
+      step('player');
       const el = p.el;
       elNext = p;
       if (!elTimer) elTimer = setInterval(elTick, 40);
@@ -7562,7 +7914,7 @@
         if (at >= buffer.duration - 0.2) return null;
         p.readings.length = 0; p.movingSince = 0; p.startedAt = at;
         const seeked = elWait(el, 'seeked', 5000);
-        el.currentTime = at;
+        el.currentTime = Math.max(0, at - p.base);
         await seeked;
         const waitMs = (at - target() - elStartLag) * 1000;
         if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
@@ -7585,6 +7937,7 @@
         }
         vlog('element lined up', { attempt, errMs: Math.round(errMs), lateMs: Math.round(lateMs), startLagMs: Math.round(elStartLag * 1000) });
         p.landedMs = errMs;
+        step('try ' + attempt + ' (' + Math.round(errMs) + ' off)');
         if (Math.abs(errMs) <= EL_OK_MS || attempt >= EL_TRIES || (quick && Math.abs(errMs) < EL_JUMP_MS)) return p;
         el.pause();
       }
@@ -7643,6 +7996,61 @@
       return true;
     }
 
+    // Quick start: heard as soon as the player moves, aimed with what this
+    // phone learned before, instead of lining up in silence first (0.3 s a
+    // try, more than one when it lands off). Where it landed is measured while
+    // it plays, and a second player takes over in the right place if needed.
+    // False: start it as usual.
+    async function elStartSoon(buffer, target, gen) {
+      const est = estimateFppPosNow();
+      if (!est || est.guess) return false;
+      const p = await elTake(buffer);
+      if (gen !== elGen) { elDrop(p); return true; }
+      step('player');
+      if (!elTimer) elTimer = setInterval(elTick, 40);
+      const at = Math.max(0, target() + elStartLag + 0.06);
+      if (at >= buffer.duration - 0.2) { elDrop(p); return false; }
+      elNext = p; p.startedAt = at;
+      const seeked = elWait(p.el, 'seeked', 5000);
+      p.el.currentTime = Math.max(0, at - p.base);
+      await seeked;
+      step('seeked');
+      const waitMs = (at - target() - elStartLag) * 1000;
+      if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
+      if (gen !== elGen) return true;
+      const lateMs = (target() + elStartLag - at) * 1000;
+      elNext = null; elNow = p; smoothedDriftMs = 0;
+      await p.el.play();
+      if (gen !== elGen) return true;
+      elFade(p, 1, 120);
+      tailCut(0, 120);
+      const until = performance.now() + 4000;
+      const moving = () => p.movingSince || p.el.currentTime + p.base >= at + 0.005;
+      while (!moving()) {
+        if (gen !== elGen) return true;
+        if (performance.now() > until) throw new Error('no sound after play()');
+        await new Promise(r => setTimeout(r, 5));
+      }
+      noteFirstSound(0);
+      while (p.readings.length < 6) {
+        if (gen !== elGen || elNow !== p) return true;
+        if (performance.now() > until) return true;   // it plays; the drift check does the rest
+        await new Promise(r => setTimeout(r, 20));
+      }
+      const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;
+      p.landedMs = errMs;
+      if (Math.abs(errMs) < 600) {
+        const off = (errMs + lateMs) / 1000;
+        elStartLag = Math.max(0, Math.min(0.8, elStartLag - (elStartLagKnown ? off / 2 : off)));
+        elStartLagKnown = true;
+        elStore();
+      }
+      vlog('element started soon', { errMs: Math.round(errMs), lateMs: Math.round(lateMs), startLagMs: Math.round(elStartLag * 1000) });
+      tapSteps.push('landed ' + Math.round(errMs) + ' off');
+      if (Math.abs(errMs) > EL_JUMP_MS) elJump(target());
+      return true;
+    }
+
     // Start a song at pos (what should be heard at page time atMs). It plays
     // silently first. FPP's first readings of a song are only guesses, so it's
     // checked against the first real one (they come at about half a second)
@@ -7659,6 +8067,8 @@
         const until = atMs + START_GUESS_WAIT_MS;
         if (await elStartOnTime(buffer, target, gen)) return;
         if (gen !== elGen) return;
+        if (quickStartOn && await elStartSoon(buffer, target, gen)) return;
+        if (gen !== elGen) return;
         for (let round = 1; ; round++) {
           const p = await elLineUp(buffer, target, true);
           if (gen !== elGen) return;
@@ -7673,7 +8083,8 @@
           p.landedMs = errMs;
           elNext = null; elNow = p;
           smoothedDriftMs = 0;
-          elFade(p, 1, EL_START_FADE_MS);
+          elFade(p, 1, quickStartOn ? 150 : EL_START_FADE_MS);
+          noteFirstSound(0);
           tailCut(0, EL_START_FADE_MS);
           return;
         }
@@ -7936,6 +8347,38 @@
       currentSourceGain = newGain;
       newNode.onended = () => {
         if (currentSource === newNode) {
+          currentSource = null; currentSourceGain = null;
+          if (htmlAudio && htmlAudio._isWebAudio) htmlAudio.paused = true;
+        }
+      };
+      return true;
+    }
+    // The same moment of the same song from the same buffer, in a new source:
+    // used after more of the song came in (see loadQuick). Both play the same
+    // samples, so an even crossfade is hardly heard (the position
+    // can be half a millisecond off after speed corrections). False = not now.
+    function renewSource() {
+      if (!audioCtx || !currentBuffer || !currentSource || !currentSourceGain || elActive()) return false;
+      const now = audioCtx.currentTime, FADE = 0.03, t0 = now + 0.06, pos = renderedPosAt(t0);
+      if (now < trackScheduledAtAudioCtx + 0.2 || now < lastCrossfadeAtCtx + 0.4 || pos < 0) return false;
+      if (pos >= currentBuffer.duration - 0.2) return true;
+      const oldNode = currentSource, oldGain = currentSourceGain;
+      const node = audioCtx.createBufferSource(), gain = audioCtx.createGain();
+      node.buffer = currentBuffer; node.playbackRate.value = currentRate;
+      gain.gain.setValueAtTime(0, now); gain.gain.setValueAtTime(0, t0); gain.gain.linearRampToValueAtTime(1, t0 + FADE);
+      try { oldGain.gain.cancelScheduledValues(now); } catch (_) {}
+      oldGain.gain.setValueAtTime(1, now); oldGain.gain.setValueAtTime(1, t0); oldGain.gain.linearRampToValueAtTime(0, t0 + FADE);
+      node.connect(gain); gain.connect(gainNode);
+      node.start(t0, pos);
+      oldNode.onended = null;
+      setTimeout(() => {
+        try { oldNode.stop(); oldNode.disconnect(); } catch (_) {}
+        try { oldGain.disconnect(); } catch (_) {}
+      }, 250);
+      trackScheduledAtAudioCtx = t0; trackScheduledAtPositionSec = pos;
+      currentSource = node; currentSourceGain = gain;
+      node.onended = () => {
+        if (currentSource === node) {
           currentSource = null; currentSourceGain = null;
           if (htmlAudio && htmlAudio._isWebAudio) htmlAudio.paused = true;
         }
@@ -8214,7 +8657,7 @@
         // cause syncOnce() to flip the gate latch and immediately hide
         // the panel we just opened. The applyShowNotPlaying transition
         // back to false will call startup() when the show resumes.
-        if (!audioCtx && !_showNotPlaying) startup();
+        if (!audioCtx && !_showNotPlaying) { tapAt = performance.now(); tapToSoundMs = null; tapSteps = []; startup(); }
       } else if (mode === 'minimized') {
         panel.style.transform = 'translateY(100%)';
         setTimeout(() => { panel.style.display = 'none'; }, 250);
@@ -8252,6 +8695,62 @@
       `;
       document.body.appendChild(debugEl);
     }
+
+    // Quick start: what's playing, asked before the tap (once a song, and it
+    // doesn't count as listening), so the tap needs only the music itself.
+    // While the server has to decide who may listen (distance limit, most
+    // phones at once), it says only the time and the position (`ask`), and the
+    // song is asked for after the tap.
+    let ahead = null, aheadFile = null, aheadAt = -1e9, startedAhead = false, aheadComing = null;
+    // sentAt, gotAt: performance.now()
+    function takeAhead(d, sentAt, gotAt) {
+      const toSp = spNow() - performance.now();
+      ahead = d && d.quickStart && d.playing && d.hasAudio && d.streamUrl && !d.audioGateBlocked ? d : null;
+      if (!d) return;
+      if (d.serverNowMs) clockAddSample(gotAt - sentAt, d.serverNowMs + (gotAt - sentAt) / 2 - (gotAt + toSp));
+      // Where the show was just then: a first reading, before the live
+      // connection is up. A song's first moments are only guesses, so not those.
+      if (d.live && d.live.positionSec > 0.5 && !(audioSock && audioSock.connected) && !fppSamples.length) recordFppSample(d.live);
+      if ((ahead || d.ask) && !pollTimer && (smallAudioOn = d.smallAudio === true)) opusFormat().catch(() => { opusWay = null; });
+    }
+    // Asked by the page itself while it was still loading (lib/viewer-renderer.js).
+    if (window.__SP_PEEK && boot.audioQuickStart === true && !isAppMode()) {
+      playsWhatIsAdded();
+      aheadAt = window.__SP_PEEK.at;
+      aheadComing = window.__SP_PEEK.p.then((x) => { if (x) { takeAhead(x.d, window.__SP_PEEK.at, x.t); aheadFile = ahead ? ahead.mediaName : x.d && x.d.ask && x.d.live ? x.d.live.filename : null; } }).catch(() => {}).then(() => { aheadComing = null; });
+    }
+    function lookAhead(file) {
+      if (aheadFile === file || aheadComing || document.hidden || performance.now() - aheadAt < 3000) return;
+      aheadFile = file; aheadAt = performance.now();
+      playsWhatIsAdded();
+      // Not every phone in the same moment when a song starts.
+      setTimeout(async () => {
+        try {
+          const t0 = performance.now(), res = await fetch('/api/now-playing-audio?peek=1', { credentials: 'include' }), t1 = performance.now();
+          takeAhead(await res.json(), t0, t1);
+          if (ahead && ahead.mediaName !== file) { ahead = null; if (aheadFile === file) aheadFile = null; }
+        } catch (_) { if (aheadFile === file) aheadFile = null; }
+      }, Math.random() * (ahead ? 1500 : 200));
+    }
+    // That answer as of now, if the show is still playing that song.
+    function aheadNow() {
+      if (!ahead || (selectedLang && selectedLang !== 'default') || _showNotPlaying || _gateLatchedBlocked !== null) return null;
+      const last = fppSamples[fppSamples.length - 1];
+      if (!last || last.file !== ahead.mediaName || last.guess || !clockSamples.length) return null;
+      const now = spNow() + clockOffset, age = (now - last.ts) / 1000;
+      if (age > 4) return null;
+      return Object.assign({}, ahead, { elapsedSec: last.p + Math.max(0, age), serverNowMs: now, livePosition: null });
+    }
+    // The finger is on the button: ask for the first piece now. A tap takes
+    // about a tenth of a second.
+    btn.addEventListener('pointerdown', async () => {
+      const d = !audioCtx && !pollTimer ? aheadNow() : null;
+      if (!d) return;
+      const at = performance.now(), url = await songUrl(window.location.origin + d.streamUrl);
+      if (performance.now() - at > 100) return;
+      pieceAhead = askPiece(url, d.elapsedSec - (d.audioSyncOffsetMs || 0) / 1000 - 2);
+      pieceAhead.p.catch(() => {});
+    });
 
     async function startup() {
       if (isAppMode()) return; // the ShowPilot app plays the audio (app bridge)
@@ -8348,7 +8847,19 @@
         // playback position; if clockOffset is wrong by 200ms here, every
         // viewer joining at the same time gets a different bias, and they
         // drift apart from each other. Burst sync up front prevents that.
-        const coldClockSync = syncClockBurst(3);
+        guessedDelaySec = null;
+        // Tapped while the page's own question was still out: that answer is
+        // the quickest one to come.
+        if (aheadComing) await Promise.race([aheadComing, new Promise((ok) => setTimeout(ok, 1500))]);
+        if (!audioCtx) return;
+        const known = aheadNow();
+        step(known ? 'known' : 'asking');
+        const coldClockSync = known ? Promise.resolve() : syncClockBurst(3);
+        if (known) {
+          startedAhead = true; quickStartOn = true; smallAudioOn = known.smallAudio === true;
+          lastSyncResponse = known;
+          handleTrackChange(known);
+        }
         // Don't await — let it resolve while syncOnce() and the subsequent
         // fetch/decode run in parallel. clockOffset will be set before any
         // code path that depends on it (start position calc happens after
@@ -8358,9 +8869,9 @@
         // past the polling setup, in case syncOnce() returned synchronously
         // (e.g. show not playing path). Cheap if it already resolved.
         await coldClockSync;
-        // Re-sync periodically — once per second is enough since track-start
-        // anchoring means we don't need continuous position updates.
-        pollTimer = setInterval(syncOnce, 1000);
+        // Re-sync periodically: every second, or every ROUTINE_MS while the
+        // live connection shows all is well (routineSync).
+        pollTimer = setInterval(routineSync, 1000);
         // Drift correction loop (cheap — just compares client clock to expected)
         driftTimer = setInterval(updateDriftDisplay, 250);
 
@@ -8421,6 +8932,7 @@
               // gradually ignore the message's travel time (steady lag).
               // Only syncClockBurst() sets clockOffset.
               recordFppSample(msg);
+              if (boot.audioQuickStart === true) lookAhead(msg.filename);
 
               // Always update fppStatus regardless of pause state —
               // needed for syncPoint seek calculation even before play()
@@ -8834,6 +9346,36 @@
       window.removeEventListener('online', onClockWake);
     }
 
+    // Quick start: be ready before the tap. The page's own connection gets
+    // the show's position twice a second anyway, so from page load on the
+    // readings are kept and the clock is compared (8 small messages, then one
+    // every 15 s while the page is in view). The player's own connection
+    // takes over once it's up.
+    (function warmTiming() {
+      if (boot.audioQuickStart !== true || !boot.audioEnabled || isAppMode()) return;
+      let bound = null, sent = new Map();
+      const playerHasIt = () => !!(audioSock && audioSock.connected);
+      const ping = () => { if (!pageSock || !pageSock.connected || playerHasIt()) return; const t1 = spNow(); sent.set(String(t1), t1); if (sent.size > 20) sent.delete(sent.keys().next().value); pageSock.emit('timesync', { t1 }); };
+      const burst = (n) => { for (let i = 0; i < n; i++) setTimeout(ping, i * 100); };
+      const wake = () => { if (document.hidden || playerHasIt()) return; if (clockPagePaused()) clockSamples = []; burst(5); };
+      (function bind() {
+        if (pageSock && pageSock !== bound) {
+          bound = pageSock;
+          bound.on('timesync', (m) => {
+            if (!m || !sent.delete(String(m.t1))) return;
+            const t4 = spNow(); clockAddSample(t4 - m.t1, ((m.t2 - m.t1) + (m.t3 - t4)) / 2);
+          });
+          bound.on('fppPosition', (m) => { if (playerHasIt()) return; recordFppSample(m); if (m && m.playing && m.filename) lookAhead(m.filename); });
+          bound.on('fppSyncPoint', (m) => { if (!playerHasIt()) recordFppSample(m, 'syncPoint'); });
+          bound.on('connect', wake);
+          if (bound.connected) burst(8);
+        }
+        if (!bound) setTimeout(bind, 300);
+      })();
+      document.addEventListener('visibilitychange', wake);
+      setInterval(() => { if (!document.hidden) ping(); }, 15000);
+    })();
+
     // Kept for callers: before the socket is up (cold start) this measures
     // over HTTP into the same sample pool; once the socket is up it locks.
     // HTTP samples have long round trips and drop out of the estimate as
@@ -8856,6 +9398,7 @@
       if (!clockOk) spReportProblem('clock-sync-failed', currentSequence, clockErr || 'no answer from the server');
     }
 
+    let fullUntil = 0; // no asking again before this (the show has all the phones it takes)
     async function syncOnce() {
       if (isAppMode()) return; // the ShowPilot app plays the audio (app bridge)
       try {
@@ -8874,6 +9417,10 @@
         // polling resumes naturally on the next interval.
         if (_gateLatchedBlocked !== null) return;
 
+        // The show is at its limit of phones (listenersFull): ask again every
+        // few seconds, and start by itself once there's room.
+        if (Date.now() < fullUntil) return;
+
         const reqStart = spNow();
         const r = await fetch('/api/now-playing-audio' + locationQuery(), { credentials: 'include' });
         if (!r.ok) return;
@@ -8884,12 +9431,20 @@
         // and signal the launcher to hide. /api/visual-config polling will
         // also pick this up but we react immediately when player is open.
         if (data.audioGateBlocked) {
+          if (startedAhead) { startedAhead = false; trackChangeToken++; }
           if (currentSource) stopAudio();
           applyAudioGateState(true, data.audioGateReason || '');
           setLoading(false);
           return;
         }
 
+        // Started from what was known before the tap, but there's nothing to
+        // hear after all.
+        if (startedAhead) {
+          startedAhead = false;
+          if (!data.playing || !data.hasAudio) { trackChangeToken++; stopAudio(); currentSequence = null; }
+        }
+        quickStartOn = data.quickStart === true; smallAudioOn = data.smallAudio === true;
         if (staleAnswer(data)) return;
 
         // Update language picker regardless of play state — variants are
@@ -8907,8 +9462,10 @@
         if (!data.playing || !data.hasAudio) {
           spOpened.at = null; // nothing to hear yet, so no wait to measure
           if (currentSource) stopAudio();
-          titleEl.textContent = data.playing ? _pt('No audio for this sequence') : _pt('Show is not playing');
-          artistEl.textContent = '';
+          titleEl.textContent = data.playing ? _pt('No audio for this sequence')
+            : data.listenersFull ? _pt('Lots of people are listening right now') : _pt('Show is not playing');
+          artistEl.textContent = data.listenersFull ? _pt('Keep this open. The music starts when there is room.') : '';
+          if (data.listenersFull) { fullUntil = Date.now() + 4500; currentSequence = null; }
           // The playing song's own cover when it has one (sent since
           // v0.33.249); otherwise none. Before, the last song's art stayed up
           // or the image showed as broken.
@@ -8999,7 +9556,7 @@
             pruneBufferCache();
           }
           nextSong = newNextKey && data.nextSong ? Object.assign({ streamUrl: newNextKey }, data.nextSong) : null;
-          if (nextStreamKey && currentBuffer) prefetchAudio(nextStreamKey);
+          if (nextStreamKey && currentBuffer && !fillingUp) prefetchAudio(nextStreamKey);
           // Same track — just update timing anchor in case server has new info
           if (data.trackStartedAtMs) trackStartedAtMs = data.trackStartedAtMs;
           if (data.durationSec) trackDuration = data.durationSec;
@@ -9088,6 +9645,7 @@
 
       stopAudio(true);   // the last song's end keeps playing until this one is heard
       const myTrackToken = ++trackChangeToken;
+      fillingUp = false;
       trackChangeAt = Date.now();
       // Still loading 15 s later (same song, nothing ready): report it once.
       setTimeout(() => {
@@ -9162,12 +9720,29 @@
             - (audioSyncOffsetMs / 1000) - 2;
           let sliceStart = 0;
           let arrayBuf;
+          const getUrl = data.streamUrl ? await songUrl(chosenUrl) : chosenUrl;
+          if (myTrackToken !== trackChangeToken || !audioCtx) return;
+          let quick = null;
+          if (quickStartOn && data.streamUrl) {
+            try {
+              quick = await loadQuick(getUrl, streamKey, joinAt, () => myTrackToken === trackChangeToken);
+            } catch (e) {
+              console.warn('[ShowPilot] quick start failed, loading the song as usual:', e && e.message);
+            }
+            if (myTrackToken !== trackChangeToken || !audioCtx) return;
+          }
+          if (quick && quick.buffer) {
+            audioBuffer = quick.buffer;
+            vDownloadMs = Math.round(performance.now() - vLoadT0);
+            vSource = quick.rest ? 'first-piece' : 'download';
+            if (quick.rest) { const token = myTrackToken; fillingUp = true; quick.rest().catch(() => {}).then(() => { if (token === trackChangeToken) fillingUp = false; }); }
+          } else {
           if (data.streamUrl && joinAt > 5) {
-            const r = await fetchAudioTail(chosenUrl, joinAt, 20000);
+            const r = await fetchAudioTail(getUrl, joinAt, 20000);
             arrayBuf = r.buf;
             sliceStart = r.startSec;
           } else {
-            arrayBuf = await fetchAudioWithTimeout(chosenUrl, 20000);
+            arrayBuf = await fetchAudioWithTimeout(getUrl, 20000);
           }
           vDownloadMs = Math.round(performance.now() - vLoadT0);
           if (myTrackToken !== trackChangeToken) return; // a newer track change took over
@@ -9175,9 +9750,7 @@
           // (its audio was torn down; decoding into it threw "null").
           if (!audioCtx) return;
           const vDecT0 = performance.now();
-          audioBuffer = await new Promise((resolve, reject) => {
-            audioCtx.decodeAudioData(arrayBuf, resolve, reject);
-          });
+          audioBuffer = await decodeSong(audioCtx, arrayBuf);
           vDecodeMs = Math.round(performance.now() - vDecT0);
           applyStreamGain(audioBuffer, streamKey || chosenUrl);
           if (sliceStart > 0) {
@@ -9186,12 +9759,14 @@
             vSource = 'download-rest';
           }
           if (streamKey && streamKey === currentStreamKey) decodedBufferCache.set(streamKey, audioBuffer);
+          }
         }
         if (myTrackToken !== trackChangeToken) return; // a newer track change took over
 
         // v0.33.203: the device may have paused the AudioContext between
         // songs (seen on Android with Bluetooth/Android Auto). Sources
         // scheduled on a paused context never make a sound.
+        step('decoded');
         if (audioCtx && audioCtx.state !== 'running') {
           console.warn('[ShowPilot] audio context is ' + audioCtx.state + ' at track start — resuming');
           try { await Promise.race([audioCtx.resume(), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
@@ -9203,6 +9778,7 @@
             throw e;
           }
           console.log('[ShowPilot] audio context resumed');
+          step('sound on');
         }
 
         currentBuffer = audioBuffer;
@@ -9244,12 +9820,14 @@
             await new Promise(r => setTimeout(r, 50));
             if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
           }
+          step('position');
         }
 
         // cloud-link: first start after opening the player waits for the
         // clock lock and settled output readings (max 1.5 s, other players do
         // the same); later songs find both ready and don't wait.
-        await waitForTimingReady(1500);
+        const early = quickStartOn ? await quickTiming() : (await waitForTimingReady(1500), false);
+        step('clock');
         if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
 
         // Only guesses so far, and the server hasn't measured yet how early
@@ -9264,6 +9842,7 @@
           }
         }
 
+        step('ready');
         const outputLatencySec = getOutputLatencySec();
         const serverNow = spNow() + clockOffset;
 
@@ -9338,7 +9917,7 @@
         // power), so a start mid-song never clicks.
         try {
           srcGain.gain.setValueAtTime(0, audioCtx.currentTime);
-          srcGain.gain.setValueCurveAtTime(equalPowerCurves().up, fastStartCtxTime, fastStartPos === 0 ? 0.005 : 0.06);
+          srcGain.gain.setValueCurveAtTime(equalPowerCurves().up, fastStartCtxTime, fastStartPos === 0 ? 0.005 : early ? 0.25 : 0.06);
         } catch (_) {
           srcGain.gain.value = 1;
         }
@@ -9497,15 +10076,20 @@
         pendingPostStartCorrectionAtMs = 0;
 
         // Block periodic crossfade until snap+follow-up resolves (~3s)
-        snapPendingUntilMs = Date.now() + 9000;
+        // (started early: it has its position readings already, and must be put
+        // right as soon as the speaker delay is measured)
+        snapPendingUntilMs = Date.now() + (early ? 1000 : 9000);
         smoothedDriftMs = 0; // v0.33.202: don't carry the last song's drift over
+        if (early) requestQuickResync('started early');
+        if (!elActive()) noteFirstSound((FAST_START_LEAD + notDueSec + outputLatencySec) * 1000);
 
         console.info('[ShowPilot] WebAudio fast-start at', fastStartCtxTime.toFixed(3),
           'ctx sec, position', fastStartPos.toFixed(3) + 's');
 
       } catch (err) {
-        // Player closed mid-load: nothing to report.
-        if (!audioCtx || !pollTimer) return;
+        // Player closed mid-load: nothing to report. (Quick start can get here
+        // before the first poll; it must be tried again like any other.)
+        if (!audioCtx || (!pollTimer && !quickStartOn) || panelMode === 'closed') return;
         const suspended = !!(err && err.spSuspended);
         spReportProblem(suspended ? 'audio-paused-by-device' : 'audio-load-failed', data.sequenceName,
           (err && (err.name && err.name !== 'Error' ? err.name + ': ' : '') + (err.message || err)) || '');
@@ -9881,6 +10465,9 @@
           debugEl.textContent = [
             `drift:       ${driftMs >= 0 ? '+' : ''}${driftMs}ms`,
             `engine:      ${elActive() ? 'audio element' : htmlAudio._isWebAudio ? 'WebAudio' : 'HTML5'}`,
+            `song file:   ${songFileText()}`,
+            `tap to sound: ${tapToSoundMs === null ? 'n/a' : (tapToSoundMs / 1000).toFixed(2) + 's'}${tapSteps.length ? '\n  ' + tapSteps.join(', ') : ''}`,
+            `small songs: ${smallAudioOn ? opusSaid : 'off'}`,
             `fppPos:      ${fppPositionNow.toFixed(3)}s`,
             `audioPos:    ${htmlAudio.currentTime.toFixed(3)}s`,
             `staleness:   ${msSinceFppUpdate}ms`,

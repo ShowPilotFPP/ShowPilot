@@ -47,3 +47,14 @@ Scenario: Phones see Listen Only and can't pick songs
   And the queue is empty
   When the show player switches viewer control on
   Then phone 1 is not in Listen Only
+
+Scenario: A mode can be got ready while viewer control is off, and comes on with it
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the show player switches to Off
+  When the show player gets Jukebox ready without turning viewer control on
+  Then the mode is now Off
+  When the show player switches viewer control On
+  Then the mode is now Jukebox
+  When the show player gets Race ready without turning viewer control on
+  Then the mode is now Race

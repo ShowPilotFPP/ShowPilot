@@ -69,6 +69,28 @@
 #sdRoot .sd-sticky { position: static; }
 @media (max-width: 1100px) { #sdRoot .sd-sticky { position: static; } }
 #sdRoot .sd-hide { display: none !important; }
+main:has(.tab-pane.active #sdRoot) { max-width: none !important; }
+/* beta.22 redesign: one header line with the tabs; Screens has a bar, then the preview (sticky) beside what that screen shows. */
+#sdRoot .sd-head { margin-bottom: 1rem; }
+#sdRoot .sd-head-line { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+#sdRoot .sd-head-line .sd-tabs { margin: 0 0 0 auto; border-bottom: 0; background: var(--bg-input, rgba(127,127,127,.1)); border-radius: 10px; padding: 0.2rem; }
+#sdRoot .sd-head-line .sd-tab { border-radius: 8px !important; border-bottom: 0 !important; padding: 0.45rem 1rem !important; }
+#sdRoot .sd-head-line .sd-tab[aria-selected="true"] { background: var(--bg-card, var(--bg)) !important; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+#sdRoot.sd-editing .sd-head p { display: none; }
+#sdRoot .sd-bar { display: flex; flex-wrap: wrap; gap: 0.6rem 0.9rem; align-items: center; margin: 0 0 1rem; padding: 0.7rem 1rem; }
+#sdRoot .sd-bar select { width: auto; max-width: 16rem; margin: 0; }
+#sdRoot .sd-seg { display: inline-flex; padding: 2px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); }
+#sdRoot .sd-seg button { background: transparent !important; border: 0 !important; color: var(--text-muted) !important; padding: 0.3rem 0.75rem !important; border-radius: 7px !important; font-size: 0.82rem; }
+#sdRoot .sd-seg button[aria-checked="true"] { background: var(--bg-card, var(--bg)) !important; color: var(--text) !important; font-weight: 600; }
+#sdRoot .sd-screens-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(420px, 1fr); gap: 1rem; align-items: start; }
+#sdRoot .sd-screens-grid > .sd-col { min-width: 0; }
+#sdRoot #sdScreensPv { position: sticky; top: 76px; }
+#sdRoot #sdScreensPv .card, #sdRoot #sdEditorPv .card { margin: 0; }
+#sdRoot .sd-pv-ctl { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-top: 0.7rem; }
+#sdRoot .sd-pv-ctl button { padding: 0.35rem 0.8rem; }
+#sdRoot #sdViewScreens .sd-pv.sd-pv-tall { width: min(100%, calc(58vh * 9 / 16)); }
+#sdRoot #sdViewScreens .sd-pv:not(.sd-pv-tall) { width: min(100%, calc(52vh * 16 / 9)); margin: 0 auto; }
+@media (max-width: 1100px) { #sdRoot .sd-screens-grid { grid-template-columns: 1fr; } #sdRoot #sdScreensPv { position: static; } }
 #sdRoot .sd-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin: 0 0 1rem; }
 #sdRoot .sd-tab { background: transparent !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; padding: 0.6rem 1rem !important; color: var(--text-muted) !important; font-weight: 600; }
 #sdRoot .sd-tab[aria-selected="true"] { color: var(--text) !important; border-bottom-color: var(--accent, #6366f1) !important; }
@@ -85,6 +107,7 @@
 #sdRoot .sd-row .l { flex: 1 1 220px; min-width: 0; }
 #sdRoot .sd-row .l b { display: block; font-weight: 600; }
 #sdRoot .sd-help { color: var(--text-muted); font-size: 0.8rem; }
+    #sdRoot .sd-over { color: var(--status-danger); font-weight: 600; } #sdRoot .sd-near { color: var(--status-warning); }
 #sdRoot .sd-row select, #sdRoot .sd-row input[type=text], #sdRoot .sd-row input[type=time] { width: auto; max-width: 100%; }
 #sdRoot .sd-pv { width: 100%; aspect-ratio: 16 / 9; position: relative; overflow: hidden; border-radius: 10px; background: #000; outline: 5px solid #000; }
 #sdRoot .sd-pv.sd-pv-tall { aspect-ratio: 9 / 16; width: min(100%, calc(70vh * 9 / 16)); margin: 0 auto; }
@@ -149,16 +172,23 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
   let saveTimer = null;
   function set(k, v) { s[k] = v; changed(); }
   function changed() { dirty = true; push(); renderSaveBar(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+  // The preview shows the screen picked on the Screens tab (beta.22): its
+  // look over the main one and its layout. In the editor, the layout being
+  // edited, in that screen's shape.
   function push() {
     const f = $('sdFrame');
-    if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, s, { hasBackground: !!s.background, bgVersion: s.background || '', layouts: undefined }), custom: s.design === 'code' ? curLayout() : null, mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
+    if (!f || !f.contentWindow || !s) return;
+    const sc = selScreen(), L = lookOf(sc), lay = shows(sc);
+    const custom = view === 'editor' ? shownLayout(curLayout()) : lay !== 'sections' ? shownLayout((s.layouts || []).find(l => l.id === lay) || null) : null;
+    f.contentWindow.postMessage({ type: 'sp-display-demo', demo: { settings: Object.assign({}, L, { design: custom ? 'code' : 'sections', hasBackground: !!s.background, bgVersion: s.background || '', layouts: undefined, screens: undefined }), custom, mode: demo.mode, off: demo.off, showName: (window.config && window.config.show_name) || data.showName || 'Your Show', url: data.base } }, location.origin);
   }
   // The preview takes the screen's shape (beta.48): a portrait screen shows
   // upright in a tall box instead of turned on its side in a wide one.
   function fitPreview() {
     const box = $('sdPv'), f = $('sdFrame');
     if (!box || !f) return;
-    const tall = s && s.orientation && s.orientation !== 'landscape';
+    const o = s ? lookOf(selScreen()).orientation : '';
+    const tall = o && o !== 'landscape';
     box.classList.toggle('sd-pv-tall', !!tall);
     const W = tall ? 1080 : 1920, H = tall ? 1920 : 1080;
     if (f.style.width !== W + 'px') { f.style.width = W + 'px'; f.style.height = H + 'px'; }
@@ -179,83 +209,101 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     return h('div', { class: 'sd-chips' }, opts.map(([v, t]) => h('button', { type: 'button', class: 'secondary', 'aria-pressed': value === v ? 'true' : 'false', onclick: () => onpick(v) }, t)));
   }
 
+  // ---- The page (beta.22 redesign, approved mockup) ----
+  // Three tabs: Settings (the whole display), Screens (pick a screen, preview
+  // it, set what it shows and how it looks) and Layout editor (your own
+  // HTML/CSS). The preview card moves between Screens and the editor.
   function build() {
     const root = $('sdRoot');
     if (!root) return;
     css();
     root.textContent = '';
     root.appendChild(h('div', { id: 'sdNote', class: 'sd-note', style: 'display:none' }));
-    root.appendChild(h('div', { class: 'card', id: 'sdHead', style: 'margin-bottom:1rem;' },
-      h('div', { style: 'display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;' },
-        h('div', { style: 'flex:1 1 320px;' },
-          h('h2', { style: 'margin:0;' }, 'Show display'),
-          h('p', { class: 'muted', style: 'margin:0.35rem 0 0;font-size:0.88rem;' }, 'A full-screen page for a TV or monitor in your window: the QR code, what’s playing, live votes and “someone just voted” pop-ups. Open its address in the screen’s browser and leave it running.')),
-        sw(s.enabled, 'Show display on', (v) => set('enabled', v), 'sdEnabled'))));
-    // Two tabs (beta.23): Settings, and the Layout editor with the code and
-    // the preview side by side across the page. The preview card moves to
-    // whichever tab is open.
-    root.appendChild(h('div', { class: 'sd-tabs', role: 'tablist' },
-      [['settings', 'Settings'], ['editor', 'Layout editor']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'sd-tab', 'data-view': k, onclick: () => showView(k) }, t))));
-    const viewSettings = h('div', { id: 'sdViewSettings' });
-    const viewEditor = h('div', { id: 'sdViewEditor', class: 'sd-editor-grid' },
-      h('div', { class: 'sd-editor-code' }, h('div', { class: 'card', id: 'sdCode' })),
-      h('div', { class: 'sd-editor-pv', id: 'sdEditorPv' }));
-    root.appendChild(viewSettings); root.appendChild(viewEditor);
-    const grid = h('div', { class: 'sd-grid' });
-    viewSettings.appendChild(grid);
-    const left = h('div', { class: 'sd-col' });
-    const right = h('div', { class: 'sd-col' });
-    grid.appendChild(left); grid.appendChild(right);
+    root.appendChild(h('div', { class: 'card sd-head', id: 'sdHead' },
+      h('div', { class: 'sd-head-line' },
+        h('h2', { style: 'margin:0;' }, 'Show display'),
+        sw(s.enabled, 'Show display on', (v) => set('enabled', v), 'sdEnabled'),
+        h('div', { class: 'sd-tabs', role: 'tablist' },
+          [['settings', 'Settings'], ['screens', 'Screens'], ['editor', 'Layout editor']].map(([k, t]) => h('button', { type: 'button', role: 'tab', class: 'sd-tab', 'data-view': k, onclick: () => showView(k) }, t)))),
+      h('p', { class: 'muted', style: 'margin:0.45rem 0 0;font-size:0.88rem;' }, 'A full-screen page for a TV or monitor in your window: the QR code, what’s playing, live votes and “someone just voted” pop-ups. Open its address in the screen’s browser and leave it running.')));
 
-    // Two even columns (beta.20): the preview on the left with the screen
-    // setup under it; what's shown and how on the right.
-    left.appendChild(h('div', { class: 'card sd-sticky', id: 'sdPvCard' },
+    // Settings: what every screen shares.
+    const viewSettings = h('div', { id: 'sdViewSettings', 'data-sd-view': 'settings', class: 'sd-grid' },
+      h('div', { class: 'sd-col' },
+        h('div', { class: 'card', id: 'sdAddr' }), h('div', { class: 'card', id: 'sdTimes' }), h('div', { class: 'card', id: 'sdOff' }), h('div', { class: 'card', id: 'sdPops' })),
+      h('div', { class: 'sd-col' },
+        h('div', { class: 'card', id: 'sdQr' }), h('div', { class: 'card', id: 'sdEmbed' }),
+        h('div', { class: 'card' },
+          h('h3', { style: 'margin-top:0;' }, 'Good to know'),
+          h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
+            h('li', {}, 'Works in any browser: a smart TV, a streaming stick, an old laptop or a Raspberry Pi. Make it full screen (F11 on a computer).'),
+            h('li', {}, 'Pop-ups never say who did something: no names, no visitor IDs, no message authors.'),
+            h('li', {}, 'The display isn’t counted as a viewer and can’t vote or request.')))));
+    // Screens: one screen at a time.
+    const viewScreens = h('div', { id: 'sdViewScreens', 'data-sd-view': 'screens' },
+      h('div', { class: 'card sd-bar', id: 'sdScrBar' }),
+      h('div', { class: 'sd-screens-grid' },
+        h('div', { class: 'sd-pv-home', id: 'sdScreensPv' }),
+        h('div', { class: 'sd-col' },
+          h('div', { class: 'card', id: 'sdWhat' }), h('div', { class: 'card', id: 'sdCodeLink' }),
+          h('div', { class: 'card', id: 'sdPanels' }), h('div', { class: 'card', id: 'sdSections' }), h('div', { class: 'card', id: 'sdLook' }))));
+    const viewEditor = h('div', { id: 'sdViewEditor', 'data-sd-view': 'editor', class: 'sd-editor-grid' },
+      h('div', { class: 'sd-editor-code' }, h('div', { class: 'card', id: 'sdCode' })),
+      h('div', { class: 'sd-pv-home', id: 'sdEditorPv' }));
+    root.append(viewSettings, viewScreens, viewEditor, h('div', { class: 'sd-save', id: 'sdSave' }));
+
+    $('sdScreensPv').appendChild(h('div', { class: 'card', id: 'sdPvCard' },
       h('div', { style: 'display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.6rem;' },
-        h('h3', { style: 'margin:0;flex:1;' }, 'Preview'),
+        h('h3', { style: 'margin:0;flex:1;', id: 'sdPvTitle' }, 'Preview'),
         h('span', { id: 'sdModeChips' }),
         h('span', { id: 'sdOffSw' })),
       h('div', { class: 'sd-pv', id: 'sdPv' }, h('iframe', { id: 'sdFrame', title: 'Show display preview', src: '/display?demo=1', tabindex: '-1' })),
-      h('p', { class: 'sd-help', style: 'margin:0.6rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes save by themselves and reach your screens within a few seconds.')));
-    left.appendChild(h('div', { class: 'card', id: 'sdAddr' }));
-    left.appendChild(h('div', { class: 'card', id: 'sdScreens' }));
-    left.appendChild(h('div', { class: 'card', id: 'sdLook' }));
-    left.appendChild(h('div', { class: 'card', id: 'sdOff' }));
-    left.appendChild(h('div', { class: 'card', id: 'sdTimes' }));
-    left.appendChild(h('div', { class: 'card', id: 'sdEmbed' }));
-    left.appendChild(h('div', { class: 'card' },
-      h('h3', { style: 'margin-top:0;' }, 'Good to know'),
-      h('ul', { class: 'muted', style: 'margin:0;padding-left:1.1rem;line-height:1.6;font-size:0.88rem;' },
-        h('li', {}, 'Works in any browser: a smart TV, a streaming stick, an old laptop or a Raspberry Pi. Make it full screen (F11 on a computer).'),
-        h('li', {}, 'Pop-ups never say who did something: no names, no visitor IDs, no message authors.'),
-        h('li', {}, 'The display isn’t counted as a viewer and can’t vote or request.'))));
-
-    right.appendChild(h('div', { class: 'card', id: 'sdLayout' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdPanels' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdSections' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdCodeLink' }));
-    right.appendChild(h('div', { class: 'card', id: 'sdPops' }));
-    right.appendChild(h('div', { class: 'sd-save', id: 'sdSave' }));
+      h('div', { class: 'sd-pv-ctl' },
+        h('button', { type: 'button', class: 'secondary', id: 'sdPvPrev', title: 'Previous panel', 'aria-label': 'Previous panel', onclick: () => ctl({ step: -1 }) }, '◀'),
+        h('button', { type: 'button', id: 'sdPvPause', onclick: () => { pvPaused = !pvPaused; ctl({ pause: pvPaused }); pvLabel(); } }, '⏸ Pause'),
+        h('button', { type: 'button', class: 'secondary', id: 'sdPvNext', title: 'Next panel', 'aria-label': 'Next panel', onclick: () => ctl({ step: 1 }) }, '▶'),
+        h('span', { class: 'sd-help', id: 'sdPvPanel', style: 'margin:0;' }),
+        h('span', { class: 'sd-help', style: 'margin:0 0 0 auto;' }, 'Pausing is only here; your screens keep turning.')),
+      h('p', { class: 'sd-help', style: 'margin:0.5rem 0 0;' }, 'Votes, requests and pop-ups here are pretend, so you can see how it moves. Changes save by themselves and reach your screens within a few seconds.')));
 
     const f = $('sdFrame');
-    f.addEventListener('load', () => { fitPreview(); push(); });
+    f.addEventListener('load', () => { fitPreview(); push(); if (pvPaused) ctl({ pause: true }); });
     if (window.ResizeObserver) new ResizeObserver(fitPreview).observe($('sdPv'));
-    if (!window.__sdMsg) { window.__sdMsg = true; window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.type === 'sp-display-ready') push(); }); }
+    if (!window.__sdMsg) {
+      window.__sdMsg = true;
+      window.addEventListener('message', (e) => {
+        if (e.origin !== location.origin || !e.data) return;
+        if (e.data.type === 'sp-display-ready') push();
+        if (e.data.type === 'sp-display-panel') { pvAt = e.data; pvLabel(); }
+      });
+    }
     built = true;
     renderAll();
     showView(view);
     fitPreview();
   }
-  let view = 'settings';
+  // The preview's turns (beta.22): pause, back and forward, here only.
+  let pvPaused = false, pvAt = null;
+  function ctl(o) { const f = $('sdFrame'); if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ type: 'sp-display-ctl' }, o), location.origin); }
+  const PANEL_NAMES = { qr: 'QR code', now: 'Now playing', board: 'Live board', messages: 'Message wall', custom: 'Custom slide', countdown: 'Countdown' };
+  function pvLabel() {
+    const b = $('sdPvPause'); if (b) b.textContent = pvPaused ? '▶ Resume' : '⏸ Pause';
+    const l = $('sdPvPanel'); if (!l) return;
+    if (!pvAt || !pvAt.n) { l.textContent = ''; return; }
+    l.textContent = pvAt.n < 2 ? 'One panel' : 'Panel ' + (pvAt.i + 1) + ' of ' + pvAt.n + (PANEL_NAMES[pvAt.name] ? ': ' + PANEL_NAMES[pvAt.name] : '');
+    ['sdPvPrev', 'sdPvNext'].forEach(id => { const x = $(id); if (x) x.disabled = pvAt.n < 2; });
+  }
+  let view = 'screens';
   function showView(k) {
-    view = k === 'editor' ? 'editor' : 'settings';
+    view = ['settings', 'screens', 'editor'].includes(k) ? k : 'screens';
     document.querySelectorAll('#sdRoot .sd-tab').forEach(b => b.setAttribute('aria-selected', b.dataset.view === view ? 'true' : 'false'));
-    $('sdViewSettings').classList.toggle('sd-hide', view !== 'settings');
-    $('sdViewEditor').classList.toggle('sd-hide', view !== 'editor');
+    document.querySelectorAll('#sdRoot [data-sd-view]').forEach(v => v.classList.toggle('sd-hide', v.dataset.sdView !== view));
     $('sdRoot').classList.toggle('sd-editing', view === 'editor');
     const pv = $('sdPvCard');
-    const home = view === 'editor' ? $('sdEditorPv') : $('sdViewSettings').querySelector('.sd-col');
-    if (pv && home && pv.parentNode !== home) { home.insertBefore(pv, home.firstChild); }
+    const home = view === 'editor' ? $('sdEditorPv') : $('sdScreensPv');
+    if (pv && home && pv.parentNode !== home) home.appendChild(pv);
     if (view === 'editor') renderCode();
+    const t = $('sdPvTitle'); if (t) t.textContent = view === 'editor' ? 'Preview' : 'Preview: ' + selScreen().name;
     setTimeout(() => { fitPreview(); push(); }, 50);
   }
 
@@ -265,10 +313,11 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     const os = $('sdOffSw'); os.textContent = '';
     os.appendChild(sw(demo.off, 'Show off', (v) => { demo.off = v; push(); }));
     const en = $('sdEnabled'); if (en) en.checked = !!s.enabled;
-    renderAddr(); renderScreens(); renderLayout(); renderPanels(); renderSections(); renderCode(); renderPops(); renderLook(); renderOff(); renderTimes(); renderEmbed(); renderSaveBar();
+    renderAddr(); renderScreen(); renderCode(); renderPops(); renderQr(); renderOff(); renderTimes(); renderEmbed(); renderSaveBar();
   }
   function card(id, title, help, ...kids) {
-    const c = $(id); c.textContent = '';
+    const c = $(id); if (!c) return;
+    c.textContent = '';
     c.appendChild(h('h3', { style: 'margin:0 0 0.2rem;' }, title));
     if (help) c.appendChild(h('div', { class: 'sd-help', style: 'margin-bottom:0.3rem;' }, help));
     kids.forEach(k => k && c.appendChild(k));
@@ -278,101 +327,125 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
     const old = () => { const t = h('textarea', { style: 'position:fixed;opacity:0;' }); t.value = text; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) { /* no */ } t.remove(); done(ok); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done(true), old); else old();
   }
+  // Settings → the key, and a QR code to set up a screen.
   function renderAddr() {
-    const url = data.url;
-    const cp = h('button', { type: 'button', class: 'secondary', onclick: (e) => copy(url, e.target) }, 'Copy link');
-    card('sdAddr', 'Address', null,
-      row('Display address', null, h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;' }, cp, h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'))),
-      h('div', { class: 'sd-mono', id: 'sdUrl', style: 'margin:-0.2rem 0 0.4rem;' }, url),
-      data.settings.enabled ? null : h('div', { id: 'sdOffNote', style: 'margin:0 0 0.5rem;padding:0.5rem 0.7rem;border-radius:8px;background:var(--status-warning-soft, rgba(234,179,8,.15));color:var(--status-warning, #b45309);font-size:0.85rem;' }, 'The show display is off, so this address shows a note instead. Tick “Show display on” at the top to turn it on.'),
+    card('sdAddr', 'Screens and keys', 'Each screen’s own address is on the Screens tab.',
+      data.settings.enabled ? null : h('div', { id: 'sdOffNote', style: 'margin:0.3rem 0 0.5rem;padding:0.5rem 0.7rem;border-radius:8px;background:var(--status-warning-soft, rgba(234,179,8,.15));color:var(--status-warning, #b45309);font-size:0.85rem;' }, 'The show display is off, so its addresses show a note instead. Turn on “Show display on” at the top.'),
       data.hasBaseUrl ? null : h('div', { class: 'sd-help', style: 'margin-bottom:0.4rem;' }, 'Tip: set your show’s public address in Settings → General so the QR codes point there.'),
-      row('Require a display key', 'Only screens with the key in their link can open the display.', sw(s.keyRequired, 'Require a display key', (v) => set('keyRequired', v))),
-      s.keyRequired ? row('Key', 'Making a new key stops screens using the old link.', h('button', { type: 'button', class: 'secondary', onclick: newKey }, 'Make a new key')) : null,
-      row('Set up a screen', 'Scan this with the TV’s or stick’s browser instead of typing the address.', h('button', { type: 'button', class: 'secondary', onclick: () => { showSetupQr = !showSetupQr; renderAddr(); } }, showSetupQr ? 'Hide QR' : 'Show QR')),
+      row('Require a display key', 'Only screens with the key in their link can open the display.', sw(s.keyRequired, 'Require a display key', (v) => { set('keyRequired', v); }, 'sdKeyReq')),
+      row('Set up a screen', 'Scan this with the TV’s or stick’s browser instead of typing the main screen’s address.', h('button', { type: 'button', class: 'secondary', onclick: () => { showSetupQr = !showSetupQr; renderAddr(); } }, showSetupQr ? 'Hide QR' : 'Show QR')),
       showSetupQr ? h('div', { style: 'padding:0.5rem 0;' }, h('div', { class: 'sd-qr' }, h('img', { src: '/api/admin/display/setup-qr.svg?t=' + Date.now(), width: '220', height: '220', alt: 'QR code for the display address' }))) : null);
   }
-  // More screens (beta.35): each opens the same page with its own key and
-  // shows its own layout. The key is made by the server on the next save.
-  function renderScreens() {
-    const list = s.screens || [];
-    const layoutOpts = [['main', 'Same as the main screen'], ['sections', 'Built-in panels']].concat((s.layouts || []).map(l => [l.id, l.name]));
-    const rows = list.map((sc, i) => {
-      const url = (data.screenUrls || {})[sc.id];
-      const upd = (k, v) => { s.screens = list.map(x => x.id === sc.id ? { ...x, [k]: v } : x); changed(); };
-      return h('div', { class: 'sd-screen', 'data-screen': sc.name, style: 'border:1px solid var(--border);border-radius:10px;padding:0.6rem 0.7rem;margin:0.5rem 0;display:grid;gap:0.45rem;' },
-        h('div', { style: 'display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;' },
-          h('input', { type: 'text', value: sc.name, maxlength: '40', 'aria-label': 'Screen name', style: 'flex:1 1 140px;min-width:0;', oninput: (e) => upd('name', e.target.value) }),
-          h('span', { class: 'sd-help', style: 'margin:0;' }, 'Layout'),
-          select(sc.layout || 'main', layoutOpts, (v) => upd('layout', v), 'Layout for ' + sc.name),
-          h('span', { class: 'sd-help', style: 'margin:0;' }, 'Look'),
-          // Its own look (beta.47), starting from the main screen's.
-          select(sc.look ? 'own' : 'main', [['main', 'Same as the main screen'], ['own', 'Its own']], (v) => {
-            s.screens = list.map(x => x.id === sc.id ? (v === 'own' ? { ...x, look: { look: s.look, accent: s.accent, orientation: s.orientation, margin: s.margin, textSize: s.textSize, showName: s.showName, clock: s.clock, cornerQr: s.cornerQr } } : (({ look, ...rest }) => rest)(x)) : x);
-            changed(); renderScreens();
-          }, 'Look for ' + sc.name)),
-        sc.look ? screenLook(sc, list) : null,
-        url ? h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;' },
-          h('button', { type: 'button', class: 'secondary', onclick: (e) => copy(url, e.target) }, 'Copy link'),
-          h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'),
-          h('button', { type: 'button', class: 'secondary', onclick: () => screenKey(sc) }, 'Make a new key'),
-          h('button', { type: 'button', class: 'secondary', onclick: () => { if (!confirm('Remove “' + sc.name + '”? Its link stops working.')) return; s.screens = list.filter(x => x.id !== sc.id); changed(); renderScreens(); } }, 'Remove'))
-          : h('div', { class: 'sd-help' }, 'Saving… its link appears in a moment.'),
-        url ? h('div', { class: 'sd-mono', style: 'font-size:0.78rem;' }, url) : null);
-    });
-    card('sdScreens', 'More screens', 'Another TV or monitor with its own layout, and if you like its own look (colors, screen shape, text size). Every screen uses the same display address with its own key; everything else on this page is shared. A show player’s “Set Show Display Layout” changes the main screen, and screens set to “Same as the main screen”.',
-      ...rows,
-      list.length < (data.maxScreens || 10) ? h('button', { type: 'button', class: 'secondary', id: 'sdAddScreen', onclick: () => { s.screens = list.concat([{ id: newId(), name: 'Screen ' + (list.length + 2), layout: 'main' }]); changed(); renderScreens(); } }, 'Add a screen') : null);
+  // Settings → where the QR code goes and what the address says.
+  function renderQr() {
+    card('sdQr', 'QR code and web address', 'Used by the QR code and {VIEWER_LINK} on every screen.',
+      row('QR code goes to', 'Leave empty for your viewer page. Any web address works, like a short link.',
+        textBox(s.qrUrl, 'https://…', 'QR code goes to', 'sdQrUrl', (v) => set('qrUrl', v))),
+      row('Address shown as', 'What people read under the QR code and in {VIEWER_LINK}. Empty: the viewer page’s name.',
+        textBox(s.linkText, 'e.g. yourshow.com', 'Address shown as', 'sdLinkText', (v) => set('linkText', v))));
   }
-  function screenLook(sc, list) {
-    const L = sc.look;
-    const updL = (k, v) => { s.screens = list.map(x => x.id === sc.id ? { ...x, look: { ...x.look, [k]: v } } : x); sc.look = { ...sc.look, [k]: v }; changed(); };
-    const tick = (k, t) => h('label', { style: 'display:inline-flex;gap:0.35rem;align-items:center;font-size:0.85rem;' }, h('input', { type: 'checkbox', checked: !!L[k], onchange: (e) => updL(k, e.target.checked) }), t);
-    return h('div', { class: 'sd-screen-look', style: 'display:flex;gap:0.5rem 0.9rem;flex-wrap:wrap;align-items:center;padding:0.45rem 0.55rem;border-radius:8px;background:var(--bg-input, rgba(127,127,127,.08));' },
-      select(L.look, [['night', 'Night blue'], ['dark', 'Plain dark'], ['evergreen', 'Evergreen'], ['candy', 'Candy red'], ['custom', 'From the accent color']], (v) => updL('look', v), 'Colors for ' + sc.name),
-      h('input', { type: 'color', value: L.accent, 'aria-label': 'Accent color for ' + sc.name, style: 'width:52px;padding:2px;', oninput: (e) => updL('accent', e.target.value) }),
-      select(L.orientation, [['landscape', 'Landscape'], ['portrait', 'Portrait, turned right'], ['portrait-left', 'Portrait, turned left']], (v) => updL('orientation', v), 'Screen shape for ' + sc.name),
-      select(L.textSize, [['m', 'Text: Large'], ['l', 'Text: Larger'], ['xl', 'Text: Huge']], (v) => updL('textSize', v), 'Text size for ' + sc.name),
-      select(L.margin, [[0, 'Edges: Normal'], [1, 'Edges: a little more'], [2, 'Edges: a lot more']], (v) => updL('margin', Number(v)), 'Edge margin for ' + sc.name),
-      tick('showName', 'Show name'), tick('clock', 'Clock'), tick('cornerQr', 'Small QR code'));
+
+  // ---- Screens ----
+  // The main screen's settings are the top level; other screens are in
+  // s.screens with a layout ('main' | 'sections' | a layout id) and maybe
+  // their own look (lib/show-display.js forScreen()).
+  let scrSel = 'main';
+  const LOOK_KEYS = ['look', 'accent', 'orientation', 'margin', 'textSize', 'showName', 'clock', 'cornerQr'];
+  function screens() { return [{ id: 'main', name: 'Main screen', main: true }].concat(s.screens || []); }
+  function selScreen() { return screens().find(x => x.id === scrSel) || (scrSel = 'main', screens()[0]); }
+  // What a screen shows: 'sections' or a layout id.
+  function shows(sc) {
+    const mainShows = s.design === 'code' && mainLayout() ? s.activeLayout : 'sections';
+    if (!sc || sc.main) return mainShows;
+    const l = sc.layout || 'main';
+    if (l === 'main') return mainShows;
+    if (l === 'sections') return 'sections';
+    return (s.layouts || []).some(x => x.id === l) ? l : 'sections';
   }
-  async function screenKey(sc) {
-    if (!confirm('Make a new key for “' + sc.name + '”? It stops working until you open its new link on it.')) return;
-    const r = await call('/display/screens/' + encodeURIComponent(sc.id) + '/key', { method: 'POST' });
-    if (!r.ok) return say('That didn’t work. Try again.', true);
-    data = r.data; s.screens = JSON.parse(JSON.stringify(data.settings.screens || [])); renderScreens();
-    say('New key made for “' + sc.name + '”. Open its new link on that screen.');
+  // The settings a screen sees (its own look over the main one).
+  function lookOf(sc) { return sc && !sc.main && sc.look ? Object.assign({}, s, sc.look) : s; }
+  function putScreen(id, fn) { s.screens = (s.screens || []).map(x => x.id === id ? fn(x) : x); changed(); }
+  // Shape and edges belong to the look: on a screen that shares the main
+  // screen's look, changing them gives it its own (a copy of the main one).
+  function setLook(sc, k, v) {
+    if (sc.main) { set(k, v); return; }
+    putScreen(sc.id, (x) => ({ ...x, look: { ...(x.look || Object.fromEntries(LOOK_KEYS.map(n => [n, s[n]]))), [k]: v } }));
   }
-  function choice(cur, opts, onpick, attr) {
-    return h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem;padding:0.5rem 0;' },
-      opts.map(([v, t, n]) => h('button', { type: 'button', class: 'secondary', 'aria-pressed': cur === v ? 'true' : 'false', [attr]: v, style: 'text-align:left;padding:0.7rem;white-space:normal;height:auto;border:2px solid ' + (cur === v ? 'var(--accent, #6366f1)' : 'var(--border)') + ';', onclick: () => onpick(v) },
-        h('div', { style: 'font-weight:600;' }, t), h('div', { class: 'sd-help' }, n))));
+  function renderScreen() {
+    const sc = selScreen();
+    const L = lookOf(sc);
+    const list = screens();
+    const shape = h('div', { class: 'sd-seg', role: 'radiogroup', 'aria-label': 'Screen shape for ' + sc.name },
+      [['landscape', 'Landscape'], ['portrait-left', 'Portrait ⟲'], ['portrait', 'Portrait ⟳']].map(([v, t]) =>
+        h('button', { type: 'button', role: 'radio', 'aria-checked': (L.orientation || 'landscape') === v ? 'true' : 'false', 'data-shape': v, title: v === 'portrait' ? 'TV turned right' : v === 'portrait-left' ? 'TV turned left' : '16:9',
+          onclick: () => { setLook(sc, 'orientation', v); renderScreen(); fitPreview(); } }, t)));
+    const bar = $('sdScrBar'); bar.textContent = '';
+    bar.append(
+      h('label', { for: 'sdScreenPick', class: 'sd-help', style: 'margin:0;' }, 'Screen'),
+      h('select', { id: 'sdScreenPick', 'aria-label': 'Screen', onchange: (e) => { scrSel = e.target.value; renderScreen(); push(); fitPreview(); } },
+        list.map(x => h('option', { value: x.id, selected: x.id === sc.id }, x.name))),
+      shape,
+      h('label', { class: 'sd-inline' }, 'Away from edges', select(L.margin || 0, [[0, 'Normal'], [1, 'A little more'], [2, 'A lot more']], (v) => { setLook(sc, 'margin', Number(v)); renderScreen(); }, 'Edge margin for ' + sc.name)),
+      h('span', { style: 'margin-left:auto;display:flex;gap:0.4rem;' },
+        list.length - 1 < (data.maxScreens || 10) ? h('button', { type: 'button', class: 'secondary', id: 'sdAddScreen', onclick: () => {
+          const n = { id: newId(), name: 'Screen ' + (list.length + 1), layout: 'main' };
+          s.screens = (s.screens || []).concat([n]); scrSel = n.id; changed(); renderScreen(); push();
+        } }, '+ Add screen') : null,
+        h('button', { type: 'button', class: 'secondary', id: 'sdRemoveScreen', disabled: !!sc.main, title: sc.main ? 'The main screen stays' : '', onclick: () => {
+          if (!confirm('Remove “' + sc.name + '”? Its link stops working.')) return;
+          s.screens = (s.screens || []).filter(x => x.id !== sc.id); scrSel = 'main'; changed(); renderScreen(); push(); fitPreview();
+        } }, 'Remove')));
+    renderWhat(sc);
+    const own = shows(sc) !== 'sections';
+    ['sdPanels', 'sdSections'].forEach(id => $(id).classList.toggle('sd-hide', own));
+    $('sdCodeLink').classList.toggle('sd-hide', !own);
+    if (own) {
+      const lay = (s.layouts || []).find(x => x.id === shows(sc));
+      card('sdCodeLink', 'My layout: ' + (lay ? lay.name : ''), 'Everything else comes from the layout itself: its colors and text sizes are in its CSS. Pop-ups, the screen shape and the edges still apply.',
+        h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;padding:0.3rem 0;' }, h('button', { type: 'button', id: 'sdEditThis', onclick: () => { editId = shows(sc); showView('editor'); } }, 'Edit this layout')));
+    } else { renderPanels(); renderSections(); }
+    renderLook(sc, own);
+    const t = $('sdPvTitle'); if (t) t.textContent = 'Preview: ' + sc.name;
+  }
+  function renderWhat(sc) {
+    let opened = false;   // a new layout opens in the editor
+    const lays = (s.layouts || []).map(l => [l.id, 'My layout: ' + l.name]);
+    const opts = (sc.main ? [] : [['main', 'Same as the main screen']]).concat([['sections', 'Built-in panels']], lays, [['new', '+ A new layout of my own…']]);
+    const cur = sc.main ? shows(sc) : (sc.layout || 'main');
+    const pick = (v) => {
+      if (v === 'new') {
+        if ((s.layouts || []).length >= 20) { say('There are already 20 layouts. Delete one first.', true); renderScreen(); return; }
+        const n = example('Layout ' + ((s.layouts || []).length + 1));
+        s.layouts = (s.layouts || []).concat([n]); v = n.id; editId = n.id; opened = true;
+      }
+      if (sc.main) { if (v === 'sections') s.design = 'sections'; else { s.design = 'code'; s.activeLayout = v; } changed(); }
+      else putScreen(sc.id, (x) => ({ ...x, layout: v }));
+      renderScreen(); renderCode(); push();
+      if (editId && v === editId && view !== 'editor' && opened) { opened = false; showView('editor'); }
+    };
+    const builtIn = shows(sc) === 'sections';
+    const url = sc.main ? data.url : (data.screenUrls || {})[sc.id];
+    const addr = url ? h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;' },
+        h('button', { type: 'button', class: 'secondary', onclick: (e) => copy(url, e.target) }, 'Copy link'),
+        h('a', { class: 'btn secondary', href: url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:0.35rem 0.7rem;border:1px solid var(--border);border-radius:8px;color:var(--text);' }, 'Open'),
+        sc.main ? (s.keyRequired ? h('button', { type: 'button', class: 'secondary', onclick: newKey }, 'Make a new key') : null)
+          : h('button', { type: 'button', class: 'secondary', onclick: () => screenKey(sc) }, 'Make a new key'))
+      : h('span', { class: 'sd-help' }, 'Saving… its link appears in a moment.');
+    card('sdWhat', 'What ' + (sc.main ? 'the main screen' : '“' + sc.name + '”') + ' shows', null,
+      sc.main ? null : row('Name', null, h('input', { type: 'text', value: sc.name, maxlength: '40', 'aria-label': 'Screen name', id: 'sdScreenName',
+        onchange: (e) => { const v = e.target.value.trim() || sc.name; putScreen(sc.id, (x) => ({ ...x, name: v })); renderScreen(); } })),
+      row('Layout', sc.main ? 'A show player’s “Set Show Display Layout” changes this, and screens set to “Same as the main screen”.' : null,
+        select(cur, opts, pick, 'Layout for ' + sc.name)),
+      builtIn ? row('Panels', 'Shared by every screen with the built-in panels.', select(s.layout, [['cycle', 'Take turns, one at a time'], ['combined', 'Everything at once']], (v) => { set('layout', v); renderScreen(); }, 'Panels take turns or all at once')) : null,
+      !builtIn || s.layout === 'cycle' ? secsRow(builtIn ? 'Next panel every' : 'Next part every', builtIn ? null : 'For a layout whose parts take turns (data-sp-screen).') : null,
+      builtIn && s.layout === 'cycle' ? row('Change between panels with', null, select(s.transition, [['fade', 'A soft fade'], ['slide', 'A slide'], ['none', 'No animation']], (v) => set('transition', v), 'Transition')) : null,
+      row('Address for this screen', 'Open it in the screen’s browser.', addr),
+      url ? h('div', { class: 'sd-mono', id: sc.main ? 'sdUrl' : null, style: 'margin:-0.2rem 0 0.4rem;font-size:0.78rem;' }, url) : null);
   }
   function secsRow(label, help) {
     return row(label, help, h('span', { style: 'display:flex;gap:0.5rem;align-items:center;' },
       h('input', { type: 'range', min: '4', max: '30', value: String(s.seconds), 'aria-label': label, oninput: (e) => { $('sdSecs').textContent = e.target.value + ' s'; }, onchange: (e) => set('seconds', Number(e.target.value)) }),
       h('span', { id: 'sdSecs', style: 'width:3rem;' }, s.seconds + ' s')));
-  }
-  function renderLayout() {
-    const code = s.design === 'code';
-    card('sdLayout', 'Layout', null,
-      choice(s.design || 'sections', [['sections', 'Built-in panels', 'Pick panels and their parts. No code.'], ['code', 'My own layout', 'Your HTML and CSS, with placeholders that fill in live.']], (v) => {
-        if (v === 'code' && !(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; }
-        set('design', v); renderAll();
-        if (v === 'code') showView('editor');
-      }, 'data-design'),
-      code ? null : choice(s.layout, [['cycle', 'Panels take turns', 'One big panel at a time. Easiest to read from the street.'], ['combined', 'Everything at once', 'Now playing, the live board and the QR code side by side.']], (v) => { set('layout', v); renderLayout(); }, 'data-layout'),
-      !code && s.layout === 'cycle' ? secsRow('Seconds on each panel', null) : null,
-      !code && s.layout === 'cycle' ? row('Change between panels with', null, select(s.transition, [['fade', 'A soft fade'], ['slide', 'A slide'], ['none', 'No animation']], (v) => set('transition', v), 'Transition')) : null,
-      code ? secsRow('Seconds on each screen', 'For a layout whose parts take turns (data-sp-screen).') : null);
-    ['sdPanels', 'sdSections'].forEach(id => { const c = $(id); if (c) c.classList.toggle('sd-hide', code); });
-    const cl = $('sdCodeLink');
-    if (cl) {
-      cl.classList.toggle('sd-hide', !code);
-      const cur = curLayout();
-      card('sdCodeLink', 'My own layout', null,
-        row(cur ? 'Showing “' + cur.name + '”' : 'No layout yet', 'Write and change it in the Layout editor, with the preview beside the code.',
-          h('button', { type: 'button', onclick: () => showView('editor') }, 'Open the Layout editor')));
-    }
   }
   function renderPanels() {
     const list = h('div');
@@ -388,7 +461,7 @@ body.theme-light #sdRoot input[type=time], body.theme-light #sdRoot input[type=d
           h('span', { 'aria-hidden': 'true' }, '⋮⋮'))));
       list.lastChild.dataset.idx = String(i);
     });
-    card('sdPanels', 'Panels', 'What the display shows, in this order. Panels with nothing to show (no song playing, no messages) are skipped. Change what’s on each one under Sections.', list);
+    card('sdPanels', 'Panels', 'What the built-in panels show, in this order, on every screen that uses them. Panels with nothing to show (no song playing, no messages) are skipped. Change what’s on each one under Sections.', list);
   }
 
   // ---- Sections (beta.19+): the parts of each panel, their order and words ----
@@ -533,48 +606,71 @@ footer .sp-qr img { width: 200px; height: 200px; }
 #sp-popup-area { margin-left: auto; }`;
   function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
   function example(name) { return { id: newId(), name: name || 'My layout', html: EXAMPLE_HTML, css: EXAMPLE_CSS }; }
-  function curLayout() { return (s.layouts || []).find(l => l.id === s.activeLayout) || null; }
+  // The layout open in the editor (beta.22: its own choice; picking one to
+  // edit no longer changes what the main screen shows).
+  let editId = '';
+  function curLayout() { const L = s.layouts || []; return L.find(l => l.id === editId) || L.find(l => l.id === s.activeLayout) || L[0] || null; }
+  function mainLayout() { return (s.layouts || []).find(l => l.id === s.activeLayout) || null; }
+  // Lengths (beta.22): the same limits as the server (lib/show-display.js).
+  const LIMIT = { html: 250000, css: 100000, all: 1500000 };
+  function overLimit() {
+    let all = 0;
+    for (const l of s.layouts || []) { if ((l.html || '').length > LIMIT.html || (l.css || '').length > LIMIT.css) return true; all += (l.html || '').length + (l.css || '').length; }
+    return all > LIMIT.all;
+  }
+  // What the preview shows: what the screens get. A layout too long to save
+  // shows as it was last saved, so the preview never shows more than they do.
+  function shownLayout(cur) {
+    cur = cur === undefined ? curLayout() : cur;
+    if (!cur || !overLimit()) return cur;
+    return ((data && data.settings && data.settings.layouts) || []).find(l => l.id === cur.id) || null;
+  }
   let codeTab = 'html';
-  function setLayouts(list, active) { s.layouts = list; if (active !== undefined) s.activeLayout = active; changed(); }
+  function setLayouts(list, active) { s.layouts = list; if (active !== undefined) editId = active; changed(); }
+  // Which screens show a layout (beta.22): it can't be deleted while one does.
+  function usedBy(id) {
+    const main = s.design === 'code' && s.activeLayout === id;
+    const out = main ? ['the main screen'] : [];
+    for (const sc of s.screens || []) if (sc.layout === id || (main && (sc.layout || 'main') === 'main')) out.push('“' + sc.name + '”');
+    return out;
+  }
   function renderCode() {
     const c = $('sdCode'); if (!c) return;
-    if (s.design !== 'code') {
-      card('sdCode', 'Layout editor', 'Write the display yourself in HTML and CSS, with placeholders that fill in live. The display is using the built-in panels right now.',
-        h('div', { style: 'padding:0.6rem 0;display:flex;gap:0.5rem;flex-wrap:wrap;' }, h('button', { type: 'button', onclick: () => { if (!(s.layouts && s.layouts.length)) { s.layouts = [example()]; s.activeLayout = s.layouts[0].id; } set('design', 'code'); renderAll(); renderCode(); } }, (s.layouts && s.layouts.length) ? 'Use my own layout' : 'Start my own layout from an example'),
-          h('input', { type: 'file', id: 'sdLayoutFile', accept: '.html,.htm,text/html', style: 'display:none', onchange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (await loadLayoutFile(f)) { set('design', 'code'); renderAll(); renderCode(); } } }),
-          h('button', { type: 'button', class: 'secondary', onclick: () => $('sdLayoutFile').click() }, 'Load from file…')),
-        h('div', { class: 'sd-help' }, 'You can go back to the built-in panels any time under Settings → Layout.'));
-      return;
-    }
     const list = s.layouts || [];
     const cur = curLayout();
-    const pick = h('select', { 'aria-label': 'Layout', style: 'min-width:200px;width:auto;', onchange: (e) => { set('activeLayout', e.target.value); renderCode(); } },
-      list.map(l => h('option', { value: l.id, selected: l.id === s.activeLayout }, l.name)));
-    const btn = (t, fn, dis) => h('button', { type: 'button', class: 'secondary', disabled: !!dis, onclick: fn }, t);
+    const pick = h('select', { 'aria-label': 'Layout to edit', style: 'min-width:200px;width:auto;', onchange: (e) => { editId = e.target.value; renderCode(); push(); } },
+      list.map(l => h('option', { value: l.id, selected: cur && l.id === cur.id }, l.name + (usedBy(l.id).length ? '' : ' (not on a screen)'))));
+    const btn = (t, fn, dis, title) => h('button', { type: 'button', class: 'secondary', disabled: !!dis, title: title || null, onclick: fn }, t);
+    const used = cur ? usedBy(cur.id) : [];
+    const onMain = cur && s.design === 'code' && s.activeLayout === cur.id;
     const bar = h('div', { style: 'display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;padding:0.4rem 0;' },
       list.length ? pick : null,
-      btn('+ New', () => { const n = example('Layout ' + (list.length + 1)); setLayouts(list.concat([n]), n.id); renderCode(); }, list.length >= 20),
+      btn('+ New', () => { const n = example('Layout ' + (list.length + 1)); setLayouts(list.concat([n]), n.id); renderCode(); push(); }, list.length >= 20),
       btn('Duplicate', () => { const n = { id: newId(), name: (cur.name + ' copy').slice(0, 60), html: cur.html, css: cur.css }; setLayouts(list.concat([n]), n.id); renderCode(); }, !cur || list.length >= 20),
-      btn('Rename', () => { const v = prompt('Name for this layout', cur.name); if (v === null || !v.trim()) return; setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { name: v.trim().slice(0, 60) }) : l)); renderCode(); }, !cur),
-      btn('Delete', () => { if (!confirm('Delete the layout “' + cur.name + '”? This can’t be undone.')) return; const rest = list.filter(l => l.id !== cur.id); if (!rest.length) s.design = 'sections'; setLayouts(rest, rest[0] ? rest[0].id : ''); renderAll(); }, !cur),
-      // Files (beta.45): one .html file holds both parts, the CSS in a
-      // <style> block at the top. Loading one makes a new layout, so nothing
-      // is overwritten; a .css file replaces this layout's CSS.
+      btn('Rename', () => { const v = prompt('Name for this layout', cur.name); if (v === null || !v.trim()) return; setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { name: v.trim().slice(0, 60) }) : l)); renderCode(); renderAll(); }, !cur),
+      // Not while a screen shows it (beta.22): pick another layout there first.
+      btn('Delete', () => { if (!confirm('Delete the layout “' + cur.name + '”? This can’t be undone.')) return; const rest = list.filter(l => l.id !== cur.id); setLayouts(rest, rest[0] ? rest[0].id : ''); renderCode(); renderAll(); push(); }, !cur || used.length, used.length ? 'Shown on ' + used.join(', ') + '. Pick another layout there first.' : ''),
+      cur && !onMain ? btn('Show it on the main screen', () => { s.design = 'code'; set('activeLayout', cur.id); renderAll(); renderCode(); }) : null,
+      // Files: one .html file holds both parts, the CSS in a <style> block at
+      // the top. A file with the name of one of your layouts replaces that
+      // layout (beta.22: it used to add a new one every time); any other
+      // makes a new one. On the CSS tab, Save to file saves the CSS alone.
       h('input', { type: 'file', id: 'sdLayoutFile', accept: '.html,.htm,.css,text/html,text/css', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadLayoutFile(f); } }),
-      btn('Load from file…', () => $('sdLayoutFile').click(), list.length >= 20 && !cur),
-      btn('Save to file…', () => saveLayoutFile(cur), !cur));
+      btn('Load from file…', () => $('sdLayoutFile').click()),
+      btn(codeTab === 'css' ? 'Save the CSS to a file…' : 'Save to file…', () => saveLayoutFile(cur, codeTab === 'css'), !cur));
     const tabs = h('div', { class: 'sd-codetabs', role: 'tablist' },
       [['html', 'HTML'], ['css', 'CSS']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': codeTab === k ? 'true' : 'false', class: 'sd-codetab', onclick: () => { codeTab = k; renderCode(); } }, t)),
       h('span', { style: 'flex:1' }),
       btn('Start again from the example', () => { if (!confirm('Replace this layout’s HTML and CSS with the example?')) return; setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { html: EXAMPLE_HTML, css: EXAMPLE_CSS }) : l)); renderCode(); }, !cur));
     const area = cur ? h('textarea', { class: 'sd-code', spellcheck: 'false', 'aria-label': codeTab === 'html' ? 'Layout HTML' : 'Layout CSS', id: 'sdCodeArea',
-      oninput: (e) => { const v = e.target.value; const k = codeTab; s.layouts = (s.layouts || []).map(l => l.id === s.activeLayout ? Object.assign({}, l, { [k]: v }) : l); changed(); countLines(); },
+      oninput: (e) => { const v = e.target.value; const k = codeTab, id = cur.id; s.layouts = (s.layouts || []).map(l => l.id === id ? Object.assign({}, l, { [k]: v }) : l); changed(); countLines(); },
       onkeydown: (e) => { if (e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); insertAt(e.target, '  '); } } }) : null;
     if (area) area.value = cur[codeTab] || '';
     const chipsFor = (list2) => h('div', { class: 'sd-chips', style: 'margin-top:0.35rem;' }, list2.map(t => h('button', { type: 'button', class: 'secondary sd-ph', onmousedown: (e) => e.preventDefault(), onclick: () => { if (codeTab !== 'html') { codeTab = 'html'; renderCode(); } insertAt($('sdCodeArea'), t); } }, t)));
-    card('sdCode', 'My own layout', 'Write the display in HTML and CSS. Placeholders fill in live; pop-ups, fitting to the screen and the Look settings still work. Scripts are left out.',
+    card('sdCode', 'My own layouts', 'Write a display in HTML and CSS. Placeholders fill in live; pop-ups, fitting to the screen and the Look settings still work. Scripts are left out. The preview here shows the layout you’re editing.',
       bar,
-      cur ? tabs : h('p', { class: 'sd-help' }, 'No layouts yet. + New starts one from an example.'),
+      cur ? h('div', { class: 'sd-help', style: 'margin:0 0 0.3rem;' }, used.length ? 'Shown on ' + used.join(', ') + '.' : 'Not shown on any screen yet.') : null,
+      cur ? tabs : h('p', { class: 'sd-help' }, 'No layouts yet. + New starts one from an example, or load one from a file.'),
       area,
       cur ? h('div', { class: 'sd-help', id: 'sdCodeFoot', style: 'margin-top:0.3rem;' }) : null,
       cur ? h('div', { style: 'margin-top:0.6rem;' },
@@ -582,13 +678,21 @@ footer .sp-qr img { width: 200px; height: 200px; }
         h('div', { class: 'sd-help' }, 'Words and numbers (they work in Sections too):'), chipsFor(PLACEHOLDERS),
         h('div', { class: 'sd-help', style: 'margin-top:0.5rem;' }, 'Pictures and boards (a whole part goes in their place):'), chipsFor(PICTURE_PH),
         h('div', { class: 'sd-help', style: 'margin-top:0.6rem;' },
-          'Show a part only sometimes with ', h('code', {}, 'data-sp-when="playing"'), ' (or on, off, next, messages, countdown, voting, jukebox, race, listen; ', h('code', {}, '!playing'), ' means “not playing”). Parts with ', h('code', {}, 'data-sp-screen'), ' take turns. ',
+          'Show a part only sometimes with ', h('code', {}, 'data-sp-when="playing"'), ' (or on, off, next, messages, countdown, voting, jukebox, race, listen, queue-empty, queue-populated; ', h('code', {}, '!playing'), ' means “not playing”). Parts with ', h('code', {}, 'data-sp-screen'), ' take turns. ', h('code', {}, 'data-sp-fit-text'), ' makes text as big as fits its box (', h('code', {}, 'data-sp-fit-min'), ' and ', h('code', {}, 'data-sp-fit-max'), ' in pixels). ',
           h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (window.SPHelp && SPHelp.open) SPHelp.open({ doc: 'settings-show-display', anchor: 'my-own-layout' }); } }, 'Everything in the help'))) : null);
     countLines();
   }
   function stamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + p(d.getMinutes()); }
-  function saveLayoutFile(cur) {
+  function saveLayoutFile(cur, cssOnly) {
     if (!cur) return;
+    if (cssOnly) {   // the CSS alone (beta.22), from the CSS tab
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([cur.css || ''], { type: 'text/css' }));
+      a.download = (cur.name.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'Layout') + ' ' + stamp() + '.css';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return;
+    }
     const text = '<!-- ShowPilot show display layout: ' + cur.name.replace(/--/g, '-') + ' -->\n' + (cur.css && cur.css.trim() ? '<style>\n' + cur.css.replace(/<\/style/gi, '<\\/style') + '\n</style>\n' : '') + (cur.html || '');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
@@ -597,7 +701,7 @@ footer .sp-qr img { width: 200px; height: 200px; }
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
   async function loadLayoutFile(f) {
-    if (f.size > 300000) return say('That file is too big for a layout (300 KB at most).', true);
+    if (f.size > 1500000) return say('That file is too big for a layout (1.5 MB at most).', true);
     const text = await f.text();
     const list = s.layouts || [];
     if (/\.css$/i.test(f.name)) {
@@ -607,17 +711,34 @@ footer .sp-qr img { width: 200px; height: 200px; }
       setLayouts(list.map(l => l.id === cur.id ? Object.assign({}, l, { css: text }) : l), cur.id);
       codeTab = 'css'; renderCode(); return say('Loaded the CSS from ' + f.name + '.');
     }
-    if (list.length >= 20) return say('There are already 20 layouts. Delete one first.', true);
     let css = '';
     const html = text.replace(/^\s*<!--\s*ShowPilot show display layout:[\s\S]*?-->\s*/i, '').replace(/<style[^>]*>([\s\S]*?)<\/style>\s*/gi, (m, c) => { css += (css ? '\n' : '') + c.trim(); return ''; }).trim();
     const name = (text.match(/^\s*<!--\s*ShowPilot show display layout:\s*([\s\S]*?)\s*-->/i) || [])[1] || f.name.replace(/\.html?$/i, '').replace(/ \d{4}-\d\d-\d\d \d{4}$/, '');
-    const n = { id: newId(), name: name.slice(0, 60) || 'Loaded layout', html, css };
+    // A layout with this name already: the file replaces it (beta.22), so
+    // editing in your own program and loading again doesn't pile up copies.
+    const nm = name.slice(0, 60) || 'Loaded layout', same = list.find(l => l.name.trim().toLowerCase() === nm.trim().toLowerCase());
+    if (same) {
+      setLayouts(list.map(l => l.id === same.id ? Object.assign({}, l, { html, css }) : l), same.id);
+      codeTab = 'html'; renderCode(); push();
+      setTimeout(() => say('Loaded ' + f.name + ' into “' + same.name + '” (it replaced what was there)' + (usedBy(same.id).length ? '; ' + usedBy(same.id).join(', ') + ' show' + (usedBy(same.id).length === 1 ? 's' : '') + ' it now.' : '.')), 0);
+      return true;
+    }
+    if (list.length >= 20) return say('There are already 20 layouts. Delete one first.', true);
+    const n = { id: newId(), name: nm, html, css };
     setLayouts(list.concat([n]), n.id);
-    codeTab = 'html'; renderCode();
-    setTimeout(() => say('Loaded “' + n.name + '” as a new layout' + (s.design === 'code' ? '; the screen shows it now (pick another in the list to switch back).' : '.')), 0);
+    codeTab = 'html'; renderCode(); push();
+    setTimeout(() => say('Loaded “' + n.name + '” as a new layout. Pick it for a screen to show it there.'), 0);
     return true;
   }
-  function countLines() { const f = $('sdCodeFoot'), a = $('sdCodeArea'); if (f && a) f.textContent = a.value.split('\n').length + ' lines · ' + (codeTab === 'html' ? 'HTML with placeholders' : 'CSS') + ' · saves by itself'; }
+  // Lines, and how long each part is against its limit (beta.22).
+  function countLines() {
+    const f = $('sdCodeFoot'), a = $('sdCodeArea'), cur = curLayout(); if (!f || !a || !cur) return;
+    const n = (v) => (v || '').length, fmt = (v) => v.toLocaleString('en-US');
+    const part = (k, t) => { const v = n(cur[k]), max = LIMIT[k], cls = v > max ? 'sd-over' : v > max * 0.9 ? 'sd-near' : ''; return h('span', { class: cls }, t + ' ' + fmt(v) + ' / ' + fmt(max)); };
+    f.textContent = '';
+    f.append(a.value.split('\n').length + ' lines · ', part('html', 'HTML'), ' · ', part('css', 'CSS'), overLimit() ? h('b', { class: 'sd-over' }, ' · too long, not saved') : ' · saves by itself');
+    renderSaveBar();
+  }
   function insertAt(el, t) {
     if (!el) return;
     const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? el.value.length;
@@ -636,26 +757,51 @@ footer .sp-qr img { width: 200px; height: 200px; }
       row('Where', null, select(s.popPos, [['bottom', 'Bottom middle'], ['top', 'Top middle'], ['corner', 'Top right corner']], (v) => set('popPos', v), 'Pop-up position')),
       row('On screen for', null, select(s.popSeconds, [[3, '3 seconds'], [4, '4 seconds'], [5, '5 seconds'], [8, '8 seconds']], (v) => set('popSeconds', Number(v)), 'Pop-up length')));
   }
-  function renderLook() {
+  // A screen's look (beta.22: on the Screens tab). The main screen's is the
+  // top level; another screen shares it or has its own. With your own layout
+  // only the colors behind it and the picture matter: its CSS does the rest.
+  function renderLook(sc, own) {
+    sc = sc || selScreen();
+    const shared = !sc.main && !sc.look;
+    const L = lookOf(sc);
+    const put = (k, v, again) => { setLook(sc, k, v); if (again) renderScreen(); };
     const file = h('input', { type: 'file', id: 'sdBgFile', accept: 'image/jpeg,image/png,image/webp', style: 'display:none', onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadBg(f); } });
-    card('sdLook', 'Look', null,
-      row('Colors', null, select(s.look, [['night', 'Night blue'], ['dark', 'Plain dark'], ['evergreen', 'Evergreen'], ['candy', 'Candy red'], ['custom', 'From the accent color']], (v) => set('look', v), 'Colors')),
-      row('Accent color', null, h('input', { type: 'color', value: s.accent, 'aria-label': 'Accent color', style: 'width:64px;padding:2px;', oninput: (e) => { s.accent = e.target.value; changed(); } })),
-      row('Background picture', 'Optional. Darkened a little so the words stay readable.', h('span', { style: 'display:flex;gap:0.4rem;' }, file,
-        h('button', { type: 'button', class: 'secondary', onclick: () => file.click() }, s.background ? 'Change picture…' : 'Choose picture…'),
-        s.background ? h('button', { type: 'button', class: 'secondary', onclick: clearBg }, 'Remove') : null)),
-      row('Screen shape', 'Portrait is for a TV turned on its side.', select(s.orientation, [['landscape', 'Landscape (16:9)'], ['portrait', 'Portrait, TV turned right'], ['portrait-left', 'Portrait, TV turned left']], (v) => { set('orientation', v); fitPreview(); }, 'Screen shape')),
-      row('Keep away from the edges', 'For TVs that cut off the edge of the picture.', select(s.margin, [[0, 'Normal'], [1, 'A little more'], [2, 'A lot more']], (v) => set('margin', Number(v)), 'Edge margin')),
-      row('Text size', 'Bigger for a screen people read from the street.', chips(s.textSize, [['m', 'Large'], ['l', 'Larger'], ['xl', 'Huge']], (v) => { set('textSize', v); renderLook(); })),
-      row('Show name at the top', null, sw(s.showName, 'Show name at the top', (v) => set('showName', v))),
-      row('Clock', null, sw(s.clock, 'Clock', (v) => set('clock', v))),
-      row('Small QR code on every panel', null, sw(s.cornerQr, 'Small QR code on every panel', (v) => set('cornerQr', v))));
+    const whose = sc.main ? null : row('Look', 'Its own colors and text, or the main screen’s.', select(shared ? 'main' : 'own', [['main', 'Same as the main screen'], ['own', 'Its own']], (v) => {
+      putScreen(sc.id, (x) => v === 'own' ? { ...x, look: Object.fromEntries(LOOK_KEYS.map(n => [n, s[n]])) } : (({ look, ...rest }) => rest)(x));
+      renderScreen(); push(); fitPreview();
+    }, 'Look for ' + sc.name));
+    const colors = [
+      row('Colors', own ? 'Behind your layout; its CSS can cover them.' : null, select(L.look, [['night', 'Night blue'], ['dark', 'Plain dark'], ['evergreen', 'Evergreen'], ['candy', 'Candy red'], ['custom', 'From the accent color']], (v) => put('look', v), 'Colors for ' + sc.name)),
+      row('Accent color', null, h('input', { type: 'color', value: L.accent, 'aria-label': 'Accent color for ' + sc.name, style: 'width:64px;padding:2px;', oninput: (e) => put('accent', e.target.value) }))];
+    const pic = sc.main ? row('Background picture', 'Optional, for every screen. Darkened a little so the words stay readable.', h('span', { style: 'display:flex;gap:0.4rem;' }, file,
+      h('button', { type: 'button', class: 'secondary', onclick: () => file.click() }, s.background ? 'Change picture…' : 'Choose picture…'),
+      s.background ? h('button', { type: 'button', class: 'secondary', onclick: clearBg }, 'Remove') : null)) : null;
+    const text = own ? [] : [
+      row('Text size', 'Bigger for a screen people read from the street.', chips(L.textSize, [['m', 'Large'], ['l', 'Larger'], ['xl', 'Huge']], (v) => put('textSize', v, true))),
+      row('Show name at the top', null, sw(L.showName, 'Show name at the top', (v) => put('showName', v))),
+      row('Clock', null, sw(L.clock, 'Clock', (v) => put('clock', v))),
+      row('Small QR code on every panel', null, sw(L.cornerQr, 'Small QR code on every panel', (v) => put('cornerQr', v)))];
+    card('sdLook', 'Look', sc.main ? 'The main screen’s, and every screen that shares it.' : null,
+      whose,
+      ...(shared ? [h('p', { class: 'sd-help', style: 'margin:0.4rem 0;' }, 'Changing the shape or edges above gives this screen its own look, starting from the main screen’s.')] : [...colors, ...text]),
+      pic);
+  }
+  function textBox(v, ph, label, id, put) {
+    return h('input', { type: 'text', id, value: v || '', placeholder: ph, 'aria-label': label, maxlength: '300', style: 'width:min(22rem,100%);',
+      onchange: (e) => put(e.target.value.trim()) });
   }
   function renderOff() {
-    card('sdOff', 'When the show is off', 'The show counts as off while the mode is Off, or when no song has played for 10 minutes.',
+    const helpOn = { playing: 'On while the mode isn’t Off and a song has played in the last 10 minutes. A sequence before the show counts too.', times: 'On only between the start and end of Show times (and never while the mode is Off), even if a sequence plays before the show.', on: 'Always shows the “on” panels, whatever plays.', off: 'Always shows what’s picked below, whatever plays.' };
+    card('sdOff', 'When the show is off', null,
+      row('The show counts as on', helpOn[s.onWhen || 'playing'] + ' An FPP command can change this.', select(s.onWhen || 'playing', [['playing', 'While songs play'], ['times', 'During show times'], ['on', 'Always on'], ['off', 'Always off']], (v) => { set('onWhen', v); renderOff(); }, 'The show counts as on')),
       row('Show', null, select(s.offAction, [['countdown', 'A countdown to the next show'], ['qr', 'Just the QR code'], ['custom', 'The custom slide'], ['dim', 'The display, dimmed'], ['black', 'A black screen']], (v) => set('offAction', v), 'When the show is off')),
       row('Protect the screen', 'Moves everything a few pixels now and then so nothing burns into the TV.', sw(s.burnProtect, 'Protect the screen', (v) => set('burnProtect', v))),
-      row('Reload the page every night', 'At 4 a.m., to keep a screen that runs for weeks fresh.', sw(s.nightlyReload, 'Reload the page every night', (v) => set('nightlyReload', v))));
+      row('Reload the page every night', 'At 4 a.m., to keep a screen that runs for weeks fresh.', sw(s.nightlyReload, 'Reload the page every night', (v) => set('nightlyReload', v))),
+      // beta.22: the screen keeps the last picture with "Reconnecting…" for a
+      // minute when ShowPilot can't be reached, then shows this.
+      row('If ShowPilot can’t be reached', 'For a minute the screen keeps what it had with “Reconnecting…” on top. After that it shows this, so nobody reads numbers that are out of date.',
+        textBox(s.offlineText, 'We’ll be right back.', 'Message when ShowPilot can’t be reached', 'sdOfflineText', (v) => set('offlineText', v))),
+      row('…with the QR code', null, sw(s.offlineQr !== false, 'Show the QR code when ShowPilot can’t be reached', (v) => set('offlineQr', v))));
   }
   // ---- Showing it inside another page (beta.91, GitHub #157) ----
   function renderEmbed() {
@@ -668,7 +814,10 @@ footer .sp-qr img { width: 200px; height: 200px; }
       h('div', { style: 'margin-top:0.4rem;' },
         h('div', { class: 'sd-help', style: 'margin-bottom:0.3rem;' }, 'Only these sites, one per line, as the address starts: http:// or https://, the name, and a port if it has one. For a page on the show player itself, http://localhost.'),
         list,
-        s.embed && !(s.embedOrigins || []).length ? h('div', { class: 'sd-help', style: 'color:var(--status-warning, #b45309);margin-top:0.3rem;' }, 'Add at least one site: until then, no other site can show it.') : null));
+        s.embed && !(s.embedOrigins || []).length ? h('div', { class: 'sd-help', style: 'color:var(--status-warning, #b45309);margin-top:0.3rem;' }, 'Add at least one site: until then, no other site can show it.') : null),
+      // beta.22: postMessage status for the page around it.
+      row('Tell that page how the display is doing', 'Sends a short message (connected, lost, restored, out of date, and one every 30 seconds) to the sites above only. No keys or show details.',
+        sw(!!s.embedStatus && !!s.embed, 'Tell that page how the display is doing', (v) => set('embedStatus', v), 'sdEmbedStatus')));
   }
   // ---- Show times (beta.26+): each day of the week, and special dates ----
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -719,7 +868,8 @@ footer .sp-qr img { width: 200px; height: 200px; }
   function renderSaveBar() {
     const el = $('sdSave'); if (!el) return;
     el.textContent = '';
-    el.appendChild(h('span', { class: 'sd-help', id: 'sdSaved', style: 'margin-right:auto;' }, dirty ? 'Saving…' : 'All changes saved.'));
+    const over = overLimit();
+    el.appendChild(h('span', { class: 'sd-help', id: 'sdSaved', style: 'margin-right:auto;' + (over ? 'color:var(--status-danger);' : '') }, over ? 'Not saved: a layout is too long (see the Layout editor). Your screens show the last saved version.' : dirty ? 'Saving…' : 'All changes saved.'));
     el.appendChild(h('button', { type: 'button', class: 'secondary', onclick: resetAll }, 'Reset to defaults'));
   }
 
@@ -734,7 +884,9 @@ footer .sp-qr img { width: 200px; height: 200px; }
   async function save() {
     clearTimeout(saveTimer);
     const sent = JSON.stringify(s);
+    if (overLimit()) { renderSaveBar(); return; }   // said in the editor; the screens keep the last saved version
     const r = await call('/display', { method: 'PUT', body: s });
+    if (!r.ok && r.data && r.data.tooLong) { renderSaveBar(); return say(r.data.error, true); }
     if (!r.ok || !r.data) return say('That didn’t save. Check the connection; the next change tries again.', true);
     const wasOn = data.settings.enabled, keyWas = data.url, urlsBefore = data.screenUrls;
     data = r.data;
@@ -743,11 +895,11 @@ footer .sp-qr img { width: 200px; height: 200px; }
     dirty = false;
     s.key = data.settings.key;
     renderSaveBar();
-    if (wasOn !== data.settings.enabled || keyWas !== data.url) renderAddr();
+    if (wasOn !== data.settings.enabled || keyWas !== data.url) { renderAddr(); renderWhat(selScreen()); }
     // New screens get their key (and link) from this save.
     const urlsWere = JSON.stringify(Object.keys(urlsBefore || {}).sort());
     s.screens = (s.screens || []).map(x => { const y = (data.settings.screens || []).find(z => z.id === x.id); return y ? { ...x, key: y.key, layout: y.layout, ...(y.look ? { look: y.look } : {}) } : x; });
-    if (urlsWere !== JSON.stringify(Object.keys(data.screenUrls || {}).sort())) renderScreens();
+    if (urlsWere !== JSON.stringify(Object.keys(data.screenUrls || {}).sort())) renderWhat(selScreen());
     // Sites the server didn't accept (beta.91): say which, and show the list it kept.
     const gave = s.embedOrigins || [], kept = data.settings.embedOrigins || [];
     if (JSON.stringify(gave) !== JSON.stringify(kept)) {
@@ -757,11 +909,18 @@ footer .sp-qr img { width: 200px; height: 200px; }
     }
     if (wasOn !== data.settings.enabled) say(data.settings.enabled ? 'The show display is on. Open its address on your screen.' : 'The show display is off. Screens show a note saying so.');
   }
+  async function screenKey(sc) {
+    if (!confirm('Make a new key for “' + sc.name + '”? It stops working until you open its new link on it.')) return;
+    const r = await call('/display/screens/' + encodeURIComponent(sc.id) + '/key', { method: 'POST' });
+    if (!r.ok) return say('That didn’t work. Try again.', true);
+    data = r.data; s.screens = JSON.parse(JSON.stringify(data.settings.screens || [])); renderScreen();
+    say('New key made for “' + sc.name + '”. Open its new link on that screen.');
+  }
   async function newKey() {
     if (!confirm('Make a new key? Screens using the old link stop working until you open the new one on them.')) return;
     const r = await call('/display/key', { method: 'POST' });
     if (!r.ok) return say('That didn’t work. Try again.', true);
-    data = r.data; s.key = data.settings.key; renderAddr();
+    data = r.data; s.key = data.settings.key; renderAddr(); renderScreen();
     say('New key made. Open the new link on your screens.');
   }
   async function resetAll() {
@@ -775,13 +934,13 @@ footer .sp-qr img { width: 200px; height: 200px; }
     say('Uploading the picture…');
     const r = await call('/display/background', { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
     if (!r.ok) return say((r.data && r.data.error) || 'That picture didn’t upload.', true);
-    data = r.data; s.background = data.settings.background; renderLook(); push();
+    data = r.data; s.background = data.settings.background; renderScreen(); push();
     say('Picture saved.');
   }
   async function clearBg() {
     const r = await call('/display/background', { method: 'DELETE' });
     if (!r.ok) return say('That didn’t work. Try again.', true);
-    data = r.data; s.background = ''; renderLook(); push();
+    data = r.data; s.background = ''; renderScreen(); push();
   }
 
   function open() { load(); }

@@ -1385,11 +1385,17 @@ router.get('/now-playing-audio', (req, res) => {
     return res.json({ playing: false, audioDisabled: true });
   }
 
+  // ?peek=1: quick start asks what's playing before anyone taps Listen. It
+  // isn't listening, and doesn't get an answer while who may listen has to be
+  // decided first.
+  const peek = req.query.peek !== undefined;
+  if (peek && (cfg.audio_quick_start !== 1 || cfg.max_listeners > 0 || cfg.audio_gate_enabled === 1)) return res.json({ ask: true });
+
   // Listener count (v0.33.249+): a phone with its player open polls here
   // about once a second, so each poll counts it as listening (lib/listeners).
   {
     const tok = viewerToken.peek(req);
-    if (tok && countsAsViewer(req)) {
+    if (tok && !peek && countsAsViewer(req)) {
       // Settings → Most phones listening at once (v0.33.291-beta.3+): when
       // it's full, a new phone waits its turn (it keeps asking and joins when
       // there's room) and nobody already listening is touched. `playing` is

@@ -697,6 +697,10 @@ const STEPS = [
     fn: async (ctx, what, how) => { await adminOk(ctx, 'PUT', '/config', { [/quick/i.test(what) ? 'audio_quick_start' : 'audio_small']: how.toLowerCase() === 'on' ? 1 : 0 }); } },
   { doc: 'phones can\'t play Ogg [and leave in the start of WebM files]   (like Safari before 18.4; before the page is opened)', re: /^phones can't play Ogg( and leave in the start of WebM files)?$/i,
     fn: async (ctx, leave) => { ctx.oldSafari = leave ? 2 : 1; } },
+  { doc: 'phones are on a cell connection: N ms away, N megabits   (before the page is opened)', re: /^phones are on a cell connection: (\d+) ms away, (\d+) megabits$/i,
+    fn: async (ctx, ms, mbps) => { ctx.cell = { ms: Number(ms), mbps: Number(mbps) }; } },
+  { doc: 'phones play through an audio element, like Firefox on Android   (?ffout=1; before the page is opened)', re: /^phones play through an audio element, like Firefox on Android$/i,
+    fn: async (ctx) => { ctx.audioElement = true; } },
   { doc: 'phones report a speaker delay of N ms, whatever it really is   (before the page is opened)', re: /^phones report a speaker delay of (\d+) ms, whatever it really is$/i,
     fn: async (ctx, ms) => { ctx.saysDelay = Number(ms); } },
   { doc: 'phone 1 made its first sound within N ms of the tap, and is in time with the show N s later   (what the player logs; 30 ms counts as in time)', re: /^phone (\w+) made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
@@ -707,7 +711,7 @@ const STEPS = [
       const drift = await p.evaluate(async () => { const v = []; for (let i = 0; i < 8; i++) { const m = document.body.innerText.match(/drift: +([+-]?\d+)ms/); if (m) v.push(Number(m[1])); await new Promise((ok) => setTimeout(ok, 250)); } return v.sort((x, y) => x - y)[v.length >> 1]; });
       assert(drift !== undefined && Math.abs(drift) <= 30, `off by ${drift} ms\n` + log().slice(-900));
     } },
-  { doc: 'phone 1 opens the viewer page, recording what it plays   (the rest of a song comes 5 s late, so the joins are heard while it plays)', re: /^phone (\w+) opens the viewer page, recording what it plays$/i,
+  { doc: 'phone 1 opens the viewer page, recording what it plays   (every later piece of a song comes 3 s late, so the joins are heard while it plays)', re: /^phone (\w+) opens the viewer page, recording what it plays$/i,
     browser: true,
     fn: async (ctx, phone) => {
       await openPhone(ctx, phone, ''); const p = pageOf(ctx, 'phone ' + phone); ctx.asked = [];
@@ -737,9 +741,10 @@ const STEPS = [
           return real.call(this, buf, ok, no);
         };
       }, ctx.oldSafari);
-      await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); if (u.searchParams.get('for') && u.searchParams.get('for') !== '25') await new Promise((ok) => setTimeout(ok, 5000)); await route.continue().catch(() => {}); });
+      await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); const had = ctx.hadPiece = ctx.hadPiece || new Set(), nm = u.pathname; if (u.searchParams.get('for') && had.has(nm) && !ctx.cell) await new Promise((ok) => setTimeout(ok, 3000)); had.add(nm); await route.continue().catch(() => {}); });
       p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()), type: r.headers()['content-type'] || '', at: Date.now() }); });
-      await p.reload();
+      if (ctx.cell) await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: ctx.cell.ms, downloadThroughput: ctx.cell.mbps * 125000, uploadThroughput: 250000 });
+      if (ctx.audioElement) await p.goto(ctx.sp.base + '/?ffout=1'); else await p.reload();
     } },
   { doc: 'phone 1 plays "A" without a gap, bump or click for N s   (the recording, from 4 s after its first sound)', re: new RegExp(`^phone (\\w+) plays ${q} without a gap, bump or click for (\\d+) s$`, 'i'),
     fn: async (ctx, phone, name, sec) => {

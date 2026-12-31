@@ -100,3 +100,32 @@ Scenario: A phone that's wrong about its speaker delay starts just as soon and i
   And 4 seconds pass
   And phone 1 opens Listen on Phone
   Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 5 s later
+
+Scenario: On a cell connection, only the music itself is left to fetch after the tap
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And phones are on a cell connection: 150 ms away, 5 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And 5 seconds pass
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 800 ms of the tap, and is in time with the show 3 s later
+
+
+Scenario: Firefox on Android starts from the first piece too, and carries on when the song is complete
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And phones play through an audio element, like Firefox on Android
+  And phones are on a cell connection: 150 ms away, 5 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And 5 seconds pass
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 1700 ms of the tap, and is in time with the show 25 s later
+  And phone 1 got "Alpha" in pieces, as MP3

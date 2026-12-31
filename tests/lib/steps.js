@@ -703,6 +703,19 @@ const STEPS = [
     fn: async (ctx) => { ctx.stuckPiece = true; } },
   { doc: 'the live connection of phones takes N ms to come up   (before the page is opened)', re: /^the live connection of phones takes (\d+) ms to come up$/i,
     fn: async (ctx, ms) => { ctx.liveLate = Number(ms); } },
+  { doc: 'phone 1 taps the play button N times while the music loads, and it isn\'t started over   (then Pause and Play still work)', re: /^phone (\w+) taps the play button (\d+) times while the music loads, and it isn't started over$/i,
+    browser: true,
+    fn: async (ctx, phone, times) => {
+      const p = pageOf(ctx, 'phone ' + phone), b = p.locator('#of-listen-playpause'), busy = () => b.getAttribute('aria-busy');
+      const shows = async (what) => { const h = await b.innerHTML(); return what === 'pause' ? h.includes('M6 5h4v14') : h.includes('M8 5v14'); };
+      for (let i = 0; i < Number(times); i++) { assert(await busy() === 'true', 'not loading any more at tap ' + (i + 1)); await b.click(); await p.waitForTimeout(150); }
+      if (process.env.SP_SHOT) await p.screenshot({ path: process.env.SP_SHOT });
+      await eventually(async () => assert(await busy() === 'false', 'still loading'), { timeout: 15000 });
+      const starts = ctx.phoneLogs[phone].filter((x) => /audio source: CACHE/.test(x)).length;
+      assert(starts === 1, 'it was started ' + starts + ' times'); assert(await shows('pause'), 'no pause icon');
+      await b.click(); assert(/Paused/.test(await p.innerText('#of-listen-status')), 'not paused'); assert(await shows('play'), 'no play icon');
+      await b.click(); await eventually(async () => assert(await shows('pause'), 'Play did not work'), { timeout: 15000 });
+    } },
   { doc: 'phones play through an audio element, like Firefox on Android   (?ffout=1; before the page is opened)', re: /^phones play through an audio element, like Firefox on Android$/i,
     fn: async (ctx) => { ctx.audioElement = true; } },
   { doc: 'phones report a speaker delay of N ms, whatever it really is   (before the page is opened)', re: /^phones report a speaker delay of (\d+) ms, whatever it really is$/i,

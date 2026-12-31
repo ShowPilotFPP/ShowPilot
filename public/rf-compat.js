@@ -4189,7 +4189,7 @@
                  display: inline-block; white-space: nowrap;"></div>
           </div>
           <div style="display: flex; gap: 8px; align-items: center; margin-top: 4px; font-size: 10px; color: rgba(255,255,255,0.5);">
-            <span id="of-listen-status"></span>
+            <span id="of-listen-status" role="status" style="font-size: 14px; line-height: 1.3; color: rgba(255,255,255,0.9);"></span>
             <span id="of-listen-drift"></span>
           </div>
         </div>
@@ -6099,8 +6099,26 @@
     const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
     const SVG_VOLUME = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4a1 1 0 0 0 1.7-.7V5.7A1 1 0 0 0 11 5L7 9H4a1 1 0 0 0-1 1zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
     const SVG_MUTED  = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4a1 1 0 0 0 1.7-.7V5.7A1 1 0 0 0 11 5L7 9H4a1 1 0 0 0-1 1zm17.7 5.3l-1.4-1.4L21 12.2l-1.7-1.7 1.4-1.4 1.7 1.7 1.7-1.7 1.4 1.4-1.7 1.7 1.7 1.7-1.4 1.4-1.7-1.7-1.7 1.7z" transform="translate(-3.5 0)"/></svg>';
+    const SVG_LOADING = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg>';
+    // A song is being loaded or lined up: the play button shows that, and a
+    // tap doesn't start it all over (issue #163). Ends with sound, with
+    // anything else the player has to say, or after LOADING_MAX_MS.
+    const LOADING_MAX_MS = 20000;
+    let loadingTimer = null, iconPlaying = false;
+    function drawPlayBtn() {
+      playBtn.innerHTML = loadingTimer ? SVG_LOADING : iconPlaying ? SVG_PAUSE : SVG_PLAY;
+      playBtn.setAttribute('aria-label', loadingTimer ? _pt('Loading audio…') : 'Play/pause');
+      playBtn.setAttribute('aria-busy', loadingTimer ? 'true' : 'false');
+      playBtn.style.cursor = loadingTimer ? 'default' : 'pointer';
+    }
+    function setLoading(on) {
+      clearTimeout(loadingTimer);
+      loadingTimer = on ? setTimeout(() => setLoading(false), LOADING_MAX_MS) : null;
+      drawPlayBtn();
+    }
     function setPlayIcon(playing) {
-      playBtn.innerHTML = playing ? SVG_PAUSE : SVG_PLAY;
+      iconPlaying = !!playing;
+      if (playing && loadingTimer) setLoading(false); else drawPlayBtn();
       if (playing) spSoundStarted();
     }
     // For the owner's Stats → Listeners (lib/listen-visits.js): the first
@@ -6290,6 +6308,7 @@
       if (currentSource || changingSong() || (htmlAudio && !htmlAudio.paused)) { playBtn.onclick(); return; }
       userPaused = true;
       trackChangeAt = 0;
+      setLoading(false);
       setPlayIcon(false);
       statusEl.textContent = _pt('Paused');
       setKeepAwake(false);
@@ -8469,8 +8488,15 @@
         stopAudio();
         setKeepAwake(false); // paused on purpose: let the phone sleep
         trackChangeAt = 0;
+        setLoading(false);
         setPlayIcon(false);
         statusEl.textContent = _pt('Paused');
+        return;
+      }
+      // Already on its way: starting over would only make it take longer. The
+      // tap still counts for a phone that needs one before it makes sound.
+      if (!userPaused && loadingTimer) {
+        if (audioCtx && audioCtx.state !== 'running') { try { audioCtx.resume().catch(() => {}); } catch (_) {} }
         return;
       }
       userPaused = false;
@@ -8483,6 +8509,7 @@
       currentSequence = null;   // treat as a new track: rebuild at live position
       trackRetryNotBefore = 0;
       statusEl.textContent = _pt('Loading audio…');
+      setLoading(true);
       syncOnce();
     };
     muteBtn.onclick = () => {
@@ -8788,6 +8815,7 @@
           });
         } catch (_) {}
         statusEl.textContent = 'Loading…';
+        setLoading(true);
 
         // Hardware latency measurement removed — getOutputTimestamp() was
         // returning unreliable values (2000ms+) that destroyed sync.
@@ -9099,15 +9127,18 @@
                 'proximity'
               );
               statusEl.textContent = result.reason || 'Audio gate triggered.';
+              setLoading(false);
             }
           }, 5 * 60 * 1000);
         }
       } catch (err) {
         statusEl.textContent = 'Audio unavailable: ' + err.message;
+        setLoading(false);
       }
     }
 
     function teardown() {
+      setLoading(false);
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       if (driftTimer) { clearInterval(driftTimer); driftTimer = null; }
       stopClockMaintenance();
@@ -9386,6 +9417,7 @@
           if (startedAhead) { startedAhead = false; trackChangeToken++; }
           if (currentSource) stopAudio();
           applyAudioGateState(true, data.audioGateReason || '');
+          setLoading(false);
           return;
         }
 
@@ -9447,6 +9479,7 @@
           setupMarquee(titleEl, titleWrap);
           setupMarquee(artistEl, artistWrap);
           statusEl.textContent = '';
+          setLoading(false);
           pillText.textContent = _pt('Idle');
           return;
         }
@@ -9583,13 +9616,14 @@
       if (userPaused) {
         stopAudio();
         trackChangeAt = 0;
+        setLoading(false);
         setPlayIcon(false);
         statusEl.textContent = _pt('Paused');
         return;
       }
       if (!data.known) {
         statusEl.textContent = 'Loading audio…';
-        setPlayIcon(false);
+        iconPlaying = false; setLoading(true);
       }
 
       stopAudio(true);   // the last song's end keeps playing until this one is heard
@@ -9634,6 +9668,7 @@
 
         if (!chosenUrl) {
           statusEl.textContent = _pt('No audio source available');
+          setLoading(false);
           return;
         }
 
@@ -9810,6 +9845,7 @@
         }
         if (fastStartPos >= audioBuffer.duration) {
           statusEl.textContent = 'Waiting for next track…';
+          setLoading(false);
           return;
         }
 
@@ -9831,6 +9867,7 @@
         if (fastStartPos < 0) fastStartPos = 0;
         if (fastStartPos >= audioBuffer.duration) {
           statusEl.textContent = 'Waiting for next track…';
+          setLoading(false);
           return;
         }
         console.log('[ShowPilot] fast-start: pos', fastStartPos.toFixed(3) + 's');
@@ -10042,6 +10079,7 @@
         statusEl.textContent = suspended
           ? _pt('Tap to resume audio')
           : 'Load failed: ' + (err.message || err);
+        setLoading(false);
         console.warn('[ShowPilot] WebAudio load failed:', err);
         // v0.33.203: forget the track so the next poll retries it (after a
         // short backoff) instead of staying silent until a page refresh.

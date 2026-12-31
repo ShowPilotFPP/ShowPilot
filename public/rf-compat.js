@@ -6609,6 +6609,7 @@
       const had = pieceAhead; pieceAhead = null;
       const mineAlready = had && had.url === url && performance.now() - had.at < 3000 && had.from <= joinAt + 1.5 && had.from > joinAt - 4;
       const p = await (mineAlready ? had.p.catch(() => askPiece(url, joinAt).p) : askPiece(url, joinAt).p);
+      step(mineAlready ? 'piece (early)' : 'piece');
       const tookSec = Math.max(0.05, (performance.now() - (mineAlready ? had.at : t0)) / 1000);
       if (audioCtx !== ctx) return {};
       const first = applyStreamGain(await decodeSong(ctx, p.buf), streamKey);
@@ -7443,10 +7444,13 @@
     // it's 30 ms or more off.
     const OUT_DELAY_KEY = 'sp_out_delay';
     let tapAt = 0, tapToSoundMs = null;   // for the debug overlay
+    let tapSteps = [];                // what happened when, after the tap
+    function step(what) { if (tapAt) tapSteps.push(what + ' ' + Math.round(performance.now() - tapAt)); }
     function noteFirstSound(inMs) {
       if (!tapAt) return;
+      step('go');
       tapToSoundMs = performance.now() - tapAt + inMs; tapAt = 0;
-      console.log('[ShowPilot] from the tap to the first sound: ' + Math.round(tapToSoundMs) + ' ms');
+      console.log('[ShowPilot] from the tap to the first sound: ' + Math.round(tapToSoundMs) + ' ms (' + tapSteps.join(', ') + ')');
     }
     const QUICK_CLOCK_PINGS = 5, QUICK_WAIT_MS = 400;
     let guessedDelaySec = null;       // in use until the delay is measured
@@ -7854,6 +7858,7 @@
       const gen = elGen;
       const p = await elTake(buffer);
       if (gen !== elGen) { elDrop(p); return null; }
+      step('player');
       const el = p.el;
       elNext = p;
       if (!elTimer) elTimer = setInterval(elTick, 40);
@@ -7887,6 +7892,7 @@
         }
         vlog('element lined up', { attempt, errMs: Math.round(errMs), lateMs: Math.round(lateMs), startLagMs: Math.round(elStartLag * 1000) });
         p.landedMs = errMs;
+        step('try ' + attempt + ' (' + Math.round(errMs) + ' off)');
         if (Math.abs(errMs) <= EL_OK_MS || attempt >= EL_TRIES || (quick && Math.abs(errMs) < EL_JUMP_MS)) return p;
         el.pause();
       }
@@ -7945,6 +7951,61 @@
       return true;
     }
 
+    // Quick start: heard as soon as the player moves, aimed with what this
+    // phone learned before, instead of lining up in silence first (0.3 s a
+    // try, more than one when it lands off). Where it landed is measured while
+    // it plays, and a second player takes over in the right place if needed.
+    // False: start it as usual.
+    async function elStartSoon(buffer, target, gen) {
+      const est = estimateFppPosNow();
+      if (!est || est.guess) return false;
+      const p = await elTake(buffer);
+      if (gen !== elGen) { elDrop(p); return true; }
+      step('player');
+      if (!elTimer) elTimer = setInterval(elTick, 40);
+      const at = Math.max(0, target() + elStartLag + 0.06);
+      if (at >= buffer.duration - 0.2) { elDrop(p); return false; }
+      elNext = p; p.startedAt = at;
+      const seeked = elWait(p.el, 'seeked', 5000);
+      p.el.currentTime = Math.max(0, at - p.base);
+      await seeked;
+      step('seeked');
+      const waitMs = (at - target() - elStartLag) * 1000;
+      if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
+      if (gen !== elGen) return true;
+      const lateMs = (target() + elStartLag - at) * 1000;
+      elNext = null; elNow = p; smoothedDriftMs = 0;
+      await p.el.play();
+      if (gen !== elGen) return true;
+      elFade(p, 1, 120);
+      tailCut(0, 120);
+      const until = performance.now() + 4000;
+      const moving = () => p.movingSince || p.el.currentTime + p.base >= at + 0.005;
+      while (!moving()) {
+        if (gen !== elGen) return true;
+        if (performance.now() > until) throw new Error('no sound after play()');
+        await new Promise(r => setTimeout(r, 5));
+      }
+      noteFirstSound(0);
+      while (p.readings.length < 6) {
+        if (gen !== elGen || elNow !== p) return true;
+        if (performance.now() > until) return true;   // it plays; the drift check does the rest
+        await new Promise(r => setTimeout(r, 20));
+      }
+      const errMs = (elPosOf(p) - target()) * 1000 + elBiasMs;
+      p.landedMs = errMs;
+      if (Math.abs(errMs) < 600) {
+        const off = (errMs + lateMs) / 1000;
+        elStartLag = Math.max(0, Math.min(0.8, elStartLag - (elStartLagKnown ? off / 2 : off)));
+        elStartLagKnown = true;
+        elStore();
+      }
+      vlog('element started soon', { errMs: Math.round(errMs), lateMs: Math.round(lateMs), startLagMs: Math.round(elStartLag * 1000) });
+      tapSteps.push('landed ' + Math.round(errMs) + ' off');
+      if (Math.abs(errMs) > EL_JUMP_MS) elJump(target());
+      return true;
+    }
+
     // Start a song at pos (what should be heard at page time atMs). It plays
     // silently first. FPP's first readings of a song are only guesses, so it's
     // checked against the first real one (they come at about half a second)
@@ -7960,6 +8021,8 @@
       (async () => {
         const until = atMs + START_GUESS_WAIT_MS;
         if (await elStartOnTime(buffer, target, gen)) return;
+        if (gen !== elGen) return;
+        if (quickStartOn && await elStartSoon(buffer, target, gen)) return;
         if (gen !== elGen) return;
         for (let round = 1; ; round++) {
           const p = await elLineUp(buffer, target, true);
@@ -8541,7 +8604,7 @@
         // cause syncOnce() to flip the gate latch and immediately hide
         // the panel we just opened. The applyShowNotPlaying transition
         // back to false will call startup() when the show resumes.
-        if (!audioCtx && !_showNotPlaying) { tapAt = performance.now(); tapToSoundMs = null; startup(); }
+        if (!audioCtx && !_showNotPlaying) { tapAt = performance.now(); tapToSoundMs = null; tapSteps = []; startup(); }
       } else if (mode === 'minimized') {
         panel.style.transform = 'translateY(100%)';
         setTimeout(() => { panel.style.display = 'none'; }, 250);
@@ -8715,6 +8778,7 @@
         // drift apart from each other. Burst sync up front prevents that.
         guessedDelaySec = null;
         const known = aheadNow();
+        step(known ? 'known' : 'asking');
         const coldClockSync = known ? Promise.resolve() : syncClockBurst(3);
         if (known) {
           startedAhead = true; quickStartOn = true; smallAudioOn = known.smallAudio === true;
@@ -8793,6 +8857,7 @@
               // gradually ignore the message's travel time (steady lag).
               // Only syncClockBurst() sets clockOffset.
               recordFppSample(msg);
+              if (boot.audioQuickStart === true) lookAhead(msg.filename);
 
               // Always update fppStatus regardless of pause state —
               // needed for syncPoint seek calculation even before play()
@@ -9691,6 +9756,7 @@
           }
         }
 
+        step('ready');
         const outputLatencySec = getOutputLatencySec();
         const serverNow = spNow() + clockOffset;
 
@@ -10310,7 +10376,7 @@
             `drift:       ${driftMs >= 0 ? '+' : ''}${driftMs}ms`,
             `engine:      ${elActive() ? 'audio element' : htmlAudio._isWebAudio ? 'WebAudio' : 'HTML5'}`,
             `song file:   ${songFileText()}`,
-            `tap to sound: ${tapToSoundMs === null ? 'n/a' : (tapToSoundMs / 1000).toFixed(2) + 's'}`,
+            `tap to sound: ${tapToSoundMs === null ? 'n/a' : (tapToSoundMs / 1000).toFixed(2) + 's'}${tapSteps.length ? '\n  ' + tapSteps.join(', ') : ''}`,
             `small songs: ${smallAudioOn ? opusSaid : 'off'}`,
             `fppPos:      ${fppPositionNow.toFixed(3)}s`,
             `audioPos:    ${htmlAudio.currentTime.toFixed(3)}s`,

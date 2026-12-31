@@ -763,9 +763,8 @@ async function serveViewerPage(req, res) {
     }
 
     if (cfg.viewer_source_obfuscate === 1 && !req.query.preview) {
-      const encoded = Buffer.from(finalHtml, 'utf8').toString('base64');
       const seo = require('./lib/seo');
-      res.send(buildObfuscationStub(encoded, seo.stubHead(finalHtml), seo.stubAbout(finalHtml, cfg)));
+      res.send(buildObfuscationStub(finalHtml, seo.stubHead(finalHtml), seo.stubAbout(finalHtml, cfg)));
     } else {
       res.send(finalHtml);
     }
@@ -820,13 +819,16 @@ app.get('/admin-preview', (req, res) => {
   return serveViewerPage(req, res);
 });
 
-// Stub HTML used when viewer_source_obfuscate is enabled. The encoded
-// argument is the Base64-encoded rendered HTML; runtime JS decodes and
-// replaces the document. headTags and about come from lib/seo.js: the real
+// Stub HTML used when viewer_source_obfuscate is enabled. html is the
+// rendered page, sent scrambled (lib/page-stub.js); runtime JS decodes it and
+// replaces the document. The loading screen only shows when that takes over
+// a second. headTags and about come from lib/seo.js: the real
 // page's title, search and link-preview tags, and its title + description
 // for the loading screen. Sites that build link previews (Facebook…) and
 // many crawlers don't run JavaScript, so this stub is all they ever see.
-function buildObfuscationStub(encoded, headTags, about) {
+function buildObfuscationStub(html, headTags, about) {
+  const stub = require('./lib/page-stub'), scrambled = stub.scramble(html);
+  const encoded = scrambled ? '' : Buffer.from(html, 'utf8').toString('base64');
   const esc = require('./lib/seo').escAttr;
   const head = headTags || '<title>Light Show</title>';
   const aboutHtml = about
@@ -860,9 +862,11 @@ function buildObfuscationStub(encoded, headTags, about) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 ${head}
+${stub.hints(html)}
 <style>
   html,body{margin:0;padding:0;background:#0a0e27;color:#fff;font-family:system-ui,sans-serif;}
-  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;padding:1.5rem;box-sizing:border-box;text-align:center;}
+  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;padding:1.5rem;box-sizing:border-box;text-align:center;opacity:0;animation:ofStubShow 0.3s 1s forwards;}
+  @keyframes ofStubShow{to{opacity:1;}}
   .of-stub-title{margin:0;font-size:1.4rem;font-weight:600;}
   .of-stub-desc{margin:0;max-width:32rem;font-size:0.9rem;opacity:0.7;line-height:1.4;}
   .of-stub-loading .pulse{width:48px;height:48px;border-radius:50%;background:#dc2626;animation:ofStubPulse 1.2s ease-in-out infinite;}
@@ -873,13 +877,17 @@ ${head}
 <div class="of-stub-loading">${aboutHtml}<div class="pulse"></div><div>Loading show…</div></div>
 <script>
 (function(){
-  var p='${encoded}';
+  var p='${scrambled ? scrambled.text : encoded}', spKey='${scrambled ? scrambled.key : ''}';
   function swapDocument() {
     try {
-      var bin = atob(p);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      var html = new TextDecoder('utf-8').decode(bytes);
+      var html;
+      if (spKey) html = (${stub.DECODE})(p, spKey);
+      else {
+        var bin = atob(p);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        html = new TextDecoder('utf-8').decode(bytes);
+      }
 
       // Parse the decoded HTML into a fresh document tree, then swap our live
       // <html> element with the parsed one. After this, the visible document
@@ -896,7 +904,7 @@ ${head}
       // freshly-created equivalent. Cloned scripts execute on insertion,
       // which gives us the same behavior as if the server had sent the page
       // directly. Inline scripts run synchronously in DOM order; external
-      // scripts (with src) load and run async per the browser's normal rules.
+      // scripts (with src) after them, in order.
       var scriptList = [];
       var scripts = document.getElementsByTagName('script');
       for (var i = 0; i < scripts.length; i++) scriptList.push(scripts[i]);
@@ -908,6 +916,10 @@ ${head}
           newScript.setAttribute(attr.name, attr.value);
         }
         if (oldScript.textContent) newScript.textContent = oldScript.textContent;
+        // Files run in the page's order, like on a normal page. Otherwise the
+        // one that's in first runs first, and the player could miss the live
+        // connection's script, for as long as the page is open.
+        if (newScript.src && !oldScript.hasAttribute('async')) newScript.async = false;
         oldScript.parentNode.replaceChild(newScript, oldScript);
       }
 
@@ -943,6 +955,7 @@ ${head}
 // file, so phones and a CDN such as Cloudflare can keep them (v0.33.291-beta.4)
 // instead of fetching about 600 KB from the show's own internet connection for
 // every new visitor.
+app.get('/rf-compat.js', require('./lib/min-script').middleware);
 app.use('/', express.static(path.join(__dirname, 'public'), {
   setHeaders(res, file) {
     if (/^(rf-compat|viewer|sp-mic)\.js$/.test(path.basename(file)) && path.dirname(file) === path.join(__dirname, 'public') && res.req.query.v) {
@@ -955,6 +968,7 @@ app.use('/', express.static(path.join(__dirname, 'public'), {
 // Serve cached cover art images.
 // We use cache-busting via mtime in the URL (?v=<mtime>) — see lib/cover-art.js
 // `bustCoverUrl()`. Long maxAge is fine because the URL changes with the file.
+app.use('/covers', require('./lib/cover-small').middleware);   // ?w=240, for the song list
 app.use('/covers', express.static(path.join(__dirname, 'data', 'covers'), {
   maxAge: '7d',
   etag: true,
@@ -1067,6 +1081,7 @@ setInterval(() => {
 // Boot
 // ============================================================
 
+require('./lib/cover-small').warm();
 server.listen(config.port, config.host, () => {
   console.log(`ShowPilot listening on http://${config.host}:${config.port}`);
   console.log(`Plugin endpoint: http://${config.host}:${config.port}/api/plugin`);

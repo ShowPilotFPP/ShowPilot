@@ -433,6 +433,28 @@ const STEPS = [
   { doc: '"A" has a cover',
     re: new RegExp(`^${q} has a cover$`, 'i'),
     fn: async (ctx, name) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { image_url: '/favicons/favicon-monogram.svg#' + encodeURIComponent(name) }); } },
+  { doc: '"A" has a real 600 pixel cover   (a photo-like JPEG, made with ffmpeg)',
+    re: new RegExp(`^${q} has a real 600 pixel cover$`, 'i'),
+    fn: async (ctx, name) => {
+      const id = seqId(ctx, name), dir = require('path').join(ctx.sp.dir, 'app', 'data', 'covers'); require('fs').mkdirSync(dir, { recursive: true });
+      require('child_process').execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=600x600,noise=alls=12', '-frames:v', '1', '-q:v', '2', require('path').join(dir, id + '.jpg')]);
+      await adminOk(ctx, 'PATCH', '/sequences/' + id, { image_url: '/covers/' + id + '.jpg' });
+    } },
+  { doc: 'phone 1 has a cover N pixels wide for "A" in the list   (0 = none; the one the browser really got)',
+    re: new RegExp(`^phone (\\w+) has a cover (\\d+) pixels wide for ${q} in the list$`, 'i'), browser: true,
+    fn: async (ctx, phone, width, name) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      await eventually(async () => { const w = await p.evaluate((n) => { const i = [...document.querySelectorAll('img.sequence-image')].find((x) => x.dataset.seqName === n && x.offsetParent); if (i) i.scrollIntoView(); return i && i.complete ? i.naturalWidth : 0; }, name); assert(w === Number(width), 'it got ' + w); }, { timeout: 8000 });
+    } },
+  { doc: 'the list on phone 1 shows its covers N pixels wide   (like a template with big cards)', re: /^the list on phone (\w+) shows its covers (\d+) pixels wide$/i, browser: true,
+    fn: async (ctx, phone, px) => { const p = pageOf(ctx, 'phone ' + phone); await p.addStyleTag({ content: 'img.sequence-image{width:' + px + 'px!important;height:' + px + 'px!important;max-width:none!important}' }); await p.evaluate(() => window.dispatchEvent(new Event('resize'))); } },
+  { doc: 'phone 1 never saw the loading dot, and the page source hides the songs', re: /^phone (\w+) never saw the loading dot, and the page source hides the songs$/i, browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone), r = await p.request.get(ctx.sp.base + '/'), t = await r.text();
+      assert(/of-stub-loading/.test(t), 'not the protected page'); assert(!/sequence-image|rf-compat|data-seq-name/.test(t.replace(/<link rel="preload"[^>]*>/g, '')), 'the source is readable');
+      assert(/<link rel="preload" as="script" href="\/rf-compat\.js/.test(t), 'no hint for the player script');
+      assert(!(await p.$('.of-stub-loading')), 'still on the loading screen');
+    } },
   { doc: '"A" has a cooldown of N minutes',
     re: new RegExp(`^${q} has a cooldown of (\\d+) minutes?$`, 'i'),
     fn: async (ctx, name, n) => { await adminOk(ctx, 'PATCH', '/sequences/' + seqId(ctx, name), { cooldown_minutes: Number(n) }); } },
@@ -715,6 +737,15 @@ const STEPS = [
       assert(starts === 1, 'it was started ' + starts + ' times'); assert(await shows('pause'), 'no pause icon');
       await b.click(); assert(/Paused/.test(await p.innerText('#of-listen-status')), 'not paused'); assert(await shows('play'), 'no play icon');
       await b.click(); await eventually(async () => assert(await shows('pause'), 'Play did not work'), { timeout: 15000 });
+    } },
+  { doc: 'the live connection\'s script reaches phone 1 late, and the page still connects   (reloads the page)', re: /^the live connection's script reaches phone (\w+) late, and the page still connects$/i, browser: true,
+    fn: async (ctx, phone) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      // Which scripts open a connection: the player's own is the one that counts.
+      await p.addInitScript(() => { let io; window.__ioBy = []; Object.defineProperty(window, 'io', { configurable: true, get: () => io, set: (v) => { io = Object.assign(function (...a) { window.__ioBy.push(new Error().stack); return v.apply(this, a); }, v); } }); });
+      await p.route('**/socket.io/socket.io.js', async (r) => { await new Promise((ok) => setTimeout(ok, 800)); r.continue(); });
+      await p.reload(); await p.waitForTimeout(2500);
+      assert(await p.evaluate(() => window.__ioBy.some((x) => x.includes('/rf-compat.js'))), 'the player has no live connection');
     } },
   { doc: 'phones play through an audio element, like Firefox on Android   (?ffout=1; before the page is opened)', re: /^phones play through an audio element, like Firefox on Android$/i,
     fn: async (ctx) => { ctx.audioElement = true; } },

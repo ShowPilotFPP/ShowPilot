@@ -106,6 +106,22 @@
   let viewerClockOffsetMs = 0;
   let clockSamples = [];           // [{ rtt, offset }]
   let pageSock = null;             // the page's live connection (see warmTiming in the player)
+
+  // ---- Small covers (lib/cover-small.js) ----
+  // The song list asks for covers 240 pixels wide. A template that shows them
+  // bigger than that looks sharp on gets the full ones: before they load
+  // where that's known already, or else as soon as a small one is in.
+  function smallCover(url) { return /^\/covers\/[\w-]+\.jpe?g\?v=\d+$/i.test(url || '') ? url + '&w=240' : url; }
+  function sharpCover(img) {
+    const src = img.getAttribute && img.getAttribute('src');
+    if (!src || !/^\/covers\/.*&w=240$/.test(src)) return;
+    const fit = Math.max(img.clientWidth, img.clientHeight) * Math.min(3, window.devicePixelRatio || 1);
+    if (fit > 280) img.setAttribute('src', src.slice(0, -6));
+  }
+  const sharpCovers = () => document.querySelectorAll('img[src$="&w=240"]').forEach(sharpCover);
+  document.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG') sharpCover(e.target); }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sharpCovers); else sharpCovers();
+  { let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(sharpCovers, 300); }); }
   function serverNowMs() { return Date.now() + viewerClockOffsetMs; }
   // Rough seed from the page's bootstrap (off by however long the page took
   // to arrive); the first /api/state poll replaces it with a timed sample.
@@ -2106,8 +2122,9 @@
       if (!seq.image_url) return;
       const imgs = document.querySelectorAll(`img[data-seq-name="${CSS.escape(seq.name)}"]`);
       imgs.forEach(img => {
-        if (img.getAttribute('src') !== seq.image_url) {
-          img.setAttribute('src', seq.image_url);
+        // (the small one and the full one are the same picture)
+        if ((img.getAttribute('src') || '').replace(/&w=240$/, '') !== seq.image_url) {
+          img.setAttribute('src', smallCover(seq.image_url));
         }
       });
     });
@@ -2779,7 +2796,7 @@
       // Mirror the server-side defaults here so live rebuilds (mode flip,
       // sequence list change) don't reintroduce native-resolution images.
       const artImg = seq.image_url
-        ? `<img class="sequence-image" data-seq-name="${safeNameAttr}" src="${escapeHtml(seq.image_url)}" alt="" width="40" loading="lazy" />`
+        ? `<img class="sequence-image" data-seq-name="${safeNameAttr}" src="${escapeHtml(smallCover(seq.image_url))}" alt="" width="40" loading="lazy" />`
         : '';
       // Badge: same markup as the server (queued state is applied after by markQueued).
       const badges = badgeList(seq);

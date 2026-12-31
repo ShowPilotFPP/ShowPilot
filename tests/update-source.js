@@ -45,6 +45,7 @@ const hub = http.createServer((req, res) => {
     if (rest === '') return json(200, { default_branch: 'main', private: true });
     if (auth !== 'Bearer ' + TOKEN) return json(403, { message: 'Resource not accessible by personal access token' });
     const sha = (r) => { try { return git(HUB, 'rev-parse', '--verify', '-q', r + '^{commit}'); } catch (_) { return null; } };
+    if (rest === '/branches') return json(200, u.searchParams.get('page') === '1' ? git(HUB, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n').map((name) => ({ name })) : []);
     if (rest.startsWith('/branches/')) { const s = sha('refs/heads/' + rest.slice(10)); return s ? json(200, { commit: { sha: s } }) : json(404, {}); }
     if (rest === '/contents/package.json') return res.end(git(HUB, 'show', u.searchParams.get('ref') + ':package.json'));
     if (rest.startsWith('/compare/')) {
@@ -107,7 +108,12 @@ const TOKEN_FILE = path.join(APP, 'data', 'update-token.json');
   await bad({ repo: SLUG, token: TOKEN, branch: '--upload-pack=x' }, /valid branch/);
   ok('wrong addresses, tokens and branches are explained, and nothing is saved');
 
-  let r = await api('POST', 'repo', { repo: SLUG, token: TOKEN, branch: 'work/next' });
+  let r = await api('POST', 'repo/branches', { repo: SLUG }); assert.match(r.body.error, /private, add a GitHub token/);
+  r = await api('POST', 'repo/branches', { repo: SLUG, token: NO_CODE }); assert.match(r.body.error, /Contents permission/);
+  r = await api('POST', 'repo/branches', { repo: 'https://github.com/' + SLUG, token: TOKEN }); assert.deepEqual(r.body.branches, ['main', 'beta', 'work/next']); assert(!fs.existsSync(TOKEN_FILE));
+  ok('the branches are listed for the dropdown, with a token that was only typed');
+
+  r = await api('POST', 'repo', { repo: SLUG, token: TOKEN, branch: 'work/next' });
   assert.equal(r.status, 200, JSON.stringify(r)); const s = r.body;
   assert.equal(s.updateBranch, 'work/next'); assert.equal(s.updateRepoHasToken, true);
   assert.equal(s.masterCheckError, null); assert.equal(s.master.sha, NEW); assert.equal(s.master.version, '0.90.0-beta.2'); assert.equal(s.master.behindBy, 1); assert(s.masterAvailable);
@@ -141,9 +147,15 @@ const TOKEN_FILE = path.join(APP, 'data', 'update-token.json');
   await api('POST', 'repo', { repo: SLUG, token: TOKEN });
   seen.length = 0;
   r = await api('POST', 'repo', { repo: '' });
-  assert(r.body.updateRepoIsDefault && !r.body.updateBranch && r.body.onBeta); assert(!fs.existsSync(TOKEN_FILE));
+  assert(r.body.updateRepoIsDefault && !r.body.updateBranch && !r.body.updateRepoHasToken && r.body.onBeta);
+  assert.deepEqual(r.body.updateReposSaved, [{ repo: SLUG, branch: 'main' }]); assert(!JSON.stringify(r.body).includes(TOKEN));
   assert(seen.length && seen.every((x) => x.endsWith(' none')), seen.join('\n'));
-  ok("back to ShowPilot: branch and token gone, and no token sent to ShowPilot's repo");
+  ok("back to ShowPilot: no token sent to ShowPilot's repo, and it stays saved for the private one");
+  r = await api('POST', 'repo/branches', { repo: SLUG }); assert.equal(r.body.branches.length, 3);
+  r = await api('POST', 'repo', { repo: SLUG, branch: 'work/next' }); assert.equal(r.status, 200, JSON.stringify(r)); assert(r.body.updateRepoHasToken); assert.equal(r.body.updateReposSaved[0].branch, 'work/next');
+  r = await api('POST', 'repo', { repo: '' });
+  r = await api('DELETE', 'repo/token', { repo: SLUG }); assert.equal(r.status, 200); assert.deepEqual(r.body.updateReposSaved, []); assert(!fs.existsSync(TOKEN_FILE));
+  ok('switching over again needs no token, and it can be removed from either side');
   assert(!fs.readFileSync(LOG, 'utf8').includes(TOKEN));
 })().then(() => { console.log('all good'); done(0); }, (e) => { console.error(e); try { console.error(fs.readFileSync(LOG, 'utf8').slice(-2500)); } catch (_) { /* never started */ } done(1); });
 function done(c) { try { proc.kill(); } catch (_) {} hub.close(); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(c); }

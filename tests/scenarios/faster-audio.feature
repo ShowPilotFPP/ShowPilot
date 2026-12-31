@@ -154,3 +154,31 @@ Scenario: A request that gets stuck is asked again
   And 3 seconds pass
   And phone 1 opens Listen on Phone
   Then phone 1 made its first sound within 3600 ms of the tap, and is in time with the show 4 s later
+
+Scenario: With a limit on phones the song is asked for after the tap, but nothing else is waited for
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the setting "max_listeners" is "50"
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And phones are on a cell connection: 150 ms away, 5 megabits
+  And the live connection of phones takes 2000 ms to come up
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 5 s later
+
+Scenario: With the distance limit on, a phone at the show starts quickly too
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is on
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And phones are on a cell connection: 150 ms away, 5 megabits
+  And the live connection of phones takes 2000 ms to come up
+  And phone 1 is at the show
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 5 s later

@@ -123,6 +123,7 @@ async function buildStatusResponse({ force }) {
     updateRepoIsDefault: updater.repoSlug() === updater.DEFAULT_REPO,
     updateBranch: updater.pickedBranch(),        // '' = main
     updateRepoHasToken: updater.hasToken(),      // the token itself is never sent
+    updateReposSaved: updateToken.saved(),       // [{ repo, branch }] with a saved token, latest first
     master: masterCheck.master,
     masterAvailable,
     masterCheckError: masterCheck.error || null,
@@ -284,8 +285,8 @@ router.post('/apply', async (req, res) => {
 // ------------------------------------------------------------
 // Update source (v0.33.277): { repo: 'owner/repo' | GitHub URL | '', branch?, token? }
 // ------------------------------------------------------------
-// '' (or ShowPilot's own) goes back to ShowPilot and forgets the branch and
-// token. Otherwise it must be a copy of ShowPilot, checked here before
+// '' (or ShowPilot's own) goes back to ShowPilot; the token and branch stay
+// saved for next time (lib/update-token.js). Otherwise it must be a copy of ShowPilot, checked here before
 // saving. branch: blank = main. token: a GitHub token that can read the repo,
 // for a private one; blank keeps the one already saved for this repo.
 router.post('/repo', async (req, res) => {
@@ -327,7 +328,7 @@ router.post('/repo', async (req, res) => {
       return res.status(400).json({ error: slug + " doesn't look like a copy of ShowPilot (its package.json isn't ShowPilot's)." });
     }
   }
-  try { if (token) updateToken.save(slug, token); else updateToken.remove(); } catch (e) {
+  try { if (token) updateToken.save(slug, token, branch || 'main'); } catch (e) {
     return res.status(500).json({ error: 'Could not save the token: ' + e.message });
   }
   // Always a named branch, so an install on a beta build follows it too.
@@ -336,9 +337,35 @@ router.post('/repo', async (req, res) => {
   res.json(await buildStatusResponse({ force: true }));
 });
 
-// Forget the saved GitHub token. A private update source can't be read after this.
+// A repo's branches, for the dropdown: { repo, token? }. token: one that was
+// just typed; otherwise the saved one, if there is one. Nothing is saved.
+router.post('/repo/branches', async (req, res) => {
+  const body = req.body || {}, slug = updater.normalizeRepo(String(body.repo || '').trim());
+  if (!slug || slug.toLowerCase() === updater.DEFAULT_REPO.toLowerCase()) return res.json({ branches: [] });
+  const token = updateToken.clean(body.token) || updateToken.get(slug);
+  const names = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await updater.ghGetJson('https://api.github.com/repos/' + slug + '/branches?per_page=100&page=' + page, { auth: token }).catch(() => ({ status: 0, body: null }));
+    if (r.status !== 200 || !Array.isArray(r.body)) {
+      if (names.length) break;
+      return res.json({ branches: [], error: r.rateLimited ? "GitHub's hourly limit for this network is used up, so type the branch."
+        : r.status === 401 ? "GitHub didn't accept that token."
+        : r.status === 404 ? (token ? "That token can't see " + slug + '.' : 'No public repo called ' + slug + ". If it's private, add a GitHub token below.")
+        : r.status === 403 ? "That token can't read the code in " + slug + '. Give it the Contents permission (read-only).'
+        : "Couldn't get the branches from GitHub, so type the branch." });
+    }
+    names.push(...r.body.map((b) => String(b && b.name)).filter((n) => updater.BRANCH_RE.test(n)));
+    if (r.body.length < 100) break;
+  }
+  const first = (n) => (n === 'main' ? 0 : n === 'beta' ? 1 : 2);
+  res.json({ repo: slug, branches: names.sort((a, b) => first(a) - first(b) || a.localeCompare(b)) });
+});
+
+// Forget a repo's saved GitHub token: { repo } (without it, the update
+// source's). A private update source can't be read after this.
 router.delete('/repo/token', async (req, res) => {
-  try { updateToken.remove(); } catch (e) { return res.status(500).json({ error: 'Could not remove the token: ' + e.message }); }
+  const slug = updater.normalizeRepo(String((req.body && req.body.repo) || '').trim()) || updater.repoSlug();
+  try { updateToken.remove(slug); } catch (e) { return res.status(500).json({ error: 'Could not remove the token: ' + e.message }); }
   updater.resetChecks();
   res.json(await buildStatusResponse({ force: true }));
 });

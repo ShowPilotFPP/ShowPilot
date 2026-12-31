@@ -2242,7 +2242,7 @@
           <rect class="lp" x="8"   y="-3"  width="5" height="5" rx="1"/>
         </svg></a>
         <span class="app-brand-text">ShowPilot</span>
-        <span class="app-version">v0.33.291-beta.34</span>
+        <span class="app-version">v0.33.291-beta.35</span>
       </span>
       <span id="modePill" class="mode-pill off">OFF</span>
       <span class="header-spacer"></span>
@@ -4961,22 +4961,23 @@
                   this server then follows one branch of that repo (no Stable/Master choice). Only use a repo you trust: an update runs its code on this server.
                 </p>
                 <div class="row" style="gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                  <input type="text" id="updateRepoInput" aria-label="GitHub repo" placeholder="ShowPilotFPP/ShowPilot" autocomplete="off" style="max-width: 320px;" />
+                  <input type="text" id="updateRepoInput" aria-label="GitHub repo" placeholder="ShowPilotFPP/ShowPilot" autocomplete="off" autocapitalize="none" spellcheck="false" style="max-width: 320px;" oninput="updateRepoTyped()" />
                   <input type="text" id="updateBranchInput" aria-label="Branch" placeholder="Branch (main)" autocomplete="off" autocapitalize="none" spellcheck="false" style="max-width: 200px;" />
+                  <select id="updateBranchSelect" aria-label="Branch" style="display: none; width: auto; max-width: 100%;"></select>
                   <button type="button" class="secondary" onclick="saveUpdateRepo()">Use this repo</button>
                   <button type="button" class="secondary" id="updateRepoResetBtn" onclick="saveUpdateRepo('')">Back to ShowPilot</button>
                 </div>
-                <div class="muted" style="font-size: 0.8rem; margin-top: 0.3rem;">Type it as <code>account/repo</code> or paste its github.com address. Leave the branch blank to use <code>main</code>.</div>
+                <div class="muted" style="font-size: 0.8rem; margin-top: 0.3rem;">Type it as <code>account/repo</code> or paste its github.com address, then pick the branch. <span id="updateBranchNote" role="status"></span></div>
                 <div style="margin-top: 0.75rem;">
                   <label for="updateTokenInput" style="display: block; font-size: 0.85rem; font-weight: 600;">GitHub token <span class="muted" style="font-weight: normal;">(only for a private repo)</span></label>
                   <div class="row" style="gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.3rem;">
-                    <input type="password" id="updateTokenInput" placeholder="github_pat_…" autocomplete="new-password" style="max-width: 320px;" />
+                    <input type="password" id="updateTokenInput" placeholder="github_pat_…" autocomplete="new-password" style="max-width: 320px;" oninput="updateRepoTyped()" />
                     <button type="button" class="secondary" id="updateTokenRemoveBtn" style="display: none;" onclick="removeUpdateToken()">Remove token</button>
                   </div>
                   <div class="muted" style="font-size: 0.8rem; margin-top: 0.3rem;">
                     <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color: var(--accent);">Make one on GitHub</a>:
                     pick <strong>Only select repositories</strong> and that repo, then give it the <strong>Contents</strong> permission, read-only. Paste it here and press <strong>Use this repo</strong>.
-                    It stays on this server and isn't in ShowPilot backups.
+                    It stays on this server, also when you go back to ShowPilot, and isn't in ShowPilot backups.
                   </div>
                 </div>
                 <div id="updateRepoStatus" class="muted" style="font-size: 0.85rem; margin-top: 0.4rem;"></div>
@@ -6616,22 +6617,74 @@
       const now = document.getElementById('updateSourceNow');
       if (now) now.textContent = data.updateRepoIsDefault ? '— ShowPilot (default)' : '— ' + data.updateRepo + (data.updateBranch ? ' (' + data.updateBranch + ')' : '');
       const inp = document.getElementById('updateRepoInput');
-      if (inp && document.activeElement !== inp) inp.value = data.updateRepoIsDefault ? '' : data.updateRepo;
-      const br = document.getElementById('updateBranchInput');
-      if (br && document.activeElement !== br) br.value = data.updateBranch || '';
-      const tok = document.getElementById('updateTokenInput');
-      if (tok) tok.placeholder = data.updateRepoHasToken ? 'Saved. Paste a new one to replace it' : 'github_pat_…';
-      const rm = document.getElementById('updateTokenRemoveBtn');
-      if (rm) rm.style.display = data.updateRepoHasToken ? '' : 'none';
+      _spUpdSaved = data.updateReposSaved || [];
+      // What's in use, or on ShowPilot's own updates the repo used last, ready
+      // to go back to. Not over something being typed or picked.
+      const src = data.updateRepoIsDefault ? (_spUpdSaved[0] || { repo: '', branch: '' }) : { repo: data.updateRepo, branch: data.updateBranch };
+      const key = src.repo + '#' + src.branch;
+      if (inp && key !== _spUpdShown && !box.contains(document.activeElement)) {
+        _spUpdShown = key;
+        inp.value = src.repo;
+        const br = document.getElementById('updateBranchInput');
+        br.value = src.branch || ''; br.dataset.repo = src.repo;
+      }
+      updateTokenNote();
+      if (box.open || !data.updateRepoIsDefault) loadUpdateBranches();
+      if (!box.dataset.wired) { box.dataset.wired = '1'; box.addEventListener('toggle', () => { if (box.open) loadUpdateBranches(); }); }
       const reset = document.getElementById('updateRepoResetBtn');
       if (reset) reset.style.display = data.updateRepoIsDefault ? 'none' : '';
       if (!data.updateRepoIsDefault) box.open = true;
+    }
+    let _spUpdSaved = [], _spUpdShown = null, _spUpdAsked = '', _spUpdTimer = null;
+    const updateRepoName = () => document.getElementById('updateRepoInput').value.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/(\.git)?\/*$/i, '');
+    const updateRepoSaved = () => _spUpdSaved.find((s) => s.repo.toLowerCase() === updateRepoName().toLowerCase());
+    function updateTokenNote() {
+      const has = !!updateRepoSaved();
+      document.getElementById('updateTokenInput').placeholder = has ? 'Saved. Paste a new one to replace it' : 'github_pat_…';
+      document.getElementById('updateTokenRemoveBtn').style.display = has ? '' : 'none';
+    }
+    function updateRepoTyped() {
+      updateTokenNote();
+      clearTimeout(_spUpdTimer);
+      _spUpdTimer = setTimeout(loadUpdateBranches, 600);
+    }
+    // The repo's branches as a dropdown. While they can't be had (no token yet,
+    // no connection), the branch is typed as before.
+    async function loadUpdateBranches() {
+      const typed = document.getElementById('updateBranchInput'), pick = document.getElementById('updateBranchSelect'), note = document.getElementById('updateBranchNote');
+      const repo = updateRepoName(), token = document.getElementById('updateTokenInput').value.trim();
+      const ask = repo + '\n' + token + '\n' + !!updateRepoSaved();
+      if (ask === _spUpdAsked) return;
+      _spUpdAsked = ask;
+      // Another repo: the branch picked for the last one doesn't belong to it.
+      if (typed.dataset.repo !== repo) { if (typed.dataset.repo) typed.value = ''; typed.dataset.repo = repo; }
+      const byHand = (why) => {
+        if (pick.style.display !== 'none' && pick.dataset.repo === repo) typed.value = pick.value;
+        pick.style.display = 'none'; typed.style.display = ''; note.textContent = why || '';
+      };
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return byHand();
+      note.textContent = 'Looking up the branches…';
+      let d = {};
+      try {
+        const r = await fetch('/api/admin/updates/repo/branches', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, token }) });
+        d = await r.json();
+      } catch (_) { d = { error: "Couldn't get the branches, so type the branch." }; }
+      if (ask !== _spUpdAsked) return;   // something else was typed meanwhile
+      const list = d.branches || [];
+      if (!list.length) return byHand(d.error);
+      const known = updateRepoSaved();
+      const want = [pick.dataset.repo === repo && pick.style.display !== 'none' ? pick.value : typed.value.trim(), known && known.branch, 'main'].find((b) => b && list.includes(b)) || list[0];
+      pick.replaceChildren(...list.map((b) => new Option(b, b, false, b === want)));
+      pick.dataset.repo = repo;
+      typed.style.display = 'none'; pick.style.display = '';
+      note.textContent = list.length + (list.length === 1 ? ' branch.' : ' branches.');
     }
     async function saveUpdateRepo(value) {
       const inp = document.getElementById('updateRepoInput');
       const st = document.getElementById('updateRepoStatus');
       const repo = value === '' ? '' : (inp ? inp.value.trim() : '');
-      const branch = repo ? document.getElementById('updateBranchInput').value.trim() : '';
+      const pick = document.getElementById('updateBranchSelect');
+      const branch = repo ? (pick.style.display !== 'none' ? pick.value : document.getElementById('updateBranchInput').value.trim()) : '';
       const tok = document.getElementById('updateTokenInput');
       const token = repo ? tok.value.trim() : '';
       if (repo && !(await showConfirm('Update from ' + repo + '?\n\nThis server will follow the ' + (branch || 'main') + ' branch of that repo instead of ShowPilot (Stable and Master come back if you switch back). Only use a repo you trust: an update runs its code on this server.'))) return;
@@ -6641,13 +6694,15 @@
       if (!r.ok) { if (st) st.textContent = d.error || ('Could not save (HTTP ' + r.status + ').'); return; }
       if (st) st.textContent = repo ? 'Updates now come from ' + d.updateRepo + ' (' + (d.updateBranch || 'main') + ').' : 'Updates come from ShowPilot again.';
       tok.value = '';
+      _spUpdShown = null;
+      if (document.activeElement) document.activeElement.blur();
       _spUpdAskedAt = 0;
       await refreshUpdateStatus();
     }
     async function removeUpdateToken() {
       const st = document.getElementById('updateRepoStatus');
-      if (!(await showConfirm('Remove the saved GitHub token?\n\nIf the update source is private, this server can\'t get updates from it until you add a token again.'))) return;
-      const r = await fetch('/api/admin/updates/repo/token', { method: 'DELETE', credentials: 'include' });
+      if (!(await showConfirm('Remove the saved GitHub token?\n\nIf ' + updateRepoName() + ' is private, this server can\'t get updates from it until you add a token again.'))) return;
+      const r = await fetch('/api/admin/updates/repo/token', { method: 'DELETE', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: updateRepoName() }) });
       const d = await r.json().catch(() => ({}));
       if (st) st.textContent = r.ok ? 'Token removed.' : (d.error || ('Could not remove it (HTTP ' + r.status + ').'));
       _spUpdAskedAt = 0;

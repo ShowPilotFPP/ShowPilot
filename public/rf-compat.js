@@ -8654,25 +8654,26 @@
 
     // Quick start: what's playing, asked before the tap (once a song, and it
     // doesn't count as listening), so the tap needs only the music itself.
-    // The server doesn't answer this while it has to decide who may listen
-    // (distance limit, most phones at once).
+    // While the server has to decide who may listen (distance limit, most
+    // phones at once), it says only the time and the position (`ask`), and the
+    // song is asked for after the tap.
     let ahead = null, aheadFile = null, aheadAt = -1e9, startedAhead = false, aheadComing = null;
     // sentAt, gotAt: performance.now()
     function takeAhead(d, sentAt, gotAt) {
       const toSp = spNow() - performance.now();
       ahead = d && d.quickStart && d.playing && d.hasAudio && d.streamUrl && !d.audioGateBlocked ? d : null;
-      if (!d || d.ask) return;
+      if (!d) return;
       if (d.serverNowMs) clockAddSample(gotAt - sentAt, d.serverNowMs + (gotAt - sentAt) / 2 - (gotAt + toSp));
       // Where the show was just then: a first reading, before the live
       // connection is up. A song's first moments are only guesses, so not those.
       if (d.live && d.live.positionSec > 0.5 && !(audioSock && audioSock.connected) && !fppSamples.length) recordFppSample(d.live);
-      if (ahead && !pollTimer && (smallAudioOn = ahead.smallAudio === true)) opusFormat().catch(() => { opusWay = null; });
+      if ((ahead || d.ask) && !pollTimer && (smallAudioOn = d.smallAudio === true)) opusFormat().catch(() => { opusWay = null; });
     }
     // Asked by the page itself while it was still loading (lib/viewer-renderer.js).
     if (window.__SP_PEEK && boot.audioQuickStart === true && !isAppMode()) {
       playsWhatIsAdded();
       aheadAt = window.__SP_PEEK.at;
-      aheadComing = window.__SP_PEEK.p.then((x) => { if (x) { takeAhead(x.d, window.__SP_PEEK.at, x.t); aheadFile = ahead && ahead.mediaName; } }).catch(() => {}).then(() => { aheadComing = null; });
+      aheadComing = window.__SP_PEEK.p.then((x) => { if (x) { takeAhead(x.d, window.__SP_PEEK.at, x.t); aheadFile = ahead ? ahead.mediaName : x.d && x.d.ask && x.d.live ? x.d.live.filename : null; } }).catch(() => {}).then(() => { aheadComing = null; });
     }
     function lookAhead(file) {
       if (aheadFile === file || aheadComing || document.hidden || performance.now() - aheadAt < 3000) return;
@@ -9713,6 +9714,7 @@
         // v0.33.203: the device may have paused the AudioContext between
         // songs (seen on Android with Bluetooth/Android Auto). Sources
         // scheduled on a paused context never make a sound.
+        step('decoded');
         if (audioCtx && audioCtx.state !== 'running') {
           console.warn('[ShowPilot] audio context is ' + audioCtx.state + ' at track start — resuming');
           try { await Promise.race([audioCtx.resume(), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
@@ -9724,6 +9726,7 @@
             throw e;
           }
           console.log('[ShowPilot] audio context resumed');
+          step('sound on');
         }
 
         currentBuffer = audioBuffer;
@@ -9765,12 +9768,14 @@
             await new Promise(r => setTimeout(r, 50));
             if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
           }
+          step('position');
         }
 
         // cloud-link: first start after opening the player waits for the
         // clock lock and settled output readings (max 1.5 s, other players do
         // the same); later songs find both ready and don't wait.
         const early = quickStartOn ? await quickTiming() : (await waitForTimingReady(1500), false);
+        step('clock');
         if (playGeneration !== myGeneration || myTrackToken !== trackChangeToken) return;
 
         // Only guesses so far, and the server hasn't measured yet how early

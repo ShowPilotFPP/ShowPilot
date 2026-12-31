@@ -701,6 +701,8 @@ const STEPS = [
     fn: async (ctx, ms, mbps) => { ctx.cell = { ms: Number(ms), mbps: Number(mbps) }; } },
   { doc: 'the first piece of music a phone asks for gets stuck   (never answered; before the page is opened)', re: /^the first piece of music a phone asks for gets stuck$/i,
     fn: async (ctx) => { ctx.stuckPiece = true; } },
+  { doc: 'the live connection of phones takes N ms to come up   (before the page is opened)', re: /^the live connection of phones takes (\d+) ms to come up$/i,
+    fn: async (ctx, ms) => { ctx.liveLate = Number(ms); } },
   { doc: 'phones play through an audio element, like Firefox on Android   (?ffout=1; before the page is opened)', re: /^phones play through an audio element, like Firefox on Android$/i,
     fn: async (ctx) => { ctx.audioElement = true; } },
   { doc: 'phones report a speaker delay of N ms, whatever it really is   (before the page is opened)', re: /^phones report a speaker delay of (\d+) ms, whatever it really is$/i,
@@ -746,6 +748,7 @@ const STEPS = [
       await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); const had = ctx.hadPiece = ctx.hadPiece || new Set(), nm = u.pathname; if (u.searchParams.get('for') && had.has(nm) && !ctx.cell && !u.searchParams.get('again')) await new Promise((ok) => setTimeout(ok, 3000)); had.add(nm); if (ctx.stuckPiece && !u.searchParams.get('again')) { ctx.stuckPiece = false; ctx.pieceStuck = true; return; } await route.continue().catch(() => {}); });
       p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()), type: r.headers()['content-type'] || '', at: Date.now() }); });
       if (ctx.cell) await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: ctx.cell.ms, downloadThroughput: ctx.cell.mbps * 125000, uploadThroughput: 250000 });
+      if (ctx.liveLate) await p.addInitScript((ms) => { let io; const late = (...a) => { const s = io(...a, { autoConnect: false }); setTimeout(() => s.connect(), ms); return s; }; Object.defineProperty(window, 'io', { get: () => io && late, set: (v) => { io = v; } }); }, ctx.liveLate);
       if (ctx.audioElement) await p.goto(ctx.sp.base + '/?ffout=1'); else await p.reload();
     } },
   { doc: 'phone 1 plays "A" without a gap, bump or click for N s   (the recording, from 4 s after its first sound)', re: new RegExp(`^phone (\\w+) plays ${q} without a gap, bump or click for (\\d+) s$`, 'i'),

@@ -1386,10 +1386,18 @@ router.get('/now-playing-audio', (req, res) => {
   }
 
   // ?peek=1: quick start asks what's playing before anyone taps Listen. It
-  // isn't listening, and doesn't get an answer while who may listen has to be
-  // decided first.
+  // isn't listening. While who may listen has to be decided first (distance
+  // limit, most phones at once) it only gets the time and the position, which
+  // every page gets over the live connection anyway; the rest waits for the tap.
   const peek = req.query.peek !== undefined;
-  if (peek && (cfg.audio_quick_start !== 1 || cfg.max_listeners > 0 || cfg.audio_gate_enabled === 1)) return res.json({ ask: true });
+  if (peek && cfg.audio_quick_start !== 1) return res.json({ ask: true });
+  if (peek && (cfg.max_listeners > 0 || cfg.audio_gate_enabled === 1)) {
+    let live = null;
+    try { live = require('../lib/audio-position-relay').getLiveFpp(); } catch (_) {}
+    const fresh = live && live.playing && live.filename && Date.now() - live.receivedAt < 3000;
+    return res.json({ ask: true, smallAudio: cfg.audio_small === 1, serverNowMs: Date.now(),
+      ...(fresh ? { live: { playing: true, filename: live.filename, positionSec: live.positionSec, serverTimestamp: live.serverTs || live.receivedAt } } : {}) });
+  }
 
   // Listener count (v0.33.249+): a phone with its player open polls here
   // about once a second, so each poll counts it as listening (lib/listeners).

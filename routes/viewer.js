@@ -1473,6 +1473,7 @@ router.get('/now-playing-audio', (req, res) => {
   // start of songs. While the live state is fresh (< 3s), trust it.
   // Read-only: this changes only what this endpoint answers.
   let liveOverride = null; // { seq, elapsedSec }
+  let livePeek;            // for ?peek=1: the same reading the live connection sends
   try {
     const { getLiveFpp } = require('../lib/audio-position-relay');
     const live = getLiveFpp && getLiveFpp();
@@ -1480,6 +1481,7 @@ router.get('/now-playing-audio', (req, res) => {
       if (!live.playing) {
         return res.json({ playing: false, liveStopped: true, ...visualConfig });
       }
+      if (peek && live.filename) livePeek = { playing: true, filename: live.filename, positionSec: live.positionSec, serverTimestamp: live.serverTs || live.receivedAt };
       if (live.filename) {
         const npSeq = np && np.sequence_name ? songNamed(np.sequence_name) : null;
         if (!npSeq || (npSeq.media_name || '').toLowerCase() !== live.filename.toLowerCase()) {
@@ -1655,6 +1657,7 @@ router.get('/now-playing-audio', (req, res) => {
     // the cache change, since cache delivery is faster than the previous
     // FPP-proxy path). Negative = play EARLIER. Set in admin Settings.
     audioSyncOffsetMs: cfg.audio_sync_offset_ms || 0,
+    ...(livePeek ? { live: livePeek } : {}),
     // Visual settings (snow, decoration, custom color) — always present
     ...visualConfig,
   });

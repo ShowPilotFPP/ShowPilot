@@ -129,3 +129,28 @@ Scenario: Firefox on Android starts from the first piece too, and carries on whe
   And phone 1 opens Listen on Phone
   Then phone 1 made its first sound within 1700 ms of the tap, and is in time with the show 25 s later
   And phone 1 got "Alpha" in pieces, as MP3
+
+Scenario: Tapping right after the page loads is just as quick
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And phones are on a cell connection: 150 ms away, 5 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 5 s later
+
+Scenario: A request that gets stuck is asked again
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And the first piece of music a phone asks for gets stuck
+  When phone 1 opens the viewer page, recording what it plays
+  And 3 seconds pass
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 3600 ms of the tap, and is in time with the show 4 s later

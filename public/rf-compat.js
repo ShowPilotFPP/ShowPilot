@@ -6608,7 +6608,15 @@
       const ctx = audioCtx, el = elActive(), t0 = performance.now();
       const had = pieceAhead; pieceAhead = null;
       const mineAlready = had && had.url === url && performance.now() - had.at < 3000 && had.from <= joinAt + 1.5 && had.from > joinAt - 4;
-      const p = await (mineAlready ? had.p.catch(() => askPiece(url, joinAt).p) : askPiece(url, joinAt).p);
+      const asked = mineAlready ? had.p.catch(() => askPiece(url, joinAt).p) : askPiece(url, joinAt).p;
+      // Nothing after 2.5 s: a request can get stuck. Ask once more under
+      // another address, and take whichever comes first.
+      const p = await new Promise((ok, no) => {
+        let left = 1;
+        const lost = (e) => { if (--left === 0) no(e); };
+        const t = setTimeout(() => { left++; step('asked again'); askPiece(withParam(url, 'again=1'), joinAt).p.then(ok, lost); }, 2500);
+        asked.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); lost(e); });
+      });
       step(mineAlready ? 'piece (early)' : 'piece');
       const tookSec = Math.max(0.05, (performance.now() - (mineAlready ? had.at : t0)) / 1000);
       if (audioCtx !== ctx) return {};
@@ -7451,6 +7459,7 @@
       step('go');
       tapToSoundMs = performance.now() - tapAt + inMs; tapAt = 0;
       console.log('[ShowPilot] from the tap to the first sound: ' + Math.round(tapToSoundMs) + ' ms (' + tapSteps.join(', ') + ')');
+      if (tapToSoundMs > 4000) spReportProblem('audio-slow-start', currentSequence, (tapToSoundMs / 1000).toFixed(1) + ' s: ' + tapSteps.join(', '));
     }
     const QUICK_CLOCK_PINGS = 5, QUICK_WAIT_MS = 400;
     let guessedDelaySec = null;       // in use until the delay is measured
@@ -7468,7 +7477,7 @@
     }
     // → true when the song starts before everything is measured
     async function quickTiming() {
-      const until = performance.now() + QUICK_WAIT_MS;
+      const until = tapAt ? Math.max(performance.now(), tapAt + QUICK_WAIT_MS) : performance.now() + QUICK_WAIT_MS;
       while (!clockLocked && clockSamples.length < QUICK_CLOCK_PINGS && performance.now() < until) await new Promise(r => setTimeout(r, 10));
       if (elActive()) return false;
       if (outTimingForcedReported || outTimingK() !== null) return !clockLocked;
@@ -8647,18 +8656,34 @@
     // doesn't count as listening), so the tap needs only the music itself.
     // The server doesn't answer this while it has to decide who may listen
     // (distance limit, most phones at once).
-    let ahead = null, aheadFile = null, aheadAt = 0, startedAhead = false;
+    let ahead = null, aheadFile = null, aheadAt = -1e9, startedAhead = false, aheadComing = null;
+    // sentAt, gotAt: performance.now()
+    function takeAhead(d, sentAt, gotAt) {
+      const toSp = spNow() - performance.now();
+      ahead = d && d.quickStart && d.playing && d.hasAudio && d.streamUrl && !d.audioGateBlocked ? d : null;
+      if (!d || d.ask) return;
+      if (d.serverNowMs) clockAddSample(gotAt - sentAt, d.serverNowMs + (gotAt - sentAt) / 2 - (gotAt + toSp));
+      // Where the show was just then: a first reading, before the live
+      // connection is up. A song's first moments are only guesses, so not those.
+      if (d.live && d.live.positionSec > 0.5 && !(audioSock && audioSock.connected) && !fppSamples.length) recordFppSample(d.live);
+      if (ahead && !pollTimer && (smallAudioOn = ahead.smallAudio === true)) opusFormat().catch(() => { opusWay = null; });
+    }
+    // Asked by the page itself while it was still loading (lib/viewer-renderer.js).
+    if (window.__SP_PEEK && boot.audioQuickStart === true && !isAppMode()) {
+      playsWhatIsAdded();
+      aheadAt = window.__SP_PEEK.at;
+      aheadComing = window.__SP_PEEK.p.then((x) => { if (x) { takeAhead(x.d, window.__SP_PEEK.at, x.t); aheadFile = ahead && ahead.mediaName; } }).catch(() => {}).then(() => { aheadComing = null; });
+    }
     function lookAhead(file) {
-      if (aheadFile === file || document.hidden || performance.now() - aheadAt < 3000) return;
+      if (aheadFile === file || aheadComing || document.hidden || performance.now() - aheadAt < 3000) return;
       aheadFile = file; aheadAt = performance.now();
       playsWhatIsAdded();
       // Not every phone in the same moment when a song starts.
       setTimeout(async () => {
         try {
-          const d = await (await fetch('/api/now-playing-audio?peek=1', { credentials: 'include' })).json();
-          ahead = d && d.quickStart && d.playing && d.hasAudio && d.streamUrl && !d.audioGateBlocked ? d : null;
+          const t0 = performance.now(), res = await fetch('/api/now-playing-audio?peek=1', { credentials: 'include' }), t1 = performance.now();
+          takeAhead(await res.json(), t0, t1);
           if (ahead && ahead.mediaName !== file) { ahead = null; if (aheadFile === file) aheadFile = null; }
-          if (ahead && !pollTimer && (smallAudioOn = ahead.smallAudio === true)) opusFormat().catch(() => { opusWay = null; });
         } catch (_) { if (aheadFile === file) aheadFile = null; }
       }, Math.random() * (ahead ? 1500 : 200));
     }
@@ -8666,9 +8691,9 @@
     function aheadNow() {
       if (!ahead || (selectedLang && selectedLang !== 'default') || _showNotPlaying || _gateLatchedBlocked !== null) return null;
       const last = fppSamples[fppSamples.length - 1];
-      if (!last || last.file !== ahead.mediaName || last.guess || clockSamples.length < 3) return null;
+      if (!last || last.file !== ahead.mediaName || last.guess || !clockSamples.length) return null;
       const now = spNow() + clockOffset, age = (now - last.ts) / 1000;
-      if (age > 2) return null;
+      if (age > 4) return null;
       return Object.assign({}, ahead, { elapsedSec: last.p + Math.max(0, age), serverNowMs: now, livePosition: null });
     }
     // The finger is on the button: ask for the first piece now. A tap takes
@@ -8777,6 +8802,10 @@
         // viewer joining at the same time gets a different bias, and they
         // drift apart from each other. Burst sync up front prevents that.
         guessedDelaySec = null;
+        // Tapped while the page's own question was still out: that answer is
+        // the quickest one to come.
+        if (aheadComing) await Promise.race([aheadComing, new Promise((ok) => setTimeout(ok, 1500))]);
+        if (!audioCtx) return;
         const known = aheadNow();
         step(known ? 'known' : 'asking');
         const coldClockSync = known ? Promise.resolve() : syncClockBurst(3);
@@ -9999,8 +10028,9 @@
           'ctx sec, position', fastStartPos.toFixed(3) + 's');
 
       } catch (err) {
-        // Player closed mid-load: nothing to report.
-        if (!audioCtx || !pollTimer) return;
+        // Player closed mid-load: nothing to report. (Quick start can get here
+        // before the first poll; it must be tried again like any other.)
+        if (!audioCtx || (!pollTimer && !quickStartOn) || panelMode === 'closed') return;
         const suspended = !!(err && err.spSuspended);
         spReportProblem(suspended ? 'audio-paused-by-device' : 'audio-load-failed', data.sequenceName,
           (err && (err.name && err.name !== 'Error' ? err.name + ': ' : '') + (err.message || err)) || '');

@@ -699,17 +699,19 @@ const STEPS = [
     fn: async (ctx, leave) => { ctx.oldSafari = leave ? 2 : 1; } },
   { doc: 'phones are on a cell connection: N ms away, N megabits   (before the page is opened)', re: /^phones are on a cell connection: (\d+) ms away, (\d+) megabits$/i,
     fn: async (ctx, ms, mbps) => { ctx.cell = { ms: Number(ms), mbps: Number(mbps) }; } },
+  { doc: 'the first piece of music a phone asks for gets stuck   (never answered; before the page is opened)', re: /^the first piece of music a phone asks for gets stuck$/i,
+    fn: async (ctx) => { ctx.stuckPiece = true; } },
   { doc: 'phones play through an audio element, like Firefox on Android   (?ffout=1; before the page is opened)', re: /^phones play through an audio element, like Firefox on Android$/i,
     fn: async (ctx) => { ctx.audioElement = true; } },
   { doc: 'phones report a speaker delay of N ms, whatever it really is   (before the page is opened)', re: /^phones report a speaker delay of (\d+) ms, whatever it really is$/i,
     fn: async (ctx, ms) => { ctx.saysDelay = Number(ms); } },
-  { doc: 'phone 1 made its first sound within N ms of the tap, and is in time with the show N s later   (what the player logs; 30 ms counts as in time)', re: /^phone (\w+) made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
+  { doc: 'phone 1 made its first sound within N ms of the tap, and is in time with the show N s later   (what the player logs; 30 ms counts as in time, 45 through an audio element, which is left alone up to there)', re: /^phone (\w+) made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
     fn: async (ctx, phone, ms, sec) => {
       const p = pageOf(ctx, 'phone ' + phone), log = () => ctx.phoneLogs[phone].join('\n');
       const took = await eventually(async () => { const m = log().match(/from the tap to the first sound: (\d+) ms/); assert(m, 'no first sound yet'); return Number(m[1]); }, { timeout: 8000 });
       assert(took <= Number(ms), `it took ${took} ms`); await p.waitForTimeout(Number(sec) * 1000);
       const drift = await p.evaluate(async () => { const v = []; for (let i = 0; i < 8; i++) { const m = document.body.innerText.match(/drift: +([+-]?\d+)ms/); if (m) v.push(Number(m[1])); await new Promise((ok) => setTimeout(ok, 250)); } return v.sort((x, y) => x - y)[v.length >> 1]; });
-      assert(drift !== undefined && Math.abs(drift) <= 30, `off by ${drift} ms\n` + log().slice(-900));
+      assert(drift !== undefined && Math.abs(drift) <= (ctx.audioElement ? 45 : 30), `off by ${drift} ms\n` + log().slice(-900));
     } },
   { doc: 'phone 1 opens the viewer page, recording what it plays   (every later piece of a song comes 3 s late, so the joins are heard while it plays)', re: /^phone (\w+) opens the viewer page, recording what it plays$/i,
     browser: true,
@@ -741,7 +743,7 @@ const STEPS = [
           return real.call(this, buf, ok, no);
         };
       }, ctx.oldSafari);
-      await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); const had = ctx.hadPiece = ctx.hadPiece || new Set(), nm = u.pathname; if (u.searchParams.get('for') && had.has(nm) && !ctx.cell) await new Promise((ok) => setTimeout(ok, 3000)); had.add(nm); await route.continue().catch(() => {}); });
+      await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); const had = ctx.hadPiece = ctx.hadPiece || new Set(), nm = u.pathname; if (u.searchParams.get('for') && had.has(nm) && !ctx.cell && !u.searchParams.get('again')) await new Promise((ok) => setTimeout(ok, 3000)); had.add(nm); if (ctx.stuckPiece && !u.searchParams.get('again')) { ctx.stuckPiece = false; ctx.pieceStuck = true; return; } await route.continue().catch(() => {}); });
       p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()), type: r.headers()['content-type'] || '', at: Date.now() }); });
       if (ctx.cell) await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: ctx.cell.ms, downloadThroughput: ctx.cell.mbps * 125000, uploadThroughput: 250000 });
       if (ctx.audioElement) await p.goto(ctx.sp.base + '/?ffout=1'); else await p.reload();

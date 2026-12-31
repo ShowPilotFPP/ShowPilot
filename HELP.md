@@ -1,6 +1,6 @@
 # ShowPilot help (every page in one file)
 
-All of ShowPilot's in-app help, for version 0.33.291-beta.37. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
+All of ShowPilot's in-app help, for version 0.33.291-beta.38. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
 
 ## Contents
 

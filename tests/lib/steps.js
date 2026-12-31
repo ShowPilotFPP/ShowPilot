@@ -4512,7 +4512,12 @@ const STEPS = [
   { doc: 'the setup wizard asks for FPP\'s address, and "192.168.1.60" gives a button to it',
     re: new RegExp(`^the setup wizard asks for FPP's address, and ${q} gives a button to it$`, 'i'),
     fn: async (ctx, at) => {
-      const p = pageOf(ctx, 'admin'); await p.waitForSelector('#spwFppAt');
+      const p = pageOf(ctx, 'admin'); await p.waitForSelector('#spwMiss');   // a search that found nothing says so (beta.38)
+      assert(/didn’t find FPP on [\d.]+\.x/.test(await p.textContent('#spwMiss')), await p.textContent('#spwMiss'));
+      for (const [why, says] of [['docker', 'runs in Docker'], ['none', 'isn’t on a home network']]) {
+        await p.evaluate((w) => { const real = window.fetch; window.fetch = (u, o) => (/find-fpp/.test(u) ? (window.fetch = real, Promise.resolve(new Response(JSON.stringify({ found: [], looked: [], why: w }), { headers: { 'Content-Type': 'application/json' } }))) : real(u, o)); }, why);
+        await p.click('#spwFind'); await p.waitForSelector('#spwMiss:has-text("' + says + '")', { timeout: 8000 }).catch(async () => assert(false, why + ': ' + await p.textContent('.spw-find')));
+      }
       await p.click('#spwFppGo'); assert(/Type FPP/.test(await p.textContent('.spw-hand .spw-note')), 'an empty address was taken');
       await p.context().route('http://' + at + '/**', (r) => r.fulfill({ contentType: 'text/html', body: 'FPP' }));
       await p.fill('#spwFppAt', 'http://' + at + '/index.php'); await p.click('#spwFppGo');

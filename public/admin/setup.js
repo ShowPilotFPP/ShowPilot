@@ -178,7 +178,7 @@
     // Opened at a public address: ShowPilot may be on a rented server, whose
     // neighbors are other people's computers. Only look there when asked.
     const home = /^(localhost|\[::1\]|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.(local|lan|home|internal)$|^[^.:]+$/i.test(location.hostname);
-    let opened = false, busy = false, last = '';
+    let opened = false, busy = false, last = '', miss = '';   // miss: why the last search found nothing
     const link = (at, ready) => h('a', { class: 'spw-btn', href: ready ? pluginUrl(at) : installUrl(at), target: '_blank', rel: 'noopener noreferrer', onclick: () => { opened = true; setTimeout(() => draw(true), 300); } }, ready ? 'Open ShowPilot in FPP' : 'Open FPP to install');
     const row = (f) => {
       const old = f.major && f.major < 10;
@@ -197,18 +197,23 @@
     };
     const hint = () => h('p', { class: 'spw-small' }, 'FPP opens at ShowPilot Blackbox. Press Install there, then come back here. If you don’t see it, type ShowPilot in FPP’s Find a Plugin box.');
     function draw(force) {
-      const k = JSON.stringify([busy, fpps, opened]); if (k === last && !force) return; last = k;
+      const k = JSON.stringify([busy, fpps, opened, miss]); if (k === last && !force) return; last = k;
       const again = h('button', { type: 'button', class: 'spw-link', id: 'spwFind', onclick: search }, fpps.length ? 'Look again' : 'Look for FPP');
       if (busy) return box.replaceChildren(h('p', { class: 'spw-small' }, 'Looking for FPP on your network. This takes a few seconds…'));
-      if (!fpps.length) return box.replaceChildren(...[home ? h('p', { class: 'spw-small' }, 'ShowPilot didn’t find FPP by itself. Check that it’s on, or type its address.') : null, byHand(), again].filter(Boolean));
+      if (!fpps.length) return box.replaceChildren(...[miss ? h('p', { class: 'spw-note', id: 'spwMiss', role: 'status' }, miss) : null, byHand(), again].filter(Boolean));
       const todo = fpps.some((f) => !f.installed);
       box.replaceChildren(...[fpps.length > 1 ? h('p', { class: 'spw-small' }, 'Use the one that plays your show.') : null, ...fpps.map(row), opened && todo ? hint() : null,
         h('details', {}, h('summary', { class: 'spw-small' }, 'Is yours not here?'), byHand(), again)].filter(Boolean));
     }
+    // Never end a search without saying how it went (beta.38).
+    const missed = (d) => d.why === 'docker' ? 'ShowPilot runs in Docker, so it can’t tell what your home network is from this web address. Open ShowPilot at its home-network address (like http://192.168.1.50:3100) and look again, or type FPP’s address below.'
+      : d.why === 'none' ? 'This server isn’t on a home network, so there’s nowhere to look for FPP. Type FPP’s address below.'
+      : d.why === 'off' ? 'Looking for FPP is turned off on this ShowPilot. Type FPP’s address below.'
+      : 'ShowPilot didn’t find FPP on ' + (d.looked || []).map((n) => n + '.x').join(' or ') + '. Check that it’s on. If it’s on another network, type its address below.';
     async function search() {
       if (busy) return; busy = true; draw();
       const r = await post('/setup/find-fpp', { host: location.hostname });
-      busy = false; if (r.ok) fpps = r.data.found; if (box.isConnected) draw(true);
+      busy = false; if (r.ok) fpps = r.data.found; miss = r.ok ? (fpps.length ? '' : missed(r.data)) : err(r); if (box.isConnected) draw(true);
     }
     // Install pressed in FPP: the button here turns into the next one.
     let soon = 0;

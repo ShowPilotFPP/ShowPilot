@@ -2435,6 +2435,25 @@ const STEPS = [
     re: /^phone (\w+) opens the viewer page(?: (as an iphone(?: with \?calibrate=1)?|in facebook's browser|with \?calibrate=1))?$/i,
     browser: true,
     fn: async (ctx, phone, how) => { await openPhone(ctx, phone, how || ''); } },
+  { doc: 'phone 1 opens the viewer page on a slow connection   (300 ms away, 10 megabits)', re: /^phone (\w+) opens the viewer page on a slow connection$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      await openPhone(ctx, phone, ''); const p = pageOf(ctx, 'phone ' + phone);
+      await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 1250000, uploadThroughput: 250000 });
+    } },
+  { doc: 'phone 1 taps the play button N times while the music loads, and it isn\'t started over   (then Pause and Play still work)', re: /^phone (\w+) taps the play button (\d+) times while the music loads, and it isn't started over$/i,
+    browser: true,
+    fn: async (ctx, phone, times) => {
+      const p = pageOf(ctx, 'phone ' + phone), b = p.locator('#of-listen-playpause'), busy = () => b.getAttribute('aria-busy');
+      const shows = async (what) => { const h = await b.innerHTML(); return what === 'pause' ? h.includes('M6 5h4v14') : h.includes('M8 5v14'); };
+      for (let i = 0; i < Number(times); i++) { assert(await busy() === 'true', 'not loading any more at tap ' + (i + 1)); await b.click(); await p.waitForTimeout(150); }
+      if (process.env.SP_SHOT) await p.screenshot({ path: process.env.SP_SHOT });
+      await eventually(async () => assert(await busy() === 'false', 'still loading'), { timeout: 15000 });
+      const starts = ctx.phoneLogs[phone].filter((x) => /audio source: CACHE/.test(x)).length;
+      assert(starts === 1, 'it was started ' + starts + ' times'); assert(await shows('pause'), 'no pause icon');
+      await b.click(); assert(/Paused/.test(await p.innerText('#of-listen-status')), 'not paused'); assert(await shows('play'), 'no play icon');
+      await b.click(); await eventually(async () => assert(await shows('pause'), 'Play did not work'), { timeout: 15000 });
+    } },
   { doc: 'phone 1 opens Listen on Phone   (taps the headphones button)',
     re: /^phone (\w+) opens listen on phone$/i,
     fn: async (ctx, phone) => {

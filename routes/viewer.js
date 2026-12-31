@@ -1447,6 +1447,9 @@ router.get('/now-playing-audio', (req, res) => {
   try { liveAnnounce = require('../lib/live-announce').phoneState() || undefined; } catch (_) {}
   // Visual settings that always apply regardless of playback state
   const visualConfig = {
+    // Quicker and smaller music for phones, only while they're on.
+    ...(cfg.audio_quick_start === 1 ? { quickStart: true } : {}),
+    ...(cfg.audio_small === 1 ? { smallAudio: true } : {}),
     liveAnnounce,
     pageSnowEnabled: cfg.page_snow_enabled === 1 || cfg.page_effect === 'snow',
     pageEffect: cfg.page_effect || (cfg.page_snow_enabled === 1 ? 'snow' : 'none'),
@@ -1784,6 +1787,43 @@ router.get('/audio-stream/:sequence', async (req, res) => {
       // exactly where the slice starts; the player puts it there. See
       // lib/mp3-tail.js. Anything else (other formats, from near 0) gets the
       // whole file, with X-Audio-Start-Sec: 0 when `from` was asked.
+      // Smaller songs and quick start (lib/small-audio.js, test). A player
+      // that can play Opus asks with ?fmt=opus and gets the smaller copy when
+      // there is one, else the song as always. ?for=<sec> with ?from= asks for
+      // one piece: X-Audio-End-Sec says where it ends (absent = the song's
+      // end), X-Audio-Total-Sec how long the song is.
+      // ?fmt=webm: the same copy in WebM, for older Safari.
+      const webm = req.query.fmt === 'webm', wantsSmall = webm || req.query.fmt === 'opus';
+      const small = wantsSmall ? require('../lib/small-audio').fileFor(cachedFile.hash) : null;
+      // Without a copy (yet), the answer to this address will change.
+      if (wantsSmall && !small) res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
+      if (small || (req.query.from !== undefined && req.query.for !== undefined)) {
+        const from = Math.max(0, Number(req.query.from) || 0), len = Math.max(0, Math.min(3600, Number(req.query.for) || 0));
+        const say = (p) => {
+          res.setHeader('Access-Control-Expose-Headers', 'X-Audio-Start-Sec, X-Audio-End-Sec, X-Audio-Total-Sec, X-Audio-Skip-Sec');
+          res.setHeader('X-Audio-Start-Sec', String(p.startSec)); res.setHeader('X-Audio-Total-Sec', String(p.totalSec));
+          if (p.endSec !== null) res.setHeader('X-Audio-End-Sec', String(p.endSec));
+        };
+        if (small) {
+          const op = require('../lib/opus-pieces'), idx = op.getIndex(small);
+          if (idx) {
+            const p = op.piece(idx, from, len, webm);
+            say(p); res.setHeader('Content-Type', webm ? 'audio/webm; codecs=opus' : 'audio/ogg; codecs=opus');
+            res.setHeader('X-Audio-Skip-Sec', String(p.skipSec));
+            return res.end(p.body);
+          }
+        } else if (/mpeg|mp3/i.test(String(cachedFile.mimeType || ''))) {
+          const p = require('../lib/mp3-tail').planPiece(cachedFile.path, from, len);
+          if (p) {
+            const fh = await require('fs').promises.open(cachedFile.path, 'r');
+            try {
+              const h = p.headerEnd - p.headerStart, body = Buffer.alloc(h + p.sliceEnd - p.sliceStart);
+              await fh.read(body, 0, h, p.headerStart); await fh.read(body, h, p.sliceEnd - p.sliceStart, p.sliceStart);
+              say(p); return res.end(body);
+            } finally { await fh.close(); }
+          }
+        }
+      }
       if (req.query.from !== undefined) {
         res.setHeader('Access-Control-Expose-Headers', 'X-Audio-Start-Sec');
         const from = Number(req.query.from);

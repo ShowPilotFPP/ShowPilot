@@ -1,0 +1,102 @@
+Feature: Faster music on phones (quick start and smaller songs)
+
+Scenario: Both are off until someone turns them on
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 plays "Alpha" without a gap, bump or click for 5 s
+  And phone 1 got "Alpha" as before, as MP3
+
+Scenario: With quick start, the song plays from its first piece and the rest is joined without a sound
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 plays "Alpha" without a gap, bump or click for 35 s
+  And phone 1 got "Alpha" in pieces, as MP3
+
+Scenario: With both on, phones get the smaller copies, and it can all be undone
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And smaller songs is on
+  And the setting "debug_overlay_enabled" is on
+  Then every song has a smaller copy, and the songs are unchanged
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 plays "Alpha" without a gap, bump or click for 35 s
+  And phone 1 got "Alpha" in pieces, as Opus
+  And phone 1's debug overlay says "Opus (smaller)"
+  When the admin turns off smaller songs and deletes the copies
+  And quick start is off
+  And phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 plays "Alpha" without a gap, bump or click for 5 s
+  And phone 1 got "Alpha" as before, as MP3
+
+Scenario: An older Safari gets the smaller copies as WebM
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And smaller songs is on
+  And the setting "debug_overlay_enabled" is on
+  And phones can't play Ogg
+  Then every song has a smaller copy, and the songs are unchanged
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 plays "Alpha" without a gap, bump or click for 35 s
+  And phone 1 got "Alpha" in pieces, as Opus
+  And phone 1's debug overlay says "Opus (smaller, WebM)"
+  And phone 1's debug overlay says "webm yes"
+
+Scenario: An older Safari gets the smaller copies as WebM, and what it should have dropped is dropped
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And smaller songs is on
+  And the setting "debug_overlay_enabled" is on
+  And phones can't play Ogg and leave in the start of WebM files
+  Then every song has a smaller copy, and the songs are unchanged
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 plays "Alpha" without a gap, bump or click for 35 s
+  And phone 1 got "Alpha" in pieces, as Opus
+  And phone 1's debug overlay says "Opus (smaller, WebM)"
+  And phone 1's debug overlay says "start dropped here"
+
+Scenario: With quick start, the timing is ready before the tap
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  When phone 1 opens the viewer page, recording what it plays
+  And 4 seconds pass
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 3 s later
+
+Scenario: A phone that's wrong about its speaker delay starts just as soon and is put right
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And the setting "debug_overlay_enabled" is on
+  And phones report a speaker delay of 300 ms, whatever it really is
+  When phone 1 opens the viewer page, recording what it plays
+  And 4 seconds pass
+  And phone 1 opens Listen on Phone
+  Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 5 s later

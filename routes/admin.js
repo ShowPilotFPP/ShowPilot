@@ -415,7 +415,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'listener_timing_min_ms',
     'listener_timing_max_ms',
     'listener_timing_tip',
-    'listener_beep_calibration',
+    'listener_beep_calibration', 'audio_quick_start', 'audio_small',
     'player_tall_layout',
     'player_auto_shrink',
     'debug_sync_probe',
@@ -1926,6 +1926,16 @@ router.get('/stats/audience', requireAdmin, statsAudience);
 // Show the current show token (for pasting into FPP plugin)
 router.get('/show-token', requireAdmin, (req, res) => {
   res.json({ showToken: config.showToken });
+});
+
+// Smaller songs for phones (lib/small-audio.js): how far it is, start now,
+// and undo: switch it off and delete every copy. The songs aren't touched.
+router.get('/audio-small', requireAdmin, (req, res) => res.json(require('../lib/small-audio').status()));
+router.post('/audio-small/check', requireAdmin, (req, res) => { const s = require('../lib/small-audio'); s.work(); res.json(s.status()); });
+router.delete('/audio-small', requireAdmin, (req, res) => {
+  updateConfig({ audio_small: 0 });
+  const s = require('../lib/small-audio'); const removed = s.removeAll();
+  res.json({ removed, ...s.status() });
 });
 
 // Audio cache stats — file count and total bytes used. Drives the

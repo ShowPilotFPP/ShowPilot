@@ -665,7 +665,7 @@ const STEPS = [
       ctx.live = { wss, song: a, at: Date.now() };
       setInterval(() => {
         const l = ctx.live; const now = Date.now();
-        for (const c of l.wss.clients) if (l.song) c.send(JSON.stringify({ type: 'position', playing: true, filename: l.song + '.wav', positionSec: (now - l.at) / 1000, serverTimestamp: now }));
+        for (const c of l.wss.clients) if (l.song) c.send(JSON.stringify({ type: 'position', playing: true, filename: l.song + (l.ext || '.wav'), positionSec: (now - l.at) / 1000, serverTimestamp: now }));
       }, 500).unref();
       // The plugin's own report, once a second; it notices a new song a little later.
       ctx.live.reported = a;
@@ -674,6 +674,110 @@ const STEPS = [
       await ctx.player.play(a);
       ctx.live.at = Date.now();
       await eventually(async () => assert(wss.clients.size > 0, 'ShowPilot has not connected to the live position'), { timeout: 40000 });
+    } },
+  // ---- Faster music on phones (lib/small-audio.js, loadQuick in rf-compat.js) ----
+  { doc: 'the show player is N s into the MP3 "A" live, with "B" after it   (120 s tones, made with ffmpeg)',
+    re: new RegExp(`^the show player is (\\d+) s into the MP3 ${q} live, with ${q} after it$`, 'i'),
+    fn: async (ctx, sec, a, b) => {
+      const { execFileSync } = require('child_process'), path = require('path'), fs = require('fs');
+      await STEPS.find((x) => x.re.test(`the show player plays "${a}" live, with "${b}" after it`)).fn(ctx, a, b);
+      await ctx.player.call('POST', '/sync-sequences', { playlistName: 'Show', sequences: ctx.player.playlist.map((x, i) => ({ name: x, mediaName: x === a || x === b ? x + '.mp3' : undefined, playlistIndex: i + 1, durationSeconds: 120 })) });
+      ctx.mp3s = {};
+      for (const [name, hz] of [[a, 440], [b, 660]]) {
+        const out = path.join(ctx.sp.dir, name + '.mp3');
+        execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc=0.25*sin(2*PI*${hz}*t)|0.25*sin(2*PI*${hz}*t):s=44100:d=120`, '-b:a', '192k', out]);
+        const mp3 = fs.readFileSync(out), hash = require('crypto').createHash('sha256').update(mp3).digest('hex'); ctx.mp3s[name] = { mp3, hash };
+        const up = await fetch(`${ctx.sp.base}/api/plugin/audio-cache/upload?hash=${hash}&mediaName=${encodeURIComponent(name + '.mp3')}`, { method: 'POST', headers: { authorization: 'Bearer ' + ctx.sp.showToken, 'content-type': 'audio/mpeg' }, body: mp3 });
+        assert(up.ok, `audio upload → HTTP ${up.status}`);
+      }
+      ctx.live.ext = '.mp3'; ctx.live.at = Date.now() - Number(sec) * 1000;
+      await ctx.player.play(a); ctx.live.at = Date.now() - Number(sec) * 1000;
+    } },
+  { doc: 'quick start | smaller songs is on | off   (the switch on Settings, Audio)', re: /^(quick start|smaller songs) is (on|off)$/i,
+    fn: async (ctx, what, how) => { await adminOk(ctx, 'PUT', '/config', { [/quick/i.test(what) ? 'audio_quick_start' : 'audio_small']: how.toLowerCase() === 'on' ? 1 : 0 }); } },
+  { doc: 'phones can\'t play Ogg [and leave in the start of WebM files]   (like Safari before 18.4; before the page is opened)', re: /^phones can't play Ogg( and leave in the start of WebM files)?$/i,
+    fn: async (ctx, leave) => { ctx.oldSafari = leave ? 2 : 1; } },
+  { doc: 'phones report a speaker delay of N ms, whatever it really is   (before the page is opened)', re: /^phones report a speaker delay of (\d+) ms, whatever it really is$/i,
+    fn: async (ctx, ms) => { ctx.saysDelay = Number(ms); } },
+  { doc: 'phone 1 made its first sound within N ms of the tap, and is in time with the show N s later   (what the player logs; 30 ms counts as in time)', re: /^phone (\w+) made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
+    fn: async (ctx, phone, ms, sec) => {
+      const p = pageOf(ctx, 'phone ' + phone), log = () => ctx.phoneLogs[phone].join('\n');
+      const took = await eventually(async () => { const m = log().match(/from the tap to the first sound: (\d+) ms/); assert(m, 'no first sound yet'); return Number(m[1]); }, { timeout: 8000 });
+      assert(took <= Number(ms), `it took ${took} ms`); await p.waitForTimeout(Number(sec) * 1000);
+      const drift = await p.evaluate(async () => { const v = []; for (let i = 0; i < 8; i++) { const m = document.body.innerText.match(/drift: +([+-]?\d+)ms/); if (m) v.push(Number(m[1])); await new Promise((ok) => setTimeout(ok, 250)); } return v.sort((x, y) => x - y)[v.length >> 1]; });
+      assert(drift !== undefined && Math.abs(drift) <= 30, `off by ${drift} ms\n` + log().slice(-900));
+    } },
+  { doc: 'phone 1 opens the viewer page, recording what it plays   (the rest of a song comes 5 s late, so the joins are heard while it plays)', re: /^phone (\w+) opens the viewer page, recording what it plays$/i,
+    browser: true,
+    fn: async (ctx, phone) => {
+      await openPhone(ctx, phone, ''); const p = pageOf(ctx, 'phone ' + phone); ctx.asked = [];
+      await p.addInitScript(() => {
+        const rec = window.__rec = { data: [], rate: 0 }, connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (to, ...x) {
+          if (to === this.context.destination && !(this instanceof AudioWorkletNode) && !(this.context instanceof OfflineAudioContext)) {
+            const c = this.context, from = this;     // in the audio thread, so a busy page can't lose a block
+            c.__tap = c.__tap || c.audioWorklet.addModule(URL.createObjectURL(new Blob(["registerProcessor('rec', class extends AudioWorkletProcessor { constructor() { super(); this.b = new Float32Array(4096); this.n = 0; } process(i) { const x = i[0][0]; for (let k = 0; k < 128; k++) this.b[this.n++] = x ? x[k] : 0; if (this.n === 4096) { this.port.postMessage(this.b); this.n = 0; } return true; } });"], { type: 'text/javascript' }))).then(() => { const t = new AudioWorkletNode(c, 'rec'); rec.rate = c.sampleRate; rec.data = []; t.port.onmessage = (e) => rec.data.push(e.data); connect.call(t, c.destination); return t; });
+            c.__tap.then((t) => connect.call(from, t));
+          }
+          return connect.call(this, to, ...x);
+        };
+      });
+      if (ctx.saysDelay) await p.addInitScript((ms) => { Object.defineProperty(AudioContext.prototype, 'outputLatency', { get: () => ms / 1000 }); }, ctx.saysDelay);
+      if (ctx.oldSafari) await p.addInitScript((mode) => {
+        const real = BaseAudioContext.prototype.decodeAudioData;
+        BaseAudioContext.prototype.decodeAudioData = function (buf, ok, no) {
+          const u = new Uint8Array(buf), is = (...b) => b.every((v, i) => u[i] === v);
+          if (is(0x4f, 0x67, 0x67, 0x53)) { const e = new DOMException('Unable to decode audio data', 'EncodingError'); if (no) no(e); return Promise.reject(e); }
+          if (mode === 2 && is(0x1a, 0x45, 0xdf, 0xa3)) {      // no delay in the file: Chrome then leaves the start in, too
+            for (let i = 0; i < 400; i++) {
+              if (u[i] === 0x56 && u[i + 1] === 0xaa && u[i + 2] === 0x84) u.fill(0, i + 3, i + 7);
+              if (u[i] === 0x4f && u[i + 1] === 0x70 && u[i + 2] === 0x75 && u[i + 3] === 0x73 && u[i + 4] === 0x48) u.fill(0, i + 10, i + 12);
+            }
+          }
+          return real.call(this, buf, ok, no);
+        };
+      }, ctx.oldSafari);
+      await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); if (u.searchParams.get('for') && u.searchParams.get('for') !== '25') await new Promise((ok) => setTimeout(ok, 5000)); await route.continue().catch(() => {}); });
+      p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()), type: r.headers()['content-type'] || '', at: Date.now() }); });
+      await p.reload();
+    } },
+  { doc: 'phone 1 plays "A" without a gap, bump or click for N s   (the recording, from 4 s after its first sound)', re: new RegExp(`^phone (\\w+) plays ${q} without a gap, bump or click for (\\d+) s$`, 'i'),
+    fn: async (ctx, phone, name, sec) => {
+      const p = pageOf(ctx, 'phone ' + phone); await p.waitForTimeout((Number(sec) + 6) * 1000);
+      const r = await p.evaluate(([hz, sec]) => {
+        const { data, rate } = window.__rec, n = data.length * 4096, x = new Float32Array(n); data.forEach((d, i) => x.set(d, i * 4096));
+        const a = x.findIndex((v) => Math.abs(v) > 0.1); if (a < 0) return { silent: true, n };
+        const from = a + 4 * rate, to = Math.min(n, from + sec * rate), win = Math.round(rate / 40), w = 2 * Math.cos(2 * Math.PI * hz / rate); let lo = 9, hi = 0, click = 0, where = 0;
+        for (let i = from; i + win < to; i += win) { let e = 0; for (let k = 0; k < win; k++) e += x[i + k] ** 2; const v = Math.sqrt(2 * e / win); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+        for (let i = from + 1; i < to - 1; i++) { const c = Math.abs(x[i + 1] + x[i - 1] - w * x[i]); if (c > click) { click = c; where = (i - a) / rate; } }
+        return { heard: (to - from) / rate, lo, hi, click, where };
+      }, [name === 'Alpha' ? 440 : 660, Number(sec)]);
+      ctx.recorded = r;
+      assert(!r.silent && r.heard >= Number(sec) - 1, 'not enough sound: ' + JSON.stringify(r) + ' ' + ctx.phoneLogs[phone].slice(-15).join(' / '));
+      assert(r.lo > r.hi * 0.96, 'a gap or a bump: ' + JSON.stringify(r)); assert(r.click < r.hi * 0.01, 'a click: ' + JSON.stringify(r));
+    } },
+  { doc: 'phone 1 got "A" in pieces | whole, as MP3 | Opus', re: new RegExp(`^phone (\\w+) got ${q} (in pieces|whole|as before), as (mp3|opus)$`, 'i'),
+    fn: async (ctx, phone, name, how, type) => {
+      const got = ctx.asked.filter((x) => x.name === name); assert(got.length, 'it never asked: ' + JSON.stringify(ctx.asked));
+      assert(how === 'in pieces' ? got.filter((x) => /for=/.test(x.q)).length >= 2 : got.every((x) => !/for=/.test(x.q)), JSON.stringify(got));
+      assert(got.every((x) => x.type.includes(/opus/i.test(type) ? 'opus' : 'mpeg')), JSON.stringify(got));
+      if (how === 'as before') assert(got.every((x) => !/fmt=|for=/.test(x.q)), JSON.stringify(got));
+    } },
+  { doc: 'phone 1\'s debug overlay says "text"   (?debug=1, or the switch on Settings, Debug)', re: new RegExp(`^phone (\\w+)'s debug overlay says ${q}$`, 'i'),
+    fn: async (ctx, phone, text) => eventually(async () => { const t = await pageOf(ctx, 'phone ' + phone).evaluate(() => document.body.innerText); assert(t.includes(text), (t.match(/song file:.*/) || ['no song file line'])[0]); }, { timeout: 15000 }) },
+  { doc: 'every song has a smaller copy, and the songs are unchanged', re: /^every song has a smaller copy, and the songs are unchanged$/i,
+    fn: async (ctx) => {
+      await admin(ctx, 'POST', '/audio-small/check');
+      const s = await eventually(async () => { const d = await adminOk(ctx, 'GET', '/audio-small'); assert(d.on && d.ready >= 2 && d.ready === d.songs, JSON.stringify(d)); return d; }, { timeout: 40000 });
+      void s; for (const m of Object.values(ctx.mp3s)) assert(require('fs').readFileSync(require('path').join(ctx.sp.dir, 'app', 'data', 'audio-cache', m.hash + '.bin')).equals(m.mp3), 'a song changed');
+    } },
+  { doc: 'the admin turns off smaller songs and deletes the copies   (the button on Settings, Audio)', re: /^the admin turns off smaller songs and deletes the copies$/i,
+    fn: async (ctx) => {
+      const p = await openAdmin(ctx, 'settings'); await p.evaluate(() => { const b = document.getElementById('spSmallAudioDelete'); for (let e = b; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') e.style.display = 'block'; window.spSmallAudio.show(); });
+      await p.locator('#spSmallAudioDelete').waitFor(); await eventually(async () => assert(/songs/.test(await p.innerText('#spSmallAudioStatus')), 'no status'));
+      await p.locator('#spSmallAudioDelete').click(); await p.locator('#spSmallAudioDelete').waitFor({ state: 'hidden' });
+      const d = await adminOk(ctx, 'GET', '/audio-small'); assert(!d.on && d.ready === 0, JSON.stringify(d)); assert(!await p.isChecked('#cfg_audio_small'), 'the switch is still on');
+      assert(!require('fs').readdirSync(require('path').join(ctx.sp.dir, 'app', 'data', 'audio-small')).length, 'copies left');
     } },
   { doc: 'the show player moves on to "B" live   (phones only hear it from the live position at first)',
     re: new RegExp(`^the show player moves on to ${q} live$`, 'i'),

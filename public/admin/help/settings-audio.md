@@ -38,6 +38,17 @@ Sets how many phones can listen at the same time. **0** means no limit, which is
 
 Every server has a point where too many phones slow it down for everyone. With a limit, the people already listening are protected. New listeners see "Lots of people are listening right now" and the music starts by itself as soon as there's room. A phone that was listening in the last 2 minutes always gets back in, so a locked screen or a lost signal doesn't cost anyone their place. Signed-in admins aren't counted or turned away.
 
+## Faster music on phones
+
+Two ways to get music to phones sooner and with less data. Both are off until you turn them on, and turning one off takes phones back to how it was within seconds.
+
+- **Quick start:** someone who starts listening mid-song normally waits until the whole rest of the song is there. With this on, they hear it after the first 25 seconds of music, and the rest downloads while it plays. The sound is the same. The page also gets its timing ready before anyone taps Listen, so the music starts sooner after the tap. On some Bluetooth speakers you may hear it shift slightly in the first few seconds, while it lines up with the show.
+- **Smaller songs:** makes a copy of each song in a newer format (Opus, 128 kbps), usually about a third smaller, and sends that to phones that can play it. ShowPilot works through the songs you already have in the background, and does new ones as they come in. A little detail is lost, which is usually hard to hear. Phones that can't play the copies, and songs without one (because they're small already, for example), get the song as it is.
+
+To see what a phone gets, open your viewer page with `?debug=1` at the end of the address and start listening. The **song file** line at the top says Opus (smaller) or MP3, how much was downloaded, and how long the first part took.
+
+**Your songs are never changed.** The copies are kept apart from them, and need about two thirds as much disk space as the songs do. **Turn off and delete the copies** removes them all. Copies aren't in the backup made before an update, because they can always be made again.
+
 ## Audio distance gate
 
 Only lets people listen if they're near your show. Recommended if you play licensed or copyrighted music without streaming rights. You can leave it off for original music, or music you have rights to stream.

@@ -4,6 +4,7 @@
 // ============================================================
 //   npm test                      run every scenario
 //   npm test -- listen            only scenarios whose file or title contains "listen"
+//   npm test -- --jobs=4          this many at once (default: by processor cores)
 //   npm test -- --steps           list every sentence scenarios can use
 //   SP_TEST_CHROMIUM=/path/to/chrome npm test   use an already installed Chromium
 //
@@ -30,6 +31,9 @@ if (args.includes('--steps')) {
   for (const s of STEPS) console.log('  ' + s.doc);
   process.exit(0);
 }
+// Scenarios mostly wait (for a song, a page, a timer), so several run at once,
+// each with its own ShowPilot. SP_TEST_JOBS or --jobs=N sets how many.
+const JOBS = Math.max(1, Number((args.find(a => a.startsWith('--jobs=')) || '').slice(7)) || Number(process.env.SP_TEST_JOBS) || Math.min(8, require('os').cpus().length + 2));
 const filters = args.filter(a => !a.startsWith('--')).map(a => a.toLowerCase());
 
 // The admin sidebar's version label is hand-written in public/admin/index.html
@@ -101,14 +105,13 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   let browser = null;
-  const getBrowser = async () => {
-    if (!browser) { const { chromium } = require('playwright'); browser = await chromium.launch(process.env.SP_TEST_CHROMIUM ? { executablePath: process.env.SP_TEST_CHROMIUM } : {}); }
+  const getBrowser = () => {
+    if (!browser) { const { chromium } = require('playwright'); browser = chromium.launch(process.env.SP_TEST_CHROMIUM ? { executablePath: process.env.SP_TEST_CHROMIUM } : {}); }
     return browser;
   };
 
-  const results = [];
   const t0 = Date.now();
-  for (const sc of scenarios) {
+  const runOne = async (sc) => {
     const started = Date.now();
     const dir = path.join(OUT, slug(sc.feature) + '--' + slug(sc.title));
     fs.mkdirSync(dir, { recursive: true });
@@ -157,11 +160,30 @@ async function main() {
     for (const p of ctx.pages.values()) { try { await Promise.race([p.context().close(), new Promise(r => setTimeout(r, 3000))]); } catch {} }
     if (sp) await sp.stop();
     res.ms = Date.now() - started;
-    results.push(res);
+    return res;
+  };
+  const say = (sc, res) => {
     console.log(`${res.status === 'passed' ? '✓' : '✗'} ${sc.feature} › ${sc.title} (${(res.ms / 1000).toFixed(1)}s)`);
     if (res.status === 'failed') console.log('    ' + res.error.replace(/\n/g, '\n    '));
+  };
+  const results = new Array(scenarios.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(JOBS, scenarios.length) }, async () => {
+    while (next < scenarios.length) { const i = next++; results[i] = await runOne(scenarios[i]); say(scenarios[i], results[i]); }
+  }));
+  // Many checks time things to fractions of a second, and a busy computer can
+  // spoil one. What failed next to others gets one try with nothing else
+  // running; only that result counts, and the log says it was needed.
+  if (JOBS > 1) {
+    for (let i = 0; i < scenarios.length; i++) {
+      if (results[i].status !== 'failed') continue;
+      console.log('↻ once more, on its own:');
+      if (browser) { await (await browser).close().catch(() => {}); browser = null; }   // not one that has run hundreds of tests
+      results[i] = { ...(await runOne(scenarios[i])), retried: true };
+      say(scenarios[i], results[i]);
+    }
   }
-  if (browser) await browser.close().catch(() => {});
+  if (browser) await (await browser).close().catch(() => {});
 
   const failed = results.filter(r => r.status === 'failed').length;
   const summary = { total: results.length, passed: results.length - failed, failed, seconds: Math.round((Date.now() - t0) / 1000), at: new Date().toISOString() };

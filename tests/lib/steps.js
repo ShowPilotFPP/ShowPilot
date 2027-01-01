@@ -2194,6 +2194,25 @@ const STEPS = [
       ctx.pages.set('virtual show', p);
       await p.goto(nokey || !ctx.virtualUrl ? ctx.sp.base + '/virtual' : ctx.virtualUrl);
     } },
+  { doc: 'phone tv opens the virtual show, recording what it plays   (every later piece of a song comes 3 s late, so the joins are heard while it plays)', re: /^phone tv opens the virtual show, recording what it plays$/i,
+    browser: true,
+    fn: async (ctx) => {
+      await STEPS.find((x) => x.re.test('phone tv opens the viewer page, recording what it plays')).fn(ctx, 'tv');
+      const p = pageOf(ctx, 'phone tv'), had = new Set(); ctx.pages.set('virtual show', p); ctx.asked = [];
+      const nameOf = (u) => ctx.sp.db.prepare('SELECT name FROM sequences WHERE id = ?').get(Number(new URL(u).pathname.split('/').pop().split('.')[0])).name;
+      await p.route('**/api/virtual/sound/**', async (r) => { const u = r.request().url(), k = nameOf(u); if (/for=/.test(u) && had.has(k) && !ctx.cell) await new Promise((ok) => setTimeout(ok, 3000)); had.add(k); await r.continue().catch(() => {}); });
+      p.on('response', (r) => { if (r.url().includes('/api/virtual/sound/')) ctx.asked.push({ q: new URL(r.url()).search, name: nameOf(r.url()), type: r.headers()['x-audio-skip-sec'] ? 'opus' : 'mpeg', at: Date.now() }); });
+      await p.goto(ctx.virtualUrl);
+    } },
+  { doc: 'the virtual show made its first sound within N ms of the tap, and is in time with the show N s later   (30 ms counts as in time)', re: /^the virtual show made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
+    fn: async (ctx, ms, sec) => {
+      const p = ctx.pages.get('virtual show'), v = () => p.evaluate(() => window.__virtual());
+      const took = await eventually(async () => { const x = await v(); assert(x.startMs !== null, 'no sound yet'); return x.startMs; }, { timeout: 15000 });
+      if (process.env.SP_SAY) console.log('    first sound after ' + took + ' ms');
+      assert(took <= Number(ms), `it took ${took} ms`); await p.waitForTimeout(Number(sec) * 1000);
+      const late = []; for (let i = 0; i < 8; i++) { const x = await v(); if (x.sync) late.push(x.sync.lateMs); await p.waitForTimeout(250); }
+      const mid = late.sort((a, b) => a - b)[late.length >> 1]; assert(late.length && Math.abs(mid) <= 30, `off by ${mid} ms`);
+    } },
   { doc: 'the virtual show says "X"', re: new RegExp(`^the virtual show says ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => { const t = (await ctx.pages.get('virtual show').innerText('body')).replace(/’/g, "'"); assert(t.includes(text), `it says: ${t.slice(0, 200)}`); }, { timeout: 12000 }) },
   { doc: 'they press Watch   (on the virtual show)', re: /^they press Watch$/i,

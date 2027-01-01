@@ -1,6 +1,6 @@
 # ShowPilot help (every page in one file)
 
-All of ShowPilot's in-app help, for version 0.33.291. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
+All of ShowPilot's in-app help, for version 0.33.292-beta.1. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
 
 ## Contents
 
@@ -2427,7 +2427,7 @@ Every server has a point where too many phones slow it down for everyone. With a
 
 ### Faster music on phones
 
-Two ways to get music to phones sooner and with less data. Both are off until you turn them on, and turning one off takes phones back to how it was within seconds.
+Two ways to get music to phones sooner and with less data. The Virtual Show uses them too. Both are off until you turn them on, and turning one off takes phones back to how it was within seconds.
 
 - **Quick start:** someone who starts listening mid-song normally waits until the whole rest of the song is there. With this on, they hear it as soon as the first few seconds of music are there, and the rest downloads while it plays. The sound is the same. The page also gets its timing ready before anyone taps Listen, so the music starts sooner after the tap. On some Bluetooth speakers you may hear it shift slightly in the first few seconds, while it lines up with the show.
 - **Smaller songs:** makes a copy of each song in a newer format (Opus, 128 kbps), usually about a third smaller, and sends that to phones that can play it. ShowPilot works through the songs you already have in the background, and does new ones as they come in. A little detail is lost, which is usually hard to hear. Phones that can't play the copies, and songs without one (because they're small already, for example), get the song as it is.

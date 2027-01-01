@@ -23,6 +23,9 @@ concurrency:
 
 jobs:
   scenarios:
+    # A release pull request is the beta's code, tested when it was pushed to
+    # beta; only version labels and notes differ. Not tested a second time.
+    if: ${{ !startsWith(github.head_ref, 'claude/release-') }}
     # Self-hosted build runner on the Mac (labels self-hosted, linux, arm64,
     # showpilot). Repo variable SPP_RUNNER=github switches to GitHub-hosted
     # runners. Pull requests from forks always run on GitHub's runners: their

@@ -667,3 +667,7 @@ it and reports back. The scenario then stays in the suite.
 
 Not covered: the FPP plugin running inside a real FPP install, and real
 phones' audio. Those are covered by testers on real shows.
+
+## Several at once
+
+Scenarios mostly wait, so the runner runs several at the same time (processor cores + 2, at most 8), each with its own ShowPilot, port and data. `npm test -- --jobs=1` runs them one by one. A scenario that fails next to others gets one more try on its own in a fresh browser, because a busy computer can spoil checks that time sound to fractions of a second; the log marks it with ↻. A real bug fails both times.

@@ -133,7 +133,10 @@ Scenario: Unticking props counts right away and leaves the list where it is, wit
   And the show player has a layout and sequences for "Alpha"
   And the virtual show has the layout and the song "Alpha"
   When the admin unticks "Candy Cane 2" and "Star 3" from the virtual show's props
+  And the admin finds "Candy" in the virtual show's props and hides all listed
+  Then the virtual show leaves out every prop with "Candy" in its name
   Then the virtual show's preview stays in sight all the way down the page
+  When the admin presses + on the virtual show's Glow three times, and the page stays where it is
   And the virtual show's preview stays in sight on a phone, also with something too wide on the page
 
 Scenario: Moving heads get their beams once the owner's xLights file is in and the songs are added again
@@ -154,3 +157,42 @@ Scenario: Moving heads get their beams once the owner's xLights file is in and t
   And they press Watch
   And they pick "Alpha" from the virtual show's list
   Then nothing is lit where the moving head hangs
+
+Scenario: A matrix too big to send in full is drawn lighter, with all its lights
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the mode is Voting
+  And the show player has a layout with a big garage matrix and a sequence for "Alpha"
+  And the virtual show has the layout and the songs "Alpha"
+  Then the virtual show draws "Garage Matrix" lighter, 3×3, with all its lights
+  Given the virtual show is private
+  And the show player plays "Alpha"
+  When someone far away opens the virtual show
+  And they press Watch
+  Then the virtual show plays "Alpha" with its sound, live
+  And every light of the virtual show lights up, the big matrix's too
+
+Scenario: A sequence or layout that changed on the show player is marked out of date
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  When the show player gets a new version of "Bravo"
+  Then the Virtual Show page says "Bravo" is out of date because it changed
+  And the Virtual Show page lists only "Bravo" under Out of date
+  When the show player gets a new layout
+  Then the Virtual Show page says the layout changed
+  And adding "Charlie" to the virtual show waits until the layout is got again
+  And the admin menu has a dot on Virtual Show
+  When the admin gets the virtual show's layout again
+  And the admin updates the virtual show's out-of-date songs
+  Then the admin menu has no dot on Virtual Show
+
+Scenario: Sequences uploaded straight from the owner's computer, in pieces
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show player has a layout and sequences for "Alpha"
+  And the virtual show has the layout and the song "Alpha"
+  When the admin uploads "Bravo.fseq" to the virtual show in pieces, picking up after a stop
+  Then the virtual show has "Bravo" ready, uploaded
+  And uploading "Nope.fseq" to the virtual show says "No song called Nope in ShowPilot"
+  And uploading "notes.txt" to the virtual show says "a sequence (.fseq) file"
+  When the admin drops "Charlie.fseq" on the Virtual Show page
+  Then the virtual show has "Charlie" ready, uploaded

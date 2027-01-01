@@ -35,6 +35,11 @@ $got = (Get-FileHash "$pay\service\ShowPilotService.exe" -Algorithm SHA256).Hash
 if ($got -ne $WinSWSha) { throw "WinSW checksum mismatch: $got" }
 Copy-Item windows\service.xml "$pay\service\ShowPilotService.xml"
 
+# The icon next to the clock, built with the C# compiler that comes with Windows
+$net = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
+New-Item -ItemType Directory -Force "$pay\manager" | Out-Null
+& "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /warnaserror+ "/out:$pay\manager\ShowPilotManager.exe" /win32icon:windows\manager\showpilot.ico /win32manifest:windows\manager\app.manifest /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.ServiceProcess.dll /r:System.Web.Extensions.dll windows\manager\Manager.cs; Check 'The ShowPilot icon'
+
 # What ShowPilot's features need, installed along with it:
 #  - ffmpeg (LGPL build, with its license): Audio Normalizer, Announcements, lyrics
 #  - Microsoft's Visual C++ runtime: the lyrics speech engine

@@ -123,6 +123,8 @@ if (config.hosted) {
 // the app a 1MB request is comfortably above any legitimate use, and
 // keeping that ceiling is a useful defense against accidental or
 // adversarial blob uploads.
+// For the icon that starts and stops ShowPilot (Windows and Mac installs).
+if (!config.hosted) app.get('/api/local-status', require('./lib/local-status').handler);
 const backupRouter = require('./routes/backup');
 const adminRouter = require('./routes/admin');
 app.use('/api/admin/backup', adminRouter.requireAdmin, backupRouter);
@@ -134,6 +136,9 @@ app.post(
   backupRouter.restoreFirstBootHandler
 );
 
+// The show display's settings hold the owner's own layouts (up to 1.5 MB of
+// HTML and CSS together, beta.22): signed in only, then a bigger limit.
+app.put('/api/admin/display', adminRouter.requireAdmin, express2.json({ limit: '4mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -166,6 +171,11 @@ app.use('/api/public', require('./routes/public'));
 
 // FPP plugin endpoints — mounted at /api/plugin for the ShowPilot plugin
 app.use('/api/plugin', require('./routes/plugin'));
+
+// Connecting a show player without copying the token (lib/pairing.js).
+app.use('/api/pair', require('./lib/pairing').router());
+app.use('/api/admin/setup', adminRouter.requireAdmin, require('./lib/setup').adminRouter());
+app.use('/api/admin/pairing', adminRouter.requireAdmin, require('./lib/pairing').adminRouter());
 
 // Home Assistant (v0.33.288-beta.22+, lib/integrations.js): status and the
 // live viewer page, with keys of its own (Settings → Home Assistant).
@@ -250,7 +260,7 @@ app.get('/api/announce/:id([a-f0-9]{16}).mp3', (req, res) => {
   r.get('/lyrics', (req, res) => { const d = sd.lyricLines(req.query.name); if (!d) return res.status(404).json({ error: 'No lyrics.' }); res.json(d); });
   r.get('/qr.svg', async (req, res) => {
     try {
-      const svg = await QRCode.toString(sd.publicUrl(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
+      const svg = await QRCode.toString(sd.qrTarget(req, require('./lib/db').getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#ffffff' } });
       res.type('image/svg+xml').send(svg);
     } catch (e) { res.status(500).end(); }
   });
@@ -486,6 +496,19 @@ app.get('/viewer-global.css', (req, res) => {
   res.send(cfg.viewer_global_css || '');
 });
 
+// The badge designer's CSS (v0.33.291-beta.26, lib/badge-look.js), linked with
+// ?v=<rev> like the global CSS.
+app.get('/viewer-badges.css', (req, res) => {
+  const cfg = require('./lib/db').getConfig();
+  const look = require('./lib/badge-look');
+  res.type('text/css');
+  res.set('X-Content-Type-Options', 'nosniff');
+  // Only the current version may be kept: a page asking for one that was just
+  // replaced must not store the new one under the old address.
+  res.set('Cache-Control', req.query.v && req.query.v === look.rev(cfg) ? 'public, max-age=31536000, immutable' : 'no-cache');
+  res.send(look.css(cfg));
+});
+
 app.get('/viewer-manifest.json', (req, res) => {
   const { getConfig } = require('./lib/db');
   const cfg = getConfig();
@@ -585,7 +608,7 @@ async function serveViewerPage(req, res) {
     const nowPlaying = getNowPlaying();
 
     const sequences = db.prepare(`
-      SELECT id, name, display_name, artist, category, image_url, badge,
+      SELECT id, name, display_name, artist, category, extra_categories, image_url, badge, extra_badges,
              duration_seconds, votable, jukeboxable,
              last_played_at, plays_since_hidden, cooldown_minutes, cooldown, cooldown_cleared_at
       FROM sequences
@@ -594,12 +617,18 @@ async function serveViewerPage(req, res) {
     `).all();
 
     const { bustSequenceCovers } = require('./lib/cover-art');
+    const songBadges = require('./lib/song-tags').badgeFields(cfg);
     // Category view: drop disabled categories, group into category order.
     // Cooldown (v0.33.258): cooling-down songs are left out, or kept and
-    // marked when the show keeps them on the page (same as /api/state).
+    // marked when the show keeps them on the page (same as /api/state). It
+    // comes first: it goes by the song's main category, and the category view
+    // may list a song under others too.
     const sequencesBusted = bustSequenceCovers(
-      require('./lib/cooldown').applyToList(require('./lib/categories').applyCategoryView(sequences, cfg), cfg)
-        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, ...rest }) => (cooldown && typeof cooldown === 'object' ? { ...rest, cooldown } : rest)));
+      require('./lib/categories').applyCategoryView(require('./lib/cooldown').applyToList(sequences, cfg), cfg)
+        .map(({ cooldown_minutes, cooldown, cooldown_cleared_at, extra_badges, extra_categories, ...rest }) => ({
+          ...rest, ...songBadges({ badge: rest.badge, extra_badges }, rest.image_url),
+          ...(cooldown && typeof cooldown === 'object' ? { cooldown } : {}),
+        })));
 
     const voteCounts = db.prepare(`
       SELECT sequence_name, COUNT(*) AS count FROM votes
@@ -734,9 +763,8 @@ async function serveViewerPage(req, res) {
     }
 
     if (cfg.viewer_source_obfuscate === 1 && !req.query.preview) {
-      const encoded = Buffer.from(finalHtml, 'utf8').toString('base64');
       const seo = require('./lib/seo');
-      res.send(buildObfuscationStub(encoded, seo.stubHead(finalHtml), seo.stubAbout(finalHtml, cfg)));
+      res.send(buildObfuscationStub(finalHtml, seo.stubHead(finalHtml), seo.stubAbout(finalHtml, cfg)));
     } else {
       res.send(finalHtml);
     }
@@ -791,13 +819,16 @@ app.get('/admin-preview', (req, res) => {
   return serveViewerPage(req, res);
 });
 
-// Stub HTML used when viewer_source_obfuscate is enabled. The encoded
-// argument is the Base64-encoded rendered HTML; runtime JS decodes and
-// replaces the document. headTags and about come from lib/seo.js: the real
+// Stub HTML used when viewer_source_obfuscate is enabled. html is the
+// rendered page, sent scrambled (lib/page-stub.js); runtime JS decodes it and
+// replaces the document. The loading screen only shows when that takes over
+// a second. headTags and about come from lib/seo.js: the real
 // page's title, search and link-preview tags, and its title + description
 // for the loading screen. Sites that build link previews (Facebook…) and
 // many crawlers don't run JavaScript, so this stub is all they ever see.
-function buildObfuscationStub(encoded, headTags, about) {
+function buildObfuscationStub(html, headTags, about) {
+  const stub = require('./lib/page-stub'), scrambled = stub.scramble(html);
+  const encoded = scrambled ? '' : Buffer.from(html, 'utf8').toString('base64');
   const esc = require('./lib/seo').escAttr;
   const head = headTags || '<title>Light Show</title>';
   const aboutHtml = about
@@ -831,9 +862,11 @@ function buildObfuscationStub(encoded, headTags, about) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 ${head}
+${stub.hints(html)}
 <style>
   html,body{margin:0;padding:0;background:#0a0e27;color:#fff;font-family:system-ui,sans-serif;}
-  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;padding:1.5rem;box-sizing:border-box;text-align:center;}
+  .of-stub-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1rem;padding:1.5rem;box-sizing:border-box;text-align:center;opacity:0;animation:ofStubShow 0.3s 1s forwards;}
+  @keyframes ofStubShow{to{opacity:1;}}
   .of-stub-title{margin:0;font-size:1.4rem;font-weight:600;}
   .of-stub-desc{margin:0;max-width:32rem;font-size:0.9rem;opacity:0.7;line-height:1.4;}
   .of-stub-loading .pulse{width:48px;height:48px;border-radius:50%;background:#dc2626;animation:ofStubPulse 1.2s ease-in-out infinite;}
@@ -844,13 +877,17 @@ ${head}
 <div class="of-stub-loading">${aboutHtml}<div class="pulse"></div><div>Loading show…</div></div>
 <script>
 (function(){
-  var p='${encoded}';
+  var p='${scrambled ? scrambled.text : encoded}', spKey='${scrambled ? scrambled.key : ''}';
   function swapDocument() {
     try {
-      var bin = atob(p);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      var html = new TextDecoder('utf-8').decode(bytes);
+      var html;
+      if (spKey) html = (${stub.DECODE})(p, spKey);
+      else {
+        var bin = atob(p);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        html = new TextDecoder('utf-8').decode(bytes);
+      }
 
       // Parse the decoded HTML into a fresh document tree, then swap our live
       // <html> element with the parsed one. After this, the visible document
@@ -867,7 +904,7 @@ ${head}
       // freshly-created equivalent. Cloned scripts execute on insertion,
       // which gives us the same behavior as if the server had sent the page
       // directly. Inline scripts run synchronously in DOM order; external
-      // scripts (with src) load and run async per the browser's normal rules.
+      // scripts (with src) after them, in order.
       var scriptList = [];
       var scripts = document.getElementsByTagName('script');
       for (var i = 0; i < scripts.length; i++) scriptList.push(scripts[i]);
@@ -879,6 +916,10 @@ ${head}
           newScript.setAttribute(attr.name, attr.value);
         }
         if (oldScript.textContent) newScript.textContent = oldScript.textContent;
+        // Files run in the page's order, like on a normal page. Otherwise the
+        // one that's in first runs first, and the player could miss the live
+        // connection's script, for as long as the page is open.
+        if (newScript.src && !oldScript.hasAttribute('async')) newScript.async = false;
         oldScript.parentNode.replaceChild(newScript, oldScript);
       }
 
@@ -910,12 +951,24 @@ ${head}
 }
 
 // Static assets (CSS, JS, any future viewer assets)
-app.use('/', express.static(path.join(__dirname, 'public')));
+// The viewer page's own scripts carry a version (?v=) that changes with the
+// file, so phones and a CDN such as Cloudflare can keep them (v0.33.291-beta.4)
+// instead of fetching about 600 KB from the show's own internet connection for
+// every new visitor.
+app.get('/rf-compat.js', require('./lib/min-script').middleware);
+app.use('/', express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, file) {
+    if (/^(rf-compat|viewer|sp-mic)\.js$/.test(path.basename(file)) && path.dirname(file) === path.join(__dirname, 'public') && res.req.query.v) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  },
+}));
 
 // Serve cached cover art images
 // Serve cached cover art images.
 // We use cache-busting via mtime in the URL (?v=<mtime>) — see lib/cover-art.js
 // `bustCoverUrl()`. Long maxAge is fine because the URL changes with the file.
+app.use('/covers', require('./lib/cover-small').middleware);   // ?w=240, for the song list
 app.use('/covers', express.static(path.join(__dirname, 'data', 'covers'), {
   maxAge: '7d',
   etag: true,
@@ -1028,6 +1081,7 @@ setInterval(() => {
 // Boot
 // ============================================================
 
+require('./lib/cover-small').warm();
 server.listen(config.port, config.host, () => {
   console.log(`ShowPilot listening on http://${config.host}:${config.port}`);
   console.log(`Plugin endpoint: http://${config.host}:${config.port}/api/plugin`);
@@ -1065,6 +1119,7 @@ server.listen(config.port, config.host, () => {
   // ShowPilot app listing heartbeat (only does anything when the owner turned it on).
   try { require('./lib/app-listing').start(); } catch (err) { /* never block startup */ }
   // Miles or kilometres: look up the show's country if it isn't known yet.
+  try { require('./lib/small-audio').start(); } catch (err) { /* never block startup */ }
   try { require('./lib/units').start(); } catch (err) { /* never block startup */ }
 });
 

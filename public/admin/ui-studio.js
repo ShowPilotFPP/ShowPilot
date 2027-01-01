@@ -419,7 +419,7 @@
       }
       pageTabs(sq, sq, [
         { label: 'Sequences', match: ['sequences', 'add a sequence'] },
-        { label: 'Categories & labels', match: ['categories'] },
+        { label: 'Categories & labels', match: ['categories', 'song badges'] },
         { label: 'Snapshots', match: ['sequence snapshots', 'snapshots'] },
       ]);
     }
@@ -853,6 +853,11 @@
   }
 
   window.SPStudio = {
+    // The setup wizard changed the username (setup.js).
+    setName(username) {
+      const old = document.querySelector('.sps-acct');
+      if (old) old.replaceWith(accountButton({ username }));
+    },
     apply(me) {
       if (applied || !me || me.adminLayout !== 'studio' || !document.body.classList.contains('ui-new')) return;
       applied = true;
@@ -867,6 +872,8 @@
       users();
       viewerBar();
       menuLabels();
+      // The user's own arrangement of the menu (menu-editor.js, beta.7).
+      if (window.SPMenu) window.SPMenu.start({ groups: GROUPS.map(([g, tabs]) => [g, g === 'Show' ? [...tabs, 'cockpit'] : tabs]) });
       followTitle();
       notice(me);
     },

@@ -269,9 +269,15 @@ sudo firewall-cmd --reload
 
 ---
 
+## Install — Mac (beta)
+
+**[Download ShowPilot.pkg](https://github.com/ShowPilotFPP/ShowPilot/releases/download/mac-beta/ShowPilot.pkg)** for Macs with Apple silicon (M1 or later) and macOS 13.5 or later. It isn't signed yet, so your Mac blocks it the first time: open **System Settings → Privacy & Security** and choose **Open Anyway**. The admin page opens when it's done.
+
+ShowPilot runs in the background, starts with the Mac, and updates from **Settings → Updates** (Beta channel for now). **The ShowPilot icon in the menu bar** starts, stops and restarts it.
+
 ## Install — macOS
 
-Useful for development and testing on a Mac mini or laptop. For a show, a Linux PC, virtual machine or VPS is the usual choice, but macOS works fine.
+For an Intel Mac, an older macOS, or if you'd rather do it by hand. Useful for development and testing on a Mac mini or laptop. For a show, a Linux PC, virtual machine or VPS is the usual choice, but macOS works fine.
 
 ### 1. Install Node.js
 
@@ -322,6 +328,8 @@ To run as a background service, use `launchd` — see [Running as a service](#ru
 3. Open `http://localhost:3100/admin/` (there's a **ShowPilot Admin** shortcut in the Start menu) and sign in with `admin` / `admin`. You'll be asked to choose your own password.
 
 ShowPilot runs in the background as a Windows service and starts with the PC, before anyone signs in. Updates and **Roll back** work from **Settings → Updates**; if a new version doesn't start, ShowPilot puts the previous version and your data back.
+
+**The ShowPilot icon next to the clock** shows whether ShowPilot is running and starts, stops and restarts it. It comes with installers from v0.33.291 on: if you don't have it, run the newest installer over your copy.
 
 **Good to know**
 
@@ -441,7 +449,8 @@ For Docker secrets / Kubernetes environments, you can inject `SHOWPILOT_JWT_SECR
 1. Open `http://<your-server-ip>:3100/admin`
 2. Log in with `admin` / `admin`
 3. **Change the default password** (you'll be prompted)
-4. Go to **Plugin** tab → copy the **Show Token** (you'll paste this into FPP)
+4. The setup wizard takes you through the rest: your show's name, connecting FPP, your songs, the visitor page and getting online. Or do it by hand:
+   - Go to **Plugin** tab → copy the **Show Token** (you'll paste this into FPP)
 5. Optionally go to **Users** tab and add accounts for anyone else who needs admin access
 6. Go to **Settings** tab → review jukebox/voting safeguards and configure **External Audio Access** if you want listeners outside your network to be able to hear the show
 7. Configure your viewer page on the **Viewer Page** tab (use the default ShowPilot template or import the example template provided)
@@ -453,8 +462,7 @@ For Docker secrets / Kubernetes environments, you can inject `SHOWPILOT_JWT_SECR
 The FPP plugin (**ShowPilot Blackbox**) reports playback to ShowPilot, hands off requested sequences to FPP, and provides the precise playback position that keeps phone audio in sync. It requires **FPP 10.0 or newer**.
 
 1. In the FPP web UI, go to **Content Setup → Plugin Manager**
-2. Paste this into the plugin URL box, click **Get Plugin Info**, then **Install**:
-   `https://raw.githubusercontent.com/ShowPilotFPP/ShowPilot-plugin/main/pluginInfo.json`
+2. Type `ShowPilot` in **Find a Plugin**, then press **Install** on **ShowPilot Blackbox**. (ShowPilot's setup wizard has a button that finds FPP and opens it there.)
 3. Open the plugin's settings from **Content Setup → ShowPilot**
 4. Fill in:
    - **Server URL**: `http://<your-showpilot-server-ip>:3100` (no trailing slash; use your `https://` domain if the server is outside your home network)

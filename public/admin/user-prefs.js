@@ -19,6 +19,9 @@
   const KNOWN = ['sp_seq_compact', 'sp_seq_flag_icons', 'sp_seq_hidden_cols', 'sp_seq_col_order',
     'sp-seq-col-widths-v3', 'sp_rail_pinned', 'sp_top_hide_psa', 'sp_showpilot_update_dismissed',
     'sp_player_update_dismissed', 'sp_news_dismissed', 'sp_norm_match'];
+  // Only ever on the account, never in the browser: two people who share a
+  // browser each have their own menu (v0.33.291-beta.7).
+  const ACCOUNT_ONLY = ['sp_menu'];
   let prefs = null;          // null until /me has been loaded
   let pending = {};
   let timer = null;
@@ -39,7 +42,12 @@
       method: 'PUT', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prefs: body }),
-    }).catch(() => { /* kept in localStorage; next change retries */ Object.assign(pending, body); });
+      keepalive: true,         // still sent when the page is being closed
+    }).then((r) => { if (!r.ok) throw new Error(String(r.status)); told(true); })
+      .catch(() => { pending = { ...body, ...pending }; told(false); });   // the next change tries again
+  }
+  function told(ok) {
+    try { document.dispatchEvent(new CustomEvent('sp-prefs-saved', { detail: { ok } })); } catch (_) { /* fine */ }
   }
   function queue(k, v) {
     pending[k] = v;
@@ -49,12 +57,12 @@
   const api = {
     get(k) {
       if (prefs && Object.prototype.hasOwnProperty.call(prefs, k)) return prefs[k];
-      return ls('get', k);
+      return ACCOUNT_ONLY.includes(k) ? null : ls('get', k);
     },
     set(k, v) {
       const val = v == null ? null : String(v);
       if (prefs) { if (val == null) delete prefs[k]; else prefs[k] = val; }
-      ls('set', k, val);
+      if (!ACCOUNT_ONLY.includes(k)) ls('set', k, val);
       queue(k, val);
     },
     load(serverPrefs) {
@@ -67,5 +75,6 @@
       }
     },
   };
+  root.addEventListener('pagehide', () => { if (timer) { clearTimeout(timer); flush(); } });
   root.SPPrefs = api;
 })(window);

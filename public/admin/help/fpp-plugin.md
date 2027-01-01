@@ -19,19 +19,31 @@ Once paired, the plugin:
 
 - FPP **10.0 or newer**. The plugin doesn't support older versions.
 - FPP must be able to reach your ShowPilot server's address over the network.
-- You need your **Show Token**. In ShowPilot, open the **Plugin** tab and press **Copy** next to **Show Token (for ShowPilot Plugin)**.
-
-> **Careful:** Treat the Show Token like a password. Anyone who has it can control your show.
-
 ## 1. Install the plugin in FPP
 
 1. In FPP, go to **Content Setup › Plugin Manager**.
-2. Paste the plugin's install address into the plugin URL box. You'll find it in the "Install the FPP plugin" section of ShowPilot's README.
-3. Press **Get Plugin Info**, then **Install**. The plugin is called **ShowPilot Blackbox** in the Plugin Manager; its settings page is called **ShowPilot**.
+2. Type **ShowPilot** in **Find a Plugin**.
+3. Press **Install** on **ShowPilot Blackbox**. The plugin is called **ShowPilot Blackbox** in the Plugin Manager; its settings page is called **ShowPilot**.
+
+The setup wizard can take you there: open **Plugin**, press **Open the setup wizard** and go to **Connect FPP**. It looks for FPP on your home network and gives you a button that opens FPP right at the plugin.
 
 ## 2. Pair it with ShowPilot
 
-Open the plugin's settings in FPP under **Content Setup › ShowPilot** and fill in:
+Open the plugin's settings in FPP under **Content Setup › ShowPilot** (plugin 0.14.48 and newer):
+
+1. Press **Find ShowPilot**. FPP looks for it on your home network.
+2. Press **Connect** next to your show. FPP shows a 4-digit number.
+3. ShowPilot's admin page shows the same number. Press **Approve** there.
+4. Back in FPP, pick the playlist visitors can choose from and press **Send songs to ShowPilot**.
+
+**FPP can't find it?** In ShowPilot, open **Plugin** and press **Make a setup code**. Type ShowPilot's address and the code into the plugin. This also works when ShowPilot runs somewhere else.
+
+### By hand
+
+Under **Enter the address and show token yourself**, or with an older plugin, fill in the settings below. Get the token in ShowPilot: open **Plugin** and press **Copy** next to **Show Token (for ShowPilot Plugin)**.
+
+> **Careful:** Treat the Show Token like a password. Anyone who has it can control your show.
+
 
 | Plugin setting | What to enter |
 |---|---|
@@ -67,6 +79,24 @@ ShowPilot shows the connection in several places:
 The plugin checks in regularly. The admin shows **Online** while ShowPilot has heard from it in the last minute.
 
 If a newer plugin version is available, a banner at the top of the **Dashboard** says so. It turns red when your plugin is too old for this version of ShowPilot; update it from FPP's **Plugin Manager**, then restart FPPD if FPP asks.
+
+## FPP commands
+
+The plugin adds commands to FPP, all starting with **ShowPilot -**. Use them in playlists, the scheduler and command presets, for example to open requests at showtime and close them before the end.
+
+| Command | What it does |
+|---|---|
+| **Set Viewer Mode** | Voting, Jukebox, Race, Listen Only or Off. **When viewer control is off**: **Turn it on** (the default) switches to that mode now; **Keep it off** gets the mode ready, so the next **Turn Viewer Control On/Off** (On) opens it, and an intro can play first without requests jumping in. (Keep it off needs ShowPilot v0.33.291-beta.24 or newer.) |
+| **Turn Viewer Control On/Off** | On brings back the last mode (or the one got ready); Off closes the page's voting and requests. |
+| **Turn Interrupt Schedule On/Off** | Whether requests may interrupt the FPP schedule. |
+| **Turn Category On/Off** | Switches a category on or off. |
+| **Turn Show Display On/Off**, **Set Show Display Mode**, **Set Show Display Layout** | The show display: see [Show Display](help:settings-show-display). |
+| **Play Song Next / Now**, **Play Random From Category Next / Now** | Plays a song, or a random one from a category. |
+| **Clear Queue**, **Clear Cooldowns** | Empties the request queue, or lets every song be picked again. |
+| **Set Viewer Page** | Switches the viewer page to one of your templates. |
+| **Restart Listener**, **Stop Listener** | Restarts or stops the plugin's connection to ShowPilot. |
+
+Older commands still work but are being retired in a later plugin update: **Switch to Voting / Jukebox / Race / Listen Only Mode**, the separate **Turn … On** and **Turn … Off** commands, and **Enable / Disable Category**. Switch your presets to the commands above.
 
 ## If it won't connect
 

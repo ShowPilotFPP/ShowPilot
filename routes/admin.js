@@ -9,6 +9,8 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const QRCode = require('qrcode');
+const songTags = require('../lib/song-tags');
+const { cleanBadge } = songTags;
 const router = express.Router();
 const config = require('../lib/config-loader');
 const { db, getConfig, updateConfig, getNextUpInfo,
@@ -174,7 +176,7 @@ router.put('/me/prefs', requireAdmin, (req, res) => {
   for (const [k, v] of Object.entries(given).slice(0, 50)) {
     if (!/^sp[-_][a-z0-9_-]{1,60}$/i.test(k)) continue;
     if (v == null) delete cur[k];
-    else if (typeof v === 'string' && v.length <= 4000) cur[k] = v;
+    else if (typeof v === 'string' && v.length <= (k === 'sp_menu' ? 20000 : 4000)) cur[k] = v;   // the menu can hold links
   }
   const keys = Object.keys(cur);
   if (keys.length > 100) for (const k of keys.slice(0, keys.length - 100)) delete cur[k];
@@ -362,6 +364,7 @@ router.put('/config', requireAdmin, (req, res) => {
     // Sequence categories — display options only. The category list itself
     // (config.sequence_categories) is managed via /api/admin/categories.
     'viewer_show_categories',
+    'viewer_multi_category',
     'viewer_dim_queued',
     'viewer_show_badges',
     'viewer_badge_position',
@@ -397,8 +400,10 @@ router.put('/config', requireAdmin, (req, res) => {
     'audio_enabled',
     'audio_gate_enabled',
     'audio_gate_radius_miles',
+    'max_listeners',
     'audio_sync_offset_ms',
     'audio_daemon_port',
+    'fpp_web_off',
     'viewer_source_obfuscate',
     'seo_description',
     'seo_indexing',
@@ -410,7 +415,7 @@ router.put('/config', requireAdmin, (req, res) => {
     'listener_timing_min_ms',
     'listener_timing_max_ms',
     'listener_timing_tip',
-    'listener_beep_calibration',
+    'listener_beep_calibration', 'audio_quick_start', 'audio_small',
     'player_tall_layout',
     'player_auto_shrink',
     'debug_sync_probe',
@@ -471,6 +476,7 @@ router.put('/config', requireAdmin, (req, res) => {
   require('../lib/visitor-messages').sanitizeSettings(updates);
   require('../lib/show-buttons').sanitizeSettings(updates);
   require('../lib/custom-triggers').sanitizeSettings(updates);
+  if ('max_listeners' in updates) updates.max_listeners = Math.min(100000, Math.max(0, Math.floor(Number(updates.max_listeners)) || 0));
   if ('lyrics_enabled' in updates) updates.lyrics_enabled = updates.lyrics_enabled ? 1 : 0;
   require('../lib/app-listing').sanitizeSettings(updates);
   // Tiered cooldowns (v0.33.258, lib/cooldown.js)
@@ -688,6 +694,8 @@ router.get('/sequences', requireAdmin, (req, res) => {
   let withLyrics = new Set();
   try { require('../lib/lyrics'); withLyrics = new Set(db.prepare("SELECT LOWER(sequence_name) AS n FROM sequence_lyrics WHERE lines_json != '[]'").all().map(x => x.n)); } catch (_) {}
   for (const r of rows) {
+    r.badges = songTags.badgesOf(r);
+    r.categories = songTags.categoriesOf(r);
     r.has_lyrics = withLyrics.has(String(r.name).toLowerCase()) ? 1 : 0;
     const eff = cd.resolve(r, cfg, catMap);
     const st = cd.status(r, cfg, catMap);
@@ -747,13 +755,18 @@ function updateSequence(req, res) {
     updates.cooldown = require('../lib/cooldown').toInt(updates.cooldown);
     updates.cooldown_minutes = 0;
   }
-  if (Object.keys(updates).length === 0) return res.json({ ok: true });
-  if ('badge' in updates) updates.badge = cleanBadge(updates.badge);
-  if ('category' in updates) {
-    // Empty → uncategorized. Otherwise register + canonicalize spelling.
-    updates.category = updates.category
-      ? require('../lib/categories').ensureCategory(updates.category)
-      : null;
+  const tagLists = {};
+  for (const k of ['badges', 'categories']) if (Array.isArray(req.body[k])) tagLists[k] = req.body[k];
+  if (Object.keys(updates).length === 0 && Object.keys(tagLists).length === 0) return res.json({ ok: true });
+  // `badge` / `category` change the first one and keep the others; `badges` /
+  // `categories` (arrays, first = main) replace them all (lib/song-tags.js).
+  if ('badge' in updates || 'badges' in tagLists) {
+    const cur = db.prepare(`SELECT badge, extra_badges FROM sequences WHERE id = ?`).get(id);
+    Object.assign(updates, songTags.badgeCols(tagLists.badges || songTags.withFirst(songTags.badgesOf(cur), cleanBadge(updates.badge))));
+  }
+  if ('category' in updates || 'categories' in tagLists) {
+    const cur = db.prepare(`SELECT category, extra_categories FROM sequences WHERE id = ?`).get(id);
+    Object.assign(updates, categoryUpdate(tagLists.categories || songTags.withFirst(songTags.categoriesOf(cur), updates.category)));
   }
 
   const setClause = Object.keys(updates).map(k => `${k} = @${k}`).join(', ');
@@ -767,6 +780,18 @@ function updateSequence(req, res) {
   }
   res.json({ ok: true });
 }
+
+// ---- Badge designer (v0.33.291-beta.26, lib/badge-look.js) ----
+router.get('/badge-design', requireAdmin, (req, res) => {
+  res.json({ design: require('../lib/badge-look').design(getConfig()) });
+});
+router.put('/badge-design', requireAdmin, (req, res) => {
+  const design = require('../lib/badge-look').clean((req.body || {}).design);
+  updateConfig({ badge_design: JSON.stringify(design) });
+  const io = req.app.get('io');
+  if (io) io.emit('queueUpdated'); // open viewer pages fetch their state again
+  res.json({ ok: true, design });
+});
 
 // ---- Sequence categories (see lib/categories.js) ----
 // Category is addressed by NAME in the JSON body (names may contain
@@ -812,32 +837,59 @@ router.post('/categories/delete', requireAdmin, (req, res) => {
 router.post('/categories/reorder', requireAdmin, (req, res) => {
   categoryResult(req, res, require('../lib/categories').reorderCategories((req.body || {}).names));
 });
-// Song badge (v0.33.249+): short label for the viewer page, or null.
-function cleanBadge(v) {
-  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 24);
-  return s || null;
+// A list of category names -> the columns, registering new names and using the
+// registered spelling.
+function categoryUpdate(list) {
+  const { ensureCategory } = require('../lib/categories');
+  const { MAX_CATEGORIES, categoriesOf, categoryCols } = songTags;
+  const names = categoriesOf({ category: list[0], extra_categories: list.slice(1) }).slice(0, MAX_CATEGORIES);
+  return categoryCols(names.map(ensureCategory));
 }
 
-// POST { ids: [..], badge: "New" | "" } — set or clear the badge on several
-// sequences at once (the Sequences page's selection toolbar).
+// POST { ids: [..], badge: "New" | "", mode: 'set' | 'add' } — for several
+// sequences at once (the Sequences page's selection toolbar). 'set' (default)
+// makes it their only badge, or clears them; 'add' adds it to what each has,
+// leaving songs that are full alone (`full` in the answer).
 router.post('/sequences/bulk-badge', requireAdmin, (req, res) => {
   const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(Number).filter(Number.isFinite) : [];
   if (!ids.length) return res.status(400).json({ error: 'No sequences selected' });
   const badge = cleanBadge(req.body.badge);
-  const upd = db.prepare(`UPDATE sequences SET badge = ? WHERE id = ?`);
-  let n = 0;
-  db.transaction(() => { for (const id of ids) n += upd.run(badge, id).changes; })();
+  const adding = req.body.mode === 'add' && badge;
+  const get = db.prepare(`SELECT id, badge, extra_badges FROM sequences WHERE id = ?`);
+  const upd = db.prepare(`UPDATE sequences SET badge = @badge, extra_badges = @extra_badges WHERE id = @id`);
+  let n = 0, full = 0;
+  db.transaction(() => {
+    for (const id of ids) {
+      const row = get.get(id);
+      if (!row) continue;
+      const have = songTags.badgesOf(row);
+      if (adding && have.some((b) => songTags.norm(b) === songTags.norm(badge))) continue;
+      if (adding && have.length >= songTags.MAX_BADGES) { full++; continue; }
+      n += upd.run({ ...songTags.badgeCols(adding ? [...have, badge] : [badge]), id }).changes;
+    }
+  })();
   const io = req.app.get('io');
   if (io) io.emit('sequencesReordered');
-  res.json({ ok: true, updated: n });
+  res.json({ ok: true, updated: n, full });
 });
 
+// { ids, category, mode: 'set' | 'add' }: 'set' (default) changes the main
+// category and keeps the extra ones, or with no name clears them all; 'add'
+// puts the songs in that category as well.
 router.post('/sequences/bulk-category', requireAdmin, (req, res) => {
   const { ids, category } = req.body || {};
   if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'ids required' });
   const canon = category ? require('../lib/categories').ensureCategory(category) : null;
-  const stmt = db.prepare(`UPDATE sequences SET category = ? WHERE id = ?`);
-  db.transaction(() => { for (const id of ids) stmt.run(canon, Number(id)); })();
+  const adding = req.body.mode === 'add' && canon;
+  const get = db.prepare(`SELECT category, extra_categories FROM sequences WHERE id = ?`);
+  const stmt = db.prepare(`UPDATE sequences SET category = @category, extra_categories = @extra_categories WHERE id = @id`);
+  db.transaction(() => {
+    for (const id of ids.map(Number)) {
+      const have = songTags.categoriesOf(get.get(id));
+      const next = adding ? [...have, canon] : canon ? songTags.withFirst(have, canon) : [];
+      stmt.run({ ...songTags.categoryCols(next), id });
+    }
+  })();
   notifyCategoriesChanged(req);
   res.json({ ok: true, category: canon });
 });
@@ -1033,6 +1085,7 @@ router.get('/stats', requireAdmin, (req, res) => {
     // Visitor messages (v0.33.250+): unread count for the dashboard / tab badge.
     messagesEnabled: cfg.visitor_messages_enabled === 1,
     unreadMessages: require('../lib/visitor-messages').unreadCount(),
+    virtualNews: require('../lib/virtual-show').newsCount(), // the Virtual Show needs updating (beta.18): a dot on its menu item
     pendingMessages: require('../lib/visitor-messages').pendingCount(), // waiting to go on the message wall
     fpp: require('../lib/fpp-monitor').summary(), // v0.33.278-master.13: Dashboard FPP card
   });
@@ -1238,7 +1291,8 @@ function displayOut(req) {
 }
 router.get('/display', requireAdmin, (req, res) => res.json(displayOut(req)));
 router.put('/display', requireAdmin, (req, res) => {
-  require('../lib/show-display').save(req.body || {});
+  try { require('../lib/show-display').save(req.body || {}); }
+  catch (e) { if (e.status === 400) return res.status(400).json({ error: e.message, tooLong: true }); throw e; }
   res.json(displayOut(req));
 });
 router.post('/display/key', requireAdmin, (req, res) => { require('../lib/show-display').makeKey(); res.json(displayOut(req)); });
@@ -1256,7 +1310,7 @@ router.delete('/display/background', requireAdmin, (req, res) => { require('../l
 // For the admin's preview (/display?demo=1 in a frame).
 router.get('/display/demo-qr.svg', requireAdmin, async (req, res) => {
   try {
-    const svg = await QRCode.toString(require('../lib/show-display').publicUrl(req, getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    const svg = await QRCode.toString(require('../lib/show-display').qrTarget(req, getConfig()), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     res.type('image/svg+xml').set('Cache-Control', 'no-store').send(svg);
   } catch (e) { res.status(500).end(); }
 });
@@ -1872,6 +1926,16 @@ router.get('/stats/audience', requireAdmin, statsAudience);
 // Show the current show token (for pasting into FPP plugin)
 router.get('/show-token', requireAdmin, (req, res) => {
   res.json({ showToken: config.showToken });
+});
+
+// Smaller songs for phones (lib/small-audio.js): how far it is, start now,
+// and undo: switch it off and delete every copy. The songs aren't touched.
+router.get('/audio-small', requireAdmin, (req, res) => res.json(require('../lib/small-audio').status()));
+router.post('/audio-small/check', requireAdmin, (req, res) => { const s = require('../lib/small-audio'); s.work(); res.json(s.status()); });
+router.delete('/audio-small', requireAdmin, (req, res) => {
+  updateConfig({ audio_small: 0 });
+  const s = require('../lib/small-audio'); const removed = s.removeAll();
+  res.json({ removed, ...s.status() });
 });
 
 // Audio cache stats — file count and total bytes used. Drives the
@@ -2769,27 +2833,33 @@ router.post('/sequences/import', requireAdmin, (req, res) => {
   const { csv, dryRun, addMissing } = req.body || {};
   let records;
   try { records = readRecords(csv); } catch (e) { return res.status(400).json({ error: e.message }); }
-  const existing = new Map(db.prepare(`SELECT id, name FROM sequences`).all().map((r) => [r.name.toLowerCase(), r]));
+  const existing = new Map(db.prepare(`SELECT id, name, badge, extra_badges, category, extra_categories FROM sequences`).all().map((r) => [r.name.toLowerCase(), r]));
   const matched = records.filter((r) => existing.has(r.name.toLowerCase()));
   const missing = records.filter((r) => !existing.has(r.name.toLowerCase()));
   if (dryRun) {
     return res.json({ ok: true, total: records.length, matched: matched.length, missing: missing.length,
       missingNames: missing.slice(0, 8).map((r) => r.name) });
   }
-  const categories = require('../lib/categories');
   const FIELDS = ['display_name', 'artist', 'image_url', 'category', 'visible', 'votable', 'jukeboxable', 'is_psa', 'cooldown', 'badge'];
-  const pick = (r) => {
+  const pick = (r, cur) => {
     const u = {};
     for (const k of FIELDS) if (k in r) u[k] = r[k];
     if ('cooldown' in u) u.cooldown_minutes = 0; // the song's own cooldown now lives in `cooldown`
-    if ('category' in u) u.category = categories.ensureCategory(u.category);
-    if ('badge' in u) u.badge = cleanBadge(u.badge);
+    // Each column replaces its own part (first / the others); the rest stays.
+    if ('category' in r || 'more_categories' in r) {
+      const have = songTags.categoriesOf(cur);
+      Object.assign(u, categoryUpdate([r.category || have[0], ...(r.more_categories || have.slice(1))].filter(Boolean)));
+    }
+    if ('badge' in r || 'more_badges' in r) {
+      const have = songTags.badgesOf(cur);
+      Object.assign(u, songTags.badgeCols([r.badge || have[0], ...(r.more_badges || have.slice(1))]));
+    }
     return u;
   };
   let updated = 0, added = 0;
   db.transaction(() => {
     for (const r of matched) {
-      const u = pick(r);
+      const u = pick(r, existing.get(r.name.toLowerCase()));
       if (!Object.keys(u).length) continue;
       const set = Object.keys(u).map((k) => `${k} = @${k}`).join(', ');
       updated += db.prepare(`UPDATE sequences SET ${set} WHERE id = @id`).run({ ...u, id: existing.get(r.name.toLowerCase()).id }).changes;
@@ -2797,15 +2867,16 @@ router.post('/sequences/import', requireAdmin, (req, res) => {
     if (addMissing) {
       let order = (db.prepare(`SELECT MAX(display_order) AS m FROM sequences`).get().m || 0);
       const ins = db.prepare(`
-        INSERT INTO sequences (name, display_name, artist, image_url, category, visible, votable, jukeboxable, is_psa, cooldown, badge, active, sort_order, display_order)
-        VALUES (@name, @display_name, @artist, @image_url, @category, @visible, @votable, @jukeboxable, @is_psa, @cooldown, @badge, 0, 0, @display_order)`);
+        INSERT INTO sequences (name, display_name, artist, image_url, category, visible, votable, jukeboxable, is_psa, cooldown, badge, extra_badges, extra_categories, active, sort_order, display_order)
+        VALUES (@name, @display_name, @artist, @image_url, @category, @visible, @votable, @jukeboxable, @is_psa, @cooldown, @badge, @extra_badges, @extra_categories, 0, 0, @display_order)`);
       for (const r of missing) {
         const u = pick(r);
         added += ins.run({
           name: r.name, display_name: u.display_name || r.name, artist: u.artist || null,
           image_url: u.image_url || null, category: u.category || null,
           visible: u.visible ?? 1, votable: u.votable ?? 1, jukeboxable: u.jukeboxable ?? 1,
-          is_psa: u.is_psa ?? 0, cooldown: u.cooldown ?? null, badge: u.badge || null, display_order: ++order,
+          is_psa: u.is_psa ?? 0, cooldown: u.cooldown ?? null, badge: u.badge || null,
+          extra_badges: u.extra_badges || null, extra_categories: u.extra_categories || null, display_order: ++order,
         }).changes;
       }
     }

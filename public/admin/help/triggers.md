@@ -49,7 +49,7 @@ Each row shows the address (click it to open it), the name, what it runs, its co
 
 - **FPP effect (.eseq or .fseq)**, **FPP command preset**, **FPP script**: pick the name from the list, which ShowPilot reads from your show player (press **↻** to read it again), or type it exactly as it is in FPP. An .fseq plays as an effect with FPP's FSEQ Effect Start, which needs the ShowPilot plugin **0.14.46** or newer.
 - **Play a song next / now**: pick the song.
-- **Play a random song from a category next / now**: pick a category from the Sequences page. The trigger picks a song from it, but not the one playing and, when there are enough to choose from, not the last two played.
+- **Play a random song from a category next / now**: pick a category from the Sequences page. The trigger picks a song from it (songs that have it as an extra category count too), but not the one playing and, when there are enough to choose from, not the last two played.
 
 **Cooldown (seconds)** overrides the default cooldown. Leave it empty to use the default.
 

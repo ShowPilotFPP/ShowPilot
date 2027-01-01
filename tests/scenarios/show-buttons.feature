@@ -93,3 +93,15 @@ Scenario: Phones see the buttons, and the wait after someone presses one
   Then the show player runs "Effect Start" with "Fog"
   When show buttons are off
   Then on phone 2, the "Fog" button is not shown
+
+Scenario: The owner puts the buttons in order by dragging, with a mouse, a finger or the keyboard
+  Given the show has songs "Alpha", "Bravo" and "Charlie"
+  And the show has a button "Fog" that runs the effect "Fog"
+  And the show has a button "Snow" that runs the effect "Snow"
+  And the show has a button "Bubbles" that runs the effect "Bubbles"
+  When the admin drags the "Bubbles" button above "Fog"
+  Then the show buttons are in the order "Bubbles", "Fog" and "Snow" with no up or down buttons
+  When the admin moves the "Fog" button down with the keyboard
+  Then the show buttons are in the order "Bubbles", "Snow" and "Fog" with no up or down buttons
+  When the admin drags the "Fog" button above "Bubbles" by touch
+  Then the show buttons are in the order "Fog", "Bubbles" and "Snow" with no up or down buttons

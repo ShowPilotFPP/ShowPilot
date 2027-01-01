@@ -1,0 +1,35 @@
+#!/bin/bash
+# Starts, stops and restarts ShowPilot's background service, as root. Called
+# by ShowPilot.app. /etc/sudoers.d/showpilot (scripts/postinstall) lets the
+# Mac's administrators run exactly these words without typing a password, so
+# keep this file owned by root and never let it take anything else.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+L=dev.showpilot.server P=/Library/LaunchDaemons/dev.showpilot.server.plist
+LOG="/Library/Application Support/ShowPilot/logs/showpilot.log"
+loaded() { launchctl print "system/$L" >/dev/null 2>&1; }
+manual() { launchctl print-disabled system | grep -qE "\"$L\" => (disabled|true)"; }
+stop() {
+  loaded || return 0
+  launchctl bootout "system/$L" 2>/dev/null
+  for _ in $(seq 80); do loaded || return 0; sleep 0.5; done
+  echo 'ShowPilot is taking too long to stop.'; return 1
+}
+start() {
+  loaded && return 0
+  # A service that doesn't start with the Mac can't be loaded at all, so it's
+  # allowed for a moment and put back.
+  local m=; manual && m=1
+  launchctl enable "system/$L"
+  launchctl bootstrap system "$P"; local r=$?
+  [ -z "$m" ] || launchctl disable "system/$L"
+  return $r
+}
+case "$#:$1" in
+  1:start) start ;;
+  1:stop) stop ;;
+  1:restart) stop && start ;;
+  1:auto-on) launchctl enable "system/$L" ;;
+  1:auto-off) launchctl disable "system/$L" ;;
+  1:log) tail -c 2000000 "$LOG" ;;
+  *) echo 'start | stop | restart | auto-on | auto-off | log'; exit 2 ;;
+esac

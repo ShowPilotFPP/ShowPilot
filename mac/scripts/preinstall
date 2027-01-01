@@ -1,0 +1,20 @@
+#!/bin/bash
+# Stops ShowPilot and clears the old program files. The show's data is in
+# /Library/Application Support/ShowPilot and is never touched here.
+V=/Library/ShowPilot/versions
+old=$(sed -nE 's/^ *"version": *"([0-9.]+).*/\1/p' "$V/app/package.json" 2>/dev/null | head -1)
+new=@NUMERIC@
+# ShowPilot updates itself, so this installer can be older than what's here.
+if [ -n "$old" ] && [ "$old" != "$new" ] && [ "$(printf '%s\n%s\n' "$old" "$new" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$old" ]; then
+  echo "A newer ShowPilot (v$old) is already installed. To update it, use Settings > Updates in ShowPilot."
+  exit 1
+fi
+# The icon in the menu bar, for everyone signed in.
+for u in $(ps -axo uid,command | awk '/\/Applications\/ShowPilot.app\/Contents\/MacOS\/ShowPilot/ && !/awk/ { print $1 }' | sort -u); do launchctl bootout "gui/$u/dev.showpilot.manager" 2>/dev/null; done
+pkill -f '^/Applications/ShowPilot.app/Contents/MacOS/ShowPilot' 2>/dev/null
+launchctl bootout system/dev.showpilot.server 2>/dev/null
+for _ in $(seq 60); do launchctl print system/dev.showpilot.server >/dev/null 2>&1 || break; sleep 0.5; done
+# "data" in these folders is only a link: remove the link, not what it points to.
+for d in "$V"/*; do if [ -L "$d/data" ]; then rm "$d/data"; fi; done
+rm -rf /Library/ShowPilot
+exit 0

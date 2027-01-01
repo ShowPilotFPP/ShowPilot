@@ -12,7 +12,7 @@ If the details are wrong you'll see **Invalid credentials**. The same message ap
 
 ## First sign-in on a new install
 
-A brand-new ShowPilot has one account: username **admin**, password **admin**. As soon as you sign in, a **Change Password Required** box appears. It has no Cancel button: choose a new password before you carry on.
+A brand-new ShowPilot has one account: username **admin**, password **admin**. As soon as you sign in, the setup wizard has you pick your own username and a password of at least 8 characters before you carry on. You can also add a sign-in for someone who helps you.
 
 ### Restoring a backup instead
 

@@ -64,7 +64,7 @@ The full HTML of the page, in a code editor. Use it to paste in a template you g
 
 For hand-built pages only. It lists the parts of your page from top to bottom, so you can make changes without touching code:
 
-- ↑ and ↓ move a part; 👁 hides it from visitors (it stays in the page so you can show it again); ⧉ duplicates it; 🗑 removes it.
+- Drag a part by its dots to move it (or click in it and press Alt+↑ / Alt+↓); 👁 hides it from visitors (it stays in the page so you can show it again); ⧉ duplicates it; 🗑 removes it.
 - ✎ (or clicking the name) opens the part's text in plain boxes you can type in. **Edit HTML of this section** is there for anything else.
 - **＋ Add block here** inserts a ready-made block from the Blocks library between two parts.
 - **↶ Undo** steps back through your changes.

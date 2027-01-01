@@ -1,6 +1,6 @@
 # ShowPilot help (every page in one file)
 
-All of ShowPilot's in-app help, for version 0.33.291-beta.38. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
+All of ShowPilot's in-app help, for version 0.33.293-beta.1. Give this file to an AI assistant to ask it how to do something in ShowPilot. It is built from `public/admin/help/` by `node tools/build-help.js`; don't edit it by hand.
 
 ## Contents
 
@@ -2427,10 +2427,21 @@ Every server has a point where too many phones slow it down for everyone. With a
 
 ### Faster music on phones
 
-Two ways to get music to phones sooner and with less data. Both are off until you turn them on, and turning one off takes phones back to how it was within seconds.
+Two ways to get music to phones sooner and with less data. The Virtual Show uses them too. Both are off until you turn them on, and turning one off takes phones back to how it was within seconds.
 
 - **Quick start:** someone who starts listening mid-song normally waits until the whole rest of the song is there. With this on, they hear it as soon as the first few seconds of music are there, and the rest downloads while it plays. The sound is the same. The page also gets its timing ready before anyone taps Listen, so the music starts sooner after the tap. On some Bluetooth speakers you may hear it shift slightly in the first few seconds, while it lines up with the show.
 - **Smaller songs:** makes a copy of each song in a newer format (Opus, 128 kbps), usually about a third smaller, and sends that to phones that can play it. ShowPilot works through the songs you already have in the background, and does new ones as they come in. A little detail is lost, which is usually hard to hear. Phones that can't play the copies, and songs without one (because they're small already, for example), get the song as it is.
+
+With **Quick start** on, a phone also keeps the songs it has heard, so one that comes around again isn't downloaded again (for up to 30 days, or until the phone needs the space).
+
+**If your show is behind Cloudflare:** with Quick start on, every phone asks for the same pieces of a song, so Cloudflare can keep them and hand them out itself. Your internet connection then sends each piece about once, not once per phone. It normally does this by itself. If you have a rule that bypasses the cache for your whole site, add one for the songs:
+
+1. In Cloudflare, open your domain, then **Caching → Cache Rules → Create rule**.
+2. Choose **Edit expression** and paste this, with your own address in place of `show.example.com`:
+   `(http.host eq "show.example.com" and starts_with(http.request.uri.path, "/api/audio-stream/") and http.request.uri.query contains "fix=1")`
+3. Set it to **Eligible for cache**, leave the rest as it is, and put the rule last in the list.
+
+Cloudflare's terms let them limit sites that send a lot of audio through their cache without a paid media plan. If you'd rather not have songs kept there, make a rule with the same expression set to **Bypass cache**. Everything works the same without it.
 
 To see what a phone gets, open your viewer page with `?debug=1` at the end of the address and start listening. The **song file** line at the top says Opus (smaller) or MP3, how much was downloaded, and how long the first part took.
 

@@ -18,7 +18,7 @@
 
   const scene = window.VirtualScene($('c'));
   if (scene) { scene.photoUrl = (rev) => q('/api/virtual/photo?rev=' + rev); scene.backUrl = (rev) => q('/api/virtual/backdrop?rev=' + rev); scene.modelUrl = (rev) => q('/api/virtual/model?rev=' + rev); }
-  let state = null, layout = null, layoutKey = '';
+  let state = null, stateAt = 0, layout = null, layoutKey = '';
   // In the admin's preview: no start screen, silent until unmuted, and the
   // scene being edited arrives by message, ahead of being saved.
   const preview = new URLSearchParams(location.search).has('preview') && window.parent !== window;
@@ -98,23 +98,77 @@
   }
 
   // ---- sound ----
-  let ctx = null, out = null;
+  let ctx = null, out = null, tapAt = 0, firstSound = 0;
   const sounds = new Map();               // song id → promise of an AudioBuffer
+  const pieces = window.SongPieces;
+  const small = () => (state && state.small ? pieces.opus(ctx).catch(() => null) : Promise.resolve(null));
+  // A song's short-lived address and key. The live song's comes with the state.
+  async function ticket(song) {
+    const l = state && state.live;
+    if (l && l.id === song.id && l.ticket && performance.now() - stateAt < 60000) return l.ticket;
+    const t = await get('/sound-ticket/' + song.id); if (!t.ok) throw new Error('ticket');
+    return t.json();
+  }
+  // Downloads and unscrambles a song, or `len` seconds of it from `from` on.
+  async function fetchSound(song, from, len, more) {
+    const [{ url, key: k64 }, w] = await Promise.all([ticket(song), small()]);
+    const p = (w ? '&fmt=' + w.fmt : '') + (len ? '&from=' + from + '&for=' + len : '') + (more || '');
+    const r = await fetch(q(url + (p ? '?' + p.slice(1) : '')), { credentials: 'same-origin' }); if (!r.ok) throw new Error('sound');
+    const b = new Uint8Array(await r.arrayBuffer()), k = Uint8Array.from(atob(k64), (c) => c.charCodeAt(0));
+    for (let i = 0; i < b.length; i++) b[i] ^= k[i & 31];
+    const h = (n) => { const v = parseFloat(r.headers.get('X-Audio-' + n + '-Sec')); return v >= 0 ? v : null; };
+    return { raw: b.buffer, start: h('Start') || 0, end: h('End'), total: h('Total'), skip: h('Skip') || 0 };
+  }
   function sound(song) {
     if (!song.sound || !ctx) return Promise.resolve(null);
     if (!sounds.has(song.id)) {
-      sounds.set(song.id, (async () => {
-        const t = await get('/sound-ticket/' + song.id); if (!t.ok) throw new Error('ticket');
-        const { url, key: k64 } = await t.json();
-        const r = await fetch(q(url), { credentials: 'same-origin' }); if (!r.ok) throw new Error('sound');
-        const b = new Uint8Array(await r.arrayBuffer());
-        const k = Uint8Array.from(atob(k64), (c) => c.charCodeAt(0));
-        for (let i = 0; i < b.length; i++) b[i] ^= k[i & 31];
-        return await ctx.decodeAudioData(b.buffer);
-      })().catch(() => { setTimeout(() => sounds.delete(song.id), 4000); return null; }));
+      sounds.set(song.id, fetchSound(song).then((p) => pieces.decode(ctx, p.raw, p.skip)).catch(() => { setTimeout(() => sounds.delete(song.id), 4000); return null; }));
       while (sounds.size > 2) sounds.delete(sounds.keys().next().value);
     }
     return sounds.get(song.id);
+  }
+  // Quick start (Settings, Audio; the same switch as Listen on Phone): play from
+  // the first few seconds of the song and put the rest in its place meanwhile.
+  // The server cuts the pieces so that they lie exactly on each other.
+  const firstPiece = () => (pieces.noticesAdded ? 6 : 25);   // a browser that has to start again to notice more gets more at once
+  const askPiece = (song, pos, more) => { const from = Math.floor(Math.max(0, pos)); return { id: song.id, from, at: performance.now(), p: fetchSound(song, from, firstPiece(), more) }; };
+  let pieceAhead = null;                  // asked for as the finger went down
+  // pos: where the song will be. → { buffer, rest } (rest(me) gets what's
+  // missing), or { buffer } when the whole song came at once.
+  async function quickSound(song, pos) {
+    const had = pieceAhead; pieceAhead = null;
+    const t0 = performance.now(), early = had && had.id === song.id && t0 - had.at < 3000 && had.from <= pos && had.from > pos - 5;
+    const asked = early ? had.p.catch(() => askPiece(song, pos).p) : askPiece(song, pos).p;
+    // Nothing after 2.5 s: a request can get stuck. Ask once more, and take
+    // whichever comes first.
+    const p = await new Promise((ok, no) => {
+      let left = 1; const lost = (e) => { if (--left === 0) no(e); };
+      const t = setTimeout(() => { left++; askPiece(song, pos, '&again=1').p.then(ok, lost); }, 2500);
+      asked.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); lost(e); });
+    });
+    const took = Math.max(0.05, (performance.now() - (early ? had.at : t0)) / 1000);
+    const first = await pieces.decode(ctx, p.raw, p.skip);
+    if (!p.total || (p.end === null && p.start === 0)) return { buffer: first };
+    const whole = ctx.createBuffer(first.numberOfChannels, Math.max(1, Math.round(p.total * first.sampleRate)), first.sampleRate);
+    pieces.lay(whole, first, p.start, p.start);
+    const rest = async (me) => {
+      let have = p.end, all = p.start === 0, cap = 20, wait = 1000, speed = ((p.end === null ? p.total : p.end) - p.start) / took;
+      while (have !== null && me.on) {
+        try {
+          const at = me.at(), from = at > have ? at : have - 1;   // fallen behind: go on from where the show is
+          if (at > have) all = false;
+          const s0 = performance.now(), n = await fetchSound(song, from.toFixed(3), Math.min(cap, Math.max(6, Math.round(speed * Math.max(1, have - at) / 2))));
+          speed = ((n.end === null ? p.total : n.end) - n.start) / Math.max(0.05, (performance.now() - s0) / 1000);
+          const d = await pieces.decode(ctx, n.raw, n.skip);
+          if (!me.on) return;
+          pieces.lay(whole, d, n.start, at > have ? n.start : n.start + 0.3);
+          have = n.end; cap = cap < 80 ? 80 : 3600; wait = 1000;
+          if (!await pieces.playsWhatIsAdded()) me.renew();
+        } catch (_) { await new Promise((ok) => setTimeout(ok, wait)); wait = Math.min(8000, wait * 2); }
+      }
+      if (me.on && all) { sounds.set(song.id, Promise.resolve(whole)); while (sounds.size > 2) sounds.delete(sounds.keys().next().value); }
+    };
+    return { buffer: whole, rest };
   }
   // How long after the sound clock the speaker plays it. Browsers often report
   // too little, so it's measured where that's reliable (not on iPhones), with
@@ -150,6 +204,7 @@
     const lights = song.lights ? Lights(song) : null;
     const LEAD = 0.12;
     let src = null, gain = null, t0 = 0, rate = 1, buf = null, dead = false, startPos = 0, begun = live ? null : 0;
+    let filling = false;                  // the song is still coming in
     let since = 0, jumped = 0, late = 0, checks = 0, far = 0;
     const statePos = () => { const l = track && track.live && state.live && state.live.id === song.id ? state.live : live; const p = l.pos + (serverNow() - l.atMs) / 1000; return song.loop && lights ? Math.max(0, p) % lights.seconds : p; };
     const livePos = () => { const p = song.loop ? null : playerAt(live.file); return p ? p.pos : statePos(); };
@@ -167,6 +222,7 @@
       t0 = at + Math.max(0, -pos); startPos = Math.max(0, pos); rate = 1; late = 0; checks = 0; far = 0;
       gain.gain.setValueAtTime(0, t0); gain.gain.linearRampToValueAtTime(level, t0 + (startPos > 0.2 ? fade || 0.25 : 0.01));
       src.start(t0, startPos);
+      if (!firstSound) firstSound = performance.now() + (t0 - ctx.currentTime) * 1000;
     }
     // Starts so that what is heard is where the show is.
     const join = (fade) => playFrom(want() + LEAD + speakerDelay() + ownDelay(), fade);
@@ -184,7 +240,31 @@
         if (live) return livePos();
         return begun && begun.at ? (performance.now() - begun.at) / 1000 : 0;
       },
+      get on() { return !dead; },
+      get filling() { return filling; },
+      at: () => Math.max(0, want()),
+      // The same sound, to the sample, from a fresh copy: for a browser that
+      // doesn't notice what was added to the song since it started.
+      renew() {
+        if (!src || dead) return;
+        const at = Math.max(ctx.currentTime, t0) + LEAD, pos = startPos + (at - t0) * rate, r = rate, old = src, g = gain;
+        const s = ctx.createBufferSource(), v = ctx.createGain(), level = Math.min(1.5, Math.pow(10, (song.gainDb || 0) / 20));
+        s.buffer = buf; s.playbackRate.value = r; s.connect(v); v.connect(out);
+        g.gain.cancelScheduledValues(at); g.gain.setValueAtTime(level, at); g.gain.linearRampToValueAtTime(0, at + 0.02); old.stop(at + 0.03);
+        v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(level, at + 0.02); s.start(at, pos);
+        src = s; gain = v; t0 = at; startPos = pos;
+      },
       async begin() {
+        // Live with quick start: from the first piece. Not when the song is
+        // here already (it was next), or if that fails.
+        if (live && !song.loop && state.quick && song.sound && ctx && !sounds.has(song.id)) {
+          if (lights) lights.want(livePos());
+          filling = true;
+          const got = await quickSound(song, me.at()).catch(() => null);
+          if (dead) return;
+          if (got) { buf = got.buffer; since = ctx.currentTime; join(); if (got.rest) await got.rest(me); filling = false; return; }
+          filling = false;
+        }
         const wait = sound(song);
         if (lights) lights.want(live ? livePos() : 0);
         if (live) { buf = await wait; if (!dead && buf) { since = ctx.currentTime; join(); } return; }
@@ -237,7 +317,7 @@
       track = null;
       if (want) { track = Track(want, live); track.begin(); }
     }
-    if (live && state.next) sound(state.next);     // so the next song starts on time
+    if (live && state.next && !track.filling) sound(state.next);     // so the next song starts on time, but never before the one that's playing is here
     paint();
   }
 
@@ -349,7 +429,8 @@
       if (!r.ok) { if (track) { track.stop(); track = null; } layoutKey = ''; message(j.off ? 'The virtual show isn’t on' : 'Not available', j.off ? '' : j.error); wait = 10000; }
       else {
         trip(b - a, j.serverNowMs - (a + b) / 2);
-        state = j;
+        state = j; stateAt = performance.now();
+        if (j.small) pieces.opus(ctx).catch(() => {});       // worked out before the tap
         document.title = (j.showName ? j.showName + ' – ' : '') + 'Virtual show';
         if (!j.layoutRev) message('Almost there', 'The show’s layout hasn’t been added yet.');
         else {
@@ -420,7 +501,18 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !ctx) { ctx = new AC(); out = ctx.createGain(); out.connect(ctx.destination); ctx.resume(); }
   }
+  // The finger is on the button: ask for the music now. A tap takes about a
+  // tenth of a second, and that's a good part of the wait.
+  function early() {
+    const l = state && state.live;
+    if (started || !l || !l.sound || !state.quick || l.loop || (pieceAhead && performance.now() - pieceAhead.at < 1000)) return;
+    const p = playerAt(l.file), pos = (p ? p.pos : l.pos + (serverNow() - l.atMs) / 1000) - (state.soundDelayMs || 0) / 1000;
+    pieceAhead = askPiece(l, pos - 1); pieceAhead.p.catch(() => {});
+  }
+  $('go').addEventListener('pointerdown', early);
+  pieces.playsWhatIsAdded();
   $('go').onclick = () => {
+    tapAt = performance.now(); early();
     openSound();
     started = true; $('start').hidden = true; shown = ''; full(); wake();
     if (state && !state.live && state.songs.length) $('list').hidden = false;
@@ -502,7 +594,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 
   // For the tests: what is shown and what is heard, right now.
-  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), sync: track && track.sync, frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, beams: scene && scene.beams, lit: scene && track && track.song.lights && track.song.lights.turned ? track.song.lights.turned.map((i) => [...scene.colors.subarray(i * 3, i * 3 + 9)]) : null, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null, litShare: scene && scene.count && scene.colors ? (() => { let n = 0; const c = scene.colors; for (let i = 0; i < scene.count; i++) if (c[i * 3] + c[i * 3 + 1] + c[i * 3 + 2] > 300) n++; return n / scene.count; })() : 0 });
+  window.__virtual = () => ({ lyrics: $('lyrics').hidden || $('lyrics').classList.contains('quiet') ? null : { line: $('lyNow').textContent, next: $('lyNext').textContent, sung: sungAt, where: $('lyrics').classList.contains('bar') ? 'bar' : 'sky' }, view: scene.view, title: track && track.song.title, live: track && track.live, pos: track && track.pos(), sounding: !!(track && track.sounding), sync: track && track.sync, filling: !!(track && track.filling), startMs: firstSound && tapAt ? Math.round(firstSound - tapAt) : null, frame: last, resting: !!rest && source === rest.lights, stepMs: track && track.song.lights && track.song.lights.stepMs, count: scene && scene.count, beams: scene && scene.beams, lit: scene && track && track.song.lights && track.song.lights.turned ? track.song.lights.turned.map((i) => [...scene.colors.subarray(i * 3, i * 3 + 9)]) : null, ctx: ctx && ctx.state, walking: scene && scene.walking, me: scene && scene.walking ? scene.me : null, litShare: scene && scene.count && scene.colors ? (() => { let n = 0; const c = scene.colors; for (let i = 0; i < scene.count; i++) if (c[i * 3] + c[i * 3 + 1] + c[i * 3 + 2] > 300) n++; return n / scene.count; })() : 0 });
   if (preview) { $('mute').querySelector('.on').style.display = 'none'; $('mute').querySelector('.off').style.display = ''; $('mute').title = 'Unmute'; $('mute').setAttribute('aria-label', 'Unmute'); $('mute').setAttribute('aria-pressed', 'true'); }
   if (!scene) message('This browser can’t show it', 'The virtual show needs WebGL 2. Try a newer browser.');
   else { poll(); requestAnimationFrame(loop); }

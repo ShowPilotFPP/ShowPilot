@@ -182,3 +182,128 @@ Scenario: With the distance limit on, a phone at the show starts quickly too
   When phone 1 opens the viewer page, recording what it plays
   And phone 1 opens Listen on Phone
   Then phone 1 made its first sound within 900 ms of the tap, and is in time with the show 5 s later
+
+Scenario: A phone that hears a song again doesn't download it again
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  When phone 1 opens the viewer page
+  Then phone 1 listens until it has all of "Bravo", then reloads and listens again: nothing of "Bravo" is downloaded twice, and little of "Alpha"
+
+
+Scenario: The smaller copies aren't downloaded again either
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And smaller songs is on
+  Then every song has a smaller copy, and the songs are unchanged
+  When phone 1 opens the viewer page
+  Then phone 1 listens until it has all of "Bravo", then reloads and listens again: nothing of "Bravo" is downloaded twice, and little of "Alpha"
+
+Scenario: A song on repeat starts again every time
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And the show player repeats "Alpha" 5 times, 100 ms after it ends, and phone 1 hears it again each time within 3 s
+
+Scenario: A song on repeat with no stop in between starts again every time
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And the show player repeats "Alpha" 5 times, straight away, and phone 1 hears it again each time within 3 s
+
+Scenario: A song on repeat after a pause starts again every time
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And the show player repeats "Alpha" 5 times, 1500 ms after it ends, and phone 1 hears it again each time within 3 s
+
+Scenario: A song whose lights go on after its music starts again on repeat too
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And the show player repeats "Alpha" 3 times, 2500 ms after it ends, saying nothing in between, and phone 1 hears it again each time within 3 s
+
+Scenario: A song on repeat starts again without quick start too
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is off
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And the show player repeats "Alpha" 5 times, 100 ms after it ends, and phone 1 hears it again each time within 3 s
+
+Scenario: In Firefox on Android a song on repeat starts again too
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones play through an audio element, like Firefox on Android
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And 8 seconds pass
+  And the show player repeats "Alpha" 4 times, 30 ms after it ends, and phone 1 hears it again each time within 3 s
+
+Scenario: In Firefox on Android a song on repeat starts again with the screen off
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones play through an audio element, like Firefox on Android
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And 8 seconds pass
+  And phone 1's screen goes off
+  And the show player repeats "Alpha" 4 times, 30 ms after it ends, and phone 1 hears it again each time within 3 s
+
+Scenario: In Firefox on Android a song on repeat starts again with the screen off and no stop
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And phones play through an audio element, like Firefox on Android
+  And phones are on a cell connection: 30 ms away, 50 megabits
+  When phone 1 opens the viewer page, recording what it plays
+  And phone 1 opens Listen on Phone
+  Then phone 1 is hearing "Alpha" within 10 seconds
+  And 8 seconds pass
+  And phone 1's screen goes off
+  And the show player repeats "Alpha" 4 times, straight away, and phone 1 hears it again each time within 3 s

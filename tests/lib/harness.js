@@ -22,12 +22,15 @@ const COOKIE = 'showpilot_session';
 // data, earlier test output) stays out.
 const SKIP = new Set(['.git', 'node_modules', 'data', 'config.js', '.release.json']);
 
+// Several scenarios start at once: never hand out the same port twice, or one
+// test would talk to another one's ShowPilot.
+const handedOut = new Set();
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
     s.unref();
     s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => { if (handedOut.has(port)) return resolve(freePort()); handedOut.add(port); resolve(port); }); });
   });
 }
 
@@ -66,7 +69,7 @@ async function startShowPilot() {
   let ready = false;
   while (Date.now() - started < 30000) {
     if (child.exitCode !== null) break;
-    try { const r = await fetch(base + '/api/plugin/health', { headers: { authorization: 'Bearer ' + SHOW_TOKEN } }); if (r.status < 500) { ready = true; break; } } catch {}
+    try { const r = await fetch(base + '/api/plugin/health', { headers: { authorization: 'Bearer ' + SHOW_TOKEN } }); if (r.status < 500 && fs.existsSync(path.join(app, 'data', 'showpilot.db'))) { ready = true; break; } } catch {}
     await new Promise(r => setTimeout(r, 150));
   }
   if (!ready) {

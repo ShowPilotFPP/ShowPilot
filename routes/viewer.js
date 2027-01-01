@@ -1750,7 +1750,10 @@ router.get('/audio-stream/:sequence', async (req, res) => {
 
   // Case-insensitive lookup in case viewer page or admin renamed the sequence
   // with different casing than what we have in DB.
-  const reqName = String(req.params.sequence || '');
+  // Fixed pieces (?fix=1, quick start) are asked for as "<name>.sp.mp3",
+  // ".sp.ogg" or ".sp.webm": a CDN in front of the show only keeps what looks
+  // like a file.
+  const reqName = String(req.params.sequence || '').replace(req.query.fix === '1' ? /\.sp\.(mp3|ogg|webm)$/ : /$^/, '');
   let seq = getSequenceByName(reqName);
   if (!seq) {
     seq = db.prepare(`SELECT * FROM sequences WHERE LOWER(name) = LOWER(?) LIMIT 1`).get(reqName);
@@ -1782,7 +1785,10 @@ router.get('/audio-stream/:sequence', async (req, res) => {
       // Aggressive caching for cellular listeners. Audio file bytes are
       // immutable — same hash, same content. Cloudflare or other edge
       // caches can serve this aggressively.
-      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+      // With the file's own ?v= in the address the answer never changes: a
+      // phone that hears the song again doesn't download it again.
+      const sameFile = String(req.query.v || '').length >= 8 && String(cachedFile.hash).startsWith(String(req.query.v));
+      res.setHeader('Cache-Control', sameFile ? 'public, max-age=2592000, immutable' : 'public, max-age=3600, s-maxage=86400');
       // Set the correct MIME type from what the plugin uploaded. Critical
       // for non-MP3 audio (M4A from extracted video, OGG, FLAC, etc.) —
       // browsers can decode any of these via Web Audio API but ONLY if
@@ -1816,6 +1822,11 @@ router.get('/audio-stream/:sequence', async (req, res) => {
       if (wantsSmall && !small) res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
       if (small || (req.query.from !== undefined && req.query.for !== undefined)) {
         const from = Math.max(0, Number(req.query.from) || 0), len = Math.max(0, Math.min(3600, Number(req.query.for) || 0));
+        // ?fix=1: `for` counts from `from` itself, not from where the cut really
+        // is (an MP3 piece starts up to 1.5 s earlier), so the pieces of a song
+        // are the same for every phone and always reach into the next one.
+        const fixed = req.query.fix === '1' && len > 0;
+        const cutTo = (make) => { const p = make(len); return fixed && p && p.startSec < from && p.endSec !== null ? make(from + len - p.startSec) : p; };
         const say = (p) => {
           res.setHeader('Access-Control-Expose-Headers', 'X-Audio-Start-Sec, X-Audio-End-Sec, X-Audio-Total-Sec, X-Audio-Skip-Sec');
           res.setHeader('X-Audio-Start-Sec', String(p.startSec)); res.setHeader('X-Audio-Total-Sec', String(p.totalSec));
@@ -1824,13 +1835,13 @@ router.get('/audio-stream/:sequence', async (req, res) => {
         if (small) {
           const op = require('../lib/opus-pieces'), idx = op.getIndex(small);
           if (idx) {
-            const p = op.piece(idx, from, len, webm);
+            const p = cutTo((l) => op.piece(idx, from, l, webm));
             say(p); res.setHeader('Content-Type', webm ? 'audio/webm; codecs=opus' : 'audio/ogg; codecs=opus');
             res.setHeader('X-Audio-Skip-Sec', String(p.skipSec));
             return res.end(p.body);
           }
         } else if (/mpeg|mp3/i.test(String(cachedFile.mimeType || ''))) {
-          const p = require('../lib/mp3-tail').planPiece(cachedFile.path, from, len);
+          const p = cutTo((l) => require('../lib/mp3-tail').planPiece(cachedFile.path, from, l));
           if (p) {
             const fh = await require('fs').promises.open(cachedFile.path, 'r');
             try {
@@ -1874,6 +1885,7 @@ router.get('/audio-stream/:sequence', async (req, res) => {
           // rare race condition. Return 502 rather than retry; viewer's
           // audio scheduler will retry on the next sync cycle.
           console.error('[audio-stream] cache file send failed:', err.message);
+          res.setHeader('Cache-Control', 'no-store');
           res.status(502).send('Cached audio file unavailable');
         }
       });
@@ -1881,6 +1893,7 @@ router.get('/audio-stream/:sequence', async (req, res) => {
   } catch (e) {
     // Cache subsystem error — fall through to FPP proxy. This is the
     // backstop that keeps audio working even if the cache breaks.
+    if (!res.headersSent) res.removeHeader('Cache-Control');
     console.warn('[audio-stream] cache lookup failed, falling back to FPP proxy:', e.message);
   }
 

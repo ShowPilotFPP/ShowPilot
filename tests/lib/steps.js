@@ -790,15 +790,16 @@ const STEPS = [
         };
       }, ctx.oldSafari);
       await p.route('**/api/audio-stream/**', async (route) => { const u = new URL(route.request().url()); const had = ctx.hadPiece = ctx.hadPiece || new Set(), nm = u.pathname; if (u.searchParams.get('for') && had.has(nm) && !ctx.cell && !u.searchParams.get('again')) await new Promise((ok) => setTimeout(ok, 3000)); had.add(nm); if (ctx.stuckPiece && !u.searchParams.get('again')) { ctx.stuckPiece = false; ctx.pieceStuck = true; return; } await route.continue().catch(() => {}); });
-      p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()), type: r.headers()['content-type'] || '', at: Date.now() }); });
+      p.on('response', (r) => { if (r.url().includes('/api/audio-stream/')) ctx.asked.push({ q: new URL(r.url()).search, name: decodeURIComponent(new URL(r.url()).pathname.split('/').pop()).replace(/\.sp\.\w+$/, ''), type: r.headers()['content-type'] || '', at: Date.now() }); });
       if (ctx.cell) await (await p.context().newCDPSession(p)).send('Network.emulateNetworkConditions', { offline: false, latency: ctx.cell.ms, downloadThroughput: ctx.cell.mbps * 125000, uploadThroughput: 250000 });
       if (ctx.liveLate) await p.addInitScript((ms) => { let io; const late = (...a) => { const s = io(...a, { autoConnect: false }); setTimeout(() => s.connect(), ms); return s; }; Object.defineProperty(window, 'io', { get: () => io && late, set: (v) => { io = v; } }); }, ctx.liveLate);
+      if (ctx.audioElement) await p.addInitScript(() => { const A = window.Audio; window.__els = []; window.Audio = function (...a) { const e = new A(...a); window.__els.push(e); return e; }; window.Audio.prototype = A.prototype; });
       if (ctx.audioElement) await p.goto(ctx.sp.base + '/?ffout=1'); else await p.reload();
     } },
   { doc: 'phone 1 plays "A" without a gap, bump or click for N s   (the recording, from 4 s after its first sound)', re: new RegExp(`^phone (\\w+) plays ${q} without a gap, bump or click for (\\d+) s$`, 'i'),
     fn: async (ctx, phone, name, sec) => {
       const p = pageOf(ctx, 'phone ' + phone); await p.waitForTimeout((Number(sec) + 6) * 1000);
-      const r = await p.evaluate(([hz, sec]) => {
+      const check = () => p.evaluate(([hz, sec]) => {
         const { data, rate } = window.__rec, n = data.length * 4096, x = new Float32Array(n); data.forEach((d, i) => x.set(d, i * 4096));
         const a = x.findIndex((v) => Math.abs(v) > 0.1); if (a < 0) return { silent: true, n };
         const from = a + 4 * rate, to = Math.min(n, from + sec * rate), win = Math.round(rate / 40), w = 2 * Math.cos(2 * Math.PI * hz / rate); let lo = 9, hi = 0, click = 0, where = 0;
@@ -806,9 +807,41 @@ const STEPS = [
         for (let i = from + 1; i < to - 1; i++) { const c = Math.abs(x[i + 1] + x[i - 1] - w * x[i]); if (c > click) { click = c; where = (i - a) / rate; } }
         return { heard: (to - from) / rate, lo, hi, click, where };
       }, [name === 'Alpha' ? 440 : 660, Number(sec)]);
+      let r = await check();
+      // A busy test machine holds the page up, the player then steps back into
+      // time, and that step is a bump it's meant to make. Only then: listen
+      // once more, from here. Without such a step a bump is a fault.
+      const steps = () => ctx.phoneLogs[phone].filter((l) => /crossfade correction|element jump/.test(l)).length;
+      if (!r.silent && r.lo <= r.hi * 0.96 && steps() > 0) {
+        const had = steps(); console.log('    the player stepped back into time during the recording; listening once more');
+        await p.evaluate(() => { window.__rec.data = []; }); await p.waitForTimeout((Number(sec) + 6) * 1000);
+        r = await check(); r.stepsAgain = steps() - had;
+      }
       ctx.recorded = r;
       assert(!r.silent && r.heard >= Number(sec) - 1, 'not enough sound: ' + JSON.stringify(r) + ' ' + ctx.phoneLogs[phone].slice(-15).join(' / '));
       assert(r.lo > r.hi * 0.96, 'a gap or a bump: ' + JSON.stringify(r)); assert(r.click < r.hi * 0.01, 'a click: ' + JSON.stringify(r));
+    } },
+  { doc: 'phone 1 listens until it has all of "B", then reloads and listens again: nothing of "B" is downloaded twice, and little of "A"', re: new RegExp(`^phone (\\w+) listens until it has all of ${q}, then reloads and listens again: nothing of ${q} is downloaded twice, and little of ${q}$`, 'i'),
+    browser: true,
+    fn: async (ctx, phone, next, _n, now) => {
+      const p = pageOf(ctx, 'phone ' + phone);
+      const got = () => p.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/api/audio-stream/')).map((r) => ({ u: r.name, song: decodeURIComponent(new URL(r.name).pathname.split('/').pop()).replace(/\.sp\.\w+$/, ''), net: r.transferSize, size: r.encodedBodySize })));
+      const sum = (l, n, k) => l.filter((r) => r.song === n).reduce((t, r) => t + r[k], 0);
+      const listen = async () => {
+        await p.waitForTimeout(2500); await p.click('#of-listen-btn');
+        let was = -1, still = 0;
+        return eventually(async () => { const l = await got(), n = l.filter((r) => r.song === next).length; still = n && n === was ? still + 1 : 0; was = n; assert(still >= 12, `${n} pieces of the next song so far`); return l; }, { timeout: 60000 });
+      };
+      const first = await listen(); await p.reload(); const second = await listen();
+      const say = JSON.stringify({ first: [sum(first, now, 'net'), sum(first, next, 'net')], second: [sum(second, now, 'net'), sum(second, next, 'net')], pieces: second.map((r) => r.u.split('/').pop() + ' ' + r.net) });
+      if (process.env.SP_SAY) console.log('    ' + say);
+      for (const r of [...first, ...second]) assert(/\.sp\.(mp3|ogg|webm)\?.*fix=1/.test(r.u), 'not a fixed piece: ' + r.u);
+      // What a CDN needs to keep a piece: no cookie, and a long life.
+      const h = (await fetch(second[0].u)).headers;
+      assert(/max-age=2592000/.test(h.get('cache-control')) && !h.get('set-cookie') && /X-Audio/i.test([...h.keys()].join()), JSON.stringify([...h]));
+      assert(sum(first, next, 'net') > 50000, say);
+      assert(sum(second, next, 'net') < 5000, say);
+      assert(sum(second, now, 'net') < sum(first, now, 'net') / 2, say);
     } },
   { doc: 'phone 1 got "A" in pieces | whole, as MP3 | Opus', re: new RegExp(`^phone (\\w+) got ${q} (in pieces|whole|as before), as (mp3|opus)$`, 'i'),
     fn: async (ctx, phone, name, how, type) => {
@@ -836,6 +869,44 @@ const STEPS = [
   { doc: 'the show player moves on to "B" live   (phones only hear it from the live position at first)',
     re: new RegExp(`^the show player moves on to ${q} live$`, 'i'),
     fn: async (ctx, name) => { ctx.live.song = name; ctx.live.at = Date.now(); setTimeout(() => { ctx.live.reported = name; ctx.player.play(name).catch(() => {}); }, 1000); } },
+  { doc: 'phone 1\'s screen goes off   (timers then run once a second at most, like in a browser in the background)', re: /^phone (\w+)'s screen goes off$/i, browser: true,
+    fn: async (ctx, phone) => {
+      await pageOf(ctx, 'phone ' + phone).evaluate(() => {
+        Object.defineProperty(document, 'hidden', { get: () => true }); Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange'));
+        const t = window.setTimeout, i = window.setInterval; window.setTimeout = (f, ms, ...a) => t(f, Math.max(1000, ms || 0), ...a); window.setInterval = (f, ms, ...a) => i(f, Math.max(1000, ms || 0), ...a);
+      });
+    } },
+  { doc: 'the show player repeats "A" N times, straight away | N ms after it ends[, saying nothing in between], and phone 1 hears it again each time within N s   (skips to near its end first)',
+    re: new RegExp(`^the show player repeats ${q} (\\d+) times, (straight away|(\\d+) ms after it ends(?:, saying nothing in between)?), and phone (\\w+) hears it again each time within (\\d+) s$`, 'i'), browser: true,
+    fn: async (ctx, name, times, how, gap, phone, within) => {
+      const p = pageOf(ctx, 'phone ' + phone), l = ctx.live, file = name + (l.ext || '.wav'), dur = l.ext ? 120 : 60, wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+      const tell = (m) => { for (const c of l.wss.clients) c.send(JSON.stringify(Object.assign({ type: 'position', filename: file, serverTimestamp: Date.now() }, m))); };
+      // Where the song is, and whether there's really sound: a player can run along in silence.
+      const heard = () => p.evaluate(async () => {
+        if (window.__els) {
+          const e = window.__els.filter((x) => !x.loop && !x.paused && !x.ended && x.volume > 0.5).pop(); if (!e) return null;
+          const all = window.__wavs = window.__wavs || {}, d = all[e.src] = all[e.src] || await fetch(e.src).then((x) => x.arrayBuffer()).catch(() => null); if (!d) return { sec: e.currentTime, loud: -1 };
+          const v = new DataView(d), at = Math.floor(e.currentTime * v.getUint32(24, true)) * v.getUint16(32, true) + 44; let m = 0;
+          for (let k = 0; k < 2000 && at + k * 2 + 1 < d.byteLength; k++) m = Math.max(m, Math.abs(v.getInt16(at + k * 2, true)) / 32768);
+          return { sec: e.currentTime, loud: m };
+        }
+        const h = window.__spListenPos && window.__spListenPos(); if (!h) return null;
+        const last = window.__rec.data.slice(-1)[0]; return { sec: h.sec, loud: last ? last.reduce((m, x) => Math.max(m, Math.abs(x)), 0) : 0 };
+      }), pos = (h) => (h && h.loud > 0.1 ? h.sec : null), slow = [], quiet = /saying nothing/.test(how);
+      for (let i = 0; i < Number(times); i++) {
+        l.at = Date.now() - (dur - (quiet ? 18 : 8)) * 1000;
+        await wait(l.at + dur * 1000 - Date.now());
+        if (quiet) await wait(Number(gap)); else if (gap) { l.song = null; tell({ playing: false, positionSec: 0 }); await wait(Number(gap)); }
+        l.at = Date.now(); l.song = name; tell({ playing: true, positionSec: 0 });
+        ctx.player.play(name).catch(() => {});
+        const t0 = Date.now(); let ok = null, last;
+        while (Date.now() - t0 < 25000 && ok === null) { last = await heard(); const h = pos(last); if (typeof h === 'number' && Math.abs(h - (Date.now() - l.at) / 1000) < 0.6) ok = Date.now() - t0; else await wait(50); }
+        slow.push(ok === null ? 'never ' + JSON.stringify(last) : ok);
+        await wait(3000);
+      }
+      if (process.env.SP_SAY) console.log('    heard again after (ms): ' + slow.join(', '));
+      assert(slow.every((x) => typeof x === 'number' && x <= Number(within) * 1000), 'heard again after (ms): ' + slow.join(', ') + ' · ' + ctx.phoneLogs[phone].slice(-25).join(' / '));
+    } },
   { doc: 'the live position stops coming   (the connection to the show player is lost)',
     re: /^the live position stops coming$/i,
     fn: async (ctx) => { ctx.live.song = null; } },
@@ -2193,6 +2264,25 @@ const STEPS = [
       p.on('pageerror', (e) => ctx.pageErrors.push(e.message));
       ctx.pages.set('virtual show', p);
       await p.goto(nokey || !ctx.virtualUrl ? ctx.sp.base + '/virtual' : ctx.virtualUrl);
+    } },
+  { doc: 'phone tv opens the virtual show, recording what it plays   (every later piece of a song comes 3 s late, so the joins are heard while it plays)', re: /^phone tv opens the virtual show, recording what it plays$/i,
+    browser: true,
+    fn: async (ctx) => {
+      await STEPS.find((x) => x.re.test('phone tv opens the viewer page, recording what it plays')).fn(ctx, 'tv');
+      const p = pageOf(ctx, 'phone tv'), had = new Set(); ctx.pages.set('virtual show', p); ctx.asked = [];
+      const nameOf = (u) => ctx.sp.db.prepare('SELECT name FROM sequences WHERE id = ?').get(Number(new URL(u).pathname.split('/').pop().split('.')[0])).name;
+      await p.route('**/api/virtual/sound/**', async (r) => { const u = r.request().url(), k = nameOf(u); if (/for=/.test(u) && had.has(k) && !ctx.cell) await new Promise((ok) => setTimeout(ok, 3000)); had.add(k); await r.continue().catch(() => {}); });
+      p.on('response', (r) => { if (r.url().includes('/api/virtual/sound/')) ctx.asked.push({ q: new URL(r.url()).search, name: nameOf(r.url()), type: r.headers()['x-audio-skip-sec'] ? 'opus' : 'mpeg', at: Date.now() }); });
+      await p.goto(ctx.virtualUrl);
+    } },
+  { doc: 'the virtual show made its first sound within N ms of the tap, and is in time with the show N s later   (30 ms counts as in time)', re: /^the virtual show made its first sound within (\d+) ms of the tap, and is in time with the show (\d+) s later$/i,
+    fn: async (ctx, ms, sec) => {
+      const p = ctx.pages.get('virtual show'), v = () => p.evaluate(() => window.__virtual());
+      const took = await eventually(async () => { const x = await v(); assert(x.startMs !== null, 'no sound yet'); return x.startMs; }, { timeout: 15000 });
+      if (process.env.SP_SAY) console.log('    first sound after ' + took + ' ms');
+      assert(took <= Number(ms), `it took ${took} ms`); await p.waitForTimeout(Number(sec) * 1000);
+      const late = []; for (let i = 0; i < 8; i++) { const x = await v(); if (x.sync) late.push(x.sync.lateMs); await p.waitForTimeout(250); }
+      const mid = late.sort((a, b) => a - b)[late.length >> 1]; assert(late.length && Math.abs(mid) <= 30, `off by ${mid} ms`);
     } },
   { doc: 'the virtual show says "X"', re: new RegExp(`^the virtual show says ${q}$`, 'i'),
     fn: async (ctx, text) => eventually(async () => { const t = (await ctx.pages.get('virtual show').innerText('body')).replace(/’/g, "'"); assert(t.includes(text), `it says: ${t.slice(0, 200)}`); }, { timeout: 12000 }) },

@@ -196,3 +196,50 @@ Scenario: Sequences uploaded straight from the owner's computer, in pieces
   And uploading "notes.txt" to the virtual show says "a sequence (.fseq) file"
   When the admin drops "Charlie.fseq" on the Virtual Show page
   Then the virtual show has "Charlie" ready, uploaded
+
+Scenario: With quick start, the virtual show plays from the song's first piece and the rest is joined without a sound
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  And the virtual show is public
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  When phone tv opens the virtual show, recording what it plays
+  And they press Watch
+  Then the virtual show made its first sound within 900 ms of the tap, and is in time with the show 4 s later
+  And phone tv plays "Alpha" without a gap, bump or click for 35 s
+  And phone tv got "Alpha" in pieces, as MP3
+
+Scenario: With smaller songs too, the virtual show gets the smaller copies
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  And the virtual show is public
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And smaller songs is on
+  Then every song has a smaller copy, and the songs are unchanged
+  When phone tv opens the virtual show, recording what it plays
+  And they press Watch
+  Then phone tv plays "Alpha" without a gap, bump or click for 35 s
+  And phone tv got "Alpha" in pieces, as Opus
+
+Scenario: On a cell connection, the virtual show's sound starts quickly too
+  Given the show has songs "Alpha" and "Bravo"
+  And the mode is Voting
+  And the show player has a layout and sequences for "Alpha" and "Bravo"
+  And the virtual show has the layout and the songs "Alpha" and "Bravo"
+  And the virtual show is public
+  And the setting "audio_gate_enabled" is off
+  And the show player is 20 s into the MP3 "Alpha" live, with "Bravo" after it
+  And quick start is on
+  And smaller songs is on
+  Then every song has a smaller copy, and the songs are unchanged
+  Given phones are on a cell connection: 60 ms away, 8 megabits
+  When phone tv opens the virtual show, recording what it plays
+  And they press Watch
+  Then the virtual show made its first sound within 1500 ms of the tap, and is in time with the show 6 s later
